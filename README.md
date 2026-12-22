@@ -32,7 +32,7 @@ Everyone opens `http://<that computer's address>:2567`. The match code, shown wh
 
 ## Controls
 
-**Learn to fly** in the menu teaches steering, throttle, missiles, the gun and flares in about five minutes, with nobody shooting back.
+**Learn to fly** in the menu teaches steering, throttle, missiles, the gun, flares, takeoffs and landings, with nobody shooting back.
 
 Pick a control method in the menu or the pause screen. Touch is picked for you on phones and tablets. A gamepad works with any of them as soon as you use it, and moves through the menus too.
 
@@ -48,12 +48,26 @@ Pick a control method in the menu or the pause screen. Touch is picked for you o
 | Swap missile type | Wheel, X, 1 / 2 | Q, X, 1 / 2 | X | Swap |
 | Flares | F | F | B | Flares |
 | Next target | T or R | R or T | Y | Target |
+| Landing gear | G | G | D-pad down | Gear |
+| Tail hook, for the carrier | H | H | D-pad left | Hook |
+| Fire the catapult, or go back to it | L | L | D-pad up | Launch |
 | Camera, look back | V, C | V, C | Right stick click, LB | View, Behind |
 | Scores, pause | Tab, Esc | Tab, Esc | View, Menu | Scores, Pause |
 
 With **Level out when I let go** on, the keyboard and gamepad bring the jet back to level flight, and the keyboard stops at a steep bank. Turn it off for full rolls.
 
-Flares fool most heat seekers and some radar missiles, but only when the missile is within about 2 km. Hills between you and a missile break its lock. Flying low past your own carrier or runway repairs and rearms the jet.
+Flares fool most heat seekers and some radar missiles, but only when the missile is within about 2 km. Hills between you and a missile break its lock. Flying low past your own carrier or runway repairs and rearms the jet slowly. Landing there does it in seconds.
+
+### Taking off and landing
+
+The game shows each step as you go. **Settings > Takeoff** can fly the takeoff for you.
+
+- **Carrier takeoff.** You start on the catapult. Hold W for full throttle, press L, then raise the gear with G.
+- **Runway takeoff.** Hold W, steer with A and D, raise the nose at about 240 km/h, then raise the gear.
+- **Landing.** Lower the gear with G at least a kilometre out, and the hook with H for the carrier. Hold about 270 km/h and fly through the green frames. With the gear down, the jet goes where the circle points, and a stick or the arrow keys move that circle. On the runway, hold S to brake. On the carrier, a wire stops you; if you miss them all, go to full throttle and climb.
+- **After a carrier landing.** Press L and the crew moves you back to the catapult.
+
+Coming down with the gear up, too fast or tilted wrecks the jet.
 
 ## How it is put together
 
@@ -66,6 +80,7 @@ Flares fool most heat seekers and some radar missiles, but only when the missile
 The browser sends only stick and trigger input. It flies its own jet ahead with the same flight model and corrects itself when the server answers. Other jets are shown a moment in the past so they move smoothly, and the server allows for that delay when it judges gun hits.
 
 - Add or change a control in `client/src/bindings.ts`. Key hints, the controls list, touch buttons and lessons read from it.
+- Runways, decks, catapults, wires and glide paths are in `shared/src/deck.ts`. The rolling, launch and arrest physics are in `shared/src/flight.ts`.
 - Tune a jet in `shared/src/jets.ts` and weapons in `shared/src/combat.ts`.
 - To change a jet's model, put a GLB in `client/public/models` and list it in `MODEL_FILES` in `client/src/view/jets.ts`. A jet without a file uses a simple shape made in code.
 

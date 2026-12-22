@@ -39,7 +39,8 @@ export class Ui {
     const inv = el('input', { type: 'checkbox', checked: s.invert }); inv.onchange = () => { s.invert = inv.checked; ch(); };
     const lev = el('input', { type: 'checkbox', checked: s.autoLevel }); lev.onchange = () => { s.autoLevel = lev.checked; ch(); };
     const q = el('select', {}, ...(['low', 'medium', 'high'] as const).map((v) => el('option', { value: v, selected: v === s.quality }, v[0].toUpperCase() + v.slice(1)))); q.onchange = () => { s.quality = q.value as Settings['quality']; ch(); this.toast('Graphics quality changes the next time you load the page.'); };
-    return el('div', { cls: 'opts' }, range('Aim speed', 0.3, 2.5, 'sensitivity'), range('Volume', 0, 1, 'volume'), el('label', {}, 'Flip up and down', inv), el('label', {}, 'Level out when I let go', lev), el('label', {}, 'Graphics', q));
+    const off = el('select', {}, ...(['manual', 'automatic'] as const).map((v) => el('option', { value: v, selected: v === s.takeoff }, v[0].toUpperCase() + v.slice(1)))); off.onchange = () => { s.takeoff = off.value as Settings['takeoff']; ch(); };
+    return el('div', { cls: 'opts' }, el('label', {}, 'Takeoff', off), range('Aim speed', 0.3, 2.5, 'sensitivity'), range('Volume', 0, 1, 'volume'), el('label', {}, 'Flip up and down', inv), el('label', {}, 'Level out when I let go', lev), el('label', {}, 'Graphics', q));
   }
 
   menu(show: boolean, onlineAvailable = true): void {
@@ -48,7 +49,7 @@ export class Ui {
     const jets = el('div', { cls: 'jets', role: 'group', ariaLabel: 'Jet' }), pick = (id: JetId) => { s.jet = id; for (const b of jets.children) b.setAttribute('aria-pressed', String((b as HTMLElement).dataset.id === id)); this.act.jet(id); this.act.changed(); };
     for (const id of JET_IDS) { const j = JETS[id], b = el('button', { type: 'button' }, el('strong', {}, j.name), el('span', {}, `${j.heatMissiles + j.radarMissiles} missiles`), el('small', {}, j.role)); b.dataset.id = id; b.setAttribute('aria-pressed', String(s.jet === id)); b.onclick = () => pick(id); jets.append(b); }
     const solo = el('button', { cls: 'primary', type: 'button' }, 'Fly against bots'), net = el('button', { cls: 'second', type: 'button' }, 'Join online match'), code = el('input', { type: 'text', placeholder: 'Optional', autocomplete: 'off', spellcheck: false }), err = el('p', { cls: 'error', id: 'join-error', role: 'alert' });
-    const learn = el('button', { cls: 'second learn', type: 'button' }, s.trained ? 'Flying lessons' : 'New here? Learn to fly in 5 minutes'); learn.onclick = () => this.act.learn(); solo.onclick = () => this.act.solo(); net.onclick = () => this.act.online(code.value.trim());
+    const learn = el('button', { cls: 'second learn', type: 'button' }, s.trained ? 'Flying lessons' : 'New here? Learn to fly'); learn.onclick = () => this.act.learn(); solo.onclick = () => this.act.solo(); net.onclick = () => this.act.online(code.value.trim());
     const credits = Object.values(MODEL_FILES).filter((m) => m).map((m) => `${m!.credit} (${m!.licence})`);
     this.set('menu', el('div', { cls: 'menu' }, el('div', {}, el('h1', { cls: 'wordmark' }, 'Level', el('br'), 'Flight'), el('p', {}, 'Five against five. Six minutes. First to 25 kills.')),
       el('label', { cls: 'field' }, el('span', {}, 'Callsign'), name), jets, el('div', { cls: 'go' }, solo, ...(onlineAvailable ? [net] : []), learn), this.controls(false),

@@ -12,7 +12,7 @@ export const METHODS: Record<Method, { name: string; about: string }> = {
 
 export type Action =
   | 'faster' | 'slower' | 'burner' | 'noseUp' | 'noseDown' | 'rollLeft' | 'rollRight' | 'yawLeft' | 'yawRight'
-  | 'gun' | 'missile' | 'flare' | 'swap' | 'heat' | 'radar' | 'target' | 'view' | 'lookBack' | 'scores' | 'pause' | 'skip';
+  | 'gun' | 'missile' | 'flare' | 'swap' | 'heat' | 'radar' | 'target' | 'view' | 'lookBack' | 'scores' | 'pause' | 'skip' | 'gear' | 'hook' | 'launch';
 
 /** Key codes as in KeyboardEvent.code, plus Mouse0..2 for mouse buttons and Wheel. Numbers are standard gamepad buttons. */
 interface Binding { mouse: string[]; keyboard: string[]; pad: number[] }
@@ -37,13 +37,16 @@ export const BINDINGS: Record<Action, Binding> = {
   lookBack: { mouse: ['KeyC', 'Mouse1'], keyboard: ['KeyC'], pad: [4] },
   scores: { mouse: ['Tab'], keyboard: ['Tab'], pad: [8] },
   pause: { mouse: ['Escape'], keyboard: ['Escape'], pad: [9] },
+  gear: { mouse: ['KeyG'], keyboard: ['KeyG'], pad: [13] },
+  hook: { mouse: ['KeyH'], keyboard: ['KeyH'], pad: [14] },
+  launch: { mouse: ['KeyL'], keyboard: ['KeyL'], pad: [12] },
   skip: { mouse: ['KeyN'], keyboard: ['KeyN'], pad: [15] },
 };
 
 const PAD = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'View', 'Menu', 'Left stick click', 'Right stick click', 'D-pad up', 'D-pad down', 'D-pad left', 'D-pad right'];
 const TOUCH: Partial<Record<Action, string>> = {
   gun: 'Gun', missile: 'Missile', flare: 'Flares', swap: 'Swap', target: 'Target', view: 'View', lookBack: 'Behind', scores: 'Scores', pause: 'Pause',
-  faster: 'Throttle up', slower: 'Throttle down', burner: 'Top of the throttle', skip: 'Skip step',
+  gear: 'Gear', hook: 'Hook', launch: 'Launch', faster: 'the throttle up', slower: 'the throttle down', burner: 'Top of the throttle', skip: 'Skip step',
 };
 const NAMED: Record<string, string> = {
   Mouse0: 'Left click', Mouse1: 'Middle click', Mouse2: 'Right click', Wheel: 'Mouse wheel', ShiftLeft: 'Shift', Escape: 'Esc',
@@ -58,6 +61,9 @@ export function label(a: Action, m: Method): string {
   return codeName(BINDINGS[a][m][0]);
 }
 
+/** The same inside a sentence: "RB", or "the Gun button" on a touch screen. */
+export const say = (a: Action, m: Method): string => (m === 'touch' && a !== 'faster' && a !== 'slower' ? `the ${label(a, m)} button` : label(a, m));
+
 /** The controls list shown in the menus. */
 export function keyRows(m: Method): [string, string][] {
   const l = (a: Action) => label(a, m), all = (a: Action) => (m === 'mouse' || m === 'keyboard' ? [...new Set(BINDINGS[a][m].map(codeName))].join(' or ') : l(a));
@@ -69,7 +75,7 @@ export function keyRows(m: Method): [string, string][] {
   };
   const rows: [string, string][] = [
     [all('gun'), 'Gun. Put the nose on the yellow circle'], [all('missile'), 'Fire a missile once the target is locked'], [all('swap'), 'Swap heat seekers and radar missiles'],
-    [all('flare'), 'Flares. Wait until the missile is close'], [all('target'), 'Next target'], [all('view'), 'Change camera'], [all('lookBack'), 'Look back'], [all('scores'), 'Scores'], [all('pause'), 'Pause'],
+    [all('flare'), 'Flares. Wait until the missile is close'], [all('target'), 'Next target'], [all('gear'), 'Landing gear up or down'], [all('hook'), 'Tail hook, for landing on the carrier'], [all('launch'), 'Fire the catapult. After stopping on deck, go back to it'], [all('view'), 'Change camera'], [all('lookBack'), 'Look back'], [all('scores'), 'Scores'], [all('pause'), 'Pause'],
   ];
   return [...steer[m], ...rows];
 }

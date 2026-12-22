@@ -1,11 +1,16 @@
 /** Flying lessons. Each step watches the training world and finishes when the pilot has done the thing. */
-import { type GameEvent, HALF, type Jet, type Missile, type Terrain, type Vec3, type World, add, addScaled, clamp, dist, dot, forward, len, norm, scale, sub, v3 } from '@levelflight/shared';
-import { type Action, type Method, label } from './bindings.ts';
+import { APPROACHES, type Approach, type GameEvent, HALF, MODE, approachSpeed, climbingAway, footing, guide, rotateSpeed, JETS, type Jet, type Missile, type Terrain, type Vec3, type World, add, addScaled, clamp, dist, dot, forward, len, norm, scale, sub, v3 } from '@levelflight/shared';
+import { type Action, type Method, label, say } from './bindings.ts';
 import type { Controls } from './controls.ts';
 import type { Lesson } from './ui.ts';
 
-const RING = 75, RINGS = 4;
-interface Step { title: string; text: () => string; begin?: () => void; /** Progress from 0 to 1. */ tick: (dt: number) => number }
+const RING = 75, RINGS = 4, OUT = 2200;
+const CARRIER = APPROACHES.find((a) => a.kind === 'carrier' && a.team === 0)!;
+/** The end that is approached over open water inside the map. */
+const RUNWAY = APPROACHES.filter((a) => a.kind === 'airfield' && a.team === 0)[1];
+const kmh = (v: number): number => Math.round((v * 3.6) / 10) * 10;
+/** Lessons that place the jet themselves start over after a crash. */
+interface Step { restart?: boolean; title: string; text: () => string; begin?: () => void; /** Progress from 0 to 1. */ tick: (dt: number) => number }
 
 export class Tutorial {
   /** Ring to draw, if any, and the way it faces. */
@@ -13,7 +18,7 @@ export class Tutorial {
   finished = false;
   private world: World; private me: Jet; private ctl: Controls; private terrain: Terrain;
   private at = 0; private progress = 0; private doneFor = -1; private steps: Step[];
-  private passed = 0; private before = 0; private drone: Jet | null = null; private downed = false; private missile: Missile | null = null; private wait = 0; private note = '';
+  private passed = 0; private before = 0; private drone: Jet | null = null; private downed = false; private missile: Missile | null = null; private wait = 0; private note = ''; private deaths = 0; private alive = 0;
 
   constructor(world: World, myId: number, ctl: Controls, terrain: Terrain) {
     this.world = world; this.me = world.jets.get(myId)!; this.ctl = ctl; this.terrain = terrain;
@@ -32,19 +37,24 @@ export class Tutorial {
       { title: 'Radar missile', begin: () => this.target(4300, 190, 40), tick: () => this.hunt(4300, 190, 40, 1), text: () => (ctl.weapon === 0 ? `This target is too far for a heat seeker. Press ${k('swap')} to swap to radar missiles.` : `Radar missiles reach 6 km but take longer to lock. Point at the target, wait for Locked, and fire with ${k('missile')}.`) },
       { title: 'Gun', begin: () => { this.ctl.weapon = 0; this.target(750, 160, 28); }, tick: () => this.hunt(750, 160, 28, -1), text: () => `Get within 1 km. Put the nose on the small yellow circle ahead of the target and hold ${k('gun')}. Slow down so you stay behind it.` },
       { title: 'Flares', begin: () => { this.missile = null; this.wait = 4; this.note = ''; }, tick: (dt) => this.dodge(dt), text: () => `${this.note || `A missile will come from behind.`} When the warning says it is close, drop flares with ${k('flare')}. Turning hard helps too.` },
+      { title: 'Carrier takeoff', restart: true, begin: () => this.place('catapult'), tick: () => this.departure(), text: () => this.departureText() },
+      { title: 'Carrier landing', restart: true, begin: () => this.place(CARRIER), tick: () => this.arrival(CARRIER), text: () => this.note + this.arrivalText(CARRIER) },
+      { title: 'Runway takeoff', restart: true, begin: () => this.place('runway'), tick: () => this.departure(), text: () => this.departureText() },
+      { title: 'Runway landing', restart: true, begin: () => this.place(RUNWAY), tick: () => this.arrival(RUNWAY), text: () => this.note + this.arrivalText(RUNWAY) },
     ];
     this.start();
   }
-  private name(a: Action): string { const l = label(a, this.ctl.method); return this.ctl.method === 'touch' ? `the ${l} button` : l; }
+  private name(a: Action): string { return say(a, this.ctl.method); }
   private get speed(): number { return len(this.me.flight.vel); }
-  private start(): void { this.world.refill(this.me); this.progress = 0; this.doneFor = -1; this.steps[this.at].begin?.(); }
+  private start(): void { this.note = ''; this.world.refill(this.me); this.progress = 0; this.doneFor = -1; this.steps[this.at].begin?.(); }
 
   /** Once per frame while the match is running. */
   update(dt: number): void {
     if (this.finished || dt <= 0) return;
     if (this.ctl.pressed.has('skip')) { this.advance(); return; }
     if (this.doneFor >= 0) { if ((this.doneFor += dt) > 1.6) this.advance(); return; }
-    if (!this.me.alive) return;
+    if (!this.me.alive) { this.alive = 0; return; } this.alive += dt;
+    if (this.me.deaths !== this.deaths && this.alive > 0.3) { this.deaths = this.me.deaths; if (this.steps[this.at].restart) { this.note = 'That wrecked the jet. Try again. '; this.steps[this.at].begin?.(); } }
     this.progress = clamp(this.steps[this.at].tick(dt), 0, 1); if (this.progress >= 1) { this.doneFor = 0; this.ring = null; }
   }
   private advance(): void {
@@ -105,5 +115,36 @@ export class Tutorial {
     if (gone || m?.lost) { this.missile = null; this.wait = 3.5; this.note = 'That one was not fooled. Here comes another.'; this.world.missiles = this.world.missiles.filter((x) => x !== m); this.world.refill(this.me); return 0; }
     if (!m && (this.wait -= dt) <= 0) this.missile = this.world.practiceMissile(this.me, 2300);
     return m ? 0.5 : 0;
+  }
+
+  // --- Takeoffs and landings --------------------------------------------------
+  private place(at: 'catapult' | 'runway' | Approach): void {
+    this.world.stage(this.me, at, OUT); this.world.refill(this.me); this.ctl.reset(this.me.flight); if (typeof at === 'object') this.ctl.throttle = this.ctl.touch.throttle = 0.4;
+  }
+  private departure(): number { const s = this.me.flight; return climbingAway(s) ? 1 : s.mode === MODE.catapult ? s.engine * 0.3 : s.mode === MODE.air ? 0.7 + (1 - s.gear) * 0.25 : 0.3 + 0.4 * clamp(this.speed / rotateSpeed(this.spec), 0, 1); }
+  private get spec() { return JETS[this.me.type]; }
+  private departureText(): string {
+    const s = this.me.flight, k = (a: Action) => this.name(a), m = this.ctl.method;
+    const power = m === 'touch' ? 'Slide the throttle up' : m === 'gamepad' ? 'Hold the right trigger all the way in' : 'Hold W';
+    const up = { mouse: 'Move the mouse up a little', keyboard: 'Hold the Down arrow', touch: 'Drag up a little on the left half', gamepad: 'Pull the left stick back' }[m];
+    if (s.mode === MODE.catapult) return s.engine < 0.95 ? `${this.note}You are hooked to the catapult. ${power} for full throttle.` : `Full power. Keep it there and press ${k('launch')} to launch.`;
+    if (s.mode === MODE.stroke) return 'Hold on.';
+    if (s.mode === MODE.roll) return this.speed < rotateSpeed(this.spec) ? `${this.note}${power} for full throttle and keep the jet straight. The nose comes up at ${kmh(rotateSpeed(this.spec))} km/h.` : `Fast enough. ${up} to raise the nose.`;
+    return s.gear > 0 && this.ctl.gear ? `You are flying. Raise the gear with ${k('gear')}. It slows you down.` : 'Climb away and pick up speed.';
+  }
+  private arrival(a: Approach): number {
+    const s = this.me.flight, g = guide(a, s.pos), deck = a.kind === 'carrier';
+    if (s.mode !== MODE.air) return s.mode === MODE.trap ? 1 : !deck && footing(s.pos)?.kind !== 'deck' ? (this.speed < 3 ? 1 : 0.8) : 0.8;
+    // Flew past or wandered off: back to the start of the approach.
+    if (g.left < (deck ? -450 : -900) || g.left > OUT + 900 || Math.abs(g.across) > 1200) { this.note = deck ? 'You missed the wires, so here is another go. ' : 'You flew past, so here is another go. '; this.place(a); return 0; }
+    return 0.8 * clamp(1 - g.left / OUT, 0, 1);
+  }
+  private arrivalText(a: Approach): string {
+    const s = this.me.flight, k = (x: Action) => this.name(x), m = this.ctl.method, deck = a.kind === 'carrier', want = kmh(approachSpeed(this.spec));
+    if (s.mode !== MODE.air) return deck ? 'You are past the wires. Full throttle and climb.' : `You are down. Take the throttle off and brake: ${m === 'gamepad' ? 'hold the left trigger' : m === 'touch' ? 'slide it to the bottom' : 'hold S'}.`;
+    if (!this.ctl.gear) return `${deck ? 'The carrier' : 'The runway'} is straight ahead. Lower the gear with ${k('gear')}.`;
+    if (deck && !this.ctl.hook) return `Lower the hook with ${k('hook')}. It catches the wires on deck.`;
+    const steer = { mouse: 'Put the circle on the spot where you want to land', keyboard: 'Nudge the circle onto the landing spot with the arrows, then let go', touch: 'Drag the circle onto the landing spot, then let go', gamepad: 'Nudge the circle onto the landing spot with the left stick, then let go' }[m];
+    return `${steer}, and fly through the green frames. Hold about ${want} km/h with the throttle${deck ? '. Do not pull up at the end' : ''}.`;
   }
 }

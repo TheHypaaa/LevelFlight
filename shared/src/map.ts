@@ -1,6 +1,6 @@
 /** Carriers, buildings and launch points. Used for collision on the server and for drawing in the browser. */
 import { type Quat, type Vec3, qAxis, rotate, unrotate, v3 } from './math.ts';
-import { AIRFIELDS, RUNWAY_LENGTH } from './terrain.ts';
+import { AIRFIELDS } from './terrain.ts';
 
 export type Team = 0 | 1;
 export const TEAM_NAMES = ['Blue', 'Red'] as const;
@@ -14,7 +14,7 @@ export const DECK_HEIGHT = 20;
 export const CARRIER_LENGTH = 332;
 
 export type StructureKind = 'hangar' | 'tower' | 'tank' | 'radar' | 'bunker' | 'hull' | 'island';
-/** A box that destroys jets on contact. Size is the full width, height and length; pos is the base centre. */
+/** A box that destroys jets on contact; a hull only does below its deck. Size is the full width, height and length; pos is the base centre. */
 export interface Structure { kind: StructureKind; team: Team; pos: Vec3; size: Vec3; heading: number }
 
 const yaw = (h: number): Quat => qAxis(v3(0, 1, 0), h);
@@ -45,17 +45,6 @@ for (const a of AIRFIELDS) {
 export function insideStructure(s: Structure, p: Vec3, pad: number): boolean {
   const l = unrotate(yaw(s.heading), v3(p.x - s.pos.x, p.y - s.pos.y, p.z - s.pos.z));
   return Math.abs(l.x) < s.size.x / 2 + pad && Math.abs(l.z) < s.size.z / 2 + pad && l.y > -5 && l.y < s.size.y + pad * 0.6;
-}
-
-export interface LaunchPoint { pos: Vec3; heading: number; from: 'carrier' | 'airfield' }
-export const LAUNCH_POINTS: [LaunchPoint[], LaunchPoint[]] = [[], []];
-for (const c of CARRIERS) for (const [x, z] of [[-9, -20], [11, 20]]) {
-  LAUNCH_POINTS[c.team].push({ pos: place(v3(c.x, DECK_HEIGHT + 2.4, c.z), c.heading, x, 0, z), heading: c.heading, from: 'carrier' });
-}
-for (const a of AIRFIELDS) for (const [x, z] of [[-14, 0], [14, -45], [-14, -90], [14, -135]]) {
-  LAUNCH_POINTS[a.team].push({
-    pos: place(v3(a.x, a.elevation + 2.4, a.z), a.heading, x, 0, z - RUNWAY_LENGTH / 2 + 200), heading: a.heading, from: 'airfield',
-  });
 }
 
 /** Flying low past your own carrier or runway patches the jet up and rearms it. */
