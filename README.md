@@ -2,7 +2,13 @@
 
 Arcade jet combat in the browser. Two teams of five fight over a chain of mountain islands, launching from aircraft carriers and air bases, with guns, heat seekers, radar missiles and flares. Bots fill every empty seat.
 
-## Run it
+## Play it
+
+https://thehypaaa.github.io/LevelFlight/ plays against bots, straight in the browser. It is published from `main` by `.github/workflows/pages.yml`.
+
+GitHub Pages cannot run the match server. To add online matches there, host the server elsewhere and set the repository variable `MATCH_SERVER` to its `wss://` address.
+
+## Run it yourself
 
 You need [Node.js](https://nodejs.org) 22 or newer.
 
@@ -60,4 +66,4 @@ The browser sends only stick and trigger input. It flies its own jet ahead with 
 
 ## Credits
 
-The F-22 model is original work made for this project. Sounds, terrain, sky and water are generated in code. Fonts: B612 and Big Shoulders Stencil, both under the SIL Open Font License.
+The F-22 model is original work made for this project. The F-15 is by [MNDV.ecb on OpenGameArt](https://opengameart.org/content/f-15), used under [OGA-BY 3.0](https://static.opengameart.org/OGA-BY-3.0.txt), recoloured and converted to GLB. Sounds, terrain, sky and water are generated in code. Fonts: B612 and Big Shoulders Stencil, both under the SIL Open Font License.

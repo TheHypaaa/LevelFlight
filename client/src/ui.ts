@@ -42,7 +42,7 @@ export class Ui {
     const credits = Object.values(MODEL_FILES).filter((m) => m).map((m) => `${m!.credit} (${m!.licence})`);
     this.set('menu', el('div', { cls: 'menu' }, el('div', {}, el('h1', { cls: 'wordmark' }, 'Level', el('br'), 'Flight'), el('p', {}, 'Five against five. Six minutes. First to 25 kills.')),
       el('label', { cls: 'field' }, el('span', {}, 'Callsign'), name), jets, el('div', { cls: 'go' }, solo, ...(onlineAvailable ? [net] : [])),
-      ...(onlineAvailable ? [el('label', { cls: 'field code' }, el('span', {}, 'Match code'), code), err] : [el('p', {}, 'This copy plays against bots only. Run the server to play with other people.')]),
+      ...(onlineAvailable ? [el('label', { cls: 'field code' }, el('span', {}, 'Match code'), code), err] : [el('p', {}, 'This copy plays against bots only.')]),
       el('details', {}, el('summary', {}, 'Controls'), keyList()), el('details', {}, el('summary', {}, 'Settings'), this.options()), ...(credits.length ? [el('p', { cls: 'credits' }, `Jet models: ${credits.join(', ')}`)] : [])));
   }
   joining(on: boolean, error = ''): void { const m = this.layers.get('menu'); if (!m) return; for (const b of m.querySelectorAll<HTMLButtonElement>('.go button')) b.disabled = on; const e = m.querySelector('#join-error'); if (e) e.textContent = on ? 'Finding a match' : error; }

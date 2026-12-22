@@ -83,6 +83,7 @@ export interface ModelFile {
 }
 /** Add a GLB to client/public/models and list it here to use it in game. */
 export const MODEL_FILES: Partial<Record<JetId, ModelFile>> = {
+  eagle: { file: 'f15.glb', credit: 'F-15 by MNDV.ecb', licence: 'OGA-BY 3.0', source: 'https://opengameart.org/content/f-15', yaw: 180, engines: [{ x: 0.78, y: 0.1, z: -7, r: 0.64 }, { x: -0.78, y: 0.1, z: -7, r: 0.64 }] },
   raptor: {
     file: 'f22.glb', credit: 'F-22 Raptor, made for LevelFlight', licence: 'original work', source: 'assets/models/f22', exact: true, hide: ['AIM'],
     far: [{ file: 'f22_raptor_lod1.glb', beyond: 75 }, { file: 'f22_raptor_lod2.glb', beyond: 320 }],
