@@ -10,7 +10,7 @@ export function el<K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial
 const KEYS: [string, string][] = [
   ['Mouse', 'Aim. The jet flies toward the circle'], ['W / S', 'Throttle. Hold W at full for afterburner, S at zero to brake'], ['Shift', 'Afterburner'], ['Left click', 'Gun. Put the nose on the yellow circle'],
   ['Right click or Space', 'Fire a missile once the target is locked'], ['1 / 2 or wheel', 'Heat seeker or radar missile'], ['F', 'Flares. Wait until the missile is close'], ['T', 'Next target'], ['A / D, Q / E', 'Roll, rudder'],
-  ['Arrow keys', 'Fly by stick instead of mouse'], ['V, C', 'Nose camera, look back'], ['Tab', 'Scores'], ['Esc', 'Pause'], ['Gamepad', 'Left stick flies, triggers are throttle and brake, A missile, B flares, RB gun, X swap, Y target'],
+  ['Arrow keys', 'Fly by stick instead of mouse'], ['G', 'Landing gear up or down'], ['H', 'Tail hook, for landing on the carrier'], ['L', 'Fire the catapult. After stopping on deck, go back to it'], ['V, C', 'Nose camera, look back'], ['Tab', 'Scores'], ['Esc', 'Pause'], ['Gamepad', 'Left stick flies, triggers are throttle and brake, A missile, B flares, RB gun, X swap, Y target, d-pad down gear, left hook, up launch'],
 ];
 const keyList = () => el('dl', { cls: 'keys' }, ...KEYS.flatMap(([k, v]) => [el('dt', {}, k), el('dd', {}, v)]));
 
@@ -29,7 +29,8 @@ export class Ui {
     const s = this.settings, ch = () => this.act.changed(), range = (label: string, min: number, max: number, key: 'sensitivity' | 'volume') => { const i = el('input', { type: 'range', min: String(min), max: String(max), step: '0.05', value: String(s[key]) }); i.oninput = () => { s[key] = Number(i.value); ch(); }; return el('label', {}, label, i); };
     const inv = el('input', { type: 'checkbox', checked: s.invert }); inv.onchange = () => { s.invert = inv.checked; ch(); };
     const q = el('select', {}, ...(['low', 'medium', 'high'] as const).map((v) => el('option', { value: v, selected: v === s.quality }, v[0].toUpperCase() + v.slice(1)))); q.onchange = () => { s.quality = q.value as Settings['quality']; ch(); this.toast('Graphics quality changes the next time you load the page.'); };
-    return el('div', { cls: 'opts' }, range('Mouse speed', 0.3, 2.5, 'sensitivity'), range('Volume', 0, 1, 'volume'), el('label', {}, 'Invert pitch', inv), el('label', {}, 'Graphics', q));
+    const off = el('select', {}, ...(['manual', 'automatic'] as const).map((v) => el('option', { value: v, selected: v === s.takeoff }, v[0].toUpperCase() + v.slice(1)))); off.onchange = () => { s.takeoff = off.value as Settings['takeoff']; ch(); };
+    return el('div', { cls: 'opts' }, el('label', {}, 'Takeoff', off), range('Mouse speed', 0.3, 2.5, 'sensitivity'), range('Volume', 0, 1, 'volume'), el('label', {}, 'Invert pitch', inv), el('label', {}, 'Graphics', q));
   }
 
   menu(show: boolean, onlineAvailable = true): void {

@@ -1,9 +1,10 @@
 /** Everything drawn over the 3D view while flying. */
 import {
-  GUN, HALF, JETS, type JetSnap, MATCH, MISSILES, type MissileType, NO_TARGET, type RosterEntry, TEAM_NAMES, type Team, type Terrain, type Vec3, WORLD_POINTS, add,
+  GUN, HALF, JETS, type JetSnap, MODE, MATCH, MISSILES, type MissileType, NO_TARGET, type RosterEntry, TEAM_NAMES, type Team, type Terrain, type Vec3, WORLD_POINTS, add,
   airDensity, availableG, clamp, dist, forward, leadPoint, len, norm, scale, sub, v3,
 } from '@levelflight/shared';
 import type { Controls } from './controls.ts';
+import { Procedures } from './procedures.ts';
 import type { Frame, Session } from './session.ts';
 import type { Stage } from './view/stage.ts';
 
@@ -15,7 +16,7 @@ export interface FeedLine { text: [string, string][]; until: number }
 export class Hud {
   private c: CanvasRenderingContext2D; private canvas: HTMLCanvasElement; private map: HTMLCanvasElement; private terrain: Terrain;
   feed: FeedLine[] = []; private hitAt = -9; private hurtAt = -9; private hurtFrom: Vec3 | null = null; private notice: { text: string; sub: string; until: number; colour: string } | null = null;
-  showNet = false; fps = 60;
+  private procedures = new Procedures(); showNet = false; fps = 60;
 
   constructor(canvas: HTMLCanvasElement, map: HTMLCanvasElement, terrain: Terrain) { this.canvas = canvas; this.c = canvas.getContext('2d')!; this.map = map; this.terrain = terrain; }
   hit(t: number): void { this.hitAt = t; }
@@ -25,13 +26,13 @@ export class Hud {
   clear(): void { const d = window.devicePixelRatio || 1; this.c.setTransform(d, 0, 0, d, 0, 0); this.c.clearRect(0, 0, innerWidth, innerHeight); }
   reset(): void { this.feed = []; this.notice = null; this.hitAt = this.hurtAt = -9; this.clear(); }
 
-  private text(s: string, x: number, y: number, size: number, colour = INK, align: CanvasTextAlign = 'left', font = FONT, weight = 400): void {
+  text(s: string, x: number, y: number, size: number, colour = INK, align: CanvasTextAlign = 'left', font = FONT, weight = 400): void {
     const c = this.c; c.font = `${weight} ${size}px ${font}`; c.textAlign = align; c.textBaseline = 'middle'; c.lineJoin = 'round'; c.strokeStyle = 'rgba(8,14,20,0.55)'; c.lineWidth = Math.max(2, size * 0.17); c.strokeText(s, x, y); c.fillStyle = colour; c.fillText(s, x, y);
   }
-  private line(pts: [number, number][], colour: string, w = 1.6, close = false): void {
+  line(pts: [number, number][], colour: string, w = 1.6, close = false): void {
     const c = this.c; c.beginPath(); pts.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); if (close) c.closePath(); c.lineCap = 'round'; c.strokeStyle = 'rgba(8,14,20,0.4)'; c.lineWidth = w + 2; c.stroke(); c.strokeStyle = colour; c.lineWidth = w; c.stroke();
   }
-  private circle(x: number, y: number, r: number, colour: string, w = 1.6, a0 = 0, a1 = Math.PI * 2): void {
+  circle(x: number, y: number, r: number, colour: string, w = 1.6, a0 = 0, a1 = Math.PI * 2): void {
     const c = this.c; c.beginPath(); c.arc(x, y, r, a0, a1); c.strokeStyle = 'rgba(8,14,20,0.4)'; c.lineWidth = w + 2; c.stroke(); c.strokeStyle = colour; c.lineWidth = w; c.stroke();
   }
   private bar(x: number, y: number, w: number, h: number, v: number, colour: string): void { const c = this.c; c.fillStyle = PLATE; c.fillRect(x, y, w, h); c.fillStyle = colour; c.fillRect(x, y, w * clamp(v, 0, 1), h); }
@@ -43,7 +44,7 @@ export class Hud {
     this.top(f, W, u, team); this.drawFeed(W, u, now);
     const me = f.me, self = f.self;
     if (me?.alive && mine) {
-      const spec = JETS[mine.type], speed = len(me.vel);
+      const spec = JETS[mine.type], speed = len(me.vel), flying = me.mode === MODE.air, slow = flying && availableG(spec, speed, airDensity(me.pos.y), me.gear) < (me.gear > 0 ? 1.25 : 1.7);
       this.others(f, me, stage, roster, team, ctl, u, W, H); this.target(f, me, stage, roster, ctl, u, W, H);
 
       // Nose marker and the point the player is steering for.
@@ -54,10 +55,10 @@ export class Hud {
 
       // Speed left, height right
       const cy = H * 0.5, lx = W * 0.5 - Math.min(W * 0.27, 390 * u), rx = W - lx, alt = me.pos.y, ground = Math.max(0, this.terrain.height(me.pos.x, me.pos.z));
-      this.text(String(Math.round(speed * 3.6)), lx, cy, 30 * u, speed < spec.stallSpeed * 1.35 && !me.launching ? RED : INK, 'right', NUM, 700); this.text('km/h', lx + 8 * u, cy + 5 * u, 13 * u, DIM);
+      this.text(String(Math.round(speed * 3.6)), lx, cy, 30 * u, slow ? RED : INK, 'right', NUM, 700); this.text('km/h', lx + 8 * u, cy + 5 * u, 13 * u, DIM);
       this.text(String(Math.round(alt)), rx, cy, 30 * u, INK, 'left', NUM, 700); this.text('m', rx + c.measureText(String(Math.round(alt))).width * 1 + 8 * u, cy + 5 * u, 13 * u, DIM);
       this.text(`${me.g.toFixed(1)} g`, lx, cy + 30 * u, 15 * u, me.g > spec.maxG * 0.92 ? YELLOW : DIM, 'right', NUM);
-      if (alt - ground < 400) this.text(`${Math.round(alt - ground)} above ground`, rx, cy + 30 * u, 13 * u, alt - ground < 90 ? YELLOW : DIM);
+      if (flying && alt - ground < 400) this.text(`${Math.round(alt - ground)} above ground`, rx, cy + 30 * u, 13 * u, alt - ground < 90 ? YELLOW : DIM);
       // Throttle
       const tw = 92 * u, tx = lx - tw + 34 * u, ty = cy - 32 * u; this.bar(tx, ty, tw, 5 * u, Math.min(1, me.engine), INK); if (me.engine > 1.02) { c.fillStyle = YELLOW; c.fillRect(tx, ty, tw * (me.engine - 1), 5 * u); this.text('Afterburner', tx, ty - 12 * u, 12 * u, YELLOW); } else this.text(`Throttle ${Math.round(ctl.throttle * 100)}%`, tx, ty - 12 * u, 12 * u, DIM);
 
@@ -65,12 +66,13 @@ export class Hud {
 
       // Warnings, most urgent first
       const vy = me.vel.y, room = alt - Math.max(ground, this.terrain.surface(me.pos.x + me.vel.x * 2.4, me.pos.z + me.vel.z * 2.4)) + vy * 2.4;
-      let warn = ''; if (self.outFor > 0) warn = `Turn back. Leaving the combat area in ${Math.ceil(MATCH.outLimit - self.outFor)}`; else if (!me.launching && room < 30 && vy < 6) warn = 'Pull up'; else if (!me.launching && availableG(spec, speed, airDensity(alt)) < 1.7) warn = 'Too slow. Lower the nose';
-      if (warn) this.text(warn, W / 2, H * 0.68, 24 * u, RED, 'center', FONT, 700); else if (self.repairing && (me.health < 1 || self.flares < spec.flares || self.ammo[0] < spec.heatMissiles || self.ammo[1] < spec.radarMissiles)) this.text('Repairing and rearming', W / 2, H * 0.68, 17 * u, FRIEND, 'center');
+      let warn = ''; if (self.outFor > 0) warn = `Turn back. Leaving the combat area in ${Math.ceil(MATCH.outLimit - self.outFor)}`; else if (flying && me.gear < 1 && room < 30 && vy < 6) warn = 'Pull up'; else if (slow) warn = me.gear > 0 ? 'Too slow. Add throttle' : 'Too slow. Lower the nose';
+      if (warn) this.text(warn, W / 2, H * 0.68, 24 * u, RED, 'center', FONT, 700); else if (flying && self.repairing && (me.health < 1 || self.flares < spec.flares || self.ammo[0] < spec.heatMissiles || self.ammo[1] < spec.radarMissiles)) this.text('Repairing and rearming', W / 2, H * 0.68, 17 * u, FRIEND, 'center');
+      this.procedures.draw(this, me, self, mine.type, team, stage, ctl, u, W, H, !!warn || f.snap.missiles.some((m) => m.target === me.id));
       const hurt = clamp(1 - (now - this.hurtAt) / 0.7, 0, 1), low = me.health < 0.3 ? 0.25 + 0.12 * Math.sin(now * 5) : 0;
       if (hurt + low > 0) { const g = c.createRadialGradient(W / 2, H / 2, H * 0.42, W / 2, H / 2, H * 0.95); g.addColorStop(0, 'rgba(190,20,5,0)'); g.addColorStop(1, `rgba(190,20,5,${Math.min(0.7, hurt * 0.6 + low)})`); c.fillStyle = g; c.fillRect(0, 0, W, H); }
       if (hurt > 0 && this.hurtFrom) this.arrow(stage, me.pos, this.hurtFrom, W, H, 120 * u, RED, 11 * u);
-    } else if (!self.alive && f.snap.phase === 'live') this.text(self.respawnIn > 0.1 ? `Back in the air in ${Math.ceil(self.respawnIn)}` : 'Launching', W / 2, H * 0.62, 20 * u, INK, 'center');
+    } else if (!self.alive && f.snap.phase === 'live') this.text(self.respawnIn > 0.1 ? `Next jet in ${Math.ceil(self.respawnIn)}` : 'Getting your jet ready', W / 2, H * 0.62, 20 * u, INK, 'center');
 
     if (this.notice && now < this.notice.until) { const a = clamp((this.notice.until - now) * 2.5, 0, 1); c.globalAlpha = a; this.text(this.notice.text, W / 2, H * 0.24, 30 * u, this.notice.colour, 'center', FONT, 700); if (this.notice.sub) this.text(this.notice.sub, W / 2, H * 0.24 + 31 * u, 16 * u, DIM, 'center'); c.globalAlpha = 1; }
     if (this.showNet) this.text(`${Math.round(this.fps)} fps${session.ping !== null ? `   ${Math.round(session.ping)} ms` : ''}`, 14, H - 14, 12, DIM);
@@ -89,7 +91,7 @@ export class Hud {
   }
 
   /** Arrow around the middle of the screen pointing at something out of view. */
-  private arrow(stage: Stage, from: Vec3, at: Vec3, W: number, H: number, r: number, colour: string, size: number): void {
+  arrow(stage: Stage, from: Vec3, at: Vec3, W: number, H: number, r: number, colour: string, size: number): void {
     const p = stage.project(at); let dx = p.x - W / 2, dy = p.y - H / 2; if (!p.front) { dx = -dx; dy = -dy; } if (dist(from, at) < 1) return;
     const a = Math.atan2(dy, dx), x = W / 2 + Math.cos(a) * r, y = H / 2 + Math.sin(a) * r, c = this.c; c.save(); c.translate(x, y); c.rotate(a); c.beginPath(); c.moveTo(size, 0); c.lineTo(-size * 0.6, -size * 0.75); c.lineTo(-size * 0.2, 0); c.lineTo(-size * 0.6, size * 0.75); c.closePath(); c.fillStyle = colour; c.strokeStyle = 'rgba(8,14,20,0.55)'; c.lineWidth = 3; c.stroke(); c.fill(); c.restore();
   }

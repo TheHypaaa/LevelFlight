@@ -1,6 +1,6 @@
 /** Smoke, fire, tracers, vapour and explosions, all built from puffs. */
 import type { Scene } from '@babylonjs/core/scene';
-import { type JetSnap, type MissileSnap, type Vec3, GUN, add, addScaled, forward, len, right, rotate, scale, up, v3 } from '@levelflight/shared';
+import { type JetSnap, type MissileSnap, type Vec3, GEAR_HEIGHT, GUN, MODE, add, addScaled, forward, len, right, rotate, scale, up, v3 } from '@levelflight/shared';
 import { PuffSystem } from './puffs.ts';
 
 const rnd = (s: number) => (Math.random() - 0.5) * 2 * s;
@@ -52,7 +52,7 @@ export class Effects {
     // Wingtip vapour in hard turns.
     for (const k of [1, -1]) {
       const key = `${j.id}${k}`, tip = add(j.pos, rotate(j.rot, v3(span * k, 0.1, -3.2)));
-      if (j.g > 5.2 && !j.launching) {
+      if (j.g > 5.2 && j.mode === MODE.air) {
         const last = this.lastTip.get(key);
         if (last) this.streak(last, tip, 0.35, 1.5, { r: 0.95, g: 0.97, b: 1, a: Math.min(0.5, (j.g - 5) * 0.16) }, 0.5);
         this.lastTip.set(key, tip);
@@ -99,6 +99,16 @@ export class Effects {
       }
     }
     for (const id of this.lastMissile.keys()) if (!seen.has(id)) this.lastMissile.delete(id);
+  }
+
+  /** Catapult steam drifting off the track. */
+  steam(p: Vec3, strength: number, v: Vec3): void {
+    if (Math.random() > strength) return;
+    this.smoke.add({ ...p, vx: v.x + rnd(1.5), vy: 1.5 + Math.random() * 2, vz: v.z + rnd(1.5), drag: 0.8, size: 0.7, grow: 2.6, life: 1.4 + Math.random(), r: 0.95, g: 0.97, b: 1, a: 0.3, ragged: 0.8, lit: 0.5 });
+  }
+  /** Tyre smoke. */
+  touchdown(j: JetSnap): void {
+    for (const x of [-1.6, 1.6]) for (let i = 0; i < 7; i++) { const p = add(j.pos, rotate(j.rot, v3(x + rnd(0.3), 0.3 - GEAR_HEIGHT, -1.4 - i * 0.7))); this.smoke.add({ ...p, vx: j.vel.x * 0.25 + rnd(2), vy: 1 + Math.random() * 1.5, vz: j.vel.z * 0.25 + rnd(2), drag: 1.5, size: 0.7, grow: 3, life: 1.1 + Math.random() * 0.6, r: 0.75, g: 0.76, b: 0.78, a: 0.45, ragged: 0.8, lit: 0.5 }); }
   }
 
   flare(j: JetSnap): void {

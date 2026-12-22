@@ -1,0 +1,90 @@
+/** Takeoff and landing help drawn over the view: the next step, lever positions, and the way in to land. */
+import {
+  APPROACHES, type Approach, type Guide, JETS, type JetId, type JetSnap, MODE, type SelfState, type Team, type Vec3, add, approachSpeed, clamp, footing, glidePoint, len, norm, pickApproach, qAxis, rotate, rotateSpeed, scale, v3,
+} from '@levelflight/shared';
+import { type Controls, KEY_LABELS } from './controls.ts';
+import type { Hud } from './hud.ts';
+import type { Stage } from './view/stage.ts';
+
+const INK = '#eaf4fb', DIM = 'rgba(234,244,251,0.62)', YELLOW = '#f8c927', RED = '#ff5a43', GREEN = '#7df0a0';
+const NUM = '"B612 Mono", monospace', FONT = '"B612", "Segoe UI", sans-serif', kmh = (v: number): number => Math.round((v * 3.6) / 10) * 10;
+
+export class Procedures {
+  /** Since when the jet has been leaving or arriving, so the advice fits. */
+  private arriving = false; private departing = true; private wasDown = true;
+
+  private follow(me: JetSnap): void {
+    const down = me.mode !== MODE.air;
+    if (down && !this.wasDown) this.arriving = true;
+    if (down) this.departing = true; else { if (this.wasDown) this.arriving = false; if (me.gear === 0) this.departing = false; }
+    if (down && len(me.vel) < 2) this.arriving = false;
+    this.wasDown = down;
+  }
+  /** The next thing to do, or null while there is nothing special. */
+  private step(me: JetSnap, self: SelfState, type: JetId, way: { approach: Approach; guide: Guide } | null): { text: string; sub?: string; colour?: string } | null {
+    const spec = JETS[type], speed = len(me.vel), K = KEY_LABELS, full = me.engine >= 0.95;
+    switch (me.mode) {
+      case MODE.catapult: return full ? { text: `Press ${K.launch} to launch` } : { text: 'Full throttle', sub: `Hold ${K.throttleUp}` };
+      case MODE.stroke: return null;
+      case MODE.tow: return { text: 'The crew is moving you to the catapult' };
+      case MODE.trap: return speed > 1 ? { text: `Caught wire ${me.wire}`, colour: GREEN } : { text: `Press ${K.launch} to go back to the catapult`, sub: self.repairing ? 'Repairing and rearming' : '' };
+      case MODE.roll: {
+        const deck = footing(me.pos)?.kind === 'deck';
+        if (deck) return speed > 15 ? { text: 'Missed the wires. Full throttle and climb', colour: RED } : { text: `Press ${K.launch} to go to the catapult`, sub: self.repairing ? 'Repairing and rearming' : '' };
+        if (this.arriving) return { text: 'Throttle off and brake', sub: `Hold ${K.throttleDown}` };
+        if (speed < 8 && !full) return { text: 'Full throttle for takeoff', sub: self.repairing && me.health < 1 ? `Repairing first, or hold ${K.throttleUp} to go now` : `Hold ${K.throttleUp}` };
+        return speed < rotateSpeed(spec) ? { text: `Raise the nose at ${kmh(rotateSpeed(spec))} km/h` } : { text: 'Raise the nose', colour: YELLOW };
+      }
+    }
+    if (this.departing) return me.gear === 1 && me.vel.y > 1 ? { text: `Raise the gear with ${K.gear}` } : null;
+    if (me.gear > 0 && speed > 165) return { text: 'Slow down for the gear', sub: `${K.gear} raises it again`, colour: YELLOW };
+    if (me.gear > 0 && way?.approach.kind === 'carrier' && !me.hook && way.guide.left > 0) return { text: `Lower the hook with ${K.hook}`, colour: YELLOW };
+    if (me.gear === 0 && way && way.guide.left > 600 && way.guide.left < 5500 && way.guide.high < 500 && (me.health < 0.5 || self.ammo[0] + self.ammo[1] === 0)) return { text: `Land to repair and rearm. ${K.gear} lowers the gear` };
+    return null;
+  }
+
+  draw(hud: Hud, me: JetSnap, self: SelfState, type: JetId, team: Team, stage: Stage, ctl: Controls, u: number, W: number, H: number, busy: boolean): void {
+    this.follow(me); const flying = me.mode === MODE.air, way = flying ? pickApproach(team, me.pos, me.vel) : null, landing = flying && me.gear > 0 && !this.departing;
+    const s = busy ? null : this.step(me, self, type, way);
+    if (s) { hud.text(s.text, W / 2, H * 0.34, 22 * u, s.colour ?? INK, 'center', FONT, 700); if (s.sub) hud.text(s.sub, W / 2, H * 0.34 + 25 * u, 15 * u, INK, 'center'); }
+
+    // Levers, under the speed
+    const lx = W * 0.5 - Math.min(W * 0.27, 390 * u), y = H * 0.5 + 54 * u, moving = me.gear > 0 && me.gear < 1;
+    hud.text(moving ? 'Gear moving' : me.gear ? 'Gear down' : 'Gear up', lx, y, 13 * u, moving ? YELLOW : me.gear ? GREEN : DIM, 'right');
+    if (me.hook || ctl.hook) hud.text('Hook down', lx, y + 19 * u, 13 * u, GREEN, 'right');
+    if (!landing) return;
+
+    // Where the jet is really going; the nose points higher than that on the way in.
+    const path = stage.project(add(me.pos, scale(norm(me.vel), 1400)));
+    if (path.front) { const r = 7 * u; hud.circle(path.x, path.y, r, GREEN, 2); hud.line([[path.x - r * 2.4, path.y], [path.x - r, path.y]], GREEN, 2); hud.line([[path.x + r, path.y], [path.x + r * 2.4, path.y]], GREEN, 2); hud.line([[path.x, path.y - r], [path.x, path.y - r * 1.9]], GREEN, 2); }
+    if (way && way.guide.left > 0) this.wayIn(hud, way.approach, way.guide, len(me.vel), approachSpeed(JETS[type]), stage, u, lx, H);
+    else if (!way) this.nearest(hud, me.pos, team, stage, u, W, H);
+  }
+
+  private wayIn(hud: Hud, a: Approach, g: Guide, speed: number, want: number, stage: Stage, u: number, lx: number, H: number): void {
+    const q = qAxis(v3(0, 1, 0), a.heading), corner = (left: number, x: number, y: number) => stage.project(add(glidePoint(a, left), rotate(q, v3(x, y, 0))));
+    // Gates along the glide path, closest first.
+    for (let i = 1, left = Math.floor((g.left - 60) / 300) * 300; i <= 5 && left >= 300; i++, left -= 300) {
+      const w = 16 + left * 0.012, h = w * 0.55, pts = [[-w, -h], [w, -h], [w, h], [-w, h]].map(([x, y]) => corner(left, x, y)); if (pts.some((p) => !p.front)) continue;
+      hud.line(pts.map((p) => [p.x, p.y]), `rgba(125,240,160,${0.95 - i * 0.14})`, 1.8, true);
+    }
+    const aim = stage.project(a.aim); if (aim.front) { const r = 6 * u; hud.line([[aim.x - r, aim.y], [aim.x, aim.y - r], [aim.x + r, aim.y], [aim.x, aim.y + r]], GREEN, 2, true); }
+
+    // Landing light: amber ball against the green row, and a line for left and right.
+    const x = lx - 34 * u, y = H * 0.5 + 162 * u, R = 34 * u, v = clamp(g.highAngle / 0.03, -1, 1), h = clamp(g.acrossAngle / 0.06, -1, 1), low = v < -0.6;
+    hud.line([[x - R * 1.35, y], [x - R * 0.45, y]], GREEN, 4); hud.line([[x + R * 0.45, y], [x + R * 1.35, y]], GREEN, 4); hud.circle(x, y - v * R, 6 * u, low ? RED : YELLOW, 5 * u);
+    hud.line([[x - h * R * 1.35, y + R * 1.25], [x - h * R * 1.35, y + R * 1.6]], Math.abs(h) > 0.35 ? YELLOW : GREEN, 3); hud.line([[x, y + R * 1.32], [x, y + R * 1.52]], DIM, 1.5);
+    const tip = low ? 'Too low' : v > 0.6 ? 'Too high' : h > 0.35 ? 'Go left' : h < -0.35 ? 'Go right' : 'On the path';
+    hud.text(tip, x, y + R * 2.05, 14 * u, tip === 'On the path' ? GREEN : low ? RED : YELLOW, 'center');
+    const fast = speed > want * 1.2, slow = speed < want * 0.93;
+    hud.text(fast ? `Slow to ${kmh(want)}` : slow ? 'Too slow' : 'Good speed', x, y + R * 2.05 + 19 * u, 14 * u, fast ? YELLOW : slow ? RED : GREEN, 'center');
+    hud.text(g.left > 1000 ? `${(g.left / 1000).toFixed(1)} km` : `${Math.round(g.left / 10) * 10} m`, x, y - R * 1.7, 14 * u, INK, 'center', NUM);
+  }
+  /** Gear down but not lined up: point at the start of the closest way in. */
+  private nearest(hud: Hud, from: Vec3, team: Team, stage: Stage, u: number, W: number, H: number): void {
+    let best = Infinity, at: Vec3 | null = null; for (const a of APPROACHES) { if (a.team !== team) continue; const p = glidePoint(a, 1800), d = Math.hypot(p.x - from.x, p.z - from.z); if (d < best) { best = d; at = p; } }
+    if (!at) return; const p = stage.project(at), r = 9 * u;
+    if (p.front && p.x > 30 && p.x < W - 30 && p.y > 30 && p.y < H - 30) { hud.circle(p.x, p.y, r, GREEN, 2); hud.text(`Start of approach, ${(best / 1000).toFixed(1)} km`, p.x, p.y - r - 12 * u, 13 * u, GREEN, 'center'); }
+    else hud.arrow(stage, from, at, W, H, Math.min(W, H) * 0.3, GREEN, 12 * u);
+  }
+}

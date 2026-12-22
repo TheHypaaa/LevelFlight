@@ -44,12 +44,26 @@ Everyone opens `http://<that computer's address>:2567`. The match code, shown wh
 | T | Next target |
 | A / D, Q / E | Roll, rudder |
 | Arrow keys | Fly by stick instead of mouse |
+| G | Landing gear up or down |
+| H | Tail hook, for landing on the carrier |
+| L | Fire the catapult. After stopping on deck, go back to it |
 | V, C | Nose camera, look back |
 | Tab, Esc | Scores, pause |
 
-Gamepads work too: left stick flies, triggers are throttle and brake, A fires a missile, B drops flares, RB is the gun, X swaps weapon and Y changes target.
+Gamepads work too: left stick flies, triggers are throttle and brake, A fires a missile, B drops flares, RB is the gun, X swaps weapon and Y changes target. On the d-pad, down is the gear, left is the hook and up fires the catapult.
 
-Flares fool most heat seekers and some radar missiles, but only when the missile is within about 2 km. Hills between you and a missile break its lock. Flying low past your own carrier or runway repairs and rearms the jet.
+Flares fool most heat seekers and some radar missiles, but only when the missile is within about 2 km. Hills between you and a missile break its lock. Flying low past your own carrier or runway repairs and rearms the jet slowly. Landing there does it in seconds.
+
+### Taking off and landing
+
+The game shows each step as you go. **Settings > Takeoff** can fly the takeoff for you.
+
+- **Carrier takeoff.** You start on the catapult. Hold W for full throttle, press L, then raise the gear with G.
+- **Runway takeoff.** Hold W, steer with A and D, raise the nose at about 240 km/h, then raise the gear.
+- **Landing.** Lower the gear with G at least a kilometre out, and the hook with H for the carrier. Hold about 270 km/h and fly through the green frames. With the gear down, the jet goes where the circle points. On the runway, hold S to brake. On the carrier, a wire stops you; if you miss them all, go to full throttle and climb.
+- **After a carrier landing.** Press L and the crew moves you back to the catapult.
+
+Coming down with the gear up, too fast or tilted wrecks the jet.
 
 ## How it is put together
 
@@ -61,6 +75,7 @@ Flares fool most heat seekers and some radar missiles, but only when the missile
 
 The browser sends only stick and trigger input. It flies its own jet ahead with the same flight model and corrects itself when the server answers. Other jets are shown a moment in the past so they move smoothly, and the server allows for that delay when it judges gun hits.
 
+- Runways, decks, catapults, wires and glide paths are in `shared/src/deck.ts`. The rolling, launch and arrest physics are in `shared/src/flight.ts`.
 - Tune a jet in `shared/src/jets.ts` and weapons in `shared/src/combat.ts`.
 - To change a jet's model, put a GLB in `client/public/models` and list it in `MODEL_FILES` in `client/src/view/jets.ts`. A jet without a file uses a simple shape made in code.
 

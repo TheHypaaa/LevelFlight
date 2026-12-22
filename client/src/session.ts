@@ -90,7 +90,7 @@ export class NetSession implements Session {
     const a = this.before, b = this.predictor.state, t = this.owed, o = this.predictor.offset;
     let me = snap.jets.find((j) => j.id === this.myId);
     if (me && self.alive) {
-      me = { ...me, alive: true, pos: add(lerp3(a.pos, b.pos, t), o), rot: slerp(a.rot, b.rot, t), vel: b.vel, engine: b.engine, g: b.g, launching: b.launch > 0 };
+      me = { ...me, alive: true, pos: add(lerp3(a.pos, b.pos, t), o), rot: slerp(a.rot, b.rot, t), vel: b.vel, engine: b.engine, g: b.g, mode: b.mode, gear: b.gear, hook: b.hook, wire: b.wire };
       snap.jets = snap.jets.map((j) => (j.id === this.myId ? me! : j));
     }
     return { snap, self: { ...self, flight: b }, me };

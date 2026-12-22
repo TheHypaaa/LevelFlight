@@ -3,6 +3,7 @@ export * from './jets.ts';
 export * from './flight.ts';
 export * from './terrain.ts';
 export * from './map.ts';
+export * from './deck.ts';
 export * from './combat.ts';
 export * from './world.ts';
 export * from './protocol.ts';
