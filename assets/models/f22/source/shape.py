@@ -183,6 +183,21 @@ def nacelle(x, v):
     return x, y, z
 
 
+def belly_z(x, y):
+    """Height of the lower skin at (x, y)."""
+    lo, hi = 0.0, 1.0
+    for _ in range(40):
+        m = (lo + hi) / 2
+        lo, hi = (m, hi) if nacelle(x, m)[1] < y else (lo, m)
+    return nacelle(x, (lo + hi) / 2)[2]
+
+
+# Landing gear. The main leg swings aft about a skewed trunnion that also tilts the wheel,
+# so the stowed tyre fits between the belly skin and the upper skin.
+MAIN_DOOR = [(11.00, 1.40), (11.27, 1.06), (13.00, 1.06), (13.25, 1.40), (13.25, 1.85), (13.05, 2.02), (11.20, 2.02), (11.00, 1.85)]
+MAIN_PIVOT, MAIN_AXIS, MAIN_SWING = (11.367, 1.428, -.296), (.4076, 1.0, -.2379), 94.5
+NOSE_PIVOT, NOSE_SWING = (5.58, 0, -.42), 88.0
+
 # ---------------------------------------------------------------- tails
 FIN = dict(root_le=12.99, root_te=16.86, tip_le=14.36, tip_te=15.66, z0=.36, z1=3.11, y0=1.42, y1=2.98)
 

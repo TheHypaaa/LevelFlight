@@ -3,11 +3,13 @@
 Original procedural model. Shape measured from public-domain US Navy orthographic views on DVIDS
 (images 9081649, 9081653, 9081638, 9081672, 9081641) and scaled to the published 18.92 m length and 13.56 m span.
 
+The game loads the files from `client/public/models/`.
+
 | File | Use | Triangles | Draw calls |
 |---|---|---|---|
-| `f22.glb` | player and nearby jets, 2K textures | 79,888 | 97 |
-| `f22_raptor_lod1.glb` | medium distance, 1K textures | 15,115 | 36 |
-| `f22_raptor_lod2.glb` | far distance, 1K textures | 2,888 | 4 |
+| `f22.glb` | player and nearby jets, 2K textures | 79,980 | 103 |
+| `f22_raptor_lod1.glb` | medium distance, 1K textures | 15,122 | 36 |
+| `f22_raptor_lod2.glb` | far distance, 1K textures | 2,887 | 4 |
 
 Units are metres, Y up, nose toward +Z, left wing +X. The origin is on the fuselage waterline 11.3 m aft of the nose
 (centre of gravity). With gear down the wheels touch the ground at about y = -1.98.
@@ -26,7 +28,8 @@ Limits are in the glTF node `extras`. Positive angles:
 
 Clips: `Gear`, `MainBay`, `SideBay`, `Canopy`. Each runs from closed/up to open/down. In Babylon.js, open with
 `group.start(false, 1, group.from, group.to)` and close with `group.start(false, -1, group.from, group.to)`; keep from/to in that order.
-The file rests with gear up and everything closed. Stowed gear is scaled to 0.001, so use the clip, not visibility alone.
+The file rests with gear up and everything closed. The `Gear` clip opens the doors first (0 to 1 s), then swings the legs.
+The stowed gear sits inside the hull at full size, so you can disable the `Gear_*` meshes in flight to save draw calls.
 Other nodes: `gear`, `canopy`, `Wheel_*`, `AIM120_1..6`, `AIM9X_L/R`, `Exhaust_L/R`, `PilotEye`, `Pilot`, `Cockpit`.
 Disable the missile nodes while the bays are closed to save draw calls. The `EngineGlow` material is the afterburner ring.
 LOD1 keeps the control surfaces and nozzles. LOD2 is static.
@@ -37,5 +40,7 @@ From `source/` (also writes a 4K-texture version and an editable `.blend`, which
 
     pip install bpy numpy pillow
     python build_f22.py f22.blend && python paint.py && python finish.py f22.blend out --ao
+
+`python check_gear.py out/f22_raptor.blend` fails if any gear part touches a door or the airframe during the clip.
 
 `shape.py` holds the outer shape, `build_f22.py` the parts, `paint.py` the textures, `finish.py` materials, baking, clips and export.

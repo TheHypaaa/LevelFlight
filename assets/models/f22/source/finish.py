@@ -155,22 +155,43 @@ sc.render.fps = 24
 bpy.context.preferences.edit.keyframe_new_interpolation_type = 'BEZIER'
 
 
-def key(name, clip, rot=None, scale=None):
-    """rot: [(second, degrees about local X)], scale: [(second, uniform)]"""
+def key(name, clip, rot):
+    """rot: [(second, degrees about local X)]"""
     o = bpy.data.objects[name]
-    for t, a in rot or []:
+    for t, a in rot:
         o.rotation_euler.x = math.radians(a); o.keyframe_insert('rotation_euler', frame=t * 24)
-    for t, s in scale or []:
-        o.scale = (s,) * 3; o.keyframe_insert('scale', frame=t * 24)
+    stash(o, name, clip)
+    o.rotation_euler.x = math.radians(rot[0][1])
+
+
+def track(name, clip, t0, t1, samples):
+    """Evenly spaced samples between two times: angles about local X, or quaternions."""
+    o = bpy.data.objects[name]
+    quat = isinstance(samples[0], list)
+    path = 'rotation_quaternion' if quat else 'rotation_euler'
+    if quat:
+        o.rotation_mode = 'QUATERNION'
+    bpy.context.preferences.edit.keyframe_new_interpolation_type = 'LINEAR'
+
+    def pose(v):
+        if quat:
+            o.rotation_quaternion = v
+        else:
+            o.rotation_euler.x = math.radians(v)
+    for k, v in enumerate(samples):
+        pose(v)
+        o.keyframe_insert(path, frame=(t0 + (t1 - t0) * k / (len(samples) - 1)) * 24)
+    bpy.context.preferences.edit.keyframe_new_interpolation_type = 'BEZIER'
+    stash(o, name, clip)
+    pose(samples[0])
+
+
+def stash(o, name, clip):
     act = o.animation_data.action
     act.name = f'{clip}_{name}'
     tr = o.animation_data.nla_tracks.new(); tr.name = clip
-    tr.strips.new(clip, 0, act).name = clip
+    st = tr.strips.new(clip, int(act.frame_range[0]), act); st.name = clip
     o.animation_data.action = None
-    if rot:
-        o.rotation_euler.x = math.radians(rot[0][1])
-    if scale:
-        o.scale = (scale[0][1],) * 3
 
 
 op = lambda n: RIG[n]['open_deg']
@@ -178,12 +199,13 @@ if '--static' not in sys.argv:
     for T in 'LR':
         key(f'GearDoor_Main_{T}', 'Gear', [(0, 0), (1.0, op(f'GearDoor_Main_{T}'))])
         key(f'GearDoor_Nose_{T}', 'Gear', [(0, 0), (1.0, op(f'GearDoor_Nose_{T}'))])
-        key(f'Gear_Main_{T}', 'Gear', [(.6, op(f'Gear_Main_{T}')), (3.4, 0)], [(0, .001), (.6, .001), (.65, 1)])
         key(f'BayDoor_Outer_{T}', 'MainBay', [(0, 0), (.8, op(f'BayDoor_Outer_{T}'))])
         key(f'BayDoor_Inner_{T}', 'MainBay', [(0, 0), (.8, op(f'BayDoor_Inner_{T}'))])
         key(f'SideBayDoor_Upper_{T}', 'SideBay', [(0, 0), (.6, op(f'SideBayDoor_Upper_{T}'))])
         key(f'SideBayDoor_Lower_{T}', 'SideBay', [(0, 0), (.6, op(f'SideBayDoor_Lower_{T}'))])
-    key('Gear_Nose', 'Gear', [(.5, op('Gear_Nose')), (3.0, 0)], [(0, .001), (.5, .001), (.55, 1)])
+    for n in [n for n, q in RIG.items() if 'track' in q]:            # legs and braces move once the doors are open
+        t0, t1 = (1.0, 3.2) if 'Nose' in n else (1.0, 3.6)
+        track(n, 'Gear', t0, t1, RIG[n]['track'])
     key('CanopyFrame', 'Canopy', [(0, 0), (3.5, op('CanopyFrame'))])
 
 bpy.ops.file.pack_all()

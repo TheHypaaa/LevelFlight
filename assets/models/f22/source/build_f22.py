@@ -95,15 +95,14 @@ sidew = lambda c, n: n.y > .4
 sb = lambda z0, z1: [(6.95, z0), (6.95, z1), (10.45, z1), (10.45, z0)]
 sb_top = skinN.cut([(7.06, -.34), (6.95, -.22), (7.06, -.10), (10.34, -.10), (10.45, -.22), (10.34, -.34)], 'xz', sidew)
 sb_bot = skinN.cut([(7.06, -.34), (6.95, -.47), (7.06, -.61), (10.34, -.61), (10.45, -.47), (10.34, -.34)], 'xz', sidew)
-gear_bay = skinN.cut([(11.15, 1.38), (11.45, 1.13), (12.15, 1.13), (12.45, 1.38), (12.45, 1.88), (12.2, 2.06), (11.4, 2.06), (11.15, 1.88)],
-                     'xy', lambda c, n: True)
+gear_bay = skinN.cut(S.MAIN_DOOR, 'xy', lambda c, n: True)
 
 hull = Mesh()
 for s in (skinT, skinF, skinN):
     hull.extend(s.rest())
 
 # bays
-hull.extend(nose_bay.cavity(lambda p: (p[0], p[1] * .92, -.18), 'Bay'))
+hull.extend(nose_bay.cavity(lambda p: (p[0], p[1] * .94, .07), 'Bay'))
 bay = Panel(bay_in.v + bay_out.v, bay_in.n + bay_out.n,
             bay_in.f + [tuple(i + len(bay_in.v) for i in q) for q in bay_out.f], bay_in.uv + bay_out.uv, bay_in.m + bay_out.m)
 bay.edge = [(a, b) for a, b in bay.edge if not (abs(bay.v[a][1] - .36) < 1e-3 and abs(bay.v[b][1] - .36) < 1e-3)]
@@ -112,7 +111,7 @@ sbay = [Panel(q.v, q.n, q.f, q.uv, q.m) for q in (sb_top, sb_bot)]
 for q in sbay:
     q.edge = [(a, b) for a, b in q.edge if not (abs(q.v[a][2] + .34) < 1e-3 and abs(q.v[b][2] + .34) < 1e-3)]
     hull.extend(q.cavity(lambda p: (p[0], 1.16 + (p[1] - 1.16) * .06, p[2] * .9 - .02), 'Bay'))
-hull.extend(gear_bay.cavity(lambda p: (p[0], p[1], .10 - .1 * (p[1] - 1.1)), 'Bay'))
+hull.extend(gear_bay.cavity(lambda p: (p[0], p[1], min(.30, S.top(p[0], p[1]) - .03)), 'Bay'))
 
 det = Mesh()        # structure inside the bays, left half
 for x in ls(7.3, 10.75, 9):
@@ -124,12 +123,12 @@ for x in ls(7.35, 10.1, 7):
     box(det, (x, 1.20, -.36), (.04, .06, .44), 'Bay')
 for k, y in enumerate((.95, 1.0)):
     tube(det, [(7.05, y, -.45), (10.9, y, -.45)], [.014, .014], 'MetalDark' if k else 'Chrome', 6)
-for x in (11.35, 11.65, 11.95, 12.25):
-    box(det, (x, 1.6, .05), (.04, .85, .06), 'Bay')
+for x in (11.2, 11.55, 11.9, 12.25, 12.6, 12.95):
+    box(det, (x, 1.33, .285), (.04, .50, .03), 'Bay')
 for z in (-.2, -.32):
-    tube(det, [(11.2, 1.17, z), (12.4, 1.17, z)], [.012, .012], 'Chrome', 6)
+    tube(det, [(11.35, 1.075, z), (12.0, 1.075, z)], [.012, .012], 'Chrome', 6)
 for x in ls(4.25, 5.6, 5):
-    box(det, (x, .12, -.2), (.035, .3, .05), 'Bay')
+    box(det, (x, .12, .058), (.035, .26, .02), 'Bay')
 hull.extend(det)
 
 # ================================================================= intakes
@@ -234,6 +233,10 @@ def hinge_open(name, axis_pt, axis, mesh, parent, deg, want, extras=None, up=Non
     return o
 
 
+# nose door hinge height, read off the cut panel's outer edge
+_ne = sorted((p[0], p[2]) for p in nose_bay.v if abs(p[1] - .29) < 1e-3)
+nz = lambda x: S.lin(x, [p[0] for p in _ne], [p[1] for p in _ne])
+
 for sd in (1, -1):
     T, s = left_right(sd)
     ob = bay_out.slab(.028, 'Bay')
@@ -242,8 +245,9 @@ for sd in (1, -1):
     hinge_open(f'BayDoor_Inner_{T}', flip((9, .36, -.852), s), (1, 0, 0), side_mesh(ib, s), f'BayDoor_Outer_{T}', 165, (0, 0, 1))
     hinge_open(f'SideBayDoor_Upper_{T}', flip((8.7, 2.09, -.10), s), (1, 0, 0), side_mesh(sb_top.slab(.022, 'Bay'), s), 'Airframe', 100, (0, s, 0))
     hinge_open(f'SideBayDoor_Lower_{T}', flip((8.7, 1.50, -.61), s), (1, 0, 0), side_mesh(sb_bot.slab(.022, 'Bay'), s), 'Airframe', 100, (0, s, 0))
-    hinge_open(f'GearDoor_Main_{T}', flip((11.8, 2.06, S.body_edge_low(11.8) - .10), s), (1, 0, 0), side_mesh(gear_bay.slab(.03, 'Bay'), s), 'gear', 82, (0, s, -.3))
-    hinge_open(f'GearDoor_Nose_{T}', flip((4.9, .29, -.70), s), (1, 0, 0), side_mesh(nose_bay.slab(.025, 'Bay'), s), 'gear', 88, (0, s, -.5))
+    hinge_open(f'GearDoor_Main_{T}', flip((11.2, 2.02, S.belly_z(11.2, 2.02)), s), (1.85, 0, S.belly_z(13.05, 2.02) - S.belly_z(11.2, 2.02)),
+               side_mesh(gear_bay.slab(.03, 'Bay'), s), 'gear', 96, (0, s, -.3))
+    hinge_open(f'GearDoor_Nose_{T}', flip((4.10, .29, nz(4.10)), s), (1.52, 0, nz(5.62) - nz(4.10)), side_mesh(nose_bay.slab(.025, 'Bay'), s), 'gear', 88, (0, s, -.5))
 
 # ================================================================= lifting surfaces
 def foil_panel(P, aa, b0, b1, nb, uv, le=False, bulge=False, mat='Skin', edge='SkinEdge', ends=(True, True), flipref=1):
@@ -587,7 +591,7 @@ def wheel(m, c, r, w, hub, spokes):
     for g_ in (-.18, 0, .18):
         prof += [(w * (g_ - .035), r), (w * (g_ - .025), r - .012), (w * (g_ + .025), r - .012), (w * (g_ + .035), r)]
     prof += [(w * .30, r * .985), (w * .43, r * .93), (w * .5, r * .80), (w * .46, hub + .02), (w * .36, hub)]
-    lathe(m, c, a, prof, 'Tire', 32)
+    lathe(m, c, a, prof, 'Tire', 28)
     for sg in (1, -1):
         lathe(m, c, (0, sg, 0), [(w * .10, .0), (w * .14, .05), (w * .16, hub * .45), (w * .10, hub * .55), (w * .14, hub * .85), (w * .36, hub)][::-1], 'GearWhite', 20)
         for k in range(spokes):
@@ -596,53 +600,107 @@ def wheel(m, c, r, w, hub, spokes):
             tube(m, [p, (p[0], p[1] + sg * .022, p[2])], [.011, .011], 'MetalDark', 6, (sg < 0, sg > 0))
 
 
-GP, AX = (11.75, 1.34, -.40), (11.58, 1.635, -1.51)
+GP, AX = S.MAIN_PIVOT, (11.58, 1.635, -1.51)
+LA = (11.58, 1.465, -1.51)                                   # foot of the leg, inboard of the wheel
+leg = lambda t, dx=0, dy=0: tuple(GP[i] + (LA[i] - GP[i]) * t + (dx, dy, 0)[i] for i in range(3))
 main = Mesh()
-tube(main, [(11.42, 1.36, -.36), (12.08, 1.36, -.36)], [.06, .06], 'GearWhite', 14)
-low_ = (11.60, 1.44, -1.02)
-tube(main, [(11.75, 1.34, -.36), (11.70, 1.37, -.60), low_], [.105, .092, .088], 'GearWhite', 20)
-tube(main, [low_, (11.595, 1.443, -1.05)], [.10, .10], 'MetalDark', 20)
-tube(main, [low_, (11.58, 1.465, -1.42)], [.058, .058], 'Chrome', 18)
-tube(main, [(11.58, 1.465, -1.38), (11.58, 1.465, -1.58)], [.085, .078], 'GearWhite', 16)
+ax = Vector(S.MAIN_AXIS).normalized()
+tube(main, [tuple(Vector(GP) - ax * .17), tuple(Vector(GP) + ax * .17)], [.055, .055], 'MetalDark', 14)
+tube(main, [tuple(Vector(GP) - ax * .11), tuple(Vector(GP) + ax * .11)], [.085, .085], 'GearWhite', 14)
+tube(main, [leg(0), leg(.2), leg(.55)], [.098, .090, .086], 'GearWhite', 14)
+tube(main, [leg(.53), leg(.565)], [.098, .098], 'MetalDark', 18)
+tube(main, [leg(.55), leg(.93)], [.058, .058], 'Chrome', 12)
+tube(main, [leg(.89), leg(1.05)], [.085, .078], 'GearWhite', 12)
 tube(main, [(11.58, 1.42, -1.51), (11.58, 1.60, -1.51)], [.055, .055], 'GearWhite', 14)
-lathe(main, (11.58, 1.515, -1.51), (0, 1, 0), [(0, .06), (0, .19), (.05, .19), (.05, .06)], 'MetalDark', 28)
-for y in (1.405, 1.475):
-    tube(main, [(11.68, y, -.99), (11.87, y + .01, -1.23)], [.020, .017], 'GearWhite', 8)
-    tube(main, [(11.87, y + .01, -1.23), (11.66, y + .02, -1.47)], [.017, .020], 'GearWhite', 8)
-tube(main, [(11.87, 1.39, -1.23), (11.87, 1.51, -1.23)], [.018, .018], 'MetalDark', 8)
-tube(main, [(11.28, 1.36, -.36), (11.55, 1.43, -.93)], [.036, .040], 'GearWhite', 10)
-tube(main, [(12.05, 1.95, -.24), (11.72, 1.47, -.86)], [.030, .036], 'GearWhite', 10)
-tube(main, [(11.76, 1.27, -.45), (11.69, 1.36, -.95), (11.66, 1.42, -1.25), (11.60, 1.50, -1.50)], [.011] * 4, 'Rubber', 6)
-tube(main, [(11.68, 1.27, -.45), (11.60, 1.34, -.95)], [.009] * 2, 'Chrome', 6)
+lathe(main, (11.58, 1.515, -1.51), (0, 1, 0), [(0, .06), (0, .19), (.05, .19), (.05, .06)], 'MetalDark', 20)
+for dy in (-.035, .035):
+    tube(main, [leg(.50, .07, dy), leg(.72, .20, dy)], [.020, .017], 'GearWhite', 8)
+    tube(main, [leg(.72, .20, dy), leg(.94, .06, dy)], [.017, .020], 'GearWhite', 8)
+tube(main, [leg(.72, .20, -.06), leg(.72, .20, .06)], [.018, .018], 'MetalDark', 8)
+tube(main, [leg(.40, 0, -.15), leg(.40, 0, .02)], [.026, .030], 'MetalDark', 10)     # brace lug
+tube(main, [leg(.12, -.08, .05), leg(.50, -.10, .03), leg(.75, -.10, .02), leg(.98, -.07, .02)], [.011] * 4, 'Rubber', 6)
+tube(main, [leg(.12, -.08, -.03), leg(.50, -.095, -.03)], [.009] * 2, 'Chrome', 6)
 mw = Mesh()
 wheel(mw, AX, .47, .28, .235, 9)
 
-NP, NA = (5.58, 0, -.36), (5.42, 0, -1.69)
+NP, NA = S.NOSE_PIVOT, (5.42, 0, -1.69)
 nose = Mesh()
-tube(nose, [(5.58, -.20, -.34), (5.58, .20, -.34)], [.05, .05], 'GearWhite', 14)
+tube(nose, [(5.58, -.21, -.42), (5.58, .21, -.42)], [.05, .05], 'GearWhite', 14)
 nl = (5.49, 0, -1.12)
-tube(nose, [(5.58, 0, -.32), (5.55, 0, -.6), nl], [.085, .072, .070], 'GearWhite', 18)
+tube(nose, [(5.58, 0, -.38), (5.555, 0, -.62), nl], [.085, .072, .070], 'GearWhite', 18)
 tube(nose, [(5.505, 0, -.98), (5.495, 0, -1.10)], [.092, .092], 'MetalDark', 18)
 tube(nose, [nl, (5.46, 0, -1.33)], [.047, .047], 'Chrome', 16)
 box(nose, (5.455, 0, -1.36), (.15, .26, .09), 'GearWhite', .025)
 for sgn in (1, -1):
     tube(nose, [(5.455, sgn * .125, -1.34), (5.42, sgn * .125, -1.69)], [.036, .040], 'GearWhite', 10)
-    tube(nose, [(5.02, sgn * .13, -.30), (5.50, sgn * .05, -.92)], [.026, .026], 'GearWhite', 8)
     tube(nose, [(5.40, sgn * .115, -.985), (5.355, sgn * .115, -.99)], [.066, .074], 'MetalDark', 18, (True, False))
     lathe(nose, (5.352, sgn * .115, -.99), (-1, 0, 0), [(-.02, .070), (.004, .045), (.010, 0)], 'LandingLight', 18)
     tube(nose, [(5.56, sgn * .035, -1.06), (5.68, sgn * .025, -1.21)], [.016, .014], 'GearWhite', 8)
     tube(nose, [(5.68, sgn * .025, -1.21), (5.50, sgn * .035, -1.35)], [.014, .016], 'GearWhite', 8)
 tube(nose, [(5.42, -.16, -1.69), (5.42, .16, -1.69)], [.030, .030], 'MetalDark', 12)
-tube(nose, [(5.62, .055, -.42), (5.59, .08, -.95), (5.52, .10, -1.32)], [.010] * 3, 'Rubber', 6)
+tube(nose, [(5.62, .055, -.50), (5.59, .08, -.95), (5.52, .10, -1.32)], [.010] * 3, 'Rubber', 6)
+tube(nose, [(5.545, -.17, -.72), (5.545, .17, -.72)], [.030, .030], 'MetalDark', 10)    # brace lugs
 nw = Mesh()
 wheel(nw, NA, .295, .19, .145, 6)
 
+STEPS = 30
+EASE = [S.smoothstep(k / STEPS) for k in range(STEPS + 1)]     # 0 stowed .. 1 down
+
+
+def track_leg(name):
+    RIG[name]['stowed_deg'] = RIG[name].pop('open_deg')
+    RIG[name]['track'] = [RIG[name]['stowed_deg'] * (1 - e) for e in EASE]
+
+
+def folding_brace(legname, F, Q, bend, r, ys=(0,)):
+    """Two-link brace from hull point F to leg point Q; the knee folds towards `bend` as the leg retracts."""
+    M = NODES[legname]
+    F_, Q0, bd = B(F), B(Q), Vector((bend[1], bend[0], bend[2]))
+    rots = [(M @ Matrix.Rotation(math.radians(a), 4, 'X') @ M.inverted()) for a in RIG[legname]['track']]
+    qs = [R @ Q0 for R in rots]
+    L = max((q - F_).length for q in qs) / 2 * 1.006
+
+    def knee(q):
+        d = q - F_
+        p = bd - d.normalized() * bd.dot(d.normalized())
+        return F_ + d / 2 + p.normalized() * math.sqrt(max(0, L * L - d.length_squared / 4))
+    K0 = knee(Q0)
+    D = lambda p: (p.y + CG, p.x, p.z)
+    k0 = D(K0)
+    up_, lo_ = Mesh(), Mesh()
+    for y in ys:
+        o = lambda p: (p[0], p[1] + y, p[2])
+        tube(up_, [o(F), o(k0)], [r, r * .9], 'GearWhite', 8)
+        tube(up_, [(k0[0], k0[1] + y - r * 1.3, k0[2]), (k0[0], k0[1] + y + r * 1.3, k0[2])], [r * 1.25] * 2, 'MetalDark', 8)
+        tube(lo_, [o(k0), o(Q)], [r * .8, r * .9], 'GearWhite', 8)
+    for nm, par, at, mesh in (('BraceUpper', 'gear', F, up_), ('BraceLower', legname, Q, lo_)):
+        node(f'{legname}_{nm}_pivot', par, at)
+        build(f'{legname}_{nm}', mesh, f'{legname}_{nm}_pivot')
+    ua, la, prev = [], [], [None, None]
+    for R, q in zip(rots, qs):
+        k = knee(q)
+        a = (K0 - F_).rotation_difference(k - F_)
+        b = R.to_quaternion().inverted() @ (K0 - Q0).rotation_difference(k - q)
+        for i, (v, out) in enumerate(((a, ua), (b, la))):
+            if prev[i] and prev[i].dot(v) < 0:
+                v = -v
+            prev[i] = v
+            out.append(list(v))
+    RIG[f'{legname}_BraceUpper'] = dict(track=ua)
+    RIG[f'{legname}_BraceLower'] = dict(track=la)
+
+
 for sd in (1, -1):
     T, s = left_right(sd)
-    hinge_open(f'Gear_Main_{T}', flip(GP, s), (1, 0, 0), side_mesh(main, s), 'gear', 80, (0, s, 0))
-    node(f'Wheel_Main_{T}_axle', f'Gear_Main_{T}', flip(AX, s), (0, -1, 0))
+    n = f'Gear_Main_{T}'
+    hinge_open(n, flip(GP, s), flip(S.MAIN_AXIS, s), side_mesh(main, s), 'gear', S.MAIN_SWING, (1, 0, .3))
+    track_leg(n)
+    folding_brace(n, flip((12.02, 1.22, .06), s), flip(leg(.40, 0, -.14), s), (0, 0, -1), .028)
+    node(f'Wheel_Main_{T}_axle', n, flip(AX, s), (0, -1, 0))
     build(f'Wheel_Main_{T}', side_mesh(mw, s), f'Wheel_Main_{T}_axle')
-hinge_open('Gear_Nose', NP, (0, -1, 0), nose, 'gear', 100, (-1, 0, 0))
+hinge_open('Gear_Nose', NP, (0, -1, 0), nose, 'gear', S.NOSE_SWING, (-1, 0, 0))
+track_leg('Gear_Nose')
+folding_brace('Gear_Nose', (4.86, 0, -.16), (5.545, 0, -.72), (0, 0, -1), .024, (-.15, .15))
 node('Wheel_Nose_axle', 'Gear_Nose', NA, (0, -1, 0))
 build('Wheel_Nose', nw, 'Wheel_Nose_axle')
 
@@ -702,8 +760,8 @@ for x, z0 in ((6.55, None), (12.3, None)):
     ft.add(*(lambda P: (P, orient(P, [(0, 1, 2, 3), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6)], (x + .12, 0, zt + .05))))(
         [(x, .010, zt - .02), (x + .13, .006, zt + .13), (x + .22, .006, zt + .13), (x + .28, .010, zt - .02),
          (x, -.010, zt - .02), (x + .13, -.006, zt + .13), (x + .22, -.006, zt + .13), (x + .28, -.010, zt - .02)]), 'Skin2')
-blob(ft, (12.9, 0, S.top(12.9, 0) - .01), (.07, .035, .045), 'NavR', 12, 7)
-blob(ft, (11.6, 0, -.885), (.07, .035, .04), 'NavR', 12, 7)
+blob(ft, (12.9, 0, S.top(12.9, 0) - .01), (.07, .035, .045), 'NavR', 8, 5)
+blob(ft, (11.6, 0, -.885), (.07, .035, .04), 'NavR', 8, 5)
 build('Fittings', ft, 'Airframe')
 
 dec = Mesh()
@@ -746,7 +804,7 @@ def flank(x, z, s):
 for s in (1, -1):
     # viewed from the left side the nose is to the left, so text runs aft (+x); from the right it runs forward
     d = 1 if s > 0 else -1
-    decal(lambda u, v: flank(13.25 + d * u, -.38 + v, s), -.34, .34, -.17, .17, STAR, 6, 6, .005, (0, s, 0))
+    decal(lambda u, v: flank(13.98 + d * u, -.36 + v, s), -.34, .34, -.17, .17, STAR, 6, 6, .005, (0, s, 0))
     decal(lambda u, v: flank(6.62 + d * u, -.24 + v, s), -.16, .16, -.16, .16, BADGE, 4, 4, .005, (0, s, 0))
 
     def on_fin(u, v, s=s, d=d):
@@ -787,6 +845,8 @@ build('FormationLights', dec, 'Airframe', 60)
 
 for n, r in RIG.items():
     for kk, vv_ in r.items():
+        if kk == 'track':
+            continue
         bpy.data.objects[n][kk] = vv_
 json.dump(RIG, open('rig.json', 'w'), indent=1)
 
