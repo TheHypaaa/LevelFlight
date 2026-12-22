@@ -23,6 +23,7 @@ import { Effects } from './effects.ts';
 import { Environment, type Quality } from './environment.ts';
 import { JetLibrary, type JetModel, type Motion, SHAPES } from './jets.ts';
 import { FlightDeck } from './flightdeck.ts';
+import { Glass } from './glass.ts';
 import { Structures } from './structures.ts';
 import { SUN_DIR } from './palette.ts';
 import type { Surfaces } from './textures.ts';
@@ -39,6 +40,8 @@ interface JetView { type: JetId; team: Team; model: JetModel; last: Quat | null;
 export class Stage {
   readonly engine: Engine; readonly scene: Scene; readonly camera: FreeCamera;
   readonly effects: Effects; readonly environment: Environment;
+  /** The material behind the menus and the HUD. */
+  readonly glass: Glass;
   private jets = new Map<number, JetView>(); private library: JetLibrary; private structures: Structures; private deck: FlightDeck; private cockpit: Cockpit;
   private missileMaster: Mesh; private missiles = new Map<number, InstancedMesh>();
   private shadow: ShadowGenerator | null = null; private pipeline: DefaultRenderingPipeline;
@@ -66,6 +69,7 @@ export class Stage {
     p.samples = q.msaa; p.fxaaEnabled = true; p.bloomEnabled = q.bloom; p.bloomThreshold = 1.0; p.bloomWeight = 0.38; p.bloomKernel = 72; p.bloomScale = 0.5;
     p.imageProcessing.toneMappingEnabled = true; p.imageProcessing.toneMappingType = ImageProcessingConfiguration.TONEMAPPING_ACES; p.imageProcessing.exposure = 1.7; p.imageProcessing.contrast = 1.12;
     p.imageProcessing.vignetteEnabled = true; p.imageProcessing.vignetteWeight = 1.6; p.imageProcessing.vignetteStretch = 0.4;
+    this.glass = new Glass(s, c); // After the pipeline, so it works on the finished picture
     for (const t of s.textures) t.anisotropicFilteringLevel = Math.min(t.anisotropicFilteringLevel, q.sharp);
     window.addEventListener('resize', () => this.engine.resize());
   }
@@ -141,7 +145,7 @@ export class Stage {
   render(dt: number, focus: Vec3): void {
     this.keepUp(); this.time += dt; const e = this.camera.position;
     this.environment.sun.position.set(focus.x + SUN_DIR.x * 800, focus.y + SUN_DIR.y * 800, focus.z + SUN_DIR.z * 800);
-    this.structures.update(dt); this.environment.update(dt, e); this.effects.update(dt, e); this.scene.render();
+    this.structures.update(dt); this.environment.update(dt, e); this.effects.update(dt, e); this.glass.update(Math.min(0.1, this.engine.getDeltaTime() / 1000)); this.scene.render();
   }
   /** Project a world point to CSS pixels. `front` is false behind the camera. */
   project(p: Vec3): { x: number; y: number; front: boolean } {

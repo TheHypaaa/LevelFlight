@@ -82,10 +82,11 @@ Coming down with the gear up, too fast or tilted wrecks the jet.
 The browser sends only stick and trigger input. It flies its own jet ahead with the same flight model and corrects itself when the server answers. Other jets are shown a moment in the past so they move smoothly, and the server allows for that delay when it judges gun hits.
 
 - Add or change a control in `client/src/bindings.ts`. Key hints, the controls list, touch buttons and lessons read from it.
+- To give a panel the Liquid Glass look, add the class `glass` to its element. `client/src/view/glass.ts` draws the material as the last step of the 3D picture. Keep panel backgrounds see-through and don't put glass on glass.
 - Runways, decks, catapults, wires and glide paths are in `shared/src/deck.ts`. The rolling, launch and arrest physics are in `shared/src/flight.ts`.
 - Tune a jet in `shared/src/jets.ts` and weapons in `shared/src/combat.ts`.
 - To change a jet's model, put a GLB in `client/public/models` and list it in `MODEL_FILES` in `client/src/view/jets.ts`. A jet without a file uses a simple shape made in code.
 
 ## Credits
 
-The F-22 model is original work made for this project. The F-15 is by [MNDV.ecb on OpenGameArt](https://opengameart.org/content/f-15), used under [OGA-BY 3.0](https://static.opengameart.org/OGA-BY-3.0.txt), recoloured and converted to GLB. Ground, rock, runway and building textures are photo scans from [Poly Haven](https://polyhaven.com), CC0. Sounds, the shape of the land, trees, sky and water are generated in code. Fonts: B612 and Big Shoulders Stencil, both under the SIL Open Font License.
+The F-22 model is original work made for this project. The F-15 is by [MNDV.ecb on OpenGameArt](https://opengameart.org/content/f-15), used under [OGA-BY 3.0](https://static.opengameart.org/OGA-BY-3.0.txt), recoloured and converted to GLB. Ground, rock, runway and building textures are photo scans from [Poly Haven](https://polyhaven.com), CC0. Sounds, the shape of the land, trees, sky and water are generated in code. Fonts: Inter, B612 Mono and Big Shoulders Stencil, all under the SIL Open Font License.

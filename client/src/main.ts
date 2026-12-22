@@ -1,5 +1,4 @@
-import '@fontsource/b612/400.css';
-import '@fontsource/b612/700.css';
+import '@fontsource-variable/inter/wght.css';
 import '@fontsource/b612-mono/400.css';
 import '@fontsource/b612-mono/700.css';
 import '@fontsource/big-shoulders-stencil/700.css';
@@ -11,6 +10,7 @@ import {
 import { Controls, type Settings } from './controls.ts';
 import { Hud, nearestThreat } from './hud.ts';
 import { type Frame, LocalSession, NetSession, type Session } from './session.ts';
+import { FRIEND, RED, YELLOW } from './look.ts';
 import { Sound } from './audio.ts';
 import { TouchPad, goFullscreen } from './touch.ts';
 import { Tutorial } from './tutorial.ts';
@@ -56,7 +56,7 @@ function begin(s: Session): void {
   setTimeout(() => { if (session === s && controls.captureFailed && controls.method === 'mouse') ui.toast('Mouse capture is blocked here. Move the cursor away from the middle to steer.', 7000); }, 800);
 }
 function leave(message = ''): void {
-  session?.leave(); session = null; lessons = null; hud.training = false; ui.coach(null); ui.graduate(false); touchPad.show(false); ui.padReset(); frame = null; controls.active = false; controls.release(); ui.pause(false); ui.board(false); ui.menu(true, !soloOnly); hud.reset(); stage.clearJets(); sound.fly(null, 0, null); if (message) ui.toast(message, 6000);
+  session?.leave(); session = null; lessons = null; hud.training = false; ui.coach(null); ui.graduate(false); touchPad.show(false); ui.padReset(); frame = null; controls.active = false; controls.release(); ui.pause(false); ui.board(false); ui.menu(true, !soloOnly); hud.reset(); stage.glass.overlay = []; stage.clearJets(); sound.fly(null, 0, null); if (message) ui.toast(message, 6000);
 }
 function setPaused(on: boolean): void {
   if (!session || paused === on) return; paused = on; controls.active = !on; if (session instanceof LocalSession) session.paused = on;
@@ -67,7 +67,7 @@ controls.onEscape = () => setPaused(true);
 const WEAPON: Record<string, string> = { gun: 'gun', heat: 'heat seeker', radar: 'radar missile', ground: 'forced down', bounds: 'chased out' };
 const MISHAP: Record<Mishap, string> = { gear: 'The landing gear was not down', sink: 'You came down too fast', attitude: 'The wings or nose were not level' };
 function onEvent(e: GameEvent, s: Session, f: Frame): void {
-  const who = (id: number): RosterEntry | undefined => s.roster.find((r) => r.id === id), myTeam = who(s.myId)?.team ?? 0, col = (r?: RosterEntry) => (r?.id === s.myId ? '#f8c927' : r?.team === myTeam ? '#7cc4ff' : '#ff7a66');
+  const who = (id: number): RosterEntry | undefined => s.roster.find((r) => r.id === id), myTeam = who(s.myId)?.team ?? 0, col = (r?: RosterEntry) => (r?.id === s.myId ? YELLOW : r?.team === myTeam ? FRIEND : RED);
   const eye = stage.camera.position, away = (p: Vec3) => dist(p, eye), jet = (id: number) => f.snap.jets.find((j) => j.id === id);
   switch (e.t) {
     case 'boom': stage.effects.boom(e.kind, e.pos, eye); if (e.kind !== 'bullet') sound.boom(away(e.pos), e.kind === 'jet'); break;
@@ -77,8 +77,8 @@ function onEvent(e: GameEvent, s: Session, f: Frame): void {
     case 'kill': {
       const v = who(e.victim), k = who(e.killer);
       hud.push(k ? [[k.name, col(k)], [WEAPON[e.weapon] ?? '', '#c9d6df'], [v?.name ?? '', col(v)]] : [[v?.name ?? '', col(v)], [e.weapon === 'bounds' ? 'left the combat area' : 'crashed', '#c9d6df']], clock);
-      if (e.killer === s.myId) { hud.say(`${v?.name} is down`, '', clock + 2.4, '#f8c927'); sound.kill(); }
-      if (e.victim === s.myId) hud.say(k ? `Shot down by ${k.name}` : e.weapon === 'bounds' ? 'You left the combat area' : 'You crashed', k ? JETS[k.type].name : e.why ? MISHAP[e.why] : '', clock + 3.6, '#ff5a43');
+      if (e.killer === s.myId) { hud.say(`${v?.name} is down`, '', clock + 2.4, YELLOW); sound.kill(); }
+      if (e.victim === s.myId) hud.say(k ? `Shot down by ${k.name}` : e.weapon === 'bounds' ? 'You left the combat area' : 'You crashed', k ? JETS[k.type].name : e.why ? MISHAP[e.why] : '', clock + 3.6, RED);
       break;
     }
     case 'spawn': if (e.id === s.myId && !lessons) hud.say(e.from === 'carrier' ? 'On the catapult' : 'On the runway', JETS[who(e.id)?.type ?? 'falcon'].name, clock + 2.2); break;
@@ -126,7 +126,7 @@ function play(s: Session, dt: number): void {
   st.sync(f.snap, roster, me?.alive && controls.view === 'nose' ? s.myId : -1, live ? dt : 0, flight);
   for (const e of s.takeEvents()) { onEvent(e, s, f); lessons?.onEvent(e); }
   st.render(live ? dt : 0, me?.alive ? me.pos : cam.position); hud.fps += (1 / Math.max(0.001, dt) - hud.fps) * 0.05;
-  hud.draw(f, s, st, controls, clock); touchPad.show(controls.active && controls.method === 'touch'); touchPad.update(f.self, controls, (s.roster.find((r) => r.id === s.myId)?.type ?? 'falcon'));
+  if (ui.has('pause') || ui.has('graduate')) { hud.clear(); st.glass.overlay = []; } else hud.draw(f, s, st, controls, clock); touchPad.show(controls.active && controls.method === 'touch'); touchPad.update(f.self, controls, (s.roster.find((r) => r.id === s.myId)?.type ?? 'falcon'));
   const done = f.snap.phase === 'ended', [a, b] = [f.snap.score[team], f.snap.score[team ? 0 : 1]];
   ui.board((done || controls.scoreboard) && !paused && !lessons, s.roster, s.myId, f.snap.score, done ? (a > b ? 'Your team wins' : a < b ? 'Your team loses' : 'Draw') : 'Scores');
   const lockOn = f.self.lockTarget !== NO_TARGET && f.self.ammo[controls.weapon] > 0 && !done ? f.self.lock : 0;
@@ -134,7 +134,7 @@ function play(s: Session, dt: number): void {
 }
 
 async function boot(): Promise<void> {
-  ui.loading('Raising the islands'); await new Promise((r) => setTimeout(r, 30)); await Promise.allSettled([document.fonts.load('700 40px "Big Shoulders Stencil"'), document.fonts.load('700 20px "B612 Mono"')]);
+  ui.loading('Raising the islands'); await new Promise((r) => setTimeout(r, 30)); await Promise.allSettled([document.fonts.load('700 40px "Big Shoulders Stencil"'), document.fonts.load('600 20px "Inter Variable"'), document.fonts.load('700 20px "B612 Mono"')]);
   const ready = loadSurfaces(QUALITY[settings.quality].ground); terrain = new Terrain(); ui.loading('Launching the fleet'); const surfaces = await ready; await new Promise((r) => setTimeout(r, 30));
   stage = new Stage(canvas, terrain, settings.quality, surfaces); await stage.loadModels(); hud = new Hud(document.getElementById('hud') as HTMLCanvasElement, stage.environment.mapImage, terrain); hud.showNet = query.has('net') || import.meta.env.DEV;
   menuShot(); await Promise.race([stage.scene.whenReadyAsync(true), new Promise((r) => setTimeout(r, 12000))]); menuShot(); ui.loading(null); ui.menu(true, !soloOnly);

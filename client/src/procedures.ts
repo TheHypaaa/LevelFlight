@@ -4,11 +4,11 @@ import {
 } from '@levelflight/shared';
 import { type Action, say } from './bindings.ts';
 import type { Controls } from './controls.ts';
+import { DIM, FONT, GREEN, INK, NUM, RED, YELLOW } from './look.ts';
 import type { Hud } from './hud.ts';
 import type { Stage } from './view/stage.ts';
 
-const INK = '#eaf4fb', DIM = 'rgba(234,244,251,0.62)', YELLOW = '#f8c927', RED = '#ff5a43', GREEN = '#7df0a0';
-const NUM = '"B612 Mono", monospace', FONT = '"B612", "Segoe UI", sans-serif', kmh = (v: number): number => Math.round((v * 3.6) / 10) * 10;
+const kmh = (v: number): number => Math.round((v * 3.6) / 10) * 10;
 
 export class Procedures {
   /** Since when the jet has been leaving or arriving, so the advice fits. */
