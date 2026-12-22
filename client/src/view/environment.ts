@@ -1,26 +1,28 @@
 /** Everything you fly over and through: sky, light, terrain, sea, trees and clouds. */
-import '@babylonjs/core/Meshes/thinInstanceMesh';
 import { BaseTexture } from '@babylonjs/core/Materials/Textures/baseTexture';
 import { ShaderStore } from '@babylonjs/core/Engines/shaderStore';
 import { DirectionalLight } from '@babylonjs/core/Lights/directionalLight';
 import { HemisphericLight } from '@babylonjs/core/Lights/hemisphericLight';
 import { HDRFiltering } from '@babylonjs/core/Materials/Textures/Filtering/hdrFiltering';
-import { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
+import { ToHalfFloat } from '@babylonjs/core/Misc/halfFloat';
+import { Constants } from '@babylonjs/core/Engines/constants';
 import { RawTexture } from '@babylonjs/core/Materials/Textures/rawTexture';
 import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial';
 import { Texture } from '@babylonjs/core/Materials/Textures/texture';
 import { Color3 } from '@babylonjs/core/Maths/math.color';
-import { Matrix, Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
+import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
-import { CreateGround } from '@babylonjs/core/Meshes/Builders/groundBuilder';
 import { CreateSphere } from '@babylonjs/core/Meshes/Builders/sphereBuilder';
 import { ReflectionProbe } from '@babylonjs/core/Probes/reflectionProbe';
 import { Scene } from '@babylonjs/core/scene';
-import { AIRFIELDS, CELL, GRID, HALF, STRUCTURES, type Terrain, clamp, fbm, insideStructure, noise, rng, smoothstep } from '@levelflight/shared';
+import { AIRFIELDS, CELL, GRID, HALF, type Terrain, clamp, fbm, noise, rng, smoothstep } from '@levelflight/shared';
 import { FOG_DENSITY, HORIZON, SUN_COLOUR, SUN_DIR, ZENITH } from './palette.ts';
+import { plantForest } from './forest.ts';
+import { Ocean } from './ocean.ts';
 import { PuffSystem } from './puffs.ts';
-import { solid, type P3 } from './geometry.ts';
+import { groundMaterial } from './terrainMaterial.ts';
+import { type Surfaces, groundArray } from './textures.ts';
 
 const vec = (c: readonly number[]) => `vec3(${c.map((v) => v.toFixed(4)).join(', ')})`;
 
@@ -50,17 +52,17 @@ void main() {
   gl_FragColor = vec4(sky, 1.0);
 }`;
 
-export interface Quality { trees: number; clouds: number; shadows: boolean; albedo: number }
+export interface Quality { trees: number; clouds: number; shadows: boolean; mirror: boolean }
 
 export class Environment {
   readonly sun: DirectionalLight;
   readonly env: BaseTexture;
   /** Bird's-eye picture of the map, reused by the radar and the menu. */
   mapImage!: HTMLCanvasElement;
-  private sky: Mesh; private skyMat: ShaderMaterial; private water!: Mesh; private waves: Texture[] = [];
+  private sky: Mesh; private skyMat: ShaderMaterial; private ocean!: Ocean;
   private clouds: PuffSystem; private cloudTick = 0; private time = 0;
 
-  constructor(scene: Scene, terrain: Terrain, q: Quality) {
+  constructor(scene: Scene, terrain: Terrain, q: Quality, surfaces: Surfaces) {
     scene.clearColor.set(...HORIZON, 1);
     scene.fogMode = Scene.FOGMODE_EXP2; scene.fogDensity = FOG_DENSITY; scene.fogColor = new Color3(...HORIZON).toGammaSpace(); // PBR materials convert it back to linear
 
@@ -87,9 +89,7 @@ export class Environment {
     const fill = new HemisphericLight('fill', new Vector3(0, 1, 0), scene);
     fill.diffuse = new Color3(0.45, 0.6, 0.85); fill.groundColor = new Color3(0.18, 0.2, 0.16); fill.intensity = 0.7; fill.specular = Color3.Black();
 
-    this.buildTerrain(scene, terrain, q);
-    this.buildWater(scene, terrain);
-    if (q.trees) this.buildTrees(scene, terrain, q.trees);
+    this.buildLand(scene, terrain, q, surfaces);
 
     this.clouds = new PuffSystem('clouds', scene, 1400, false, 5);
     const r = rng(42);
@@ -105,7 +105,7 @@ export class Environment {
     }
   }
 
-  private buildTerrain(scene: Scene, terrain: Terrain, q: Quality): void {
+  private buildLand(scene: Scene, terrain: Terrain, q: Quality, surfaces: Surfaces): void {
     const h = terrain.heights, N = GRID, normals = new Float32Array(N * N * 3);
     const H = (i: number, j: number) => h[clamp(j, 0, N - 1) * N + clamp(i, 0, N - 1)];
     for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
@@ -113,11 +113,21 @@ export class Environment {
       normals[o] = dx * l; normals[o + 1] = l; normals[o + 2] = dz * l;
     }
     const light = this.bakeLight(h);
-    const mat = new PBRMaterial('terrain', scene);
-    mat.metallic = 0; mat.roughness = 0.95; mat.specularIntensity = 0.35; mat.environmentIntensity = 0.55;
-    mat.albedoTexture = this.bakeAlbedo(scene, terrain, normals, light, q.albedo);
-    const detail = this.detailTexture(scene);
-    mat.detailMap.isEnabled = true; mat.detailMap.texture = detail; mat.detailMap.diffuseBlendLevel = 0.42; mat.detailMap.bumpLevel = 0.9; mat.detailMap.roughnessBlendLevel = 0;
+    const map = (data: Uint8Array, size: number) => { const t = RawTexture.CreateRGBATexture(data, size, size, scene, true, false, Texture.TRILINEAR_SAMPLINGMODE); t.wrapU = t.wrapV = Texture.CLAMP_ADDRESSMODE; t.anisotropicFilteringLevel = 4; return t; };
+    // How wooded, and how dry, the land is. The ground shader and the trees use the same numbers.
+    const wood = (x: number, z: number, y: number) => smoothstep(0.42, 0.56, fbm(x / 260, z / 260, 3, 201)) * smoothstep(800, 460, y) * smoothstep(8, 22, y);
+    const shape = new Uint8Array(N * N * 4), W = (N - 1) / 2 + 1, shade = new Uint8Array(W * W * 4);
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+      const o = j * N + i, x = -HALF + i * CELL, z = -HALF + j * CELL; let field = 0;
+      for (const a of AIRFIELDS) { const d = Math.hypot(Math.max(0, Math.abs(x - a.x) - 830), Math.max(0, Math.abs(z - a.z) - 330)); field = Math.max(field, smoothstep(70, 0, d)); }
+      shape[o * 4] = normals[o * 3] * 127.5 + 127.5; shape[o * 4 + 1] = normals[o * 3 + 2] * 127.5 + 127.5; shape[o * 4 + 2] = h[o] > 0 ? wood(x, z, h[o]) * (1 - field) * 255 : 0; shape[o * 4 + 3] = 255 * (field > 0 ? 0.6 + field * 0.4 : 0.6 * smoothstep(0.72, 0.4, noise(x / 900, z / 900, 209)));
+    }
+    for (let o = 0; o < W * W; o++) { shade[o * 4] = light.sun[o] * 255; shade[o * 4 + 1] = light.open[o] * 255; shade[o * 4 + 3] = 255; }
+    const mat = groundMaterial(scene, { colour: groundArray(scene, surfaces.colour, surfaces.size), normal: groundArray(scene, surfaces.normal, surfaces.size), shape: map(shape, N), light: map(shade, W) });
+    const half = new Uint16Array(N * N); for (let o = 0; o < N * N; o++) half[o] = ToHalfFloat(h[o]);
+    const heights = RawTexture.CreateRTexture(half, N, N, scene, false, false, Texture.BILINEAR_SAMPLINGMODE, Constants.TEXTURETYPE_HALF_FLOAT); heights.wrapU = heights.wrapV = Texture.CLAMP_ADDRESSMODE;
+    this.ocean = new Ocean(scene, heights, map(this.paintMap(terrain, normals, light), 1024), q.mirror);
+    if (q.trees) plantForest(scene, terrain, q.trees, wood, (x, z) => light.sun[clamp(Math.round((z / HALF + 1) / 2 * (W - 1)), 0, W - 1) * W + clamp(Math.round((x / HALF + 1) / 2 * (W - 1)), 0, W - 1)]);
 
     // Chunks with four levels of detail. Skirts hide the seams between levels.
     const C = 64, per = (N - 1) / C;
@@ -143,12 +153,11 @@ export class Environment {
       };
       const m = build(1); m.addLODLevel(1900, build(2)); m.addLODLevel(4200, build(4)); m.addLODLevel(8000, build(8));
     }
-    mat.backFaceCulling = false; mat.freeze();
   }
 
   /** Sun shadows and a soft occlusion term, marched over the height grid once at start-up. */
-  private bakeLight(h: Float32Array): Float32Array {
-    const N = GRID, S = 2, W = (N - 1) / S + 1, out = new Float32Array(W * W), flat = Math.hypot(SUN_DIR.x, SUN_DIR.z);
+  private bakeLight(h: Float32Array): { sun: Float32Array; open: Float32Array } {
+    const N = GRID, S = 2, W = (N - 1) / S + 1, sun = new Float32Array(W * W), open = new Float32Array(W * W), flat = Math.hypot(SUN_DIR.x, SUN_DIR.z);
     const sx = SUN_DIR.x / flat, sz = SUN_DIR.z / flat, rise = SUN_DIR.y / flat;
     for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) {
       const h0 = Math.max(0, h[j * S * N + i * S]) + 3; let lit = 1;
@@ -160,13 +169,14 @@ export class Environment {
       for (const [a, b] of [[8, 0], [-8, 0], [0, 8], [0, -8], [20, 0], [-20, 0], [0, 20], [0, -20]]) {
         const gi = clamp(i * S + a, 0, N - 1), gj = clamp(j * S + b, 0, N - 1); occ += Math.max(0, Math.max(0, h[gj * N + gi]) - Math.max(0, c)) / (Math.hypot(a, b) * CELL);
       }
-      out[j * W + i] = (0.34 + 0.66 * lit) * (1 - Math.min(0.45, occ * 0.09));
+      sun[j * W + i] = lit; open[j * W + i] = 1 - Math.min(0.55, occ * 0.1);
     }
-    return out;
+    return { sun, open };
   }
 
-  private bakeAlbedo(scene: Scene, terrain: Terrain, normals: Float32Array, light: Float32Array, size: number): Texture {
-    const data = new Uint8Array(size * size * 4), N = GRID, W = (N - 1) / 2 + 1;
+  /** The lit map seen from above, for the radar, the menu and reflections in the sea. Alpha is sunlight. */
+  private paintMap(terrain: Terrain, normals: Float32Array, light: { sun: Float32Array; open: Float32Array }): Uint8Array {
+    const size = 1024, data = new Uint8Array(size * size * 4), N = GRID, W = (N - 1) / 2 + 1;
     const sample = (a: Float32Array, w: number, u: number, v: number, stride = 1, c = 0) => {
       const x = u * (w - 1.001), y = v * (w - 1.001), i = x | 0, j = y | 0, fx = x - i, fy = y - j, o = (j * w + i) * stride + c;
       return (a[o] * (1 - fx) + a[o + stride] * fx) * (1 - fy) + (a[o + w * stride] * (1 - fx) + a[o + (w + 1) * stride] * fx) * fy;
@@ -187,8 +197,8 @@ export class Environment {
         for (const a of AIRFIELDS) { const dx = Math.max(0, Math.abs(x - a.x) - 830), dz = Math.max(0, Math.abs(z - a.z) - 330), d = Math.hypot(dx, dz); if (d < 60) mix(c, FIELD, smoothstep(60, 0, d) * 0.85); }
         const k = 0.9 + n2 * 0.2; c = [c[0] * k, c[1] * k, c[2] * k];
       }
-      const l = Math.pow(sample(light, W, u, v), 1 / 2.2);
-      data[o] = Math.min(255, c[0] * l); data[o + 1] = Math.min(255, c[1] * l); data[o + 2] = Math.min(255, c[2] * (l * 0.92 + 0.08)); data[o + 3] = 255;
+      const sun = sample(light.sun, W, u, v), l = Math.pow((0.34 + 0.66 * sun) * sample(light.open, W, u, v), 1 / 2.2);
+      data[o] = Math.min(255, c[0] * l); data[o + 1] = Math.min(255, c[1] * l); data[o + 2] = Math.min(255, c[2] * (l * 0.92 + 0.08)); data[o + 3] = sun * 255;
     }
     // Radar and menu map
     const M = 512, cv = (this.mapImage = document.createElement('canvas')); cv.width = cv.height = M;
@@ -198,80 +208,15 @@ export class Environment {
       const deep = smoothstep(-60, 0, y); for (let c = 0; c < 3; c++) im.data[d + c] = y > 0 ? data[s + c] : [24, 58, 82][c] * (0.75 + deep * 0.6); im.data[d + 3] = 255;
     }
     cx.putImageData(im, 0, 0);
-    const t = RawTexture.CreateRGBATexture(data, size, size, scene, true, false, Texture.TRILINEAR_SAMPLINGMODE);
-    t.wrapU = t.wrapV = Texture.CLAMP_ADDRESSMODE; t.anisotropicFilteringLevel = 8; t.gammaSpace = true;
-    return t;
-  }
-
-  /** Tiling close-up grain: red is brightness, green and alpha are the normal, as Babylon's detail map expects. */
-  private detailTexture(scene: Scene): Texture {
-    const S = 512, hgt = new Float32Array(S * S), d = new Uint8Array(S * S * 4);
-    // Tileable noise: blend four offset copies.
-    const f = (x: number, y: number) => fbm(x / 34, y / 34, 5, 301);
-    for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) { const u = i / S, v = j / S; hgt[j * S + i] = (f(i, j) * (1 - u) + f(i - S, j) * u) * (1 - v) + (f(i, j - S) * (1 - u) + f(i - S, j - S) * u) * v; }
-    const at = (i: number, j: number) => hgt[((j + S) % S) * S + ((i + S) % S)];
-    for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) {
-      const o = (j * S + i) * 4; d[o] = clamp(128 + (at(i, j) - 0.5) * 420, 0, 255); d[o + 1] = clamp(128 + (at(i, j - 1) - at(i, j + 1)) * 900, 0, 255); d[o + 2] = 128; d[o + 3] = clamp(128 + (at(i - 1, j) - at(i + 1, j)) * 900, 0, 255);
-    }
-    const t = RawTexture.CreateRGBATexture(d, S, S, scene, true, false, Texture.TRILINEAR_SAMPLINGMODE);
-    t.wrapU = t.wrapV = Texture.WRAP_ADDRESSMODE; t.uScale = t.vScale = 130; t.anisotropicFilteringLevel = 8; return t;
-  }
-
-  private buildWater(scene: Scene, terrain: Terrain): void {
-    const size = 120000, m = (this.water = CreateGround('sea', { width: size, height: size, subdivisions: 48 }, scene));
-    const mat = new PBRMaterial('sea', scene); mat.metallic = 0; mat.roughness = 0.13; mat.indexOfRefraction = 1.33; mat.environmentIntensity = 1;
-    // Depth colour: turquoise shallows, a broken foam line, dark open water.
-    const S = 1024, d = new Uint8Array(S * S * 4);
-    for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) {
-      const x = ((i + 0.5) / S - 0.5) * 2 * HALF, z = ((j + 0.5) / S - 0.5) * 2 * HALF, y = terrain.height(x, z), o = (j * S + i) * 4;
-      const shallow = smoothstep(-34, -1, y), foam = smoothstep(-5.5, -1.5, y) * smoothstep(0.35, 0.7, noise(x / 40, z / 40, 401)), c = [6 + shallow * 40, 34 + shallow * 92, 58 + shallow * 78];
-      for (let k = 0; k < 3; k++) d[o + k] = c[k] + (225 - c[k]) * foam * 0.75; d[o + 3] = 255;
-    }
-    const a = RawTexture.CreateRGBATexture(d, S, S, scene, true, false, Texture.TRILINEAR_SAMPLINGMODE);
-    a.wrapU = a.wrapV = Texture.CLAMP_ADDRESSMODE; a.uScale = a.vScale = size / (2 * HALF); a.gammaSpace = true;
-    a.uRotationCenter = a.vRotationCenter = 0; a.uOffset = a.vOffset = -(size / (2 * HALF) - 1) / 2; mat.albedoTexture = a;
-
-    const W = 512, hgt = new Float32Array(W * W), waves = Array.from({ length: 46 }, (_, i) => { const r = rng(900 + i), k = 2 + Math.floor(r() * r() * 34), an = (r() - 0.5) * 2.3, kx = Math.round(Math.cos(an) * k), kz = Math.round(Math.sin(an) * k); return { kx, kz, a: 1 / (1 + Math.hypot(kx, kz)) ** 1.05, p: r() * 6.28 }; });
-    for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) { let s = 0; for (const w of waves) s += w.a * Math.sin(((w.kx * i + w.kz * j) / W) * Math.PI * 2 + w.p); hgt[j * W + i] = s; }
-    const nm = (alpha: boolean) => {
-      const o8 = new Uint8Array(W * W * 4), at = (i: number, j: number) => hgt[((j + W) % W) * W + ((i + W) % W)];
-      for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) {
-        const o = (j * W + i) * 4, nx = clamp(128 + (at(i - 1, j) - at(i + 1, j)) * 330, 0, 255), ny = clamp(128 + (at(i, j - 1) - at(i, j + 1)) * 330, 0, 255);
-        if (alpha) { o8[o] = 128; o8[o + 1] = ny; o8[o + 2] = 128; o8[o + 3] = nx; } else { o8[o] = nx; o8[o + 1] = ny; o8[o + 2] = 240; o8[o + 3] = 255; }
-      }
-      const t = RawTexture.CreateRGBATexture(o8, W, W, scene, true, false, Texture.TRILINEAR_SAMPLINGMODE); t.wrapU = t.wrapV = Texture.WRAP_ADDRESSMODE; t.anisotropicFilteringLevel = 8; return t;
-    };
-    const big = nm(false), small = nm(true); big.uScale = big.vScale = size / 620; big.level = 0.55; small.uScale = small.vScale = size / 97; small.wAng = 0.5;
-    mat.bumpTexture = big; mat.detailMap.isEnabled = true; mat.detailMap.texture = small; mat.detailMap.diffuseBlendLevel = 0; mat.detailMap.bumpLevel = 0.6; this.waves = [big, small];
-    m.material = mat; m.isPickable = false; m.receiveShadows = false; m.freezeWorldMatrix();
-  }
-
-  private buildTrees(scene: Scene, terrain: Terrain, count: number): void {
-    const cone = (r: number, y0: number, y1: number): P3[][] => Array.from({ length: 5 }, (_, i) => { const a = (i / 5) * 6.283, b = ((i + 1) / 5) * 6.283; return [[Math.cos(a) * r, y0, Math.sin(a) * r], [0, y1, 0], [Math.cos(b) * r, y0, Math.sin(b) * r]] as P3[]; });
-    const mat = new PBRMaterial('trees', scene); mat.metallic = 0; mat.roughness = 1; mat.albedoColor = new Color3(0.045, 0.085, 0.03); mat.backFaceCulling = false; mat.environmentIntensity = 0.5;
-    const r = rng(77), cells = new Map<number, number[]>(), Q = new Quaternion(), M = Matrix.Identity(); let made = 0;
-    for (let i = 0; i < count * 9 && made < count; i++) {
-      const x = (r() - 0.5) * 2 * (HALF - 300), z = (r() - 0.5) * 2 * (HALF - 300), y = terrain.height(x, z);
-      if (y < 9 || y > 720 || fbm(x / 260, z / 260, 3, 201) < 0.47) continue;
-      if (Math.hypot(terrain.height(x + 12, z) - y, terrain.height(x, z + 12) - y) > 12) continue;
-      if (AIRFIELDS.some((a) => Math.abs(x - a.x) < 880 && Math.abs(z - a.z) < 330)) continue;
-      if (STRUCTURES.some((s) => insideStructure(s, { x, y: s.pos.y + 1, z }, 12))) continue;
-      const s = 0.8 + r() * 0.9, key = Math.floor((x + HALF) / 1600) * 100 + Math.floor((z + HALF) / 1600);
-      Matrix.ComposeToRef(new Vector3(s, s * (0.9 + r() * 0.4), s), Quaternion.RotationYawPitchRollToRef(r() * 6.28, 0, 0, Q), new Vector3(x, y - 1, z), M);
-      let list = cells.get(key); if (!list) cells.set(key, (list = [])); M.copyToArray(list, list.length); made++;
-    }
-    for (const list of cells.values()) {
-      const m = solid('trees', scene, [...cone(5.5, 1, 10), ...cone(4, 7, 16)]); m.material = mat; m.isPickable = false;
-      m.thinInstanceSetBuffer('matrix', new Float32Array(list), 16, true); m.thinInstanceRefreshBoundingInfo(); m.addLODLevel(5200, null);
-    }
+    return data;
   }
 
   update(dt: number, eye: Vector3): void {
     this.time += dt; this.skyMat.setFloat('time', this.time);
-    const [a, b] = this.waves; a.uOffset = this.time * 0.006; a.vOffset = this.time * 0.004; b.uOffset = -this.time * 0.021; b.vOffset = this.time * 0.017;
+    this.ocean.update(dt, eye);
     // Clouds barely move; re-sorting them a few times a second is plenty.
     if (this.cloudTick-- <= 0) { this.cloudTick = 12; this.clouds.update(0, eye); }
   }
   get skyMesh(): Mesh { return this.sky; }
-  get seaMesh(): Mesh { return this.water; }
+  get seaMesh(): Mesh { return this.ocean.mesh; }
 }

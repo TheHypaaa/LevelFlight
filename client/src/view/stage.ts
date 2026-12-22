@@ -13,6 +13,7 @@ import { CreateCylinder } from '@babylonjs/core/Meshes/Builders/cylinderBuilder'
 import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import type { InstancedMesh } from '@babylonjs/core/Meshes/instancedMesh';
+import { RenderingGroup } from '@babylonjs/core/Rendering/renderingGroup';
 import { DefaultRenderingPipeline } from '@babylonjs/core/PostProcesses/RenderPipeline/Pipelines/defaultRenderingPipeline';
 import { Scene } from '@babylonjs/core/scene';
 import { qInv, qMul, type JetId, type MissileSnap, type Quat, type Snapshot, type Team, type Terrain, type Vec3 } from '@levelflight/shared';
@@ -21,12 +22,13 @@ import { Environment, type Quality } from './environment.ts';
 import { JetLibrary, type JetModel, type Motion, SHAPES } from './jets.ts';
 import { Structures } from './structures.ts';
 import { SUN_DIR } from './palette.ts';
+import type { Surfaces } from './textures.ts';
 
 export type QualityName = 'low' | 'medium' | 'high';
-const QUALITY: Record<QualityName, Quality & { scale: number; msaa: number; bloom: boolean }> = {
-  low: { trees: 0, clouds: 22, shadows: false, albedo: 1024, scale: 1.5, msaa: 1, bloom: false },
-  medium: { trees: 7000, clouds: 44, shadows: true, albedo: 2048, scale: 1, msaa: 2, bloom: true },
-  high: { trees: 16000, clouds: 64, shadows: true, albedo: 2048, scale: 1, msaa: 4, bloom: true },
+export const QUALITY: Record<QualityName, Quality & { scale: number; ground: number; sharp: number; msaa: number; bloom: boolean }> = {
+  low: { trees: 5000, clouds: 22, shadows: false, mirror: false, ground: 512, sharp: 2, scale: 1.5, msaa: 1, bloom: false },
+  medium: { trees: 34000, clouds: 44, shadows: true, mirror: true, ground: 1024, sharp: 4, scale: 1, msaa: 2, bloom: true },
+  high: { trees: 70000, clouds: 64, shadows: true, mirror: true, ground: 1024, sharp: 8, scale: 1, msaa: 4, bloom: true },
 };
 
 interface JetView { type: JetId; team: Team; model: JetModel; last: Quat | null; motion: Motion }
@@ -37,15 +39,17 @@ export class Stage {
   private jets = new Map<number, JetView>(); private library: JetLibrary; private structures: Structures;
   private missileMaster: Mesh; private missiles = new Map<number, InstancedMesh>();
   private shadow: ShadowGenerator | null = null; private pipeline: DefaultRenderingPipeline;
+  private pace = { last: 0, frames: 0, total: 0, before: 0, steps: 0 };
   time = 0;
 
-  constructor(canvas: HTMLCanvasElement, terrain: Terrain, quality: QualityName) {
+  constructor(canvas: HTMLCanvasElement, terrain: Terrain, quality: QualityName, surfaces: Surfaces) {
     const q = QUALITY[quality];
     this.engine = new Engine(canvas, false, { preserveDrawingBuffer: false, stencil: false, powerPreference: 'high-performance', audioEngine: false });
     this.engine.setHardwareScalingLevel(q.scale / Math.min(window.devicePixelRatio || 1, 1.5));
     const s = (this.scene = new Scene(this.engine)); s.skipPointerMovePicking = true; s.skipPointerDownPicking = true; s.skipPointerUpPicking = true; s.autoClear = true;
+    s.setRenderingOrder(0, RenderingGroup.frontToBackSortCompare); // Hidden ground is the costliest thing to draw
     const c = (this.camera = new FreeCamera('eye', new Vector3(0, 400, 0), s)); c.minZ = 2; c.maxZ = 60000; c.fov = 1.0; c.rotationQuaternion = Quaternion.Identity(); c.inputs.clear();
-    this.environment = new Environment(s, terrain, q); this.structures = new Structures(s); this.library = new JetLibrary(s); this.effects = new Effects(s);
+    this.environment = new Environment(s, terrain, q, surfaces); this.structures = new Structures(s, surfaces); this.library = new JetLibrary(s); this.effects = new Effects(s);
     this.missileMaster = this.buildMissile();
 
     if (q.shadows) {
@@ -58,6 +62,7 @@ export class Stage {
     p.samples = q.msaa; p.fxaaEnabled = true; p.bloomEnabled = q.bloom; p.bloomThreshold = 1.0; p.bloomWeight = 0.38; p.bloomKernel = 72; p.bloomScale = 0.5;
     p.imageProcessing.toneMappingEnabled = true; p.imageProcessing.toneMappingType = ImageProcessingConfiguration.TONEMAPPING_ACES; p.imageProcessing.exposure = 1.7; p.imageProcessing.contrast = 1.12;
     p.imageProcessing.vignetteEnabled = true; p.imageProcessing.vignetteWeight = 1.6; p.imageProcessing.vignetteStretch = 0.4;
+    for (const t of s.textures) t.anisotropicFilteringLevel = Math.min(t.anisotropicFilteringLevel, q.sharp);
     window.addEventListener('resize', () => this.engine.resize());
   }
   loadModels(): Promise<void> { return this.library.load(); }
@@ -104,8 +109,20 @@ export class Stage {
   clearJets(): void { for (const id of this.jetIds()) this.dropJet(id); for (const n of this.missiles.values()) n.dispose(); this.missiles.clear(); this.effects.clear(); }
 
   /** `focus` is where shadows are sharpest, normally the player's jet. */
+  /**
+   * Lower the picture's resolution a step when the computer keeps missing about 40 frames a second.
+   * If a step doesn't help, the limit is elsewhere (a 30 Hz screen, say), so take it back and stop.
+   */
+  private keepUp(): void {
+    const now = performance.now(), took = now - this.pace.last, p = this.pace; p.last = now;
+    if (took > 400) { p.frames = p.total = 0; return; } // Loading, or the tab was hidden
+    p.total += took; if (++p.frames < 150) return;
+    const mean = p.total / p.frames, scale = this.engine.getHardwareScalingLevel(); p.frames = p.total = 0;
+    if (p.before && mean > p.before * 0.93) { this.engine.setHardwareScalingLevel(scale / 1.2); p.before = 0; p.steps = 4; return; }
+    p.before = 0; if (mean > 25 && p.steps < 4) { p.steps++; p.before = mean; this.engine.setHardwareScalingLevel(scale * 1.2); }
+  }
   render(dt: number, focus: Vec3): void {
-    this.time += dt; const e = this.camera.position;
+    this.keepUp(); this.time += dt; const e = this.camera.position;
     this.environment.sun.position.set(focus.x + SUN_DIR.x * 800, focus.y + SUN_DIR.y * 800, focus.z + SUN_DIR.z * 800);
     this.structures.update(dt); this.environment.update(dt, e); this.effects.update(dt, e); this.scene.render();
   }

@@ -87,6 +87,8 @@ function rawHeight(x: number, z: number): number {
     const cut = -35 + Math.pow(wall, 1.35) * 1750;
     h = Math.min(h, cut);
   }
+  // Gullies and buttresses, stronger with height. The canyon floor and the shores stay clear.
+  const steep = smoothstep(20, 380, h); if (steep > 0) h += (ridged((x * 0.9 + z * 0.44) / 330, (z * 0.9 - x * 0.44) / 330, 3, 131) - 0.42) * (45 + 120 * steep) * steep * (1 - 0.65 * smoothstep(650, 1150, h));
   for (const a of AIRFIELDS) {
     const d = Math.max(0, airfieldDistance(a, x, z) + (fbm(x / 520, z / 520, 4, 91) - 0.62) * 620);
     if (d < 420) {
