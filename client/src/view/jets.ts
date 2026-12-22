@@ -3,6 +3,7 @@
  * custom GLB listed in MODEL_FILES. If a file is missing or fails to load, the built-in one stays.
  */
 import '@babylonjs/loaders/glTF/2.0';
+import { GLTFLoaderAnimationStartMode } from '@babylonjs/loaders/glTF/glTFFileLoader';
 import { LoadAssetContainerAsync } from '@babylonjs/core/Loading/sceneLoader';
 import type { AssetContainer } from '@babylonjs/core/assetContainer';
 import { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
@@ -92,9 +93,15 @@ export const MODEL_FILES: Partial<Record<JetId, ModelFile>> = {
 
 /** What the moving parts follow. Rates are in rad/s: nose up, right wing down, nose right. */
 export interface Motion { pitch: number; roll: number; yaw: number; engine: number; gearDown: boolean }
-export interface JetModel { root: TransformNode; meshes: AbstractMesh[]; update(distance: number, m: Motion): void; dispose(): void }
+export interface JetModel {
+  root: TransformNode; meshes: AbstractMesh[];
+  /** How far the engine nozzles are turned, in radians. Positive pushes the exhaust down. */
+  thrustAngle: number;
+  update(distance: number, m: Motion): void; dispose(): void;
+}
 
 const clampTo = (v: number, m: number) => Math.max(-m, Math.min(m, v));
+const nozzle = (m: Motion) => clampTo(-m.pitch * 14, 18);
 /** Control surfaces by node name: degrees of deflection for a given motion. */
 const SURFACES: [string, (m: Motion) => number][] = [
   ['Stabilator_L', (m) => clampTo(-m.pitch * 16 + m.roll * 2, 22)], ['Stabilator_R', (m) => clampTo(-m.pitch * 16 - m.roll * 2, 22)],
@@ -102,8 +109,11 @@ const SURFACES: [string, (m: Motion) => number][] = [
   ['Flaperon_L', (m) => clampTo(m.roll * 4 + (m.gearDown ? 18 : 0), 25)], ['Flaperon_R', (m) => clampTo(-m.roll * 4 + (m.gearDown ? 18 : 0), 25)],
   ['LEFlap_L', (m) => -clampTo(Math.abs(m.pitch) * 14 + (m.gearDown ? 12 : 0), 25)], ['LEFlap_R', (m) => -clampTo(Math.abs(m.pitch) * 14 + (m.gearDown ? 12 : 0), 25)],
   ['Rudder_L', (m) => clampTo(m.yaw * 40, 20)], ['Rudder_R', (m) => clampTo(m.yaw * 40, 20)],
-  ['Nozzle_Upper_L', (m) => clampTo(-m.pitch * 14, 18)], ['Nozzle_Upper_R', (m) => clampTo(-m.pitch * 14, 18)], ['Nozzle_Lower_L', (m) => clampTo(-m.pitch * 14, 18)], ['Nozzle_Lower_R', (m) => clampTo(-m.pitch * 14, 18)],
+  ['Nozzle_Upper_L', nozzle], ['Nozzle_Upper_R', nozzle], ['Nozzle_Lower_L', nozzle], ['Nozzle_Lower_R', nozzle],
 ];
+
+/** The loader plays a file's first clip by default, which left the weapons bay half open on every F-22. */
+const REST = { pluginOptions: { gltf: { animationStartMode: GLTFLoaderAnimationStartMode.NONE } } };
 
 export class JetLibrary {
   private masters = new Map<string, Mesh[]>();
@@ -116,7 +126,7 @@ export class JetLibrary {
   async load(): Promise<void> {
     const files = Object.values(MODEL_FILES).flatMap((f) => [f!.file, ...(f!.far ?? []).map((x) => x.file)]);
     await Promise.all(files.map(async (file) => {
-      try { this.loaded.set(file, await LoadAssetContainerAsync(`${import.meta.env.BASE_URL}models/${file}`, this.scene)); }
+      try { this.loaded.set(file, await LoadAssetContainerAsync(`${import.meta.env.BASE_URL}models/${file}`, this.scene, REST)); }
       catch (e) { console.warn(`Could not load ${file}, using a simpler shape`, e); }
     }));
     for (const id of Object.keys(MODEL_FILES) as JetId[]) if (this.loaded.has(MODEL_FILES[id]!.file)) this.create(id, 0).dispose();
@@ -133,7 +143,7 @@ export class JetLibrary {
     const key = `${id}${team}`; let master = this.masters.get(key);
     if (!master) this.masters.set(key, (master = this.build(id, team)));
     const meshes = master.map((m) => { const i = m.createInstance(m.name); i.parent = root; i.isPickable = false; return i; });
-    return { root, meshes, update: () => { /* one level, no moving parts */ }, dispose: () => root.dispose() };
+    return { root, meshes, thrustAngle: 0, update: () => { /* one level, no moving parts */ }, dispose: () => root.dispose() };
   }
 
   private fromFile(id: JetId, spec: ModelFile, root: TransformNode): JetModel {
@@ -154,9 +164,11 @@ export class JetLibrary {
     }
     let shown = -1, gearDown = false; const turn = new Quaternion();
     const show = (i: number) => { if (i !== shown) { shown = i; levels.forEach((l, k) => l.holder.setEnabled(k === i)); } }; show(0);
+    const vectoring = levels[0].nodes.has('Nozzle_Upper_L');
     return {
-      root, meshes: levels.flatMap((l) => l.holder.getChildMeshes()),
-      update: (distance, m) => {
+      root, meshes: levels.flatMap((l) => l.holder.getChildMeshes()), thrustAngle: 0,
+      update(distance, m) {
+        if (vectoring) this.thrustAngle += ((nozzle(m) * Math.PI) / 180 - this.thrustAngle) * 0.22;
         let i = levels.length - 1; while (i > 0 && distance < levels[i].beyond) i--; show(i); const l = levels[i];
         for (const p of l.moving) { p.at += (p.by(m) - p.at) * 0.22; const a = (p.at * Math.PI) / 360; turn.set(Math.sin(a), 0, 0, Math.cos(a)); p.rest.multiplyToRef(turn, (p.n.rotationQuaternion ??= new Quaternion())); }
         const g = levels[0].gear; if (g && m.gearDown !== gearDown) { gearDown = m.gearDown; g.stop(); g.start(false, gearDown ? 40 : -1.4, g.from, g.to); }

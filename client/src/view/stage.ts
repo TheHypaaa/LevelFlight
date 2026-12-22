@@ -93,7 +93,7 @@ export class Stage {
     for (const j of snap.jets) {
       const i = info.get(j.id); if (!i) continue; seen.add(j.id);
       this.placeJet(j.id, i.type, i.team, j.pos, j.rot, j.alive && j.id !== hideId, j.engine, j.launching, dt);
-      if (j.alive && j.id !== hideId) this.effects.jet(j, this.library.engines(i.type), SHAPES[i.type].wing.span, dt, this.time);
+      if (j.alive && j.id !== hideId) this.effects.jet(j, this.library.engines(i.type), SHAPES[i.type].wing.span, dt, this.time, this.jets.get(j.id)!.model.thrustAngle);
     }
     for (const id of [...this.jets.keys()]) if (!seen.has(id)) this.dropJet(id);
     const live = new Set<number>();
