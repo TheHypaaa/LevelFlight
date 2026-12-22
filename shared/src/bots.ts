@@ -1,0 +1,110 @@
+/** Computer pilots. They fly with the same inputs and limits as a person. */
+import { GUN, MISSILES } from './combat.ts';
+import { DT, leadPoint, steerToward } from './flight.ts';
+import { DEG, type Vec3, add, angleBetween, clamp, dist, forward, len, norm, scale, sub, v3 } from './math.ts';
+import { HALF } from './terrain.ts';
+import { type Jet, NO_TARGET, type World } from './world.ts';
+
+export interface BotMind {
+  /** 0..1. Better pilots react faster, aim tighter and flare more reliably. */
+  skill: number;
+  target: number; rethink: number;
+  fireWait: number; flareWait: number; dodgeSide: number;
+  wander: Vec3; aimError: Vec3;
+}
+export const newBotMind = (random: () => number): BotMind => ({
+  skill: 0.25 + random() * 0.55, target: NO_TARGET, rethink: random(), fireWait: 2 + random() * 3, flareWait: -1, dodgeSide: 1,
+  wander: v3((random() - 0.5) * 6000, 900 + random() * 900, (random() - 0.5) * 6000), aimError: v3(),
+});
+
+/** 0 = clear, 1 or more = hits the ground soon along this direction. */
+function blocked(w: World, pos: Vec3, dir: Vec3, speed: number): number {
+  let worst = 0;
+  for (const look of [0.6, 1.3, 2.1, 3, 4, 5.2]) {
+    const p = add(pos, scale(dir, speed * look));
+    worst = Math.max(worst, clamp((110 - (p.y - w.terrain.surface(p.x, p.z))) / 130, 0, 1) * (1.35 - look * 0.14));
+  }
+  return worst;
+}
+
+export function botThink(w: World, j: Jet, random: () => number): void {
+  const m = j.bot!, s = j.flight, inp = j.input, pos = s.pos, speed = len(s.vel);
+  inp.missile = false; inp.flare = false; inp.gun = false; inp.brake = false;
+  if (s.launch > 0) { inp.throttle = 1; inp.burner = true; inp.pitch = 0; inp.roll = 0; inp.yaw = 0; return; }
+
+  m.rethink -= DT; m.fireWait -= DT;
+  if (m.rethink <= 0) {
+    m.rethink = 0.8 + random() * 0.8;
+    let best = Infinity; const f = forward(s.rot); m.target = NO_TARGET;
+    for (const t of w.jets.values()) {
+      if (!t.alive || t.team === j.team || t.flight.launch > 0) continue;
+      const rel = sub(t.flight.pos, pos), d = len(rel);
+      const crowd = [...w.jets.values()].filter((o) => o !== j && o.team === j.team && o.bot?.target === t.id).length;
+      const cost = d * (1 + angleBetween(f, rel) * 0.45) + crowd * 1500;
+      if (cost < best) { best = cost; m.target = t.id; }
+    }
+    const e = (1 - m.skill) * 26;
+    m.aimError = v3((random() - 0.5) * e, (random() - 0.5) * e, (random() - 0.5) * e);
+    if (random() < 0.3) m.dodgeSide = -m.dodgeSide;
+    if (dist(pos, m.wander) < 1200) m.wander = v3((random() - 0.5) * 9000, 700 + random() * 1200, (random() - 0.5) * 9000);
+  }
+
+  const t = w.jets.get(m.target);
+  let goal = norm(sub(m.wander, pos)), burner = speed < 230, throttle = 0.95, aggression = 0.8;
+  inp.target = m.target;
+
+  if (t?.alive) {
+    const d = dist(t.flight.pos, pos);
+    const lead = add(leadPoint(pos, s.vel, t.flight.pos, t.flight.vel, GUN.speed), m.aimError);
+    goal = norm(sub(d < 1500 ? lead : add(t.flight.pos, scale(t.flight.vel, clamp(d / 900, 0, 3))), pos));
+    const off = angleBetween(forward(s.rot), sub(lead, pos));
+    burner = d > 1600 || speed < 200; aggression = 1;
+    // Do not overshoot a slower target.
+    if (d < 500 && speed > len(t.flight.vel) + 25 && off < 0.6) { throttle = 0.2; burner = false; inp.brake = true; }
+    if (d < 1000 && off < 0.035 + 7 / d) inp.gun = random() < 0.35 + m.skill || inp.gun;
+    inp.weapon = d > 2300 && j.ammo[1] > 0 ? 1 : j.ammo[0] > 0 ? 0 : 1;
+    if (j.lock >= 1 && j.lockTarget === t.id && m.fireWait <= 0 && d > 350 && d < MISSILES[inp.weapon].lockRange * 0.85) {
+      inp.missile = true; m.fireWait = 5.5 - m.skill * 2 + random() * 4;
+    }
+  }
+
+  // A missile is coming: turn across it and flare late.
+  let threat = Infinity, from: Vec3 | null = null;
+  for (const mi of w.missiles) if (mi.target === j.id && !mi.decoy && !mi.lost) { const d = dist(mi.pos, pos); if (d < threat) { threat = d; from = mi.pos; } }
+  if (from && threat < 2600) {
+    const away = norm(sub(pos, from));
+    goal = norm(v3(-away.z * m.dodgeSide + away.x * 0.25, pos.y > 500 ? -0.3 : 0.12, away.x * m.dodgeSide + away.z * 0.25));
+    burner = false; aggression = 1.2;
+    if (threat < 1500 && m.flareWait < 0) m.flareWait = (1 - m.skill) * 1.5 + random() * 0.4;
+  }
+  if (m.flareWait >= 0) { m.flareWait -= DT; if (m.flareWait < 0) inp.flare = random() < 0.35 + m.skill * 0.6; }
+
+  if (pos.y > 3200) goal.y = Math.min(goal.y, -0.15);
+  if (speed < 120) { goal = norm(v3(goal.x, Math.min(goal.y, -0.05), goal.z)); burner = true; throttle = 1; inp.brake = false; }
+  // Stay inside the map, whatever else is going on.
+  const lim = HALF - 1300;
+  if (Math.abs(pos.x) > lim || Math.abs(pos.z) > lim) goal = norm(v3(-pos.x, clamp(900 - pos.y, -1500, 1500), -pos.z));
+
+  // Stay out of the ground. Check the current path and the wanted one; if either meets the
+  // hills, fan out and take the clear direction closest to where we want to go.
+  const vd = norm(s.vel);
+  const danger = Math.max(blocked(w, pos, vd, speed), blocked(w, pos, goal, speed) * 0.6);
+  if (danger > 0.15) {
+    const heading = Math.atan2(vd.x, vd.z);
+    let best = Infinity, pick = v3(vd.x, 1.2, vd.z);
+    for (const side of [0, 0.5, -0.5, 1.1, -1.1, 1.8, -1.8]) for (const climb of [0.1, 0.45, 0.9]) {
+      const c = norm(v3(Math.sin(heading + side), climb, Math.cos(heading + side)));
+      const cost = blocked(w, pos, c, speed) * 6 + angleBetween(c, goal) * 0.5 + angleBetween(c, vd) * 0.9;
+      if (cost < best) { best = cost; pick = c; }
+    }
+    goal = norm(pick); inp.gun = false; aggression = 1.4;
+    if (speed > 240) { burner = false; throttle = 0.7; }
+  }
+
+  const st = steerToward(s, goal, aggression);
+  const limit = danger > 0.3 ? 1 : 0.62 + m.skill * 0.33;
+  inp.pitch = clamp(st.pitch, -0.6, limit); inp.roll = st.roll; inp.yaw = st.yaw;
+  inp.throttle = throttle; inp.burner = burner;
+  // Target far behind: commit to the turn.
+  if (angleBetween(forward(s.rot), goal) > 120 * DEG) inp.pitch = limit;
+}
