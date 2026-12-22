@@ -23,8 +23,8 @@ if (['low', 'medium', 'high'].includes(query.get('quality') ?? '')) settings.qua
 const save = () => { try { localStorage.setItem('levelflight', JSON.stringify(settings)); } catch { /* private browsing */ } };
 
 /** Same host in production; the Vite dev server runs beside a match server on 2567. */
-const serverUrl = query.get('server') ?? (import.meta.env.VITE_SERVER as string | undefined) ?? (import.meta.env.DEV ? `ws://${location.hostname}:2567` : `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}`);
-const soloOnly = import.meta.env.VITE_SOLO === '1';
+const serverUrl = query.get('server') ?? ((import.meta.env.VITE_SERVER as string | undefined) || null) ?? (import.meta.env.DEV ? `ws://${location.hostname}:2567` : `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}`);
+const soloOnly = import.meta.env.VITE_SOLO === '1' && !query.has('server');
 
 const canvas = document.getElementById('view') as HTMLCanvasElement;
 const sound = new Sound(); sound.setVolume(settings.volume);
