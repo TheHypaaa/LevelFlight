@@ -11,10 +11,12 @@ export interface BotMind {
   target: number; rethink: number;
   fireWait: number; flareWait: number; dodgeSide: number;
   wander: Vec3; aimError: Vec3;
+  /** Practice target: cruises at this speed in m/s and never fights. 0 for a normal bot. */
+  drone: number;
 }
 export const newBotMind = (random: () => number): BotMind => ({
   skill: 0.25 + random() * 0.55, target: NO_TARGET, rethink: random(), fireWait: 2 + random() * 3, flareWait: -1, dodgeSide: 1,
-  wander: v3((random() - 0.5) * 6000, 900 + random() * 900, (random() - 0.5) * 6000), aimError: v3(),
+  wander: v3((random() - 0.5) * 6000, 900 + random() * 900, (random() - 0.5) * 6000), aimError: v3(), drone: 0,
 });
 
 /** 0 = clear, 1 or more = hits the ground soon along this direction. */
@@ -36,7 +38,7 @@ export function botThink(w: World, j: Jet, random: () => number): void {
   if (m.rethink <= 0) {
     m.rethink = 0.8 + random() * 0.8;
     let best = Infinity; const f = forward(s.rot); m.target = NO_TARGET;
-    for (const t of w.jets.values()) {
+    if (!m.drone) for (const t of w.jets.values()) {
       if (!t.alive || t.team === j.team || t.flight.launch > 0) continue;
       const rel = sub(t.flight.pos, pos), d = len(rel);
       const crowd = [...w.jets.values()].filter((o) => o !== j && o.team === j.team && o.bot?.target === t.id).length;
@@ -52,6 +54,7 @@ export function botThink(w: World, j: Jet, random: () => number): void {
   const t = w.jets.get(m.target);
   let goal = norm(sub(m.wander, pos)), burner = speed < 230, throttle = 0.95, aggression = 0.8;
   inp.target = m.target;
+  if (m.drone) { burner = false; throttle = clamp(0.5 + (m.drone - speed) / 30, 0, 1); aggression = 0.4; }
 
   if (t?.alive) {
     const d = dist(t.flight.pos, pos);
@@ -70,7 +73,7 @@ export function botThink(w: World, j: Jet, random: () => number): void {
 
   // A missile is coming: turn across it and flare late.
   let threat = Infinity, from: Vec3 | null = null;
-  for (const mi of w.missiles) if (mi.target === j.id && !mi.decoy && !mi.lost) { const d = dist(mi.pos, pos); if (d < threat) { threat = d; from = mi.pos; } }
+  if (!m.drone) for (const mi of w.missiles) if (mi.target === j.id && !mi.decoy && !mi.lost) { const d = dist(mi.pos, pos); if (d < threat) { threat = d; from = mi.pos; } }
   if (from && threat < 2600) {
     const away = norm(sub(pos, from));
     goal = norm(v3(-away.z * m.dodgeSide + away.x * 0.25, pos.y > 500 ? -0.3 : 0.12, away.x * m.dodgeSide + away.z * 0.25));

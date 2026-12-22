@@ -12,6 +12,8 @@ import { Controls, type Settings } from './controls.ts';
 import { Hud, nearestThreat } from './hud.ts';
 import { type Frame, LocalSession, NetSession, type Session } from './session.ts';
 import { Sound } from './audio.ts';
+import { TouchPad, goFullscreen } from './touch.ts';
+import { Tutorial } from './tutorial.ts';
 import { Ui } from './ui.ts';
 import { QUALITY, Stage } from './view/stage.ts';
 import { Structures } from './view/structures.ts';
@@ -19,7 +21,7 @@ import { loadSurfaces } from './view/textures.ts';
 
 const saved = (() => { try { return JSON.parse(localStorage.getItem('levelflight') ?? '{}') as Partial<Settings>; } catch { return {}; } })();
 const query = new URLSearchParams(location.search);
-const settings: Settings = { sensitivity: 1, invert: false, volume: 0.6, quality: 'medium', name: '', server: '', ...saved, jet: JET_IDS.includes(saved.jet as JetId) ? saved.jet! : 'raptor' };
+const settings: Settings = { sensitivity: 1, invert: false, volume: 0.6, quality: 'medium', name: '', server: '', method: matchMedia('(pointer: coarse)').matches ? 'touch' : 'mouse', autoLevel: true, trained: false, ...saved, jet: JET_IDS.includes(saved.jet as JetId) ? saved.jet! : 'raptor' };
 if (['low', 'medium', 'high'].includes(query.get('quality') ?? '')) settings.quality = query.get('quality') as Settings['quality'];
 const save = () => { try { localStorage.setItem('levelflight', JSON.stringify(settings)); } catch { /* private browsing */ } };
 
@@ -29,11 +31,13 @@ const soloOnly = import.meta.env.VITE_SOLO === '1' && !query.has('server');
 
 const canvas = document.getElementById('view') as HTMLCanvasElement;
 const sound = new Sound(); sound.setVolume(settings.volume);
-const controls = new Controls(canvas, settings);
+const controls = new Controls(canvas, settings), touchPad = new TouchPad(controls); let lessons: Tutorial | null = null;
 let session: Session | null = null, stage: Stage, hud: Hud, terrain: Terrain;
 let paused = false, wasAlive = false, clock = 0, deathCam: { pos: Vec3; look: Vec3 } | null = null, frame: Frame | null = null;
 
 const ui = new Ui(settings, {
+  learn: () => { sound.start(); const s = new LocalSession(terrain, settings.name.trim() || 'You', settings.jet as JetId, 0, true); begin(s); lessons = new Tutorial(s.world, s.myId, controls, terrain); hud.training = true; },
+  skip: () => controls.pressed.add('skip'), padName: () => controls.padName,
   solo: () => { sound.start(); begin(new LocalSession(terrain, settings.name.trim() || 'You', settings.jet as JetId, 5)); },
   online: (code) => { sound.start(); void joinOnline(code); },
   jet: (id) => { session?.setJet(id); if (session) ui.toast(`You will launch in the ${JETS[id].name} next time.`); },
@@ -47,15 +51,16 @@ async function joinOnline(code: string): Promise<void> {
   catch (e) { controls.release(); console.warn(e); ui.joining(false, code ? 'No match with that code. Check it, or leave the box empty to join any match.' : 'Could not reach the match server. Start it with "npm run dev", or fly against bots.'); }
 }
 function begin(s: Session): void {
+  if (settings.method === 'touch') goFullscreen(); lessons = null; hud.training = false; ui.graduate(false); ui.coach(null); controls.pressed.clear();
   session = s; frame = null; wasAlive = false; deathCam = null; paused = false; stage.clearJets(); hud.reset(); ui.menu(false); controls.active = true; controls.capture(); canvas.focus();
-  setTimeout(() => { if (session === s && controls.captureFailed) ui.toast('Mouse capture is blocked here. Move the cursor away from the middle to steer.', 7000); }, 800);
+  setTimeout(() => { if (session === s && controls.captureFailed && controls.method === 'mouse') ui.toast('Mouse capture is blocked here. Move the cursor away from the middle to steer.', 7000); }, 800);
 }
 function leave(message = ''): void {
-  session?.leave(); session = null; frame = null; controls.active = false; controls.release(); ui.pause(false); ui.board(false); ui.menu(true, !soloOnly); hud.reset(); stage.clearJets(); sound.fly(null, 0, null); if (message) ui.toast(message, 6000);
+  session?.leave(); session = null; lessons = null; hud.training = false; ui.coach(null); ui.graduate(false); touchPad.show(false); ui.padReset(); frame = null; controls.active = false; controls.release(); ui.pause(false); ui.board(false); ui.menu(true, !soloOnly); hud.reset(); stage.clearJets(); sound.fly(null, 0, null); if (message) ui.toast(message, 6000);
 }
 function setPaused(on: boolean): void {
   if (!session || paused === on) return; paused = on; controls.active = !on; if (session instanceof LocalSession) session.paused = on;
-  if (on) { controls.release(); ui.pause(true, { online: session.online, code: session instanceof NetSession ? session.code : null, jet: settings.jet as JetId }); } else { ui.pause(false); controls.capture(); canvas.focus(); }
+  if (on) { controls.release(); ui.padReset(); ui.pause(true, { training: !!lessons, online: session.online, code: session instanceof NetSession ? session.code : null, jet: settings.jet as JetId }); } else { ui.pause(false); controls.capture(); canvas.focus(); }
 }
 controls.onEscape = () => setPaused(true);
 
@@ -75,7 +80,7 @@ function onEvent(e: GameEvent, s: Session, f: Frame): void {
       if (e.victim === s.myId) hud.say(k ? `Shot down by ${k.name}` : e.weapon === 'bounds' ? 'You left the combat area' : 'You crashed', k ? JETS[k.type].name : '', clock + 3.6, '#ff5a43');
       break;
     }
-    case 'spawn': if (e.id === s.myId) hud.say(e.from === 'carrier' ? 'Catapult launch' : 'Runway launch', JETS[who(e.id)?.type ?? 'falcon'].name, clock + 2.2); break;
+    case 'spawn': if (e.id === s.myId && !lessons) hud.say(e.from === 'carrier' ? 'Catapult launch' : 'Runway launch', JETS[who(e.id)?.type ?? 'falcon'].name, clock + 2.2); break;
     case 'match': if (e.phase === 'live') hud.say('New match', 'First team to 25 kills wins', clock + 3); break;
   }
 }
@@ -89,11 +94,17 @@ function menuShot(): void {
   const shift = innerWidth > 900 ? -0.12 : 0, q2 = qMul(q, qAxis(v3(0, 1, 0), shift)); stage.camera.position.set(from.x, from.y, from.z); stage.camera.rotationQuaternion!.set(q2.x, q2.y, q2.z, q2.w); stage.camera.fov = 0.8; stage.render(1 / 60, pos);
 }
 
+function teach(t: Tutorial, s: Session, f: Frame, dt: number): void {
+  t.update(dt); stage.placeRing(t.ring?.at ?? null, t.ring?.dir, t.ringSize); hud.marker = t.ring?.at ?? null; ui.coach(paused ? null : t.lesson());
+  if (!t.finished || !(s instanceof LocalSession) || s.paused) return;
+  settings.trained = true; save(); s.paused = true; controls.active = false; controls.release(); ui.padReset(); ui.graduate(true, t.tips()); hud.marker = null;
+}
+
 function play(s: Session, dt: number): void {
   const f = s.update(dt, (st, alive) => controls.tick(st, alive && !paused)); if (s.lost) { leave(s.lost); return; } if (!f) { stage.render(dt, stage.camera.position); return; }
   frame = f; const team: Team = s.roster.find((r) => r.id === s.myId)?.team ?? 0; controls.teamOf = (id) => s.roster.find((r) => r.id === id)?.team ?? 0;
   const me = f.me; if (me?.alive && !wasAlive) { controls.reset(me); deathCam = null; } controls.frame(dt, me, f.snap, team);
-  if (me?.alive && controls.active && (controls.pressed.has('Mouse2') || controls.pressed.has('Space')) && (f.self.lock < 1 || f.self.ammo[controls.weapon] === 0)) sound.denied(); controls.pressed.clear();
+  if (me?.alive && controls.active && controls.triedMissile && (f.self.lock < 1 || f.self.ammo[controls.weapon] === 0)) sound.denied(); if (lessons) teach(lessons, s, f, paused ? 0 : dt); controls.pressed.clear(); if (session !== s) return;
 
   const cam = stage.camera, st = stage;
   if (me?.alive) {
@@ -107,11 +118,11 @@ function play(s: Session, dt: number): void {
   }
   wasAlive = !!me?.alive; const live = !(s instanceof LocalSession && s.paused);
   st.sync(f.snap, new Map(s.roster.map((r) => [r.id, r])), me?.alive && controls.view === 'nose' ? s.myId : -1, live ? dt : 0);
-  for (const e of s.takeEvents()) onEvent(e, s, f);
+  for (const e of s.takeEvents()) { onEvent(e, s, f); lessons?.onEvent(e); }
   st.render(live ? dt : 0, me?.alive ? me.pos : cam.position); hud.fps += (1 / Math.max(0.001, dt) - hud.fps) * 0.05;
-  hud.draw(f, s, st, controls, clock);
+  hud.draw(f, s, st, controls, clock); touchPad.show(controls.active && controls.method === 'touch'); touchPad.update(f.self, (s.roster.find((r) => r.id === s.myId)?.type ?? 'falcon'));
   const done = f.snap.phase === 'ended', [a, b] = [f.snap.score[team], f.snap.score[team ? 0 : 1]];
-  ui.board((done || controls.scoreboard) && !paused, s.roster, s.myId, f.snap.score, done ? (a > b ? 'Your team wins' : a < b ? 'Your team loses' : 'Draw') : 'Scores');
+  ui.board((done || controls.scoreboard) && !paused && !lessons, s.roster, s.myId, f.snap.score, done ? (a > b ? 'Your team wins' : a < b ? 'Your team loses' : 'Draw') : 'Scores');
   const lockOn = f.self.lockTarget !== NO_TARGET && f.self.ammo[controls.weapon] > 0 && !done ? f.self.lock : 0;
   sound.fly(me?.alive && live ? { engine: me.engine, speed: len(me.vel), g: me.g } : null, me?.alive && live ? lockOn : 0, live ? nearestThreat(f) : null);
 }
@@ -122,8 +133,8 @@ async function boot(): Promise<void> {
   stage = new Stage(canvas, terrain, settings.quality, surfaces); await stage.loadModels(); hud = new Hud(document.getElementById('hud') as HTMLCanvasElement, stage.environment.mapImage, terrain); hud.showNet = query.has('net') || import.meta.env.DEV;
   menuShot(); await Promise.race([stage.scene.whenReadyAsync(true), new Promise((r) => setTimeout(r, 12000))]); menuShot(); ui.loading(null); ui.menu(true, !soloOnly);
   let last = performance.now();
-  stage.engine.runRenderLoop(() => { const now = performance.now(), dt = Math.min(0.1, (now - last) / 1000); last = now; clock += dt; if (session) play(session, dt); else menuShot(); });
+  stage.engine.runRenderLoop(() => { const now = performance.now(), dt = Math.min(0.1, (now - last) / 1000); last = now; clock += dt; if (session) play(session, dt); else menuShot(); if (!controls.active) ui.padMenu(); });
   // For automated checks and the browser console.
-  Object.assign(window, { levelflight: { get frame() { return frame; }, get session() { return session; }, controls, stage, terrain, play: (n: number, dt = 1 / 60) => { for (let i = 0; i < n && session; i++) { clock += dt; play(session, dt); } } } });
+  Object.assign(window, { levelflight: { get frame() { return frame; }, get session() { return session; }, get lessons() { return lessons; }, controls, stage, terrain, play: (n: number, dt = 1 / 60) => { for (let i = 0; i < n && session; i++) { clock += dt; play(session, dt); } } } });
 }
 boot().catch((e) => { console.error(e); ui.loading('This browser could not start the 3D view. LevelFlight needs WebGL 2; try a current version of Chrome, Edge, Firefox or Safari.'); });

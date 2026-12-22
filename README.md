@@ -32,22 +32,26 @@ Everyone opens `http://<that computer's address>:2567`. The match code, shown wh
 
 ## Controls
 
-| Input | Action |
-|---|---|
-| Mouse | Aim. The jet flies toward the circle |
-| W / S | Throttle. Hold W at full for afterburner, S at zero to brake |
-| Shift | Afterburner |
-| Left click | Gun. Put the nose on the yellow circle |
-| Right click or Space | Fire a missile once the target is locked |
-| 1 / 2 or wheel | Heat seeker or radar missile |
-| F | Flares |
-| T | Next target |
-| A / D, Q / E | Roll, rudder |
-| Arrow keys | Fly by stick instead of mouse |
-| V, C | Nose camera, look back |
-| Tab, Esc | Scores, pause |
+**Learn to fly** in the menu teaches steering, throttle, missiles, the gun and flares in about five minutes, with nobody shooting back.
 
-Gamepads work too: left stick flies, triggers are throttle and brake, A fires a missile, B drops flares, RB is the gun, X swaps weapon and Y changes target.
+Pick a control method in the menu or the pause screen. Touch is picked for you on phones and tablets. A gamepad works with any of them as soon as you use it, and moves through the menus too.
+
+| Action | Mouse | Keyboard only | Gamepad | Touch |
+|---|---|---|---|---|
+| Steer | Mouse, the jet flies toward the circle | Left / Right to bank, Down / Up for the nose | Left stick | Drag on the left half |
+| Throttle | W / S | W / S | RT / LT | Slider |
+| Afterburner | Shift, or hold W at full | Shift, or hold W at full | RT all the way | Top of the slider |
+| Air brake | S at zero | S at zero | LT all the way | Bottom of the slider |
+| Roll, rudder | A / D, Q / E | Arrows, A / D | Left stick, right stick | |
+| Gun | Left click | Space | RB | Gun |
+| Missile, once locked | Right click or Space | E or Enter | A | Missile |
+| Swap missile type | Wheel, X, 1 / 2 | Q, X, 1 / 2 | X | Swap |
+| Flares | F | F | B | Flares |
+| Next target | T or R | R or T | Y | Target |
+| Camera, look back | V, C | V, C | Right stick click, LB | View, Behind |
+| Scores, pause | Tab, Esc | Tab, Esc | View, Menu | Scores, Pause |
+
+With **Level out when I let go** on, the keyboard and gamepad bring the jet back to level flight, and the keyboard stops at a steep bank. Turn it off for full rolls.
 
 Flares fool most heat seekers and some radar missiles, but only when the missile is within about 2 km. Hills between you and a missile break its lock. Flying low past your own carrier or runway repairs and rearms the jet.
 
@@ -61,6 +65,7 @@ Flares fool most heat seekers and some radar missiles, but only when the missile
 
 The browser sends only stick and trigger input. It flies its own jet ahead with the same flight model and corrects itself when the server answers. Other jets are shown a moment in the past so they move smoothly, and the server allows for that delay when it judges gun hits.
 
+- Add or change a control in `client/src/bindings.ts`. Key hints, the controls list, touch buttons and lessons read from it.
 - Tune a jet in `shared/src/jets.ts` and weapons in `shared/src/combat.ts`.
 - To change a jet's model, put a GLB in `client/public/models` and list it in `MODEL_FILES` in `client/src/view/jets.ts`. A jet without a file uses a simple shape made in code.
 

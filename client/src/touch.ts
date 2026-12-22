@@ -1,0 +1,67 @@
+/** On-screen controls for phones and tablets. Writes to Controls.touch; the flying itself happens there. */
+import { JETS, type JetId, type SelfState, clamp } from '@levelflight/shared';
+import { type Action, label } from './bindings.ts';
+import type { Controls } from './controls.ts';
+import { el } from './ui.ts';
+
+/** How far the thumb moves for full deflection, in CSS pixels. */
+const REACH = 62;
+/** The slider's top part is afterburner and its bottom part is the air brake. */
+const BURNER = 0.86, BRAKE = 0.08;
+
+export class TouchPad {
+  private root = el('div', { cls: 'touch' }); private ctl: Controls; private counts = new Map<Action, HTMLElement>(); private buttons = new Map<Action, HTMLElement>();
+  private base = el('div', { cls: 'stick' }, el('i')); private fill = el('i'); private shown = false;
+
+  constructor(ctl: Controls) {
+    this.ctl = ctl; this.root.hidden = true;
+    const zone = el('div', { cls: 'zone' }); this.stick(zone); const slider = el('div', { cls: 'slider', ariaLabel: 'Throttle' }, el('b'), this.fill); this.throttle(slider);
+    this.root.append(zone, this.base, slider, el('p', { cls: 'turn' }, 'Turn your phone sideways to see more'));
+    for (const a of ['pause', 'view', 'scores', 'lookBack'] as const) this.button(a, 'small');
+    for (const a of ['gun', 'missile', 'flare', 'swap', 'target'] as const) this.button(a, 'fire');
+    // Before the menus, so they open on top.
+    document.getElementById('ui')!.before(this.root);
+  }
+
+  show(on: boolean): void { if (on === this.shown) return; this.shown = on; this.root.hidden = !on; }
+
+  /** Counts, lock and throttle, once per frame. */
+  update(self: SelfState, type: JetId): void {
+    if (!this.shown) return; const c = this.ctl, spec = JETS[type], w = c.weapon;
+    this.put('missile', `${self.ammo[w]}/${w ? spec.radarMissiles : spec.heatMissiles}`); this.put('swap', w ? 'Radar' : 'Heat'); this.put('flare', `${self.flares}/${spec.flares}`); this.put('gun', self.jammed ? 'Hot' : '');
+    this.buttons.get('missile')!.classList.toggle('ready', self.lock >= 1 && self.ammo[w] > 0);
+    const t = c.touch, at = t.burner ? 1 : t.brake ? 0 : BRAKE + t.throttle * (BURNER - BRAKE); this.fill.style.height = `${at * 100}%`; this.fill.className = t.burner ? 'hot' : '';
+  }
+  private put(a: Action, text: string): void { const e = this.counts.get(a)!; if (e.textContent !== text) e.textContent = text; }
+
+  private button(a: Action, kind: string): void {
+    const count = el('small'), b = el('button', { type: 'button', cls: `${kind} ${a}` }, label(a, 'touch'), count), c = this.ctl; this.counts.set(a, count); this.buttons.set(a, b);
+    const up = () => { c.touch.held.delete(a); b.classList.remove('on'); };
+    b.addEventListener('pointerdown', (e) => { e.preventDefault(); b.setPointerCapture(e.pointerId); if (a === 'pause') { c.onEscape(); return; } c.touch.held.add(a); c.pressed.add(a); b.classList.add('on'); });
+    b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); b.addEventListener('lostpointercapture', up); this.root.append(b);
+  }
+
+  /** The stick appears wherever the thumb lands. */
+  private stick(zone: HTMLElement): void {
+    let id = -1, x0 = 0, y0 = 0; const t = this.ctl.touch, knob = this.base.firstElementChild as HTMLElement;
+    const draw = (x: number, y: number) => { this.base.style.translate = `${x0}px ${y0}px`; knob.style.translate = `${x}px ${y}px`; };
+    zone.addEventListener('pointerdown', (e) => { if (id >= 0) return; e.preventDefault(); id = e.pointerId; zone.setPointerCapture(id); x0 = e.clientX; y0 = e.clientY; t.steering = true; this.base.classList.add('on'); draw(0, 0); });
+    zone.addEventListener('pointermove', (e) => {
+      if (e.pointerId !== id) return; let x = e.clientX - x0, y = e.clientY - y0; const l = Math.hypot(x, y);
+      if (l > REACH) { x0 += x * (1 - REACH / l); y0 += y * (1 - REACH / l); x *= REACH / l; y *= REACH / l; } // Drag the base along, so turning back is instant.
+      t.x = x / REACH; t.y = y / REACH; draw(x, y);
+    });
+    const end = (e: PointerEvent) => { if (e.pointerId !== id) return; id = -1; t.x = t.y = 0; t.steering = false; this.base.classList.remove('on'); };
+    zone.addEventListener('pointerup', end); zone.addEventListener('pointercancel', end); zone.addEventListener('lostpointercapture', end);
+  }
+
+  private throttle(slider: HTMLElement): void {
+    const t = this.ctl.touch, set = (e: PointerEvent) => { const r = slider.getBoundingClientRect(), v = clamp((r.bottom - e.clientY) / r.height, 0, 1); t.burner = v > BURNER; t.brake = v < BRAKE; t.throttle = clamp((v - BRAKE) / (BURNER - BRAKE), 0, 1); };
+    slider.addEventListener('pointerdown', (e) => { e.preventDefault(); slider.setPointerCapture(e.pointerId); set(e); }); slider.addEventListener('pointermove', (e) => { if (slider.hasPointerCapture(e.pointerId)) set(e); });
+  }
+}
+
+/** Phones: fill the screen and lie down. iPhones allow neither, so failures are ignored. */
+export function goFullscreen(): void {
+  void (async () => { try { await document.documentElement.requestFullscreen({ navigationUI: 'hide' }); await (screen.orientation as unknown as { lock(o: string): Promise<void> }).lock('landscape'); } catch { /* not supported */ } })();
+}

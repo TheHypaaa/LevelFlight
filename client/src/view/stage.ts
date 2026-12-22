@@ -6,10 +6,11 @@ import { Engine } from '@babylonjs/core/Engines/engine';
 import { FreeCamera } from '@babylonjs/core/Cameras/freeCamera';
 import { ShadowGenerator } from '@babylonjs/core/Lights/Shadows/shadowGenerator';
 import { ImageProcessingConfiguration } from '@babylonjs/core/Materials/imageProcessingConfiguration';
-import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
+import { Matrix, Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
 import { Color3 } from '@babylonjs/core/Maths/math.color';
 import { CreateCylinder } from '@babylonjs/core/Meshes/Builders/cylinderBuilder';
+import { CreateTorus } from '@babylonjs/core/Meshes/Builders/torusBuilder';
 import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import type { InstancedMesh } from '@babylonjs/core/Meshes/instancedMesh';
@@ -40,6 +41,7 @@ export class Stage {
   private missileMaster: Mesh; private missiles = new Map<number, InstancedMesh>();
   private shadow: ShadowGenerator | null = null; private pipeline: DefaultRenderingPipeline;
   private pace = { last: 0, frames: 0, total: 0, before: 0, steps: 0 };
+  private ring: Mesh | null = null;
   time = 0;
 
   constructor(canvas: HTMLCanvasElement, terrain: Terrain, quality: QualityName, surfaces: Surfaces) {
@@ -64,6 +66,15 @@ export class Stage {
     p.imageProcessing.vignetteEnabled = true; p.imageProcessing.vignetteWeight = 1.6; p.imageProcessing.vignetteStretch = 0.4;
     for (const t of s.textures) t.anisotropicFilteringLevel = Math.min(t.anisotropicFilteringLevel, q.sharp);
     window.addEventListener('resize', () => this.engine.resize());
+  }
+  /** A hoop to fly through, facing along `dir`. Null hides it. */
+  placeRing(at: Vec3 | null, dir: Vec3 = { x: 0, y: 0, z: 1 }, radius = 70): void {
+    if (!at) { this.ring?.setEnabled(false); return; }
+    if (!this.ring) {
+      const r = (this.ring = CreateTorus('ring', { diameter: 2, thickness: 0.09, tessellation: 64 }, this.scene)); r.bakeTransformIntoVertices(Matrix.RotationX(Math.PI / 2)); r.isPickable = false;
+      const m = new PBRMaterial('ring', this.scene); m.albedoColor = new Color3(0.9, 0.55, 0.02); m.emissiveColor = new Color3(0.95, 0.5, 0.02); m.metallic = 0; m.roughness = 0.6; r.material = m;
+    }
+    this.ring.setEnabled(true); this.ring.scaling.setAll(radius); this.ring.position.set(at.x, at.y, at.z); this.ring.lookAt(new Vector3(at.x + dir.x, at.y + dir.y, at.z + dir.z));
   }
   loadModels(): Promise<void> { return this.library.load(); }
 
@@ -106,7 +117,7 @@ export class Stage {
     n.position.set(m.pos.x, m.pos.y, m.pos.z); n.lookAt(new Vector3(m.pos.x + m.dir.x, m.pos.y + m.dir.y, m.pos.z + m.dir.z));
   }
   jetIds(): number[] { return [...this.jets.keys()]; }
-  clearJets(): void { for (const id of this.jetIds()) this.dropJet(id); for (const n of this.missiles.values()) n.dispose(); this.missiles.clear(); this.effects.clear(); }
+  clearJets(): void { this.placeRing(null); for (const id of this.jetIds()) this.dropJet(id); for (const n of this.missiles.values()) n.dispose(); this.missiles.clear(); this.effects.clear(); }
 
   /** `focus` is where shadows are sharpest, normally the player's jet. */
   /**

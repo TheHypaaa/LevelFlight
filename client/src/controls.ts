@@ -1,10 +1,13 @@
-/** Mouse, keyboard and gamepad, turned into stick input and a camera direction. */
+/** Mouse, keyboard, touch and gamepad, turned into stick input and a camera direction. */
 import {
   type FlightState, type JetSnap, type MissileType, NO_TARGET, type PlayerInput, type Quat, type Snapshot, type Team, type Vec3, add, angleBetween,
-  clamp, dist, dot, forward, lerp3, lookRotation, neutralPlayerInput, norm, qAxis, right, rotate, scale, steerToward, sub, up, v3,
+  clamp, dist, dot, forward, len, lerp3, lookRotation, neutralPlayerInput, norm, qAxis, right, rotate, scale, steerToward, sub, up, v3,
 } from '@levelflight/shared';
+import { type Action, BINDINGS, type Method } from './bindings.ts';
 
-export interface Settings { sensitivity: number; invert: boolean; volume: number; quality: 'low' | 'medium' | 'high'; name: string; jet: string; server: string }
+export interface Settings { sensitivity: number; invert: boolean; volume: number; quality: 'low' | 'medium' | 'high'; name: string; jet: string; server: string; method: Method; autoLevel: boolean; trained: boolean }
+/** What the on-screen controls are doing right now. */
+export interface TouchState { x: number; y: number; steering: boolean; throttle: number; burner: boolean; brake: boolean; held: Set<Action> }
 
 export class Controls {
   /** Where the player wants the jet to go. The camera follows this, and the jet chases it. */
@@ -12,72 +15,93 @@ export class Controls {
   private camUp: Vec3 = v3(0, 1, 0);
   throttle = 0.9; weapon: MissileType = 0; target = NO_TARGET;
   view: 'chase' | 'nose' = 'chase';
-  scoreboard = false; lookBack = false; usingPad = false;
-  /** Presses since the last frame, for sounds and hints. */
-  pressed = new Set<string>();
-  private keys = new Set<string>(); private buttons = new Set<number>();
+  scoreboard = false; lookBack = false;
+  /** Actions started since the last frame. */
+  pressed = new Set<Action>();
+  /** Set once per frame when the pilot pulled the missile trigger, for the "not ready" sound. */
+  triedMissile = false;
+  readonly touch: TouchState = { x: 0, y: 0, steering: false, throttle: 0.9, burner: false, brake: false, held: new Set() };
+  /** Key codes and Mouse0..2 held down. */
+  private keys = new Set<string>(); private padHeld = new Set<Action>(); private usingPad = false;
+  /** Keys are all or nothing, so the keyboard stick eases in: a tap nudges, a hold pulls hard. */
+  private keyStick = { pitch: 0, roll: 0, yaw: 0 };
   private canvas: HTMLCanvasElement; private settings: Settings;
   /** Cursor offset from the centre, used when the browser will not capture the mouse. */
   private cursor = { x: 0, y: 0 }; captureFailed = false;
   active = false; onEscape: () => void = () => {};
-  private padPrev: boolean[] = [];
 
   constructor(canvas: HTMLCanvasElement, settings: Settings) {
     this.canvas = canvas; this.settings = settings;
     addEventListener('keydown', (e) => {
       if (!this.active) return;
-      if (['Tab', 'Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyF', 'AltLeft'].includes(e.code)) e.preventDefault();
+      if (e.ctrlKey || e.metaKey) return;
+      if (['Tab', 'Space', 'Enter', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyF', 'AltLeft'].includes(e.code)) e.preventDefault();
       if (e.code === 'Escape') { this.onEscape(); return; }
-      if (!e.repeat) { this.keys.add(e.code); this.pressed.add(e.code); }
+      if (!e.repeat) { this.usingPad = false; this.keys.add(e.code); this.press(e.code); }
     });
     addEventListener('keyup', (e) => { this.keys.delete(e.code); });
-    addEventListener('blur', () => { this.keys.clear(); this.buttons.clear(); });
-    canvas.addEventListener('mousedown', (e) => { if (!this.active) return; if (!this.locked) this.capture(); this.buttons.add(e.button); this.pressed.add(`Mouse${e.button}`); });
-    addEventListener('mouseup', (e) => { this.buttons.delete(e.button); });
+    addEventListener('blur', () => this.letGo());
+    canvas.addEventListener('mousedown', (e) => { if (!this.active || this.method !== 'mouse') return; if (!this.locked) this.capture(); this.keys.add(`Mouse${e.button}`); this.press(`Mouse${e.button}`); });
+    addEventListener('mouseup', (e) => { this.keys.delete(`Mouse${e.button}`); });
     addEventListener('contextmenu', (e) => { if (this.active) e.preventDefault(); });
-    addEventListener('wheel', (e) => { if (this.active && Math.abs(e.deltaY) > 4) this.pressed.add('Swap'); }, { passive: true });
+    addEventListener('wheel', (e) => { if (this.active && Math.abs(e.deltaY) > 4) this.press('Wheel'); }, { passive: true });
     addEventListener('mousemove', (e) => {
-      if (!this.active) return; this.usingPad = false;
+      if (!this.active || this.settings.method !== 'mouse') return; if (Math.abs(e.movementX) + Math.abs(e.movementY) > 2) this.usingPad = false; if (this.method !== 'mouse') return;
       if (this.locked) this.turnAim(e.movementX * 0.0021 * this.settings.sensitivity, e.movementY * 0.0021 * this.settings.sensitivity);
       else this.cursor = { x: (e.clientX / innerWidth - 0.5) * 2, y: (e.clientY / innerHeight - 0.5) * 2 };
     });
-    document.addEventListener('pointerlockchange', () => { if (!this.locked && this.active && !this.captureFailed) this.onEscape(); });
+    document.addEventListener('pointerlockchange', () => { if (!this.locked && this.active && !this.captureFailed && this.settings.method === 'mouse') this.onEscape(); });
   }
+  /** The method in use right now. A gamepad takes over as soon as it is touched, whatever was picked in the menu. */
+  get method(): Method { return this.usingPad ? 'gamepad' : this.settings.method === 'gamepad' ? 'keyboard' : this.settings.method; }
+  /** The layout that keys and mouse buttons follow. */
+  private get layout(): 'mouse' | 'keyboard' { return this.settings.method === 'mouse' ? 'mouse' : 'keyboard'; }
+  /** Methods that hold the stick directly instead of steering toward the aim circle. */
+  get byStick(): boolean { return this.method === 'keyboard' || this.method === 'gamepad'; }
+  private press(code: string): void { for (const a of Object.keys(BINDINGS) as Action[]) if (BINDINGS[a][this.layout].includes(code)) this.pressed.add(a); }
+  /** Whether an action is held on any device. */
+  held(a: Action): boolean { return BINDINGS[a][this.layout].some((c) => this.keys.has(c)) || this.padHeld.has(a) || this.touch.held.has(a); }
+  private letGo(): void { this.keys.clear(); this.padHeld.clear(); this.touch.held.clear(); this.touch.x = this.touch.y = 0; this.touch.steering = false; this.keyStick = { pitch: 0, roll: 0, yaw: 0 }; }
+
   get locked(): boolean { return document.pointerLockElement === this.canvas; }
   capture(): void {
-    if (this.captureFailed) return;
+    if (this.captureFailed || this.settings.method !== 'mouse') return;
     const fail = () => { this.captureFailed = true; };
     try { const p = this.canvas.requestPointerLock() as unknown as Promise<void> | undefined; p?.catch?.(fail); } catch { fail(); }
     if (!('requestPointerLock' in this.canvas)) fail();
   }
-  release(): void { if (this.locked) document.exitPointerLock(); this.keys.clear(); this.buttons.clear(); }
+  release(): void { if (this.locked) document.exitPointerLock(); this.letGo(); }
 
   private turnAim(x: number, y: number): void {
     const q = this.cameraRotation(), iy = this.settings.invert ? -y : y;
     this.aim = norm(rotate(qAxis(up(q), x), this.aim)); this.aim = norm(rotate(qAxis(right(q), iy), this.aim));
   }
   /** Point the view along the jet, for spawns. */
-  reset(s: { rot: Quat }): void { this.aim = forward(s.rot); this.camUp = v3(0, 1, 0); this.throttle = 1; this.target = NO_TARGET; }
+  reset(s: { rot: Quat }): void { this.aim = forward(s.rot); this.camUp = v3(0, 1, 0); this.throttle = this.touch.throttle = 1; this.target = NO_TARGET; if (this.settings.method === 'gamepad' && this.pad()) this.usingPad = true; }
   cameraRotation(): Quat { return lookRotation(this.aim, this.camUp); }
 
   /** Once per drawn frame. */
   frame(dt: number, me: JetSnap | undefined, snap: Snapshot, team: Team): void {
-    if (!this.locked && this.captureFailed && this.active && !this.usingPad) {
+    if (!this.locked && this.captureFailed && this.active && this.method === 'mouse') {
       const f = (v: number) => Math.sign(v) * Math.max(0, Math.abs(v) - 0.06) ** 1.6; this.turnAim(f(this.cursor.x) * dt * 2.3, f(this.cursor.y) * dt * 1.9);
+    }
+    if (this.active && this.method === 'touch') { // The thumb pushes the aim circle around; the jet chases it.
+      const f = (v: number) => Math.sign(v) * Math.abs(v) ** 1.5 * this.settings.sensitivity; this.turnAim(f(this.touch.x) * dt * 1.9, f(this.touch.y) * dt * 1.5);
+      if (me) { const nose = forward(me.rot), off = angleBetween(nose, this.aim), most = 0.75; if (off > most) this.aim = norm(lerp3(nose, this.aim, most / off)); }
     }
     // Ease the horizon level again after loops.
     const level = v3(0, 1, 0), k = (1 - Math.exp(-dt * 2.5)) * (1 - Math.abs(this.aim.y) ** 3); this.camUp = lerp3(this.camUp, level, k);
     this.camUp = norm(sub(this.camUp, scale(this.aim, dot(this.camUp, this.aim))));
 
     const p = this.pressed;
-    if (p.has('Swap') || p.has('KeyX')) this.weapon = this.weapon ? 0 : 1; if (p.has('Digit1')) this.weapon = 0; if (p.has('Digit2')) this.weapon = 1;
-    if (p.has('KeyV')) this.view = this.view === 'chase' ? 'nose' : 'chase';
-    this.scoreboard = this.keys.has('Tab') || !!this.pad()?.buttons[8]?.pressed; this.lookBack = this.keys.has('KeyC') || this.buttons.has(1);
+    if (p.has('swap')) this.weapon = this.weapon ? 0 : 1; if (p.has('heat')) this.weapon = 0; if (p.has('radar')) this.weapon = 1;
+    if (p.has('view')) this.view = this.view === 'chase' ? 'nose' : 'chase';
+    this.triedMissile = p.has('missile'); this.scoreboard = this.held('scores'); this.lookBack = this.held('lookBack');
 
     if (!me?.alive) return;
     const enemies = snap.jets.filter((j) => j.alive && this.teamOf(j.id) !== team);
     const now = enemies.find((j) => j.id === this.target);
-    if (p.has('KeyT') || p.has('KeyR')) {
+    if (p.has('target')) {
       const ranked = enemies.map((j) => ({ j, a: angleBetween(this.aim, sub(j.pos, me.pos)) + dist(j.pos, me.pos) / 14000 })).sort((a, b) => a.a - b.a);
       const next = ranked[0]?.j.id === this.target ? ranked[1] ?? ranked[0] : ranked[0]; if (next) this.target = next.j.id;
     } else if (!now) {
@@ -87,38 +111,55 @@ export class Controls {
   }
   teamOf: (id: number) => Team = () => 0;
 
-  private pad(): Gamepad | null { return this.active ? [...(navigator.getGamepads?.() ?? [])].find((g) => g?.connected && g.axes.length >= 2) ?? null : null; }
+  private pad(): Gamepad | null { return [...(navigator.getGamepads?.() ?? [])].find((g) => g?.connected && g.axes.length >= 2) ?? null; }
+  /** Name of the connected gamepad. Browsers hide it until one of its buttons is pressed. */
+  get padName(): string | null { return this.pad()?.id.replace(/\s*\(.*$/, '') ?? null; }
+  private readPad(): Gamepad | null {
+    const g = this.pad(); if (!g) { this.padHeld.clear(); if (this.usingPad) { this.usingPad = false; this.onEscape(); } return null; } // Unplugged mid-flight: pause
+    if (Math.abs(g.axes[0]) > 0.25 || Math.abs(g.axes[1]) > 0.25 || g.buttons.some((b) => b.pressed)) this.usingPad = true;
+    for (const a of Object.keys(BINDINGS) as Action[]) {
+      const on = BINDINGS[a].pad.some((n) => g.buttons[n]?.pressed);
+      if (on && !this.padHeld.has(a)) { if (a === 'pause') this.onEscape(); else this.pressed.add(a); }
+      if (on) this.padHeld.add(a); else this.padHeld.delete(a);
+    }
+    return g;
+  }
 
   /** Once per simulation tick. */
   tick(s: FlightState, alive: boolean): PlayerInput {
-    const i = neutralPlayerInput(), k = this.keys, has = (...c: string[]) => c.some((x) => k.has(x)), dt = 1 / 60;
+    const i = neutralPlayerInput(), dt = 1 / 60, touch = this.touch;
     i.weapon = this.weapon; i.target = this.target; i.throttle = this.throttle;
+    const g = this.active ? this.readPad() : null;
     if (!this.active) { Object.assign(i, steerToward(s, v3(this.aim.x, 0.02, this.aim.z))); return i; }
-    const g = this.pad(), dz = (v: number) => (Math.abs(v) < 0.12 ? 0 : Math.sign(v) * ((Math.abs(v) - 0.12) / 0.88) ** 1.5), bt = (n: number) => !!g?.buttons[n]?.pressed;
-    if (g && (Math.abs(dz(g.axes[0])) > 0 || Math.abs(dz(g.axes[1])) > 0 || g.buttons.some((b) => b.pressed))) this.usingPad = true;
+    const dz = (v = 0) => (Math.abs(v) < 0.12 ? 0 : Math.sign(v) * ((Math.abs(v) - 0.12) / 0.88) ** 1.5), key = (a: Action) => (BINDINGS[a][this.layout].some((c) => this.keys.has(c)) ? 1 : 0);
 
-    if (has('KeyW')) this.throttle = Math.min(1, this.throttle + dt * 0.9); if (has('KeyS')) this.throttle = Math.max(0, this.throttle - dt * 1.1);
-    i.burner = has('ShiftLeft', 'ShiftRight') || (has('KeyW') && this.throttle >= 1); i.brake = has('KeyS') && this.throttle <= 0.02;
-
-    const stick = { pitch: 0, roll: 0, yaw: 0 }; let direct = false;
     if (this.usingPad && g) {
-      stick.roll = dz(g.axes[0]); stick.pitch = dz(g.axes[1]) * (this.settings.invert ? -1 : 1); direct = true;
-      if (Math.abs(stick.roll) < 0.05 && Math.abs(stick.pitch) < 0.05) { // Level off gently when the stick is centred near level flight.
-        const r = right(s.rot).y; if (Math.abs(r) < 0.35 && up(s.rot).y > 0) stick.roll = clamp(r * 2, -0.4, 0.4);
-      }
-      this.throttle = 0.72 + 0.28 * (g.buttons[7]?.value ?? 0) - 0.72 * (g.buttons[6]?.value ?? 0); i.throttle = clamp(this.throttle, 0, 1);
-      i.burner ||= (g.buttons[7]?.value ?? 0) > 0.6; i.brake ||= (g.buttons[6]?.value ?? 0) > 0.8; i.gun = bt(5); i.missile = bt(0); i.flare = bt(1);
-      [2, 3, 11].forEach((n) => { if (bt(n) && !this.padPrev[n]) this.pressed.add({ 2: 'Swap', 3: 'KeyT', 11: 'KeyV' }[n]!); this.padPrev[n] = bt(n); });
-    }
-    if (has('ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight')) { direct = true; stick.pitch = (has('ArrowDown') ? 1 : 0) - (has('ArrowUp') ? 0.7 : 0); stick.roll = (has('ArrowRight') ? 1 : 0) - (has('ArrowLeft') ? 1 : 0); }
-    if (direct) { Object.assign(i, stick); this.aim = norm(lerp3(this.aim, forward(s.rot), 0.14)); this.camUp = norm(lerp3(this.camUp, up(s.rot), 0.02)); }
-    else {
+      const more = g.buttons[7]?.value ?? 0, less = g.buttons[6]?.value ?? 0;
+      this.throttle = clamp(0.72 + 0.28 * more - 0.72 * less, 0, 1); i.burner = more > 0.6; i.brake = less > 0.8;
+    } else if (this.method === 'touch') { this.throttle = touch.throttle; i.burner = touch.burner; i.brake = touch.brake; }
+    if (key('faster')) this.throttle = Math.min(1, this.throttle + dt * 0.9); if (key('slower')) this.throttle = Math.max(0, this.throttle - dt * 1.1);
+    i.burner ||= !!key('burner') || (!!key('faster') && this.throttle >= 1); i.brake ||= !!key('slower') && this.throttle <= 0.02;
+
+    // Keys ease in over about a fifth of a second and let go faster.
+    const ks = this.keyStick, ease = (now: number, want: number) => now + clamp(want - now, -dt * (want ? 4.5 : 9), dt * (want ? 4.5 : 9)), flip = this.settings.invert ? -1 : 1;
+    const arrows = this.keys.has('ArrowUp') || this.keys.has('ArrowDown') || this.keys.has('ArrowLeft') || this.keys.has('ArrowRight');
+    const kp = (key('noseUp') - key('noseDown')) * (this.layout === 'keyboard' ? flip : 1);
+    const pull = kp < 0 ? kp * 0.7 : kp; // Half the pull comes at once and the rest over most of a second, so short presses stay gentle.
+    ks.pitch = pull && ks.pitch * pull > 0 && Math.abs(ks.pitch) >= 0.45 ? ks.pitch + clamp(pull - ks.pitch, -dt * 0.8, dt * 0.8) : ease(ks.pitch, pull); ks.roll = ease(ks.roll, key('rollRight') - key('rollLeft')); ks.yaw = ease(ks.yaw, key('yawRight') - key('yawLeft'));
+
+    if (this.byStick || arrows) {
+      const stick = this.usingPad && g ? { pitch: dz(g.axes[1]) * flip, roll: dz(g.axes[0]), yaw: dz(g.axes[2]) } : { pitch: ks.pitch, roll: ks.roll, yaw: ks.yaw };
+      const bank = Math.atan2(-right(s.rot).y, up(s.rot).y), help = this.settings.autoLevel; // Bank in radians, right wing down is positive.
+      if (Math.abs(stick.roll) < 0.05 && Math.abs(stick.pitch) < 0.05) { // Hands off: wings level and, with help on, back to level flight.
+        if (help || Math.abs(bank) < 0.35) stick.roll = clamp(-bank * 1.6 - s.rates.z * 0.16, -0.6, 0.6);
+        if (help && Math.abs(bank) < 0.6) stick.pitch = clamp(-s.vel.y / Math.max(60, len(s.vel)) * 0.8, -0.25, 0.3);
+      } else if (help && this.method === 'keyboard' && stick.roll * bank > 0) stick.roll = clamp((1.25 - Math.abs(bank)) * 2.5 - Math.abs(s.rates.z) * 0.2, -0.5, 1) * stick.roll; // Keys roll fast, so stop at a steep bank.
+      Object.assign(i, stick); this.aim = norm(lerp3(this.aim, forward(s.rot), 0.14)); this.camUp = norm(lerp3(this.camUp, up(s.rot), 0.02));
+    } else {
       Object.assign(i, steerToward(s, this.aim));
-      if (has('KeyA', 'KeyD')) { i.roll = (has('KeyD') ? 1 : 0) - (has('KeyA') ? 1 : 0); i.pitch = clamp(i.pitch, -0.2, 1); }
+      if (Math.abs(ks.roll) > 0.01) { i.roll = ks.roll; i.pitch = clamp(i.pitch, -0.2, 1); } if (Math.abs(ks.yaw) > 0.01) i.yaw = ks.yaw;
     }
-    if (has('KeyQ', 'KeyE')) i.yaw = (has('KeyE') ? 1 : 0) - (has('KeyQ') ? 1 : 0);
-    i.throttle = clamp(this.throttle, 0, 1);
-    i.gun ||= this.buttons.has(0); i.missile ||= this.buttons.has(2) || has('Space'); i.flare ||= has('KeyF');
+    i.throttle = clamp(this.throttle, 0, 1); i.gun = this.held('gun'); i.missile = this.held('missile'); i.flare = this.held('flare');
     if (!alive) { i.gun = i.missile = i.flare = false; }
     return i;
   }

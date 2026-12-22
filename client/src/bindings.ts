@@ -1,0 +1,75 @@
+/**
+ * Every action and how each control method triggers it. The controls, the key list, the HUD labels,
+ * the touch buttons and the tutorial all read this table, so a new action needs one row here.
+ */
+export type Method = 'mouse' | 'keyboard' | 'touch' | 'gamepad';
+export const METHODS: Record<Method, { name: string; about: string }> = {
+  mouse: { name: 'Mouse', about: 'Point where you want to go and the jet flies there. Easiest on a computer.' },
+  keyboard: { name: 'Keyboard only', about: 'Arrow keys are the stick. Good for laptops without a mouse.' },
+  touch: { name: 'Touch', about: 'Left thumb steers, right thumb fires. For phones and tablets.' },
+  gamepad: { name: 'Gamepad', about: 'Left stick flies, triggers are throttle and brake.' },
+};
+
+export type Action =
+  | 'faster' | 'slower' | 'burner' | 'noseUp' | 'noseDown' | 'rollLeft' | 'rollRight' | 'yawLeft' | 'yawRight'
+  | 'gun' | 'missile' | 'flare' | 'swap' | 'heat' | 'radar' | 'target' | 'view' | 'lookBack' | 'scores' | 'pause' | 'skip';
+
+/** Key codes as in KeyboardEvent.code, plus Mouse0..2 for mouse buttons and Wheel. Numbers are standard gamepad buttons. */
+interface Binding { mouse: string[]; keyboard: string[]; pad: number[] }
+export const BINDINGS: Record<Action, Binding> = {
+  faster: { mouse: ['KeyW'], keyboard: ['KeyW'], pad: [7] },
+  slower: { mouse: ['KeyS'], keyboard: ['KeyS'], pad: [6] },
+  burner: { mouse: ['ShiftLeft', 'ShiftRight'], keyboard: ['ShiftLeft', 'ShiftRight'], pad: [] },
+  noseUp: { mouse: ['ArrowDown'], keyboard: ['ArrowDown'], pad: [] },
+  noseDown: { mouse: ['ArrowUp'], keyboard: ['ArrowUp'], pad: [] },
+  rollLeft: { mouse: ['ArrowLeft', 'KeyA'], keyboard: ['ArrowLeft'], pad: [] },
+  rollRight: { mouse: ['ArrowRight', 'KeyD'], keyboard: ['ArrowRight'], pad: [] },
+  yawLeft: { mouse: ['KeyQ'], keyboard: ['KeyA'], pad: [] },
+  yawRight: { mouse: ['KeyE'], keyboard: ['KeyD'], pad: [] },
+  gun: { mouse: ['Mouse0'], keyboard: ['Space'], pad: [5] },
+  missile: { mouse: ['Mouse2', 'Space'], keyboard: ['KeyE', 'Enter'], pad: [0] },
+  flare: { mouse: ['KeyF'], keyboard: ['KeyF'], pad: [1] },
+  swap: { mouse: ['Wheel', 'KeyX'], keyboard: ['KeyQ', 'KeyX'], pad: [2] },
+  heat: { mouse: ['Digit1'], keyboard: ['Digit1'], pad: [] },
+  radar: { mouse: ['Digit2'], keyboard: ['Digit2'], pad: [] },
+  target: { mouse: ['KeyT', 'KeyR'], keyboard: ['KeyR', 'KeyT'], pad: [3] },
+  view: { mouse: ['KeyV'], keyboard: ['KeyV'], pad: [11] },
+  lookBack: { mouse: ['KeyC', 'Mouse1'], keyboard: ['KeyC'], pad: [4] },
+  scores: { mouse: ['Tab'], keyboard: ['Tab'], pad: [8] },
+  pause: { mouse: ['Escape'], keyboard: ['Escape'], pad: [9] },
+  skip: { mouse: ['KeyN'], keyboard: ['KeyN'], pad: [15] },
+};
+
+const PAD = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'View', 'Menu', 'Left stick click', 'Right stick click', 'D-pad up', 'D-pad down', 'D-pad left', 'D-pad right'];
+const TOUCH: Partial<Record<Action, string>> = {
+  gun: 'Gun', missile: 'Missile', flare: 'Flares', swap: 'Swap', target: 'Target', view: 'View', lookBack: 'Behind', scores: 'Scores', pause: 'Pause',
+  faster: 'Throttle up', slower: 'Throttle down', burner: 'Top of the throttle', skip: 'Skip step',
+};
+const NAMED: Record<string, string> = {
+  Mouse0: 'Left click', Mouse1: 'Middle click', Mouse2: 'Right click', Wheel: 'Mouse wheel', ShiftLeft: 'Shift', Escape: 'Esc',
+  ArrowUp: 'Up arrow', ArrowDown: 'Down arrow', ArrowLeft: 'Left arrow', ArrowRight: 'Right arrow',
+};
+const codeName = (c: string): string => NAMED[c] ?? c.replace(/^(Key|Digit)/, '');
+
+/** What to call an action's main control, such as "Left click" or "RB". */
+export function label(a: Action, m: Method): string {
+  if (m === 'touch') return TOUCH[a] ?? '';
+  if (m === 'gamepad') return PAD[BINDINGS[a].pad[0]] ?? '';
+  return codeName(BINDINGS[a][m][0]);
+}
+
+/** The controls list shown in the menus. */
+export function keyRows(m: Method): [string, string][] {
+  const l = (a: Action) => label(a, m), all = (a: Action) => (m === 'mouse' || m === 'keyboard' ? [...new Set(BINDINGS[a][m].map(codeName))].join(' or ') : l(a));
+  const steer: Record<Method, [string, string][]> = {
+    mouse: [['Mouse', 'Aim. The jet flies toward the circle'], ['W / S', 'Throttle. Hold W at full for afterburner, S at zero to brake'], ['Shift', 'Afterburner'], ['A / D, Q / E', 'Roll, rudder'], ['Arrow keys', 'Fly by stick instead of mouse']],
+    keyboard: [['Down / Up arrow', 'Nose up, nose down'], ['Left / Right arrow', 'Bank. Bank first, then hold Down to turn'], ['W / S', 'Throttle. Hold W at full for afterburner, S at zero to brake'], ['Shift', 'Afterburner'], ['A / D', 'Rudder, for small corrections']],
+    touch: [['Left half', 'Put a thumb down and drag. The jet flies that way'], ['Throttle', 'Slide up for speed. The yellow top is afterburner, the bottom is brake']],
+    gamepad: [['Left stick', 'Fly. Pull back for nose up'], ['Right stick', 'Rudder, left and right'], ['RT', 'Speed up. All the way for afterburner'], ['LT', 'Slow down. All the way to brake']],
+  };
+  const rows: [string, string][] = [
+    [all('gun'), 'Gun. Put the nose on the yellow circle'], [all('missile'), 'Fire a missile once the target is locked'], [all('swap'), 'Swap heat seekers and radar missiles'],
+    [all('flare'), 'Flares. Wait until the missile is close'], [all('target'), 'Next target'], [all('view'), 'Change camera'], [all('lookBack'), 'Look back'], [all('scores'), 'Scores'], [all('pause'), 'Pause'],
+  ];
+  return [...steer[m], ...rows];
+}

@@ -27,9 +27,9 @@ export interface Session {
 export class LocalSession implements Session {
   readonly online = false; readonly ping = null; readonly lost = null; readonly myId: number;
   roster: RosterEntry[]; paused = false;
-  private world: World; private owed = 0; private prev: Snapshot; private cur: Snapshot; private events: GameEvent[] = [];
-  constructor(terrain: Terrain, name: string, jet: JetId, teamSize: number) {
-    this.world = new World(terrain, teamSize, (Math.random() * 2 ** 31) | 0); this.myId = this.world.addPlayer(name, jet, 0).id;
+  readonly world: World; private owed = 0; private prev: Snapshot; private cur: Snapshot; private events: GameEvent[] = [];
+  constructor(terrain: Terrain, name: string, jet: JetId, teamSize: number, training = false) {
+    this.world = new World(terrain, teamSize, (Math.random() * 2 ** 31) | 0, training); this.myId = this.world.addPlayer(name, jet, 0).id;
     this.roster = this.world.roster(); this.prev = this.cur = this.world.snapshot(); this.events = this.world.takeEvents();
   }
   update(dt: number, pilot: Pilot): Frame {
