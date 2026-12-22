@@ -13,42 +13,56 @@ import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Scene } from '@babylonjs/core/scene';
 import { AIRFIELDS, CARRIERS, DECK_HEIGHT, RUNWAY_LENGTH, STRUCTURES, rng } from '@levelflight/shared';
 import { type P3, loft, solid } from './geometry.ts';
+import { SHIPS, type Ship } from './fleet.ts';
 import { TEAM_COLOURS } from './palette.ts';
+import { type Surface, type Surfaces, grain, surface } from './textures.ts';
 
 export class Structures {
   /** Meshes that should cast and receive shadows when the player is close. */
   readonly casters: Mesh[] = [];
   private spinners: { node: TransformNode; speed: number }[] = [];
   private mats = new Map<string, PBRMaterial>();
-  private scene: Scene;
+  private tiles = new Map<PBRMaterial, number>(); private scene: Scene; private surfaces: Surfaces;
 
-  constructor(scene: Scene) {
-    this.scene = scene;
-    for (const c of CARRIERS) this.carrier(c.x, c.z, c.heading, c.team);
+  constructor(scene: Scene, surfaces: Surfaces) {
+    this.scene = scene; this.surfaces = surfaces;
+    for (const s of SHIPS) if (s.kind === 'carrier') this.carrier(s); else this.escort(s);
     for (const a of AIRFIELDS) this.airfield(a);
   }
   update(dt: number): void { for (const s of this.spinners) s.node.rotation.y += s.speed * dt; }
 
-  private mat(name: string, c: [number, number, number], rough = 0.8, metal = 0, glow?: [number, number, number]): PBRMaterial {
+  private mat(name: string, c: [number, number, number], rough = 0.8, metal = 0, glow?: [number, number, number], skin?: { name: Surface; metres: number }): PBRMaterial {
     let m = this.mats.get(name); if (m) return m;
     m = new PBRMaterial(name, this.scene); m.albedoColor = new Color3(...c); m.roughness = rough; m.metallic = metal; m.backFaceCulling = false; m.twoSidedLighting = true;
-    if (glow) m.emissiveColor = new Color3(...glow); this.mats.set(name, m); return m;
+    if (glow) m.emissiveColor = new Color3(...glow);
+    if (skin?.name === 'plate') { // Painted steel: the paint is even, only the seams and a little grime show
+      const g = grain(this.scene, this.surfaces, 'plate', 1.7); if (g) { m.detailMap.isEnabled = true; m.detailMap.texture = g; m.detailMap.diffuseBlendLevel = 0.8; m.detailMap.bumpLevel = 0.9; m.detailMap.roughnessBlendLevel = 0; } this.tiles.set(m, skin.metres);
+    } else if (skin) { m.albedoTexture = surface(this.scene, skin.name); m.bumpTexture = surface(this.scene, `${skin.name}_n`, false); this.tiles.set(m, skin.metres); }
+    this.mats.set(name, m); return m;
+  }
+  /** Lay textures out in metres, facing whichever way each point of the mesh faces. */
+  private wrap(m: Mesh, tile: number): void {
+    const p = m.getVerticesData('position')!, n = m.getVerticesData('normal')!, uv: number[] = [];
+    for (let i = 0; i < p.length; i += 3) { const x = Math.abs(n[i]), y = Math.abs(n[i + 1]), z = Math.abs(n[i + 2]); if (y > x && y > z) uv.push(p[i] / tile, p[i + 2] / tile); else if (x > z) uv.push(p[i + 2] / tile, p[i + 1] / tile); else uv.push(p[i] / tile, p[i + 1] / tile); }
+    m.setVerticesData('uv', uv);
   }
   private add(m: Mesh, mat: PBRMaterial, parent: TransformNode, x = 0, y = 0, z = 0): Mesh {
-    m.material = mat; m.parent = parent; m.position.set(x, y, z); m.isPickable = false; m.receiveShadows = true; this.casters.push(m); return m;
+    const tile = this.tiles.get(mat); if (tile) this.wrap(m, tile); m.material = mat; m.parent = parent; m.position.set(x, y, z); m.isPickable = false; m.receiveShadows = true; this.casters.push(m); return m;
   }
   private box(w: number, h: number, l: number, mat: PBRMaterial, parent: TransformNode, x: number, y: number, z: number): Mesh {
     return this.add(CreateBox('box', { width: w, height: h, depth: l }, this.scene), mat, parent, x, y + h / 2, z);
   }
-  private canvasMat(name: string, w: number, h: number, draw: (c: CanvasRenderingContext2D) => void, rough = 0.85): PBRMaterial {
+  private canvasMat(name: string, w: number, h: number, draw: (c: CanvasRenderingContext2D) => void, rough: number, skin: Surface, repeat: [number, number]): PBRMaterial {
     const t = new DynamicTexture(name, { width: w, height: h }, this.scene, true); draw(t.getContext() as unknown as CanvasRenderingContext2D); t.update(true); t.anisotropicFilteringLevel = 16;
     t.wrapU = t.wrapV = Texture.CLAMP_ADDRESSMODE;
-    const m = new PBRMaterial(name, this.scene); m.albedoTexture = t; m.metallic = 0; m.roughness = rough; m.backFaceCulling = false; m.twoSidedLighting = true; m.zOffset = -1; return m;
+    const m = new PBRMaterial(name, this.scene); m.albedoTexture = t; m.metallic = 0; m.roughness = rough; m.backFaceCulling = false; m.twoSidedLighting = true; m.zOffset = -1;
+    const g = grain(this.scene, this.surfaces, skin); if (g) { g.uScale = repeat[0]; g.vScale = repeat[1]; m.detailMap.isEnabled = true; m.detailMap.texture = g; m.detailMap.diffuseBlendLevel = 0.55; m.detailMap.bumpLevel = 0.8; m.detailMap.roughnessBlendLevel = 0; }
+    return m;
   }
 
-  private carrier(x: number, z: number, heading: number, team: 0 | 1): void {
+  private carrier({ x, z, heading, team }: Ship): void {
     const s = this.scene, root = new TransformNode('carrier', s); root.position.set(x, 0, z); root.rotation.y = heading;
-    const grey = this.mat('hull', [0.17, 0.19, 0.21], 0.62, 0.1), light = this.mat('super', [0.3, 0.33, 0.35], 0.6, 0.1), dark = this.mat('darkmetal', [0.04, 0.045, 0.05], 0.5, 0.4);
+    const grey = this.mat('hull', [0.2, 0.225, 0.25], 0.6, 0.1, undefined, { name: 'plate', metres: 16 }), light = this.mat('super', [0.25, 0.275, 0.295], 0.6, 0.1, undefined, { name: 'plate', metres: 13 }), dark = this.mat('darkmetal', [0.04, 0.045, 0.05], 0.5, 0.4);
     const accent = this.mat(`team${team}`, TEAM_COLOURS[team], 0.6), glass = this.mat('glass', [0.01, 0.015, 0.02], 0.08, 0);
 
     // Hull: narrow waterline, flared bow.
@@ -76,7 +90,7 @@ export class Structures {
     const [za, la, ra] = st[0], [zb, lb, rb] = st.at(-1)!;
     side.push([[la, Y, za], [ra, Y, za], [ra * 0.9, B, za]], [[la, Y, za], [ra * 0.9, B, za], [la * 0.9, B, za]], [[lb, Y, zb], [rb * 0.9, B, zb], [rb, Y, zb]], [[lb, Y, zb], [lb * 0.9, B, zb], [rb * 0.9, B, zb]]);
     this.add(solid('deckside', s, side), grey, root);
-    const deck = this.canvasMat(`deck${team}`, 1024, 4096, (c) => this.paintDeck(c, team), 0.9);
+    const deck = this.canvasMat(`deck${team}`, 1024, 4096, (c) => this.paintDeck(c, team), 0.9, 'asphalt', [84 / 5, 336 / 5]);
     deck.zOffset = 0;
     this.add(solid('deck', s, top, ([px, , pz]) => [(px + 42) / 84, (pz + 168) / 336]), deck, root);
 
@@ -93,13 +107,10 @@ export class Structures {
     for (const [gx, gz] of [[-30, 98], [27, 118], [-33, -120], [31, -112]]) { this.box(7, 1.5, 9, grey, root, gx, Y - 4.4, gz); this.add(CreateCylinder('gun', { height: 3.4, diameter: 2.6, tessellation: 12 }, s), light, root, gx, Y - 1.4, gz); this.box(0.5, 0.5, 4, dark, root, gx, Y - 1, gz + 2.5); }
     // Tow tractors
     const yellow = this.mat('yellow', [0.75, 0.48, 0.03], 0.55); for (const [tx, tz, r] of [[17, -62, 0.4], [20, -70, 1.3], [24, 20, 2]]) { const t = this.box(2.2, 1.4, 4, yellow, root, tx, Y, tz); t.rotation.y = r; }
-    // Two escorts to keep it company
-    this.escort(x, z, heading, 700, 380); this.escort(x, z, heading, -620, -300);
   }
 
-  private escort(cx: number, cz: number, heading: number, dx: number, dz: number): void {
-    const s = this.scene, root = new TransformNode('escort', s), c = Math.cos(heading), n = Math.sin(heading);
-    root.position.set(cx + dx * c + dz * n, 0, cz - dx * n + dz * c); root.rotation.y = heading;
+  private escort({ x, z, heading }: Ship): void {
+    const s = this.scene, root = new TransformNode('escort', s); root.position.set(x, 0, z); root.rotation.y = heading;
     const grey = this.mat('hull', [0, 0, 0]), light = this.mat('super', [0, 0, 0]), dark = this.mat('darkmetal', [0, 0, 0]), glass = this.mat('glass', [0, 0, 0]);
     const rings: P3[][] = []; for (let i = 0; i <= 10; i++) { const t = i / 10, zz = -70 + t * 146, b = Math.max(0, (t - 0.55) / 0.45), w = 8.6 * (1 - b ** 2) + 0.2; rings.push([[w + b * 1.4, 7 + b * 4, zz + b * 5], [w * 0.85, 0, zz], [w * 0.6, -4, zz], [-w * 0.6, -4, zz], [-w * 0.85, 0, zz], [-w - b * 1.4, 7 + b * 4, zz + b * 5]]); }
     this.add(loft('escort', s, rings), grey, root); this.box(14, 0.6, 118, this.mat('lift', [0, 0, 0]), root, 0, 6.8, -12);
@@ -136,13 +147,13 @@ export class Structures {
       for (const e of [30, H - 190]) for (let i = 0; i < 8; i++) c.fillRect(56 + i * 52, e, 28, 160);
       for (const e of [560, 760, H - 640, H - 840]) { c.fillRect(120, e, 40, 80); c.fillRect(W - 160, e, 40, 80); }
       c.font = '700 150px "Big Shoulders Stencil", sans-serif'; c.textAlign = 'center'; c.save(); c.scale(1, 0.7); c.fillText(a.team ? '27' : '09', W / 2, (H - 230) / 0.7); c.restore();
-    });
+    }, 0.88, 'asphalt', [62 / 6, RUNWAY_LENGTH / 6]);
     const g = CreateGround('runway', { width: 62, height: L, subdivisions: 1 }, s); this.add(g, strip, root, 0, 0.35, 0);
-    const con = this.mat('apron', [0.33, 0.33, 0.31], 0.92), tar = this.mat('taxi', [0.13, 0.135, 0.14], 0.95);
+    const con = this.mat('apron', [0.78, 0.78, 0.75], 0.9, 0, undefined, { name: 'concrete', metres: 14 }), tar = this.mat('taxi', [0.85, 0.86, 0.88], 0.92, 0, undefined, { name: 'asphalt', metres: 7 });
     const slab = (w: number, l: number, m: PBRMaterial, x: number, z: number, y = 0.2) => this.add(CreateGround('slab', { width: w, height: l }, s), m, root, x, y, z);
     slab(24, L - 120, tar, 90, 0); for (const z of [-L / 2 + 75, -280, 120, L / 2 - 75]) slab(60, 24, tar, 60, z, 0.24); slab(110, 560, con, 155, -230, 0.22); slab(80, 130, con, 180, 130, 0.22); slab(130, 170, con, 232, 370, 0.22); slab(90, 24, tar, -70, -90, 0.24); slab(60, 460, con, -165, -90, 0.22);
 
-    const wall = this.mat('hangarwall', [0.36, 0.38, 0.36], 0.75), roof = this.mat('hangarroof', [0.2, 0.23, 0.22], 0.6, 0.3), door = this.mat('hangardoor', [0.1, 0.11, 0.12], 0.7), conc = this.mat('bunker', [0.3, 0.3, 0.27], 0.95), light = this.mat('super', [0, 0, 0]), glass = this.mat('glass', [0, 0, 0]), dark = this.mat('darkmetal', [0, 0, 0]), accent = this.mat(`team${a.team}`, TEAM_COLOURS[a.team], 0.6);
+    const wall = this.mat('hangarwall', [0.95, 0.98, 0.93], 0.7, 0.1, undefined, { name: 'iron', metres: 5 }), roof = this.mat('hangarroof', [0.62, 0.72, 0.68], 0.5, 0.3, undefined, { name: 'iron', metres: 6 }), door = this.mat('hangardoor', [0.1, 0.11, 0.12], 0.7), conc = this.mat('bunker', [0.85, 0.84, 0.78], 0.93, 0, undefined, { name: 'concrete', metres: 9 }), light = this.mat('super', [0, 0, 0]), glass = this.mat('glass', [0, 0, 0]), dark = this.mat('darkmetal', [0, 0, 0]), accent = this.mat(`team${a.team}`, TEAM_COLOURS[a.team], 0.6);
     for (const b of STRUCTURES) {
       if (b.team !== a.team || b.kind === 'hull' || b.kind === 'island') continue;
       const n = new TransformNode(b.kind, s); n.position.set(b.pos.x, b.pos.y, b.pos.z); n.rotation.y = b.heading; const { x: w, y: h, z: l } = b.size;

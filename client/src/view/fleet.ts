@@ -1,0 +1,11 @@
+/** Every ship at sea, for building them and for the foam around them. The bow points along the heading. */
+import { CARRIERS, CARRIER_LENGTH, type Team } from '@levelflight/shared';
+
+export interface Ship { kind: 'carrier' | 'escort'; team: Team; x: number; z: number; heading: number; length: number; beam: number }
+export const SHIPS: Ship[] = CARRIERS.flatMap((c) => {
+  const cs = Math.cos(c.heading), sn = Math.sin(c.heading), at = (dx: number, dz: number) => ({ x: c.x + dx * cs + dz * sn, z: c.z - dx * sn + dz * cs }), base = { team: c.team, heading: c.heading };
+  return [
+    { ...base, kind: 'carrier' as const, x: c.x, z: c.z, length: CARRIER_LENGTH * 0.96, beam: 38 },
+    ...[[700, 380], [-620, -300]].map(([dx, dz]) => ({ ...base, kind: 'escort' as const, ...at(dx, dz), length: 146, beam: 15 })),
+  ];
+});
