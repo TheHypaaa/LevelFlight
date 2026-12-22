@@ -44,7 +44,7 @@ Everyone opens `http://<that computer's address>:2567`. The match code, shown wh
 | T | Next target |
 | A / D, Q / E | Roll, rudder |
 | Arrow keys | Fly by stick instead of mouse |
-| V, C | Nose camera, look back |
+| V, C | Change view (behind, cockpit in the F-22, nose), look back |
 | Tab, Esc | Scores, pause |
 
 Gamepads work too: left stick flies, triggers are throttle and brake, A fires a missile, B drops flares, RB is the gun, X swaps weapon and Y changes target.

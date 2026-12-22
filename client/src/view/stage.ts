@@ -17,6 +17,7 @@ import { RenderingGroup } from '@babylonjs/core/Rendering/renderingGroup';
 import { DefaultRenderingPipeline } from '@babylonjs/core/PostProcesses/RenderPipeline/Pipelines/defaultRenderingPipeline';
 import { Scene } from '@babylonjs/core/scene';
 import { qInv, qMul, type JetId, type MissileSnap, type Quat, type Snapshot, type Team, type Terrain, type Vec3 } from '@levelflight/shared';
+import { COCKPIT_EYE, Cockpit, type Flight } from './cockpit.ts';
 import { Effects } from './effects.ts';
 import { Environment, type Quality } from './environment.ts';
 import { JetLibrary, type JetModel, type Motion, SHAPES } from './jets.ts';
@@ -36,7 +37,7 @@ interface JetView { type: JetId; team: Team; model: JetModel; last: Quat | null;
 export class Stage {
   readonly engine: Engine; readonly scene: Scene; readonly camera: FreeCamera;
   readonly effects: Effects; readonly environment: Environment;
-  private jets = new Map<number, JetView>(); private library: JetLibrary; private structures: Structures;
+  private jets = new Map<number, JetView>(); private library: JetLibrary; private structures: Structures; private cockpit: Cockpit;
   private missileMaster: Mesh; private missiles = new Map<number, InstancedMesh>();
   private shadow: ShadowGenerator | null = null; private pipeline: DefaultRenderingPipeline;
   private pace = { last: 0, frames: 0, total: 0, before: 0, steps: 0 };
@@ -50,7 +51,7 @@ export class Stage {
     s.setRenderingOrder(0, RenderingGroup.frontToBackSortCompare); // Hidden ground is the costliest thing to draw
     const c = (this.camera = new FreeCamera('eye', new Vector3(0, 400, 0), s)); c.minZ = 2; c.maxZ = 60000; c.fov = 1.0; c.rotationQuaternion = Quaternion.Identity(); c.inputs.clear();
     this.environment = new Environment(s, terrain, q, surfaces); this.structures = new Structures(s, surfaces); this.library = new JetLibrary(s); this.effects = new Effects(s);
-    this.missileMaster = this.buildMissile();
+    this.missileMaster = this.buildMissile(); this.cockpit = new Cockpit(s, this.environment.mapImage);
 
     if (q.shadows) {
       const sun = this.environment.sun; sun.autoUpdateExtends = false; sun.autoCalcShadowZBounds = false; sun.shadowMinZ = 1; sun.shadowMaxZ = 1600;
@@ -65,7 +66,9 @@ export class Stage {
     for (const t of s.textures) t.anisotropicFilteringLevel = Math.min(t.anisotropicFilteringLevel, q.sharp);
     window.addEventListener('resize', () => this.engine.resize());
   }
-  loadModels(): Promise<void> { return this.library.load(); }
+  async loadModels(): Promise<void> { await Promise.all([this.library.load(), this.cockpit.load().catch((e) => console.warn('Could not load the cockpit', e))]); }
+  /** Whether this jet has a cockpit to sit in. */
+  hasCockpit(type: JetId): boolean { return this.cockpit.ready && !!COCKPIT_EYE[type]; }
 
   private buildMissile(): Mesh {
     const s = this.scene, parts: Mesh[] = []; const b = CreateCylinder('m', { height: 3.4, diameter: 0.24, tessellation: 10 }, s); b.rotation.x = Math.PI / 2; parts.push(b);
@@ -87,13 +90,14 @@ export class Stage {
   }
   private dropJet(id: number): void { const v = this.jets.get(id); if (!v) return; if (this.shadow) for (const m of v.model.meshes) this.shadow.removeShadowCaster(m, false); v.model.dispose(); this.jets.delete(id); }
 
-  /** Draw the current state of the match. */
-  sync(snap: Snapshot, info: Map<number, { type: JetId; team: Team }>, hideId: number, dt: number): void {
-    const seen = new Set<number>();
+  /** Draw the current state of the match. `flight` is set when looking out of the cockpit. */
+  sync(snap: Snapshot, info: Map<number, { type: JetId; team: Team }>, hideId: number, dt: number, flight: Flight | null = null): void {
+    const seen = new Set<number>(); this.cockpit.show(!!flight);
     for (const j of snap.jets) {
       const i = info.get(j.id); if (!i) continue; seen.add(j.id);
       this.placeJet(j.id, i.type, i.team, j.pos, j.rot, j.alive && j.id !== hideId, j.engine, j.launching, dt);
-      if (j.alive && j.id !== hideId) this.effects.jet(j, this.library.engines(i.type), SHAPES[i.type].wing.span, dt, this.time, this.jets.get(j.id)!.model.thrustAngle);
+      const v = this.jets.get(j.id)!, inside = j.id === flight?.me.id; if (inside) { v.model.root.setEnabled(false); this.cockpit.update(this.camera.position, j.rot, flight!, v.motion, this.library); }
+      if (j.alive && j.id !== hideId) this.effects.jet(j, inside ? [] : this.library.engines(i.type), SHAPES[i.type].wing.span, dt, this.time, v.model.thrustAngle);
     }
     for (const id of [...this.jets.keys()]) if (!seen.has(id)) this.dropJet(id);
     const live = new Set<number>();
@@ -106,7 +110,7 @@ export class Stage {
     n.position.set(m.pos.x, m.pos.y, m.pos.z); n.lookAt(new Vector3(m.pos.x + m.dir.x, m.pos.y + m.dir.y, m.pos.z + m.dir.z));
   }
   jetIds(): number[] { return [...this.jets.keys()]; }
-  clearJets(): void { for (const id of this.jetIds()) this.dropJet(id); for (const n of this.missiles.values()) n.dispose(); this.missiles.clear(); this.effects.clear(); }
+  clearJets(): void { this.cockpit.show(false); for (const id of this.jetIds()) this.dropJet(id); for (const n of this.missiles.values()) n.dispose(); this.missiles.clear(); this.effects.clear(); }
 
   /** `focus` is where shadows are sharpest, normally the player's jet. */
   /**

@@ -92,21 +92,22 @@ function menuShot(): void {
 function play(s: Session, dt: number): void {
   const f = s.update(dt, (st, alive) => controls.tick(st, alive && !paused)); if (s.lost) { leave(s.lost); return; } if (!f) { stage.render(dt, stage.camera.position); return; }
   frame = f; const team: Team = s.roster.find((r) => r.id === s.myId)?.team ?? 0; controls.teamOf = (id) => s.roster.find((r) => r.id === id)?.team ?? 0;
-  const me = f.me; if (me?.alive && !wasAlive) { controls.reset(me); deathCam = null; } controls.frame(dt, me, f.snap, team);
+  const me = f.me; if (me?.alive && !wasAlive) { controls.reset(me); deathCam = null; } const jet = s.roster.find((r) => r.id === s.myId)?.type; controls.cockpit = !!jet && stage.hasCockpit(jet); controls.frame(dt, me, f.snap, team);
   if (me?.alive && controls.active && (controls.pressed.has('Mouse2') || controls.pressed.has('Space')) && (f.self.lock < 1 || f.self.ammo[controls.weapon] === 0)) sound.denied(); controls.pressed.clear();
 
   const cam = stage.camera, st = stage;
   if (me?.alive) {
     const speed = len(me.vel), v = controls.camera(me, speed), shake = st.effects.shake * 0.9 + (me.firing ? 0.16 : 0) + Math.max(0, me.engine - 1) * 0.05 + (me.g > 7 ? 0.08 : 0), j = () => (Math.random() - 0.5) * shake;
     // Never let hills or deck swallow the camera.
-    const floor = terrain.surface(v.pos.x, v.pos.z) + 3; cam.position.set(v.pos.x + j(), Math.max(floor, v.pos.y) + j(), v.pos.z + j()); cam.rotationQuaternion!.set(v.rot.x, v.rot.y, v.rot.z, v.rot.w);
-    const want = 0.98 + Math.min(0.16, Math.max(0, speed - 180) / 1500) + Math.max(0, me.engine - 1) * 0.06; cam.fov += (want - cam.fov) * (1 - Math.exp(-dt * 3));
+    const inside = controls.view === 'cockpit', floor = inside ? -Infinity : terrain.surface(v.pos.x, v.pos.z) + 3; cam.position.set(v.pos.x + j(), Math.max(floor, v.pos.y) + j(), v.pos.z + j()); cam.rotationQuaternion!.set(v.rot.x, v.rot.y, v.rot.z, v.rot.w);
+    const want = (inside ? 1.18 : 0.98) + Math.min(0.16, Math.max(0, speed - 180) / 1500) + Math.max(0, me.engine - 1) * 0.06; cam.fov += (want - cam.fov) * (1 - Math.exp(-dt * 3));
     deathCam = { pos: v3(cam.position.x, cam.position.y, cam.position.z), look: { ...me.pos } };
   } else if (deathCam) { // Hold where it happened, then drift up.
     deathCam.pos.y += dt * 9; const q = lookRotation(sub(deathCam.look, deathCam.pos)); cam.position.set(deathCam.pos.x, deathCam.pos.y, deathCam.pos.z); cam.rotationQuaternion!.set(q.x, q.y, q.z, q.w);
   }
   wasAlive = !!me?.alive; const live = !(s instanceof LocalSession && s.paused);
-  st.sync(f.snap, new Map(s.roster.map((r) => [r.id, r])), me?.alive && controls.view === 'nose' ? s.myId : -1, live ? dt : 0);
+  const roster = new Map(s.roster.map((r) => [r.id, r])), flight = me?.alive && controls.view === 'cockpit' ? { me, self: f.self, snap: f.snap, roster, target: controls.target, weapon: controls.weapon, throttle: controls.throttle } : null;
+  st.sync(f.snap, roster, me?.alive && controls.view === 'nose' ? s.myId : -1, live ? dt : 0, flight);
   for (const e of s.takeEvents()) onEvent(e, s, f);
   st.render(live ? dt : 0, me?.alive ? me.pos : cam.position); hud.fps += (1 / Math.max(0.001, dt) - hud.fps) * 0.05;
   hud.draw(f, s, st, controls, clock);

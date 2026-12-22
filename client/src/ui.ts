@@ -10,7 +10,7 @@ export function el<K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial
 const KEYS: [string, string][] = [
   ['Mouse', 'Aim. The jet flies toward the circle'], ['W / S', 'Throttle. Hold W at full for afterburner, S at zero to brake'], ['Shift', 'Afterburner'], ['Left click', 'Gun. Put the nose on the yellow circle'],
   ['Right click or Space', 'Fire a missile once the target is locked'], ['1 / 2 or wheel', 'Heat seeker or radar missile'], ['F', 'Flares. Wait until the missile is close'], ['T', 'Next target'], ['A / D, Q / E', 'Roll, rudder'],
-  ['Arrow keys', 'Fly by stick instead of mouse'], ['V, C', 'Nose camera, look back'], ['Tab', 'Scores'], ['Esc', 'Pause'], ['Gamepad', 'Left stick flies, triggers are throttle and brake, A missile, B flares, RB gun, X swap, Y target'],
+  ['Arrow keys', 'Fly by stick instead of mouse'], ['V, C', 'Change view (cockpit in the F-22), look back'], ['Tab', 'Scores'], ['Esc', 'Pause'], ['Gamepad', 'Left stick flies, triggers are throttle and brake, A missile, B flares, RB gun, X swap, Y target'],
 ];
 const keyList = () => el('dl', { cls: 'keys' }, ...KEYS.flatMap(([k, v]) => [el('dt', {}, k), el('dd', {}, v)]));
 

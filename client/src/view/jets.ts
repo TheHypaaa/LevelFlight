@@ -137,18 +137,19 @@ export class JetLibrary {
   }
   engines(id: JetId): Shape['engines'] { return this.exhausts.get(id) ?? SHAPES[id].engines; }
 
-  create(id: JetId, team: Team): JetModel {
+  /** `own` gives the jet meshes of its own instead of shared copies, and only the closest detail level. */
+  create(id: JetId, team: Team, own = false): JetModel {
     const root = new TransformNode(`jet-${id}`, this.scene); root.rotationQuaternion = Quaternion.Identity();
-    const spec = MODEL_FILES[id]; if (spec && this.loaded.has(spec.file)) return this.fromFile(id, spec, root);
+    const spec = MODEL_FILES[id]; if (spec && this.loaded.has(spec.file)) return this.fromFile(id, spec, root, own);
     const key = `${id}${team}`; let master = this.masters.get(key);
     if (!master) this.masters.set(key, (master = this.build(id, team)));
     const meshes = master.map((m) => { const i = m.createInstance(m.name); i.parent = root; i.isPickable = false; return i; });
     return { root, meshes, thrustAngle: 0, update: () => { /* one level, no moving parts */ }, dispose: () => root.dispose() };
   }
 
-  private fromFile(id: JetId, spec: ModelFile, root: TransformNode): JetModel {
-    const levels = [{ file: spec.file, beyond: 0 }, ...(spec.far ?? [])].filter((l) => this.loaded.has(l.file)).map((l) => {
-      const inst = this.loaded.get(l.file)!.instantiateModelsToScene((n) => n, false, { doNotInstantiate: false }), holder = new TransformNode('model', this.scene);
+  private fromFile(id: JetId, spec: ModelFile, root: TransformNode, own: boolean): JetModel {
+    const levels = [{ file: spec.file, beyond: 0 }, ...((!own && spec.far) || [])].filter((l) => this.loaded.has(l.file)).map((l) => {
+      const inst = this.loaded.get(l.file)!.instantiateModelsToScene((n) => n, false, { doNotInstantiate: own }), holder = new TransformNode('model', this.scene);
       for (const n of inst.rootNodes) n.parent = holder;
       for (const g of inst.animationGroups) g.stop();
       for (const n of holder.getDescendants()) if (spec.hide?.some((h) => n.name.startsWith(h))) n.setEnabled(false);
