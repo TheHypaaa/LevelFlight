@@ -1,0 +1,120 @@
+/** Compact binary messages between browser and server. */
+import type { MissileType } from './combat.ts';
+import { clamp } from './math.ts';
+import { type JetSnap, type MissileSnap, type PlayerInput, type SelfState, type Snapshot } from './world.ts';
+import { newFlightState } from './flight.ts';
+
+export const MSG = { input: 'i', snapshot: 's', events: 'e', roster: 'r', type: 't', ping: 'p', welcome: 'w' } as const;
+/** Snapshots go out every this many ticks (60 / 2 = 30 per second). */
+export const SNAPSHOT_EVERY = 2;
+export const ROOM = 'match';
+
+class Writer {
+  private view: DataView; private o = 0;
+  constructor(size: number) { this.view = new DataView(new ArrayBuffer(size)); }
+  u8(v: number) { this.view.setUint8(this.o, v); this.o += 1; }
+  u16(v: number) { this.view.setUint16(this.o, v); this.o += 2; }
+  i16(v: number) { this.view.setInt16(this.o, clamp(Math.round(v), -32767, 32767)); this.o += 2; }
+  u32(v: number) { this.view.setUint32(this.o, v); this.o += 4; }
+  f32(v: number) { this.view.setFloat32(this.o, v); this.o += 4; }
+  unit(v: number) { this.u8(Math.round(clamp(v, 0, 1) * 255)); }
+  done(): Uint8Array { return new Uint8Array(this.view.buffer, 0, this.o); }
+}
+class Reader {
+  private view: DataView; private o = 0;
+  constructor(b: Uint8Array) { this.view = new DataView(b.buffer, b.byteOffset, b.byteLength); }
+  u8() { return this.view.getUint8(this.o++); }
+  u16() { const v = this.view.getUint16(this.o); this.o += 2; return v; }
+  i16() { const v = this.view.getInt16(this.o); this.o += 2; return v; }
+  u32() { const v = this.view.getUint32(this.o); this.o += 4; return v; }
+  f32() { const v = this.view.getFloat32(this.o); this.o += 4; return v; }
+  unit() { return this.u8() / 255; }
+  get left() { return this.view.byteLength - this.o; }
+}
+
+// Positions stay as floats because 0.3 m steps would show; everything else is packed.
+const VEL = 40, QUAT = 32767, DIR = 32767;
+
+export function encodeSnapshot(s: Snapshot, self: SelfState | null): Uint8Array {
+  const w = new Writer(256 + s.jets.length * 40 + s.missiles.length * 28);
+  w.u32(s.tick); w.f32(s.timeLeft); w.u8(s.phase === 'live' ? 0 : 1); w.u16(s.score[0]); w.u16(s.score[1]);
+  w.u8(s.jets.length);
+  for (const j of s.jets) {
+    w.u8(j.id);
+    w.u8((j.alive ? 1 : 0) | (j.firing ? 2 : 0) | (j.launching ? 4 : 0) | (j.protected ? 8 : 0));
+    w.f32(j.pos.x); w.f32(j.pos.y); w.f32(j.pos.z);
+    w.i16(j.vel.x * VEL); w.i16(j.vel.y * VEL); w.i16(j.vel.z * VEL);
+    w.i16(j.rot.x * QUAT); w.i16(j.rot.y * QUAT); w.i16(j.rot.z * QUAT); w.i16(j.rot.w * QUAT);
+    w.unit(j.engine / 2); w.i16(j.g * 100); w.unit(j.health);
+  }
+  w.u8(Math.min(255, s.missiles.length));
+  for (const m of s.missiles.slice(0, 255)) {
+    w.u16(m.id); w.u8(m.type); w.u8(m.owner); w.u8(m.target);
+    w.f32(m.pos.x); w.f32(m.pos.y); w.f32(m.pos.z); w.i16(m.dir.x * DIR); w.i16(m.dir.y * DIR); w.i16(m.dir.z * DIR);
+  }
+  if (self) {
+    const f = self.flight;
+    w.u8(self.id); w.u32(self.ack);
+    w.u8((self.alive ? 1 : 0) | (self.jammed ? 2 : 0) | (self.repairing ? 4 : 0));
+    for (const v of [f.pos.x, f.pos.y, f.pos.z, f.vel.x, f.vel.y, f.vel.z, f.rot.x, f.rot.y, f.rot.z, f.rot.w, f.rates.x, f.rates.y, f.rates.z, f.engine, f.launch, f.g, f.aoa]) w.f32(v);
+    w.u8(self.ammo[0]); w.u8(self.ammo[1]); w.unit(self.reload[0]); w.unit(self.reload[1]);
+    w.u8(self.flares); w.unit(self.flareReload); w.unit(self.gunHeat); w.u8(self.lockTarget); w.unit(self.lock);
+    w.f32(self.respawnIn); w.f32(self.outFor);
+  }
+  return w.done();
+}
+
+export function decodeSnapshot(b: Uint8Array): { snap: Snapshot; self: SelfState | null } {
+  const r = new Reader(b);
+  const snap: Snapshot = { tick: r.u32(), timeLeft: r.f32(), phase: r.u8() ? 'ended' : 'live', score: [r.u16(), r.u16()], jets: [], missiles: [] };
+  for (let n = r.u8(); n > 0; n--) {
+    const id = r.u8(), fl = r.u8();
+    const j: JetSnap = {
+      id, alive: !!(fl & 1), firing: !!(fl & 2), launching: !!(fl & 4), protected: !!(fl & 8),
+      pos: { x: r.f32(), y: r.f32(), z: r.f32() }, vel: { x: r.i16() / VEL, y: r.i16() / VEL, z: r.i16() / VEL },
+      rot: { x: r.i16() / QUAT, y: r.i16() / QUAT, z: r.i16() / QUAT, w: r.i16() / QUAT },
+      engine: r.unit() * 2, g: r.i16() / 100, health: r.unit(),
+    };
+    snap.jets.push(j);
+  }
+  for (let n = r.u8(); n > 0; n--) {
+    const m: MissileSnap = {
+      id: r.u16(), type: r.u8() as MissileType, owner: r.u8(), target: r.u8(),
+      pos: { x: r.f32(), y: r.f32(), z: r.f32() }, dir: { x: r.i16() / DIR, y: r.i16() / DIR, z: r.i16() / DIR },
+    };
+    snap.missiles.push(m);
+  }
+  if (r.left < 10) return { snap, self: null };
+  const id = r.u8(), ack = r.u32(), fl = r.u8(), f = newFlightState();
+  f.pos = { x: r.f32(), y: r.f32(), z: r.f32() }; f.vel = { x: r.f32(), y: r.f32(), z: r.f32() };
+  f.rot = { x: r.f32(), y: r.f32(), z: r.f32(), w: r.f32() }; f.rates = { x: r.f32(), y: r.f32(), z: r.f32() };
+  f.engine = r.f32(); f.launch = r.f32(); f.g = r.f32(); f.aoa = r.f32();
+  const self: SelfState = {
+    id, ack, flight: f, alive: !!(fl & 1), jammed: !!(fl & 2), repairing: !!(fl & 4),
+    ammo: [r.u8(), r.u8()], reload: [r.unit(), r.unit()], flares: r.u8(), flareReload: r.unit(), gunHeat: r.unit(),
+    lockTarget: r.u8(), lock: r.unit(), respawnIn: r.f32(), outFor: r.f32(),
+  };
+  return { snap, self };
+}
+
+/** A run of consecutive inputs, oldest first. `seq` belongs to the first one. */
+export function encodeInputs(seq: number, viewDelay: number, inputs: PlayerInput[]): Uint8Array {
+  const w = new Writer(8 + inputs.length * 12);
+  w.u32(seq); w.u8(clamp(Math.round(viewDelay), 0, 255)); w.u8(inputs.length);
+  for (const i of inputs) {
+    w.i16(i.pitch * 32767); w.i16(i.roll * 32767); w.i16(i.yaw * 32767); w.unit(i.throttle);
+    w.u8((i.burner ? 1 : 0) | (i.brake ? 2 : 0) | (i.gun ? 4 : 0) | (i.missile ? 8 : 0) | (i.flare ? 16 : 0) | (i.weapon ? 32 : 0));
+    w.u8(i.target);
+  }
+  return w.done();
+}
+export function decodeInputs(b: Uint8Array): { seq: number; viewDelay: number; inputs: PlayerInput[] } {
+  const r = new Reader(b), seq = r.u32(), viewDelay = r.u8(), inputs: PlayerInput[] = [];
+  for (let n = r.u8(); n > 0; n--) {
+    const pitch = r.i16() / 32767, roll = r.i16() / 32767, yaw = r.i16() / 32767, throttle = r.unit(), f = r.u8(), target = r.u8();
+    inputs.push({ pitch, roll, yaw, throttle, burner: !!(f & 1), brake: !!(f & 2), gun: !!(f & 4), missile: !!(f & 8), flare: !!(f & 16), weapon: f & 32 ? 1 : 0, target });
+  }
+  return { seq, viewDelay, inputs };
+}
+/** The same rounding the wire applies, so the browser predicts with exactly what the server receives. */
+export const quantizeInput = (i: PlayerInput): PlayerInput => decodeInputs(encodeInputs(0, 0, [i])).inputs[0];

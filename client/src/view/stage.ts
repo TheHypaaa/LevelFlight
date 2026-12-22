@@ -1,0 +1,119 @@
+/** Engine, camera, post-processing and the moving things. Knows nothing about rules or networking. */
+import '@babylonjs/core/Lights/Shadows/shadowGeneratorSceneComponent';
+import '@babylonjs/core/Rendering/depthRendererSceneComponent';
+import '@babylonjs/core/PostProcesses/RenderPipeline/postProcessRenderPipelineManagerSceneComponent';
+import { Engine } from '@babylonjs/core/Engines/engine';
+import { FreeCamera } from '@babylonjs/core/Cameras/freeCamera';
+import { ShadowGenerator } from '@babylonjs/core/Lights/Shadows/shadowGenerator';
+import { ImageProcessingConfiguration } from '@babylonjs/core/Materials/imageProcessingConfiguration';
+import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
+import { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
+import { Color3 } from '@babylonjs/core/Maths/math.color';
+import { CreateCylinder } from '@babylonjs/core/Meshes/Builders/cylinderBuilder';
+import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder';
+import { Mesh } from '@babylonjs/core/Meshes/mesh';
+import type { InstancedMesh } from '@babylonjs/core/Meshes/instancedMesh';
+import { DefaultRenderingPipeline } from '@babylonjs/core/PostProcesses/RenderPipeline/Pipelines/defaultRenderingPipeline';
+import { Scene } from '@babylonjs/core/scene';
+import { qInv, qMul, type JetId, type MissileSnap, type Quat, type Snapshot, type Team, type Terrain, type Vec3 } from '@levelflight/shared';
+import { Effects } from './effects.ts';
+import { Environment, type Quality } from './environment.ts';
+import { JetLibrary, type JetModel, type Motion, SHAPES } from './jets.ts';
+import { Structures } from './structures.ts';
+import { SUN_DIR } from './palette.ts';
+
+export type QualityName = 'low' | 'medium' | 'high';
+const QUALITY: Record<QualityName, Quality & { scale: number; msaa: number; bloom: boolean }> = {
+  low: { trees: 0, clouds: 22, shadows: false, albedo: 1024, scale: 1.5, msaa: 1, bloom: false },
+  medium: { trees: 7000, clouds: 44, shadows: true, albedo: 2048, scale: 1, msaa: 2, bloom: true },
+  high: { trees: 16000, clouds: 64, shadows: true, albedo: 2048, scale: 1, msaa: 4, bloom: true },
+};
+
+interface JetView { type: JetId; team: Team; model: JetModel; last: Quat | null; motion: Motion }
+
+export class Stage {
+  readonly engine: Engine; readonly scene: Scene; readonly camera: FreeCamera;
+  readonly effects: Effects; readonly environment: Environment;
+  private jets = new Map<number, JetView>(); private library: JetLibrary; private structures: Structures;
+  private missileMaster: Mesh; private missiles = new Map<number, InstancedMesh>();
+  private shadow: ShadowGenerator | null = null; private pipeline: DefaultRenderingPipeline;
+  time = 0;
+
+  constructor(canvas: HTMLCanvasElement, terrain: Terrain, quality: QualityName) {
+    const q = QUALITY[quality];
+    this.engine = new Engine(canvas, false, { preserveDrawingBuffer: false, stencil: false, powerPreference: 'high-performance', audioEngine: false });
+    this.engine.setHardwareScalingLevel(q.scale / Math.min(window.devicePixelRatio || 1, 1.5));
+    const s = (this.scene = new Scene(this.engine)); s.skipPointerMovePicking = true; s.skipPointerDownPicking = true; s.skipPointerUpPicking = true; s.autoClear = true;
+    const c = (this.camera = new FreeCamera('eye', new Vector3(0, 400, 0), s)); c.minZ = 2; c.maxZ = 60000; c.fov = 1.0; c.rotationQuaternion = Quaternion.Identity(); c.inputs.clear();
+    this.environment = new Environment(s, terrain, q); this.structures = new Structures(s); this.library = new JetLibrary(s); this.effects = new Effects(s);
+    this.missileMaster = this.buildMissile();
+
+    if (q.shadows) {
+      const sun = this.environment.sun; sun.autoUpdateExtends = false; sun.autoCalcShadowZBounds = false; sun.shadowMinZ = 1; sun.shadowMaxZ = 1600;
+      sun.orthoLeft = sun.orthoBottom = -190; sun.orthoRight = sun.orthoTop = 190;
+      const g = (this.shadow = new ShadowGenerator(2048, sun)); g.usePercentageCloserFiltering = true; g.bias = 0.0012; g.normalBias = 0.02; g.darkness = 0.12;
+      for (const m of this.structures.casters) g.addShadowCaster(m, false);
+    }
+    const p = (this.pipeline = new DefaultRenderingPipeline('post', true, s, [c]));
+    p.samples = q.msaa; p.fxaaEnabled = true; p.bloomEnabled = q.bloom; p.bloomThreshold = 1.0; p.bloomWeight = 0.38; p.bloomKernel = 72; p.bloomScale = 0.5;
+    p.imageProcessing.toneMappingEnabled = true; p.imageProcessing.toneMappingType = ImageProcessingConfiguration.TONEMAPPING_ACES; p.imageProcessing.exposure = 1.7; p.imageProcessing.contrast = 1.12;
+    p.imageProcessing.vignetteEnabled = true; p.imageProcessing.vignetteWeight = 1.6; p.imageProcessing.vignetteStretch = 0.4;
+    window.addEventListener('resize', () => this.engine.resize());
+  }
+  loadModels(): Promise<void> { return this.library.load(); }
+
+  private buildMissile(): Mesh {
+    const s = this.scene, parts: Mesh[] = []; const b = CreateCylinder('m', { height: 3.4, diameter: 0.24, tessellation: 10 }, s); b.rotation.x = Math.PI / 2; parts.push(b);
+    const n = CreateCylinder('n', { height: 0.6, diameterTop: 0.02, diameterBottom: 0.24, tessellation: 10 }, s); n.rotation.x = Math.PI / 2; n.position.z = 2; parts.push(n);
+    for (const z of [-1.4, 0.7]) for (const [w, h] of [[1.1, 0.04], [0.04, 1.1]]) { const f = CreateBox('f', { width: w, height: h, depth: 0.45 }, s); f.position.z = z; parts.push(f); }
+    const m = Mesh.MergeMeshes(parts, true)!; const mat = new PBRMaterial('missile', s); mat.albedoColor = new Color3(0.75, 0.75, 0.73); mat.metallic = 0.1; mat.roughness = 0.5; m.material = mat; m.isVisible = false; return m;
+  }
+
+  /** Add, move or replace one jet. */
+  placeJet(id: number, type: JetId, team: Team, pos: Vec3, rot: Quat, visible: boolean, engine = 0, gearDown = false, dt = 0): void {
+    let v = this.jets.get(id);
+    if (v && (v.type !== type || v.team !== team)) { this.dropJet(id); v = undefined; }
+    if (!v) { v = { type, team, model: this.library.create(type, team), last: null, motion: { pitch: 0, roll: 0, yaw: 0, engine: 0, gearDown: false } }; this.jets.set(id, v); if (this.shadow) for (const m of v.model.meshes) this.shadow.addShadowCaster(m, false); }
+    const { root } = v.model; root.setEnabled(visible); root.position.set(pos.x, pos.y, pos.z); root.rotationQuaternion!.set(rot.x, rot.y, rot.z, rot.w); if (!visible) { v.last = null; return; }
+    if (v.last && dt > 0) { // Turn rates, from how far the jet rotated since the last frame.
+      const d = qMul(qInv(v.last), rot), k = (d.w < 0 ? -2 : 2) / dt; v.motion.pitch = -d.x * k; v.motion.yaw = d.y * k; v.motion.roll = -d.z * k;
+    }
+    v.last = { ...rot }; v.motion.engine = engine; v.motion.gearDown = gearDown; const e = this.camera.position; v.model.update(Math.hypot(pos.x - e.x, pos.y - e.y, pos.z - e.z), v.motion);
+  }
+  private dropJet(id: number): void { const v = this.jets.get(id); if (!v) return; if (this.shadow) for (const m of v.model.meshes) this.shadow.removeShadowCaster(m, false); v.model.dispose(); this.jets.delete(id); }
+
+  /** Draw the current state of the match. */
+  sync(snap: Snapshot, info: Map<number, { type: JetId; team: Team }>, hideId: number, dt: number): void {
+    const seen = new Set<number>();
+    for (const j of snap.jets) {
+      const i = info.get(j.id); if (!i) continue; seen.add(j.id);
+      this.placeJet(j.id, i.type, i.team, j.pos, j.rot, j.alive && j.id !== hideId, j.engine, j.launching, dt);
+      if (j.alive && j.id !== hideId) this.effects.jet(j, this.library.engines(i.type), SHAPES[i.type].wing.span, dt, this.time);
+    }
+    for (const id of [...this.jets.keys()]) if (!seen.has(id)) this.dropJet(id);
+    const live = new Set<number>();
+    for (const m of snap.missiles) { live.add(m.id); this.placeMissile(m); }
+    for (const [id, n] of this.missiles) if (!live.has(id)) { n.dispose(); this.missiles.delete(id); }
+    if (dt > 0) this.effects.missiles(snap.missiles);
+  }
+  private placeMissile(m: MissileSnap): void {
+    let n = this.missiles.get(m.id); if (!n) { n = this.missileMaster.createInstance('missile'); n.isPickable = false; this.missiles.set(m.id, n); }
+    n.position.set(m.pos.x, m.pos.y, m.pos.z); n.lookAt(new Vector3(m.pos.x + m.dir.x, m.pos.y + m.dir.y, m.pos.z + m.dir.z));
+  }
+  jetIds(): number[] { return [...this.jets.keys()]; }
+  clearJets(): void { for (const id of this.jetIds()) this.dropJet(id); for (const n of this.missiles.values()) n.dispose(); this.missiles.clear(); this.effects.clear(); }
+
+  /** `focus` is where shadows are sharpest, normally the player's jet. */
+  render(dt: number, focus: Vec3): void {
+    this.time += dt; const e = this.camera.position;
+    this.environment.sun.position.set(focus.x + SUN_DIR.x * 800, focus.y + SUN_DIR.y * 800, focus.z + SUN_DIR.z * 800);
+    this.structures.update(dt); this.environment.update(dt, e); this.effects.update(dt, e); this.scene.render();
+  }
+  /** Project a world point to CSS pixels. `front` is false behind the camera. */
+  project(p: Vec3): { x: number; y: number; front: boolean } {
+    const m = this.scene.getTransformMatrix().m, w = p.x * m[3] + p.y * m[7] + p.z * m[11] + m[15];
+    const x = (p.x * m[0] + p.y * m[4] + p.z * m[8] + m[12]) / w, y = (p.x * m[1] + p.y * m[5] + p.z * m[9] + m[13]) / w;
+    return { x: (x * 0.5 + 0.5) * window.innerWidth, y: (0.5 - y * 0.5) * window.innerHeight, front: w > 0 };
+  }
+  setVignette(weight: number): void { this.pipeline.imageProcessing.vignetteWeight = weight; }
+}
