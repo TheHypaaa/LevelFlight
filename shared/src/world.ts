@@ -1,0 +1,391 @@
+/**
+ * The whole match: jets, guns, missiles, flares, scoring and respawns. The server runs one of
+ * these per room. Offline play runs the same class inside the browser.
+ */
+import { botThink, newBotMind, type BotMind } from './bots.ts';
+import { FLARE, GUN, MATCH, MISSILES, type MissileType } from './combat.ts';
+import { DT, type FlightInput, type FlightState, neutralInput, newFlightState, stepFlight, LAUNCH_TIME, leadPoint } from './flight.ts';
+import { JETS, JET_IDS, type JetId } from './jets.ts';
+import { LAUNCH_POINTS, STRUCTURES, type Team, inServiceZone, insideStructure } from './map.ts';
+import {
+  DEG, type Vec3, add, addScaled, clamp, dist, dot, forward, len, norm, qAxis, right, rng, scale, segmentDistance, sub, turnToward, up, v3,
+} from './math.ts';
+import { HALF, type Terrain } from './terrain.ts';
+
+export const NO_TARGET = 255;
+
+export interface PlayerInput extends FlightInput {
+  gun: boolean; missile: boolean; flare: boolean;
+  weapon: MissileType;
+  /** Id of the jet the player has selected, or NO_TARGET. */
+  target: number;
+}
+export const neutralPlayerInput = (): PlayerInput => ({ ...neutralInput(), gun: false, missile: false, flare: false, weapon: 0, target: NO_TARGET });
+
+export interface Jet {
+  id: number; name: string; team: Team; type: JetId; bot: BotMind | null;
+  alive: boolean; flight: FlightState; input: PlayerInput; prev: { missile: boolean; flare: boolean };
+  health: number; firing: boolean; gunHeat: number; jammed: boolean;
+  ammo: [number, number]; reload: [number, number]; missileCooldown: number;
+  flares: number; flareReload: number; flareCooldown: number; flareUntil: number; flareSalvo: number;
+  lockTarget: number; lock: number; losOk: boolean;
+  respawnAt: number; protectUntil: number; outFor: number;
+  lastHitBy: number; lastHitAt: number;
+  kills: number; deaths: number;
+  /** Ticks of view delay the server rewinds when judging this player's gun hits. */
+  viewDelay: number;
+  history: Vec3[];
+}
+export interface Missile {
+  id: number; type: MissileType; owner: number; team: Team; target: number;
+  pos: Vec3; dir: Vec3; speed: number; age: number;
+  decoy: Vec3 | null; lastSalvo: number; lost: boolean; blind: number;
+}
+interface Bullet { owner: number; team: Team; pos: Vec3; vel: Vec3; age: number; rewind: number }
+
+export type WeaponName = 'gun' | 'heat' | 'radar' | 'ground' | 'bounds';
+export type GameEvent =
+  | { t: 'kill'; killer: number; victim: number; weapon: WeaponName }
+  | { t: 'hit'; by: number; victim: number; damage: number; weapon: WeaponName }
+  | { t: 'boom'; kind: 'missile' | 'jet' | 'splash' | 'bullet'; pos: Vec3 }
+  | { t: 'flare'; id: number }
+  | { t: 'launch'; id: number; weapon: MissileType; target: number }
+  | { t: 'spawn'; id: number; from: 'carrier' | 'airfield' }
+  | { t: 'match'; phase: Phase };
+
+export type Phase = 'live' | 'ended';
+export interface JetSnap {
+  id: number; alive: boolean; pos: Vec3; vel: Vec3; rot: { x: number; y: number; z: number; w: number };
+  engine: number; g: number; health: number; firing: boolean; launching: boolean; protected: boolean;
+}
+export interface MissileSnap { id: number; type: MissileType; owner: number; target: number; pos: Vec3; dir: Vec3 }
+export interface Snapshot {
+  tick: number; timeLeft: number; phase: Phase; score: [number, number]; jets: JetSnap[]; missiles: MissileSnap[];
+}
+/** What only the pilot needs to know about their own jet. */
+export interface SelfState {
+  id: number; ack: number; flight: FlightState; alive: boolean;
+  ammo: [number, number]; reload: [number, number]; flares: number; flareReload: number;
+  gunHeat: number; jammed: boolean; lockTarget: number; lock: number;
+  respawnIn: number; outFor: number; repairing: boolean;
+}
+export interface RosterEntry { id: number; name: string; team: Team; type: JetId; bot: boolean; kills: number; deaths: number }
+
+const BOT_NAMES = ['Viper', 'Ghost', 'Mako', 'Sable', 'Rook', 'Tango', 'Juno', 'Brick', 'Kestrel', 'Nomad', 'Echo', 'Lynx', 'Dusty', 'Halo', 'Onyx', 'Piper'];
+const HISTORY = 40;
+
+export class World {
+  tick = 0;
+  phase: Phase = 'live';
+  timeLeft = MATCH.length;
+  score: [number, number] = [0, 0];
+  jets = new Map<number, Jet>();
+  missiles: Missile[] = [];
+  bullets: Bullet[] = [];
+  events: GameEvent[] = [];
+  rosterDirty = true;
+  private nextMissile = 1;
+  private random: () => number;
+  private endedFor = 0;
+
+  readonly terrain: Terrain;
+  /** Bots fill each team up to this many jets. */
+  readonly teamSize: number;
+  constructor(terrain: Terrain, teamSize: number = MATCH.teamSize, seed = 1) {
+    this.terrain = terrain; this.teamSize = teamSize; this.random = rng(seed);
+    this.fillBots();
+  }
+
+  get time(): number { return this.tick * DT; }
+
+  // --- Players --------------------------------------------------------------
+  addPlayer(name: string, type: JetId, team?: Team): Jet {
+    const humans = (t: Team) => this.team(t).filter((j) => !j.bot).length;
+    const t: Team = team ?? (humans(0) <= humans(1) ? 0 : 1);
+    const bot = this.team(t).find((j) => j.bot);
+    if (bot) this.jets.delete(bot.id);
+    const j = this.addJet(name, type, t, null);
+    return j;
+  }
+  removePlayer(id: number): void { this.jets.delete(id); this.rosterDirty = true; this.fillBots(); }
+  setType(id: number, type: JetId): void {
+    const j = this.jets.get(id);
+    if (j) { j.type = type; this.rosterDirty = true; }
+  }
+  team(t: Team): Jet[] { return [...this.jets.values()].filter((j) => j.team === t); }
+
+  private fillBots(): void {
+    for (const t of [0, 1] as Team[]) while (this.team(t).length < this.teamSize) {
+      const used = new Set([...this.jets.values()].map((j) => j.name));
+      const free = BOT_NAMES.filter((n) => !used.has(n));
+      const name = free[Math.floor(this.random() * free.length)] ?? 'Wingman';
+      this.addJet(name, JET_IDS[Math.floor(this.random() * JET_IDS.length)], t, newBotMind(this.random));
+    }
+  }
+  private addJet(name: string, type: JetId, team: Team, bot: BotMind | null): Jet {
+    let id = 0; while (this.jets.has(id)) id++;
+    const j: Jet = {
+      id, name, team, type, bot, alive: false, flight: newFlightState(), input: neutralPlayerInput(), prev: { missile: false, flare: false },
+      health: 0, firing: false, gunHeat: 0, jammed: false, ammo: [0, 0], reload: [0, 0], missileCooldown: 0,
+      flares: 0, flareReload: 0, flareCooldown: 0, flareUntil: -1, flareSalvo: 0, lockTarget: NO_TARGET, lock: 0, losOk: true,
+      respawnAt: 0, protectUntil: 0, outFor: 0, lastHitBy: NO_TARGET, lastHitAt: -99, kills: 0, deaths: 0, viewDelay: 0, history: [],
+    };
+    this.jets.set(id, j); this.rosterDirty = true;
+    this.spawn(j);
+    return j;
+  }
+
+  spawn(j: Jet): void {
+    const points = LAUNCH_POINTS[j.team];
+    // Take a launch point nobody is sitting on.
+    const start = Math.floor(this.random() * points.length);
+    let p = points[start];
+    for (let i = 0; i < points.length; i++) {
+      const c = points[(start + i) % points.length];
+      if (![...this.jets.values()].some((o) => o !== j && o.alive && dist(o.flight.pos, c.pos) < 30)) { p = c; break; }
+    }
+    const spec = JETS[j.type];
+    const f = newFlightState();
+    f.pos = { ...p.pos }; f.rot = qAxis(v3(0, 1, 0), p.heading); f.vel = v3(); f.launch = LAUNCH_TIME; f.engine = 2;
+    j.flight = f; j.alive = true; j.health = spec.health; j.gunHeat = 0; j.jammed = false; j.firing = false;
+    j.ammo = [spec.heatMissiles, spec.radarMissiles]; j.reload = [0, 0]; j.missileCooldown = 0;
+    j.flares = spec.flares; j.flareReload = 0; j.flareCooldown = 0; j.flareUntil = -1;
+    j.lock = 0; j.lockTarget = NO_TARGET; j.outFor = 0; j.lastHitBy = NO_TARGET; j.history = [];
+    j.protectUntil = this.time + MATCH.protect;
+    this.events.push({ t: 'spawn', id: j.id, from: p.from });
+  }
+
+  // --- Simulation -----------------------------------------------------------
+  step(): void {
+    this.tick++;
+    if (this.phase === 'live') {
+      this.timeLeft = Math.max(0, this.timeLeft - DT);
+      if (this.timeLeft === 0 || Math.max(...this.score) >= MATCH.scoreLimit) {
+        this.phase = 'ended'; this.endedFor = 0; this.events.push({ t: 'match', phase: 'ended' });
+      }
+    } else if ((this.endedFor += DT) >= MATCH.endPause) this.restart();
+
+    for (const j of this.jets.values()) {
+      if (!j.alive) { if (this.phase === 'live' && this.time >= j.respawnAt) this.spawn(j); continue; }
+      if (j.bot) botThink(this, j, this.random);
+      this.stepJet(j);
+    }
+    this.stepMissiles();
+    this.stepBullets();
+  }
+
+  private restart(): void {
+    this.phase = 'live'; this.timeLeft = MATCH.length; this.score = [0, 0]; this.missiles = []; this.bullets = [];
+    for (const j of this.jets.values()) { j.kills = 0; j.deaths = 0; j.alive = false; }
+    for (const j of this.jets.values()) this.spawn(j);
+    this.rosterDirty = true; this.events.push({ t: 'match', phase: 'live' });
+  }
+
+  private stepJet(j: Jet): void {
+    const spec = JETS[j.type], s = j.flight, inp = j.input;
+    stepFlight(s, inp, spec, DT);
+    j.history.push({ ...s.pos }); if (j.history.length > HISTORY) j.history.shift();
+
+    // Ground, water and buildings.
+    const ground = this.terrain.height(s.pos.x, s.pos.z);
+    if (s.launch <= 0 && s.pos.y < Math.max(0, ground) + 1.6) { this.crash(j, ground < 0); return; }
+    if (this.time > j.protectUntil && s.pos.y < 140) {
+      for (const b of STRUCTURES) if (insideStructure(b, s.pos, 4)) { this.crash(j, false); return; }
+    }
+    // Edge of the combat area.
+    if (Math.abs(s.pos.x) > HALF || Math.abs(s.pos.z) > HALF) {
+      j.outFor += DT; if (j.outFor > MATCH.outLimit) { this.kill(j, 'bounds'); return; }
+    } else j.outFor = Math.max(0, j.outFor - DT * 2);
+
+    const service = inServiceZone(j.team, s.pos) && s.launch <= 0;
+    if (service) j.health = Math.min(spec.health, j.health + 9 * DT);
+    const quick = service ? 4 : 1;
+    const caps = [spec.heatMissiles, spec.radarMissiles];
+    for (const w of [0, 1] as MissileType[]) {
+      if (j.ammo[w] >= caps[w]) { j.reload[w] = 0; continue; }
+      j.reload[w] += (DT * quick) / MISSILES[w].reload;
+      if (j.reload[w] >= 1) { j.reload[w] = 0; j.ammo[w]++; }
+    }
+    if (j.flares < spec.flares) { j.flareReload += (DT * quick) / FLARE.reload; if (j.flareReload >= 1) { j.flareReload = 0; j.flares++; } }
+    j.missileCooldown -= DT; j.flareCooldown -= DT;
+
+    if (this.phase !== 'live') { j.firing = false; j.lock = 0; return; }
+    this.stepLock(j);
+
+    if (inp.flare && !j.prev.flare && j.flares > 0 && j.flareCooldown <= 0) {
+      j.flares--; j.flareCooldown = FLARE.cooldown; j.flareUntil = this.time + FLARE.window; j.flareSalvo++;
+      this.events.push({ t: 'flare', id: j.id });
+    }
+    if (inp.missile && !j.prev.missile) this.fireMissile(j);
+    j.prev.missile = inp.missile; j.prev.flare = inp.flare;
+    this.stepGun(j);
+  }
+
+  private stepGun(j: Jet): void {
+    if (j.jammed && j.gunHeat < GUN.resume) j.jammed = false;
+    j.firing = j.input.gun && !j.jammed && j.flight.launch <= 0;
+    if (!j.firing) { j.gunHeat = Math.max(0, j.gunHeat - GUN.cool * DT); return; }
+    if ((this.tick + j.id) % GUN.interval) return;
+    j.protectUntil = Math.min(j.protectUntil, this.time);
+    j.gunHeat += GUN.heatPerShot; if (j.gunHeat >= 1) { j.gunHeat = 1; j.jammed = true; }
+    const s = j.flight, f = forward(s.rot);
+    const d = { ...f };
+    addScaled(d, right(s.rot), (this.random() - 0.5) * 2 * GUN.spread); addScaled(d, up(s.rot), (this.random() - 0.5) * 2 * GUN.spread);
+    const vel = add(scale(norm(d), GUN.speed), s.vel);
+    this.bullets.push({ owner: j.id, team: j.team, pos: addScaled({ ...s.pos }, f, 8), vel, age: 0, rewind: clamp(Math.round(j.viewDelay), 0, HISTORY - 2) });
+  }
+
+  private stepLock(j: Jet): void {
+    const t = this.jets.get(j.input.target), spec = MISSILES[j.input.weapon];
+    const good = t && t.alive && t.team !== j.team && this.canLock(j, t, j.input.weapon);
+    if (j.lockTarget !== j.input.target) { j.lockTarget = j.input.target; j.lock = 0; }
+    if (!good) { j.lock = Math.max(0, j.lock - DT * 2.5); return; }
+    const slow = j.input.weapon === 1 ? 1 + JETS[t.type].stealth : 1;
+    j.lock = Math.min(1, j.lock + DT / (spec.lockTime * slow));
+  }
+  /** Whether the target is inside the seeker's cone and range with nothing in the way. */
+  canLock(j: Jet, t: Jet, w: MissileType): boolean {
+    const spec = MISSILES[w], rel = sub(t.flight.pos, j.flight.pos), d = len(rel);
+    const range = w === 1 ? spec.lockRange * (1 - JETS[t.type].stealth * 0.55) : spec.lockRange;
+    if (d > range || dot(rel, forward(j.flight.rot)) < d * Math.cos(spec.lockCone * DEG)) return false;
+    if ((this.tick + j.id) % 6 === 0) {
+      const a = j.flight.pos, b = t.flight.pos;
+      j.losOk = this.terrain.clear(a.x, a.y, a.z, b.x, b.y, b.z);
+    }
+    return j.losOk;
+  }
+
+  private fireMissile(j: Jet): void {
+    const w = j.input.weapon;
+    if (j.lock < 1 || j.ammo[w] <= 0 || j.missileCooldown > 0 || j.flight.launch > 0) return;
+    j.ammo[w]--; j.missileCooldown = 0.7; j.protectUntil = Math.min(j.protectUntil, this.time);
+    const s = j.flight, side = j.ammo[w] % 2 ? 1 : -1, pos = { ...s.pos };
+    addScaled(pos, right(s.rot), side * 4); addScaled(pos, up(s.rot), -1.6);
+    this.missiles.push({
+      id: this.nextMissile, type: w, owner: j.id, team: j.team, target: j.lockTarget, pos, dir: forward(s.rot), speed: len(s.vel) + 20,
+      age: 0, decoy: null, lastSalvo: this.jets.get(j.lockTarget)!.flareUntil > this.time ? this.jets.get(j.lockTarget)!.flareSalvo : 0, lost: false, blind: 0,
+    });
+    this.nextMissile = (this.nextMissile % 65000) + 1;
+    this.events.push({ t: 'launch', id: j.id, weapon: w, target: j.lockTarget });
+  }
+
+  private stepMissiles(): void {
+    this.missiles = this.missiles.filter((m) => {
+      const spec = MISSILES[m.type]; m.age += DT;
+      if (m.age > spec.life) { this.events.push({ t: 'boom', kind: 'missile', pos: m.pos }); return false; }
+      const burning = m.age < spec.burnTime;
+      m.speed = burning ? Math.min(spec.maxSpeed, m.speed + spec.accel * DT) : Math.max(260, m.speed - 95 * DT);
+
+      const t = this.jets.get(m.target);
+      if (!t || !t.alive) m.lost = true;
+      if (t && !m.lost && !m.decoy) {
+        const d = dist(t.flight.pos, m.pos);
+        if (this.time < t.flareUntil && t.flareSalvo !== m.lastSalvo && d < FLARE.reach) {
+          m.lastSalvo = t.flareSalvo;
+          if (this.random() < spec.flareChance) m.decoy = addScaled({ ...t.flight.pos }, up(t.flight.rot), -25);
+        }
+        // Hills between the missile and its target break the lock.
+        if ((this.tick + m.id) % 6 === 0) {
+          const a = m.pos, b = t.flight.pos;
+          m.blind = this.terrain.clear(a.x, a.y, a.z, b.x, b.y, b.z) ? 0 : m.blind + 0.1;
+          if (m.blind > 0.5) m.lost = true;
+        }
+      }
+      if (m.decoy) { m.decoy.y -= 22 * DT; }
+      if (!m.lost && m.age > 0.25) {
+        const aim = m.decoy ?? leadPoint(m.pos, v3(), t!.flight.pos, scale(t!.flight.vel, 0.92), m.speed);
+        const energy = burning ? 1 : clamp(m.speed / spec.maxSpeed, 0.35, 0.8);
+        m.dir = turnToward(m.dir, norm(sub(aim, m.pos)), spec.turnRate * energy * DT);
+      }
+      const from = { ...m.pos };
+      addScaled(m.pos, m.dir, m.speed * DT);
+
+      if (this.terrain.surface(m.pos.x, m.pos.z) > m.pos.y) {
+        this.events.push({ t: 'boom', kind: this.terrain.height(m.pos.x, m.pos.z) < 0 ? 'splash' : 'missile', pos: { ...m.pos } }); return false;
+      }
+      if (m.decoy && segmentDistance(m.decoy, from, m.pos).d < 25) {
+        this.events.push({ t: 'boom', kind: 'missile', pos: { ...m.pos } }); return false;
+      }
+      if (t && t.alive && !m.decoy) {
+        // Judge the pass in the target's frame so a fast closing speed cannot skip over it.
+        const tv = scale(t.flight.vel, DT);
+        const hit = segmentDistance(t.flight.pos, add(from, tv), m.pos);
+        if (hit.d < spec.fuse) {
+          this.events.push({ t: 'boom', kind: 'missile', pos: { ...m.pos } });
+          this.damage(t, spec.damage * (1 - 0.35 * (hit.d / spec.fuse)), m.owner, m.type === 0 ? 'heat' : 'radar');
+          return false;
+        }
+        const rel = sub(t.flight.pos, m.pos);
+        if (m.age > 0.6 && dot(rel, m.dir) < 0) m.lost = true;
+      }
+      return true;
+    });
+  }
+
+  private stepBullets(): void {
+    this.bullets = this.bullets.filter((b) => {
+      b.age += DT; if (b.age > GUN.life) return false;
+      const from = { ...b.pos };
+      b.vel.y -= 9.81 * DT; addScaled(b.pos, b.vel, DT);
+      if (b.pos.y < 0 || this.terrain.height(b.pos.x, b.pos.z) > b.pos.y) return false;
+      for (const t of this.jets.values()) {
+        if (!t.alive || t.team === b.team) continue;
+        // Judge the hit against where the shooter saw the target.
+        const seen = b.rewind > 0 ? t.history[Math.max(0, t.history.length - 1 - b.rewind)] ?? t.flight.pos : t.flight.pos;
+        if (Math.abs(seen.x - b.pos.x) > 80 || Math.abs(seen.z - b.pos.z) > 80) continue;
+        const h = segmentDistance(seen, from, b.pos);
+        if (h.d < GUN.radius + b.age * 2.5) {
+          this.events.push({ t: 'boom', kind: 'bullet', pos: { ...t.flight.pos } });
+          this.damage(t, GUN.damage, b.owner, 'gun'); return false;
+        }
+      }
+      return true;
+    });
+  }
+
+  damage(t: Jet, amount: number, by: number, weapon: WeaponName): void {
+    if (!t.alive || this.phase !== 'live' || this.time < t.protectUntil) return;
+    t.health -= amount; t.lastHitBy = by; t.lastHitAt = this.time;
+    this.events.push({ t: 'hit', by, victim: t.id, damage: Math.round(amount), weapon });
+    if (t.health <= 0) this.kill(t, weapon);
+  }
+  private crash(j: Jet, water: boolean): void {
+    this.events.push({ t: 'boom', kind: water ? 'splash' : 'jet', pos: { ...j.flight.pos } });
+    this.kill(j, 'ground');
+  }
+  private kill(j: Jet, weapon: WeaponName): void {
+    j.alive = false; j.health = 0; j.firing = false; j.deaths++; j.respawnAt = this.time + MATCH.respawn;
+    // Flying into the ground while being chased still counts for the chaser.
+    const by = this.time - j.lastHitAt < 8 ? this.jets.get(j.lastHitBy) : undefined;
+    if (this.phase === 'live') {
+      if (by && by.team !== j.team) { by.kills++; this.score[by.team]++; }
+      else this.score[j.team === 0 ? 1 : 0]++;
+    }
+    if (weapon !== 'ground') this.events.push({ t: 'boom', kind: 'jet', pos: { ...j.flight.pos } });
+    this.events.push({ t: 'kill', killer: by?.id ?? NO_TARGET, victim: j.id, weapon });
+    this.rosterDirty = true;
+  }
+
+  // --- Output ---------------------------------------------------------------
+  takeEvents(): GameEvent[] { const e = this.events; this.events = []; return e; }
+  snapshot(): Snapshot {
+    return {
+      tick: this.tick, timeLeft: this.timeLeft, phase: this.phase, score: [...this.score],
+      jets: [...this.jets.values()].map((j) => ({
+        id: j.id, alive: j.alive, pos: { ...j.flight.pos }, vel: { ...j.flight.vel }, rot: { ...j.flight.rot }, engine: j.flight.engine, g: j.flight.g,
+        health: clamp(j.health / JETS[j.type].health, 0, 1), firing: j.firing, launching: j.flight.launch > 0, protected: this.time < j.protectUntil,
+      })),
+      missiles: this.missiles.map((m) => ({ id: m.id, type: m.type, owner: m.owner, target: m.decoy || m.lost ? NO_TARGET : m.target, pos: { ...m.pos }, dir: { ...m.dir } })),
+    };
+  }
+  selfState(j: Jet, ack: number): SelfState {
+    return {
+      id: j.id, ack, flight: j.flight, alive: j.alive, ammo: [...j.ammo], reload: [...j.reload], flares: j.flares, flareReload: j.flareReload,
+      gunHeat: j.gunHeat, jammed: j.jammed, lockTarget: j.lockTarget, lock: j.lock,
+      respawnIn: j.alive ? 0 : Math.max(0, j.respawnAt - this.time), outFor: j.outFor, repairing: j.alive && j.flight.launch <= 0 && inServiceZone(j.team, j.flight.pos),
+    };
+  }
+  roster(): RosterEntry[] {
+    return [...this.jets.values()].map((j) => ({ id: j.id, name: j.name, team: j.team, type: j.type, bot: !!j.bot, kills: j.kills, deaths: j.deaths }));
+  }
+}

@@ -1,0 +1,212 @@
+/**
+ * Jet models. Each jet has a built-in shape made in code, and can be replaced by a downloaded or
+ * custom GLB listed in MODEL_FILES. If a file is missing or fails to load, the built-in one stays.
+ */
+import '@babylonjs/loaders/glTF/2.0';
+import { LoadAssetContainerAsync } from '@babylonjs/core/Loading/sceneLoader';
+import type { AssetContainer } from '@babylonjs/core/assetContainer';
+import { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
+import { Color3 } from '@babylonjs/core/Maths/math.color';
+import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
+import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder';
+import { CreateCylinder } from '@babylonjs/core/Meshes/Builders/cylinderBuilder';
+import { CreateSphere } from '@babylonjs/core/Meshes/Builders/sphereBuilder';
+import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
+import { Mesh } from '@babylonjs/core/Meshes/mesh';
+import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
+import type { Scene } from '@babylonjs/core/scene';
+import type { JetId, Team } from '@levelflight/shared';
+import { type P3, loft, panel, ring } from './geometry.ts';
+import { TEAM_COLOURS } from './palette.ts';
+
+interface Shape {
+  length: number; grey: [number, number, number]; accentGrey: [number, number, number];
+  /** Fuselage stations: z, half width, half height, centre height, squareness. */
+  body: [number, number, number, number, number][];
+  canopy: { z: number; y: number; l: number; w: number; h: number };
+  wing: { root: [number, number]; tip: [number, number]; span: number; y: number; x: number };
+  strake?: { from: [number, number]; to: [number, number]; x: number; y: number };
+  tail: { root: [number, number]; tip: [number, number]; span: number; y: number; x: number };
+  fins: { x: number; root: [number, number]; tip: [number, number]; h: number; cant: number; y: number }[];
+  intakes: { x: number; y: number; z: [number, number]; w: number; h: number }[];
+  /** Exhaust positions and radius. */
+  engines: { x: number; y: number; z: number; r: number }[];
+}
+const both = <T extends { x: number; cant?: number }>(o: T): T[] => [o, { ...o, x: -o.x, ...(o.cant !== undefined ? { cant: -o.cant } : {}) }];
+
+export const SHAPES: Record<JetId, Shape> = {
+  falcon: {
+    length: 15, grey: [0.3, 0.33, 0.36], accentGrey: [0.19, 0.21, 0.24],
+    body: [[8.4, 0.03, 0.03, 0.05, 2], [7.2, 0.3, 0.3, 0.05, 2], [5.6, 0.58, 0.6, 0.1, 2], [3.6, 0.78, 0.86, 0.12, 2.2], [1.2, 1.0, 0.98, 0.05, 2.5], [-2, 1.05, 0.92, 0, 2.5], [-4.8, 0.88, 0.8, 0.05, 2.2], [-6.2, 0.68, 0.68, 0.08, 2]],
+    canopy: { z: 3.7, y: 0.72, l: 4.1, w: 1.05, h: 1.25 },
+    wing: { root: [1.6, -3], tip: [-1.6, -2.7], span: 4.9, y: 0.02, x: 0.9 }, strake: { from: [5, -0.4], to: [1.6, -0.6], x: 0.55, y: 0.06 },
+    tail: { root: [-4.4, -6.7], tip: [-6.2, -7], span: 2.8, y: -0.05, x: 0.8 }, fins: [{ x: 0, root: [-2.9, -6.4], tip: [-5.6, -6.9], h: 3.1, cant: 0, y: 0.7 }],
+    intakes: [{ x: 0, y: -0.86, z: [3.3, -1.5], w: 0.72, h: 0.42 }], engines: [{ x: 0, y: 0.08, z: -6.6, r: 0.6 }],
+  },
+  eagle: {
+    length: 19.4, grey: [0.27, 0.3, 0.33], accentGrey: [0.16, 0.18, 0.21],
+    body: [[10.2, 0.04, 0.04, 0, 2], [8.8, 0.42, 0.42, 0.02, 2], [6.8, 0.74, 0.78, 0.1, 2], [4.4, 0.95, 1.05, 0.15, 2.3], [2, 1.35, 1.0, 0.05, 3], [-2, 1.7, 0.92, 0, 4], [-5.5, 1.62, 0.78, 0, 4], [-7.4, 1.4, 0.62, 0, 4]],
+    canopy: { z: 5.3, y: 0.92, l: 4.3, w: 1.2, h: 1.35 },
+    wing: { root: [2.6, -4], tip: [-2.6, -4.3], span: 6.5, y: 0.35, x: 1.6 },
+    tail: { root: [-5.6, -8.8], tip: [-7.7, -9.5], span: 4.3, y: 0, x: 1.7 }, fins: both({ x: 1.85, root: [-4.6, -8.2], tip: [-6.8, -8.5], h: 3.4, cant: 0.02, y: 0.4 }),
+    intakes: both({ x: 1.55, y: 0.05, z: [4.4, -2] as [number, number], w: 0.55, h: 0.95 }), engines: both({ x: 0.78, y: 0, z: -7.9, r: 0.64 }),
+  },
+  flanker: {
+    length: 21.5, grey: [0.24, 0.33, 0.41], accentGrey: [0.13, 0.2, 0.28],
+    body: [[11.2, 0.04, 0.04, -0.25, 2], [9.6, 0.42, 0.42, -0.15, 2], [7.4, 0.78, 0.85, 0.08, 2], [5, 0.9, 1.0, 0.3, 2], [2.4, 1.2, 0.86, 0.32, 2.2], [-1.5, 1.4, 0.6, 0.2, 2.6], [-6, 1.0, 0.45, 0.1, 2.4], [-9.2, 0.3, 0.32, 0.1, 2], [-10.6, 0.16, 0.16, 0.1, 2]],
+    canopy: { z: 6.4, y: 0.95, l: 3.9, w: 1.15, h: 1.3 },
+    wing: { root: [2.2, -4.2], tip: [-3, -4.7], span: 7.3, y: 0.12, x: 1.7 }, strake: { from: [7, -1], to: [2.2, -1.2], x: 0.8, y: 0.12 },
+    tail: { root: [-6.4, -9.2], tip: [-8.6, -10], span: 4.8, y: -0.1, x: 2 }, fins: both({ x: 2.25, root: [-4.6, -8.2], tip: [-7.2, -8.9], h: 3.7, cant: 0, y: 0.2 }),
+    intakes: both({ x: 1.35, y: -0.72, z: [2.6, -7.5] as [number, number], w: 0.72, h: 0.68 }), engines: both({ x: 1.35, y: -0.62, z: -8.4, r: 0.68 }),
+  },
+  raptor: {
+    length: 18.9, grey: [0.23, 0.25, 0.28], accentGrey: [0.16, 0.175, 0.2],
+    body: [[9.8, 0.05, 0.03, 0, 2], [8.4, 0.5, 0.34, 0.02, 1.7], [6.2, 0.95, 0.66, 0.08, 1.7], [3.8, 1.35, 0.92, 0.1, 1.9], [1, 1.9, 0.92, 0.02, 2.6], [-2.5, 2.1, 0.82, 0, 3.2], [-5.5, 1.85, 0.66, 0, 3.6], [-7.6, 1.5, 0.45, 0, 4]],
+    canopy: { z: 5.3, y: 0.68, l: 4.6, w: 1.15, h: 1.15 },
+    wing: { root: [3.2, -4.6], tip: [-2.9, -4], span: 6.8, y: 0.15, x: 1.7 },
+    tail: { root: [-5, -8.6], tip: [-7.9, -9.6], span: 4.4, y: 0.05, x: 1.75 }, fins: both({ x: 1.95, root: [-2.6, -6.6], tip: [-5.1, -7], h: 2.9, cant: 0.5, y: 0.5 }),
+    intakes: both({ x: 1.5, y: -0.1, z: [4.6, -1] as [number, number], w: 0.6, h: 0.7 }), engines: both({ x: 0.75, y: 0, z: -7.9, r: 0.6 }),
+  },
+};
+
+export interface ModelFile {
+  file: string; credit: string; licence: string; source: string;
+  /** Lighter versions of the same jet, used beyond this many metres from the camera. */
+  far?: { file: string; beyond: number }[];
+  /** The file is already in metres, centred, with its nose along +Z. */
+  exact?: boolean;
+  /** Turn applied after loading so the nose points along +Z, in degrees. */
+  yaw?: number; pitch?: number; roll?: number; lift?: number;
+  engines?: Shape['engines'];
+  /** Leave out nodes whose name starts with one of these. */
+  hide?: string[];
+}
+/** Add a GLB to client/public/models and list it here to use it in game. */
+export const MODEL_FILES: Partial<Record<JetId, ModelFile>> = {
+  raptor: {
+    file: 'f22.glb', credit: 'F-22 Raptor, made for LevelFlight', licence: 'original work', source: 'assets/models/f22', exact: true, hide: ['AIM'],
+    far: [{ file: 'f22_raptor_lod1.glb', beyond: 75 }, { file: 'f22_raptor_lod2.glb', beyond: 320 }],
+  },
+};
+
+/** What the moving parts follow. Rates are in rad/s: nose up, right wing down, nose right. */
+export interface Motion { pitch: number; roll: number; yaw: number; engine: number; gearDown: boolean }
+export interface JetModel { root: TransformNode; meshes: AbstractMesh[]; update(distance: number, m: Motion): void; dispose(): void }
+
+const clampTo = (v: number, m: number) => Math.max(-m, Math.min(m, v));
+/** Control surfaces by node name: degrees of deflection for a given motion. */
+const SURFACES: [string, (m: Motion) => number][] = [
+  ['Stabilator_L', (m) => clampTo(-m.pitch * 16 + m.roll * 2, 22)], ['Stabilator_R', (m) => clampTo(-m.pitch * 16 - m.roll * 2, 22)],
+  ['Aileron_L', (m) => clampTo(m.roll * 7, 22)], ['Aileron_R', (m) => clampTo(-m.roll * 7, 22)],
+  ['Flaperon_L', (m) => clampTo(m.roll * 4 + (m.gearDown ? 18 : 0), 25)], ['Flaperon_R', (m) => clampTo(-m.roll * 4 + (m.gearDown ? 18 : 0), 25)],
+  ['LEFlap_L', (m) => -clampTo(Math.abs(m.pitch) * 14 + (m.gearDown ? 12 : 0), 25)], ['LEFlap_R', (m) => -clampTo(Math.abs(m.pitch) * 14 + (m.gearDown ? 12 : 0), 25)],
+  ['Rudder_L', (m) => clampTo(m.yaw * 40, 20)], ['Rudder_R', (m) => clampTo(m.yaw * 40, 20)],
+  ['Nozzle_Upper_L', (m) => clampTo(-m.pitch * 14, 18)], ['Nozzle_Upper_R', (m) => clampTo(-m.pitch * 14, 18)], ['Nozzle_Lower_L', (m) => clampTo(-m.pitch * 14, 18)], ['Nozzle_Lower_R', (m) => clampTo(-m.pitch * 14, 18)],
+];
+
+export class JetLibrary {
+  private masters = new Map<string, Mesh[]>();
+  private loaded = new Map<string, AssetContainer>();
+  private exhausts = new Map<JetId, Shape['engines']>();
+  private mats = new Map<string, PBRMaterial>();
+  private scene: Scene;
+  constructor(scene: Scene) { this.scene = scene; }
+
+  async load(): Promise<void> {
+    const files = Object.values(MODEL_FILES).flatMap((f) => [f!.file, ...(f!.far ?? []).map((x) => x.file)]);
+    await Promise.all(files.map(async (file) => {
+      try { this.loaded.set(file, await LoadAssetContainerAsync(`${import.meta.env.BASE_URL}models/${file}`, this.scene)); }
+      catch (e) { console.warn(`Could not load ${file}, using a simpler shape`, e); }
+    }));
+    for (const id of Object.keys(MODEL_FILES) as JetId[]) if (this.loaded.has(MODEL_FILES[id]!.file)) this.create(id, 0).dispose();
+  }
+  private mat(name: string, c: readonly number[], rough: number, metal: number): PBRMaterial {
+    let m = this.mats.get(name); if (m) return m;
+    m = new PBRMaterial(name, this.scene); m.albedoColor = new Color3(c[0], c[1], c[2]); m.roughness = rough; m.metallic = metal; m.backFaceCulling = false; m.twoSidedLighting = true; this.mats.set(name, m); return m;
+  }
+  engines(id: JetId): Shape['engines'] { return this.exhausts.get(id) ?? SHAPES[id].engines; }
+
+  create(id: JetId, team: Team): JetModel {
+    const root = new TransformNode(`jet-${id}`, this.scene); root.rotationQuaternion = Quaternion.Identity();
+    const spec = MODEL_FILES[id]; if (spec && this.loaded.has(spec.file)) return this.fromFile(id, spec, root);
+    const key = `${id}${team}`; let master = this.masters.get(key);
+    if (!master) this.masters.set(key, (master = this.build(id, team)));
+    const meshes = master.map((m) => { const i = m.createInstance(m.name); i.parent = root; i.isPickable = false; return i; });
+    return { root, meshes, update: () => { /* one level, no moving parts */ }, dispose: () => root.dispose() };
+  }
+
+  private fromFile(id: JetId, spec: ModelFile, root: TransformNode): JetModel {
+    const levels = [{ file: spec.file, beyond: 0 }, ...(spec.far ?? [])].filter((l) => this.loaded.has(l.file)).map((l) => {
+      const inst = this.loaded.get(l.file)!.instantiateModelsToScene((n) => n, false, { doNotInstantiate: false }), holder = new TransformNode('model', this.scene);
+      for (const n of inst.rootNodes) n.parent = holder;
+      for (const g of inst.animationGroups) g.stop();
+      for (const n of holder.getDescendants()) if (spec.hide?.some((h) => n.name.startsWith(h))) n.setEnabled(false);
+      if (!spec.exact) this.fit(id, spec, holder);
+      holder.parent = root;
+      const nodes = new Map(holder.getDescendants().map((n) => [n.name, n as TransformNode]));
+      const moving = SURFACES.flatMap(([name, by]) => { const n = nodes.get(name); return n ? [{ n, by, rest: n.rotationQuaternion?.clone() ?? Quaternion.Identity(), at: 0 }] : []; });
+      return { ...l, holder, inst, moving, nodes, gear: inst.animationGroups.find((g) => g.name === 'Gear') };
+    });
+    if (!this.exhausts.has(id)) {
+      const found = [...levels[0].nodes].filter(([n]) => n.startsWith('Exhaust')).map(([, n]) => { n.computeWorldMatrix(true); const p = n.getAbsolutePosition(); return { x: p.x, y: p.y, z: p.z, r: SHAPES[id].engines[0].r }; });
+      this.exhausts.set(id, spec.engines ?? (found.length ? found : SHAPES[id].engines));
+    }
+    let shown = -1, gearDown = false; const turn = new Quaternion();
+    const show = (i: number) => { if (i !== shown) { shown = i; levels.forEach((l, k) => l.holder.setEnabled(k === i)); } }; show(0);
+    return {
+      root, meshes: levels.flatMap((l) => l.holder.getChildMeshes()),
+      update: (distance, m) => {
+        let i = levels.length - 1; while (i > 0 && distance < levels[i].beyond) i--; show(i); const l = levels[i];
+        for (const p of l.moving) { p.at += (p.by(m) - p.at) * 0.22; const a = (p.at * Math.PI) / 360; turn.set(Math.sin(a), 0, 0, Math.cos(a)); p.rest.multiplyToRef(turn, (p.n.rotationQuaternion ??= new Quaternion())); }
+        const g = levels[0].gear; if (g && m.gearDown !== gearDown) { gearDown = m.gearDown; g.stop(); g.start(false, gearDown ? 40 : -1.4, g.from, g.to); }
+      },
+      dispose: () => { for (const l of levels) for (const g of l.inst.animationGroups) g.dispose(); root.dispose(); },
+    };
+  }
+  /** Turn, scale to the real jet's length and centre. */
+  private fit(id: JetId, spec: ModelFile, holder: TransformNode): void {
+    holder.rotation = new Vector3(((spec.pitch ?? 0) * Math.PI) / 180, ((spec.yaw ?? 0) * Math.PI) / 180, ((spec.roll ?? 0) * Math.PI) / 180); holder.computeWorldMatrix(true);
+    const b = holder.getHierarchyBoundingVectors(true, (m) => m.isEnabled()), size = b.max.subtract(b.min), k = SHAPES[id].length / Math.max(0.001, size.z), mid = b.max.add(b.min).scale(0.5);
+    holder.scaling.setAll(k); holder.position.set(-mid.x * k, -mid.y * k + (spec.lift ?? 0), -mid.z * k);
+  }
+
+  private build(id: JetId, team: Team): Mesh[] {
+    const s = this.scene, p = SHAPES[id], main: Mesh[] = [], dark: Mesh[] = [], accent: Mesh[] = [], glass: Mesh[] = [], metal: Mesh[] = [];
+    main.push(loft('body', s, p.body.map(([z, w, h, y, sq]) => ring(z, 0, y, w, h, sq, 28))));
+    const c = CreateSphere('canopy', { diameterX: p.canopy.w, diameterY: p.canopy.h, diameterZ: p.canopy.l, segments: 18 }, s); c.position.set(0, p.canopy.y, p.canopy.z); glass.push(c);
+    const wingAt = (w: Shape['wing'], th: number, out: Mesh[], tipOut?: Mesh[]) => {
+      for (const k of [1, -1]) {
+        const x0 = w.x * 0.6 * k, x1 = w.span * k, lerp = (a: number, b: number, t: number) => a + (b - a) * t, cut = tipOut ? 0.86 : 1;
+        const at = (t: number) => ({ le: [lerp(x0, x1, t), w.y, lerp(w.root[0], w.tip[0], t)] as P3, te: [lerp(x0, x1, t), w.y, lerp(w.root[1], w.tip[1], t)] as P3 });
+        out.push(panel('wing', s, at(0), at(cut), th, [0, 1, 0])); if (tipOut) tipOut.push(panel('tip', s, at(cut), at(1), th * 0.42, [0, 1, 0]));
+      }
+    };
+    wingAt(p.wing, 0.17, main, dark); wingAt(p.tail, 0.09, main);
+    if (p.strake) for (const k of [1, -1]) main.push(panel('strake', s, { le: [0.2 * k, p.strake.y, p.strake.from[0]], te: [0.2 * k, p.strake.y, p.strake.from[1]] }, { le: [(p.strake.x + 1) * k, p.strake.y, p.strake.to[0]], te: [(p.strake.x + 1) * k, p.strake.y, p.strake.to[1]] }, 0.12, [0, 1, 0]));
+    for (const f of p.fins) {
+      const at = (t: number) => { const x = f.x + Math.sin(f.cant) * f.h * t, y = f.y + Math.cos(f.cant) * f.h * t, z = (a: number, b: number) => a + (b - a) * t; return { le: [x, y, z(f.root[0], f.tip[0])] as P3, te: [x, y, z(f.root[1], f.tip[1])] as P3 }; };
+      const ax: P3 = [Math.cos(f.cant), -Math.sin(f.cant), 0]; main.push(panel('fin', s, at(-0.1), at(0.72), 0.09, ax)); accent.push(panel('fintip', s, at(0.72), at(0.9), 0.05, ax)); main.push(panel('fincap', s, at(0.9), at(1), 0.04, ax));
+    }
+    for (const i of p.intakes) {
+      main.push(loft('intake', s, [i.z[1], (i.z[0] + i.z[1]) / 2, i.z[0]].map((z, n) => ring(z, i.x, i.y, i.w * (n ? 1 : 0.8), i.h * (n ? 1 : 0.8), 4, 20)).reverse()));
+      dark.push(loft('mouth', s, [i.z[0] + 0.02, i.z[0] - 0.05].map((z) => ring(z, i.x, i.y, i.w * 0.86, i.h * 0.84, 4, 20))));
+    }
+    for (const e of p.engines) {
+      metal.push(loft('nozzle', s, [ring(e.z + 1.5, e.x, e.y, e.r * 1.08, e.r * 1.08, 2, 20), ring(e.z + 0.5, e.x, e.y, e.r * 1.05, e.r * 1.05, 2, 20), ring(e.z, e.x, e.y, e.r * 0.8, e.r * 0.8, 2, 20)], false));
+      const d = CreateCylinder('burner', { height: 0.1, diameter: e.r * 1.6, tessellation: 20 }, s); d.rotation.x = Math.PI / 2; d.position.set(e.x, e.y, e.z + 0.35); dark.push(d);
+    }
+    // Missiles on the wing rails
+    const w = p.wing; for (const k of [1, -1]) for (const t of [0.5, 0.74]) {
+      const x = (w.x + (w.span - w.x) * t) * k, z = w.root[0] + (w.tip[0] - w.root[0]) * t - 0.2, y = w.y - 0.42, len = 3; if (id === 'raptor') continue;
+      const m = CreateCylinder('missile', { height: len, diameter: 0.17, tessellation: 8 }, s); m.rotation.x = Math.PI / 2; m.position.set(x, y, z); metal.push(m);
+      const n = CreateCylinder('nose', { height: 0.4, diameterTop: 0.02, diameterBottom: 0.17, tessellation: 8 }, s); n.rotation.x = Math.PI / 2; n.position.set(x, y, z + len / 2 + 0.2); dark.push(n);
+      const py = CreateBox('pylon', { width: 0.08, height: 0.34, depth: 1.5 }, s); py.position.set(x, y + 0.24, z); main.push(py);
+      for (const [fw, fh] of [[0.75, 0.03], [0.03, 0.75]]) { const f = CreateBox('fins', { width: fw, height: fh, depth: 0.32 }, s); f.position.set(x, y, z - len / 2 + 0.2); dark.push(f); }
+    }
+    const join = (list: Mesh[], name: string, mat: PBRMaterial): Mesh | null => { if (!list.length) return null; const m = Mesh.MergeMeshes(list, true, true)!; m.name = name; m.material = mat; m.isVisible = false; m.isPickable = false; return m; };
+    return [
+      join(main, 'main', this.mat(`paint-${id}`, p.grey, 0.46, 0.25)), join(dark, 'dark', this.mat(`trim-${id}`, p.accentGrey.map((v) => v * 0.45), 0.6, 0.2)),
+      join(accent, 'accent', this.mat(`team${team}`, TEAM_COLOURS[team], 0.45, 0.1)), join(glass, 'glass', this.mat('canopy', [0.03, 0.022, 0.008], 0.06, 0.2)), join(metal, 'metal', this.mat('nozzle', [0.2, 0.18, 0.17], 0.35, 0.9)),
+    ].filter((m): m is Mesh => !!m);
+  }
+}
