@@ -18,6 +18,7 @@ import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Scene } from '@babylonjs/core/scene';
 import type { JetId, Team } from '@levelflight/shared';
 import { type P3, loft, panel, ring } from './geometry.ts';
+import { GearKit } from './gear.ts';
 import { TEAM_COLOURS } from './palette.ts';
 
 interface Shape {
@@ -84,7 +85,7 @@ export interface ModelFile {
 }
 /** Add a GLB to client/public/models and list it here to use it in game. */
 export const MODEL_FILES: Partial<Record<JetId, ModelFile>> = {
-  eagle: { file: 'f15.glb', credit: 'F-15 by MNDV.ecb', licence: 'OGA-BY 3.0', source: 'https://opengameart.org/content/f-15', yaw: 180, engines: [{ x: 0.78, y: 0.1, z: -7, r: 0.64 }, { x: -0.78, y: 0.1, z: -7, r: 0.64 }] },
+  eagle: { file: 'f15.glb', credit: 'F-15 by MNDV.ecb', licence: 'OGA-BY 3.0', source: 'https://opengameart.org/content/f-15', yaw: 180, lift: 1.3, engines: [{ x: 0.78, y: -0.1, z: -7, r: 0.64 }, { x: -0.78, y: -0.1, z: -7, r: 0.64 }] },
   raptor: {
     file: 'f22.glb', credit: 'F-22 Raptor, made for LevelFlight', licence: 'original work', source: 'assets/models/f22', exact: true, hide: ['AIM'],
     far: [{ file: 'f22_raptor_lod1.glb', beyond: 75 }, { file: 'f22_raptor_lod2.glb', beyond: 320 }],
@@ -92,7 +93,7 @@ export const MODEL_FILES: Partial<Record<JetId, ModelFile>> = {
 };
 
 /** What the moving parts follow. Rates are in rad/s: nose up, right wing down, nose right. */
-export interface Motion { pitch: number; roll: number; yaw: number; engine: number; gearDown: boolean }
+export interface Motion { pitch: number; roll: number; yaw: number; engine: number; /** 0 up to 1 down. */ gear: number; hook: boolean }
 export interface JetModel {
   root: TransformNode; meshes: AbstractMesh[];
   /** How far the engine nozzles are turned, in radians. Positive pushes the exhaust down. */
@@ -106,8 +107,8 @@ const nozzle = (m: Motion) => clampTo(-m.pitch * 14, 18);
 const SURFACES: [string, (m: Motion) => number][] = [
   ['Stabilator_L', (m) => clampTo(-m.pitch * 16 + m.roll * 2, 22)], ['Stabilator_R', (m) => clampTo(-m.pitch * 16 - m.roll * 2, 22)],
   ['Aileron_L', (m) => clampTo(m.roll * 7, 22)], ['Aileron_R', (m) => clampTo(-m.roll * 7, 22)],
-  ['Flaperon_L', (m) => clampTo(m.roll * 4 + (m.gearDown ? 18 : 0), 25)], ['Flaperon_R', (m) => clampTo(-m.roll * 4 + (m.gearDown ? 18 : 0), 25)],
-  ['LEFlap_L', (m) => -clampTo(Math.abs(m.pitch) * 14 + (m.gearDown ? 12 : 0), 25)], ['LEFlap_R', (m) => -clampTo(Math.abs(m.pitch) * 14 + (m.gearDown ? 12 : 0), 25)],
+  ['Flaperon_L', (m) => clampTo(m.roll * 4 + m.gear * 18, 25)], ['Flaperon_R', (m) => clampTo(-m.roll * 4 + m.gear * 18, 25)],
+  ['LEFlap_L', (m) => -clampTo(Math.abs(m.pitch) * 14 + m.gear * 12, 25)], ['LEFlap_R', (m) => -clampTo(Math.abs(m.pitch) * 14 + m.gear * 12, 25)],
   ['Rudder_L', (m) => clampTo(m.yaw * 40, 20)], ['Rudder_R', (m) => clampTo(m.yaw * 40, 20)],
   ['Nozzle_Upper_L', nozzle], ['Nozzle_Upper_R', nozzle], ['Nozzle_Lower_L', nozzle], ['Nozzle_Lower_R', nozzle],
 ];
@@ -120,8 +121,8 @@ export class JetLibrary {
   private loaded = new Map<string, AssetContainer>();
   private exhausts = new Map<JetId, Shape['engines']>();
   private mats = new Map<string, PBRMaterial>();
-  private scene: Scene;
-  constructor(scene: Scene) { this.scene = scene; }
+  private scene: Scene; private kit: GearKit;
+  constructor(scene: Scene) { this.scene = scene; this.kit = new GearKit(scene); }
 
   async load(): Promise<void> {
     const files = Object.values(MODEL_FILES).flatMap((f) => [f!.file, ...(f!.far ?? []).map((x) => x.file)]);
@@ -137,14 +138,15 @@ export class JetLibrary {
   }
   engines(id: JetId): Shape['engines'] { return this.exhausts.get(id) ?? SHAPES[id].engines; }
 
-  /** `own` gives the jet meshes of its own instead of shared copies, and only the closest detail level. */
+  /** `own` gives the jet meshes of its own instead of shared copies, and only the closest detail level. The tail hook is left out, since the pilot cannot see it. */
   create(id: JetId, team: Team, own = false): JetModel {
     const root = new TransformNode(`jet-${id}`, this.scene); root.rotationQuaternion = Quaternion.Identity();
     const spec = MODEL_FILES[id]; if (spec && this.loaded.has(spec.file)) return this.fromFile(id, spec, root, own);
     const key = `${id}${team}`; let master = this.masters.get(key);
     if (!master) this.masters.set(key, (master = this.build(id, team)));
     const meshes = master.map((m) => { const i = m.createInstance(m.name); i.parent = root; i.isPickable = false; return i; });
-    return { root, meshes, thrustAngle: 0, update: () => { /* one level, no moving parts */ }, dispose: () => root.dispose() };
+    const under = this.kit.fit(id, root, true);
+    return { root, meshes: [...meshes, ...under.meshes], thrustAngle: 0, update: (_, m) => under.update(m.gear, m.hook), dispose: () => root.dispose() };
   }
 
   private fromFile(id: JetId, spec: ModelFile, root: TransformNode, own: boolean): JetModel {
@@ -163,16 +165,18 @@ export class JetLibrary {
       const found = [...levels[0].nodes].filter(([n]) => n.startsWith('Exhaust')).map(([, n]) => { n.computeWorldMatrix(true); const p = n.getAbsolutePosition(); return { x: p.x, y: p.y, z: p.z, r: SHAPES[id].engines[0].r }; });
       this.exhausts.set(id, spec.engines ?? (found.length ? found : SHAPES[id].engines));
     }
-    let shown = -1, gearDown = false; const turn = new Quaternion();
+    const clip = levels[0].gear, under = own ? null : this.kit.fit(id, root, !clip); let shown = -1, gear = -1; const turn = new Quaternion();
     const show = (i: number) => { if (i !== shown) { shown = i; levels.forEach((l, k) => l.holder.setEnabled(k === i)); } }; show(0);
     const vectoring = levels[0].nodes.has('Nozzle_Upper_L');
     return {
-      root, meshes: levels.flatMap((l) => l.holder.getChildMeshes()), thrustAngle: 0,
+      root, meshes: [...levels.flatMap((l) => l.holder.getChildMeshes()), ...(under?.meshes ?? [])], thrustAngle: 0,
       update(distance, m) {
         if (vectoring) this.thrustAngle += ((nozzle(m) * Math.PI) / 180 - this.thrustAngle) * 0.22;
         let i = levels.length - 1; while (i > 0 && distance < levels[i].beyond) i--; show(i); const l = levels[i];
         for (const p of l.moving) { p.at += (p.by(m) - p.at) * 0.22; const a = (p.at * Math.PI) / 360; turn.set(Math.sin(a), 0, 0, Math.cos(a)); p.rest.multiplyToRef(turn, (p.n.rotationQuaternion ??= new Quaternion())); }
-        const g = levels[0].gear; if (g && m.gearDown !== gearDown) { gearDown = m.gearDown; g.stop(); g.start(false, gearDown ? 40 : -1.4, g.from, g.to); }
+        under?.update(m.gear, m.hook);
+        // Hold the clip wherever the simulation says the gear is.
+        if (clip && m.gear !== gear) { if (gear < 0) { clip.start(false, 1, clip.from, clip.to); clip.pause(); } gear = m.gear; clip.goToFrame(clip.from + (clip.to - clip.from) * gear); }
       },
       dispose: () => { for (const l of levels) for (const g of l.inst.animationGroups) g.dispose(); root.dispose(); },
     };

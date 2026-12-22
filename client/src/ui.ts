@@ -1,5 +1,6 @@
 /** Menus and the scoreboard, as ordinary HTML. */
 import { JETS, JET_IDS, type JetId, type RosterEntry, TEAM_NAMES, type Team } from '@levelflight/shared';
+import { METHODS, type Method, keyRows } from './bindings.ts';
 import type { Settings } from './controls.ts';
 import { MODEL_FILES } from './view/jets.ts';
 
@@ -7,17 +8,14 @@ type Child = Node | string;
 export function el<K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<Omit<HTMLElementTagNameMap[K], 'style'>> & { cls?: string } = {}, ...kids: Child[]): HTMLElementTagNameMap[K] {
   const e = document.createElement(tag), { cls, ...rest } = props; if (cls) e.className = cls; Object.assign(e, rest); e.append(...kids); return e;
 }
-const KEYS: [string, string][] = [
-  ['Mouse', 'Aim. The jet flies toward the circle'], ['W / S', 'Throttle. Hold W at full for afterburner, S at zero to brake'], ['Shift', 'Afterburner'], ['Left click', 'Gun. Put the nose on the yellow circle'],
-  ['Right click or Space', 'Fire a missile once the target is locked'], ['1 / 2 or wheel', 'Heat seeker or radar missile'], ['F', 'Flares. Wait until the missile is close'], ['T', 'Next target'], ['A / D, Q / E', 'Roll, rudder'],
-  ['Arrow keys', 'Fly by stick instead of mouse'], ['V, C', 'Change view (cockpit in the F-22), look back'], ['Tab', 'Scores'], ['Esc', 'Pause'], ['Gamepad', 'Left stick flies, triggers are throttle and brake, A missile, B flares, RB gun, X swap, Y target'],
-];
-const keyList = () => el('dl', { cls: 'keys' }, ...KEYS.flatMap(([k, v]) => [el('dt', {}, k), el('dd', {}, v)]));
+const keyList = (m: Method) => el('dl', { cls: 'keys' }, ...keyRows(m).flatMap(([k, v]) => [el('dt', {}, k), el('dd', {}, v)]));
 
-export interface UiActions { solo(): void; online(code: string): void; jet(id: JetId): void; changed(): void; resume(): void; quit(): void; click(): void }
+/** One lesson, as shown on the card at the top of the screen. */
+export interface Lesson { title: string; text: string; step: number; steps: number; progress: number; done: boolean; skip: string; tap: boolean }
+export interface UiActions { solo(): void; learn(): void; skip(): void; padName(): string | null; online(code: string): void; jet(id: JetId): void; changed(): void; resume(): void; quit(): void; click(): void }
 
 export class Ui {
-  private root = document.getElementById('ui')!; private layers = new Map<string, HTMLElement>(); private settings: Settings; private act: UiActions; private boardKey = '';
+  private root = document.getElementById('ui')!; private layers = new Map<string, HTMLElement>(); private settings: Settings; private act: UiActions; private boardKey = ''; private coachKey = ''; private padWas: boolean[] = [];
   constructor(settings: Settings, act: UiActions) { this.settings = settings; this.act = act; this.root.addEventListener('click', (e) => { if ((e.target as HTMLElement).closest('button')) this.act.click(); }); }
   private set(name: string, e: HTMLElement | null): void { this.layers.get(name)?.remove(); if (e) { this.layers.set(name, e); this.root.append(e); } else this.layers.delete(name); }
   has(name: string): boolean { return this.layers.has(name); }
@@ -25,11 +23,24 @@ export class Ui {
   loading(text: string | null): void { this.set('loading', text === null ? null : el('div', { cls: 'loading' }, el('div', { cls: 'wordmark' }, 'LevelFlight'), el('div', { role: 'status' }, text))); }
   toast(text: string, ms = 4500): void { const t = el('div', { cls: 'toast', role: 'status' }, text); this.set('toast', t); setTimeout(() => { if (this.layers.get('toast') === t) this.set('toast', null); }, ms); }
 
+  /** Picks a control method and lists what does what. */
+  private controls(open: boolean): HTMLElement {
+    const s = this.settings, box = el('div', { cls: 'methods' }), about = el('p', { role: 'status' }), keys = el('div'), row = el('div', { cls: 'pick', role: 'group', ariaLabel: 'Control method' });
+    const show = () => {
+      for (const b of row.children) b.setAttribute('aria-pressed', String((b as HTMLElement).dataset.id === s.method)); const pad = this.act.padName();
+      about.textContent = `${METHODS[s.method].about}${s.method === 'gamepad' ? (pad ? ` Found: ${pad}.` : ' None found yet. Connect one and press any button on it. Until then the keyboard flies.') : ''}`; keys.replaceChildren(keyList(s.method));
+    };
+    for (const m of Object.keys(METHODS) as Method[]) { const b = el('button', { type: 'button' }, METHODS[m].name); b.dataset.id = m; b.onclick = () => { s.method = m; show(); this.act.changed(); }; row.append(b); }
+    const onPad = () => { if (box.isConnected) show(); else { removeEventListener('gamepadconnected', onPad); removeEventListener('gamepaddisconnected', onPad); } }; addEventListener('gamepadconnected', onPad); addEventListener('gamepaddisconnected', onPad);
+    show(); box.append(el('span', { cls: 'cap' }, 'Controls'), row, about, el('details', { open }, el('summary', {}, 'What each control does'), keys)); return box;
+  }
   private options(): HTMLElement {
     const s = this.settings, ch = () => this.act.changed(), range = (label: string, min: number, max: number, key: 'sensitivity' | 'volume') => { const i = el('input', { type: 'range', min: String(min), max: String(max), step: '0.05', value: String(s[key]) }); i.oninput = () => { s[key] = Number(i.value); ch(); }; return el('label', {}, label, i); };
     const inv = el('input', { type: 'checkbox', checked: s.invert }); inv.onchange = () => { s.invert = inv.checked; ch(); };
+    const lev = el('input', { type: 'checkbox', checked: s.autoLevel }); lev.onchange = () => { s.autoLevel = lev.checked; ch(); };
     const q = el('select', {}, ...(['low', 'medium', 'high'] as const).map((v) => el('option', { value: v, selected: v === s.quality }, v[0].toUpperCase() + v.slice(1)))); q.onchange = () => { s.quality = q.value as Settings['quality']; ch(); this.toast('Graphics quality changes the next time you load the page.'); };
-    return el('div', { cls: 'opts' }, range('Mouse speed', 0.3, 2.5, 'sensitivity'), range('Volume', 0, 1, 'volume'), el('label', {}, 'Invert pitch', inv), el('label', {}, 'Graphics', q));
+    const off = el('select', {}, ...(['manual', 'automatic'] as const).map((v) => el('option', { value: v, selected: v === s.takeoff }, v[0].toUpperCase() + v.slice(1)))); off.onchange = () => { s.takeoff = off.value as Settings['takeoff']; ch(); };
+    return el('div', { cls: 'opts' }, el('label', {}, 'Takeoff', off), range('Aim speed', 0.3, 2.5, 'sensitivity'), range('Volume', 0, 1, 'volume'), el('label', {}, 'Flip up and down', inv), el('label', {}, 'Level out when I let go', lev), el('label', {}, 'Graphics', q));
   }
 
   menu(show: boolean, onlineAvailable = true): void {
@@ -38,21 +49,51 @@ export class Ui {
     const jets = el('div', { cls: 'jets', role: 'group', ariaLabel: 'Jet' }), pick = (id: JetId) => { s.jet = id; for (const b of jets.children) b.setAttribute('aria-pressed', String((b as HTMLElement).dataset.id === id)); this.act.jet(id); this.act.changed(); };
     for (const id of JET_IDS) { const j = JETS[id], b = el('button', { type: 'button' }, el('strong', {}, j.name), el('span', {}, `${j.heatMissiles + j.radarMissiles} missiles`), el('small', {}, j.role)); b.dataset.id = id; b.setAttribute('aria-pressed', String(s.jet === id)); b.onclick = () => pick(id); jets.append(b); }
     const solo = el('button', { cls: 'primary', type: 'button' }, 'Fly against bots'), net = el('button', { cls: 'second', type: 'button' }, 'Join online match'), code = el('input', { type: 'text', placeholder: 'Optional', autocomplete: 'off', spellcheck: false }), err = el('p', { cls: 'error', id: 'join-error', role: 'alert' });
-    solo.onclick = () => this.act.solo(); net.onclick = () => this.act.online(code.value.trim());
+    const learn = el('button', { cls: 'second learn', type: 'button' }, s.trained ? 'Flying lessons' : 'New here? Learn to fly'); learn.onclick = () => this.act.learn(); solo.onclick = () => this.act.solo(); net.onclick = () => this.act.online(code.value.trim());
     const credits = Object.values(MODEL_FILES).filter((m) => m).map((m) => `${m!.credit} (${m!.licence})`);
     this.set('menu', el('div', { cls: 'menu' }, el('div', {}, el('h1', { cls: 'wordmark' }, 'Level', el('br'), 'Flight'), el('p', {}, 'Five against five. Six minutes. First to 25 kills.')),
-      el('label', { cls: 'field' }, el('span', {}, 'Callsign'), name), jets, el('div', { cls: 'go' }, solo, ...(onlineAvailable ? [net] : [])),
+      el('label', { cls: 'field' }, el('span', {}, 'Callsign'), name), jets, el('div', { cls: 'go' }, solo, ...(onlineAvailable ? [net] : []), learn), this.controls(false),
       ...(onlineAvailable ? [el('label', { cls: 'field code' }, el('span', {}, 'Match code'), code), err] : [el('p', {}, 'This copy plays against bots only.')]),
-      el('details', {}, el('summary', {}, 'Controls'), keyList()), el('details', {}, el('summary', {}, 'Settings'), this.options()), ...(credits.length ? [el('p', { cls: 'credits' }, `Jet models: ${credits.join(', ')}`)] : [])));
+      el('details', {}, el('summary', {}, 'Settings'), this.options()), ...(credits.length ? [el('p', { cls: 'credits' }, `Jet models: ${credits.join(', ')}`)] : [])));
   }
   joining(on: boolean, error = ''): void { const m = this.layers.get('menu'); if (!m) return; for (const b of m.querySelectorAll<HTMLButtonElement>('.go button')) b.disabled = on; const e = m.querySelector('#join-error'); if (e) e.textContent = on ? 'Finding a match' : error; }
 
-  pause(show: boolean, info?: { online: boolean; code: string | null; jet: JetId }): void {
+  pause(show: boolean, info?: { training: boolean; online: boolean; code: string | null; jet: JetId }): void {
     if (!show) { this.set('pause', null); return; }
-    const go = el('button', { cls: 'primary', type: 'button' }, 'Resume'), quit = el('button', { cls: 'second', type: 'button' }, 'Leave match'); go.onclick = () => this.act.resume(); quit.onclick = () => this.act.quit();
+    const go = el('button', { cls: 'primary', type: 'button' }, 'Resume'), quit = el('button', { cls: 'second', type: 'button' }, info?.training ? 'Leave lessons' : 'Leave match'); go.onclick = () => this.act.resume(); quit.onclick = () => this.act.quit();
     const sel = el('select', {}, ...JET_IDS.map((id) => el('option', { value: id, selected: id === info?.jet }, JETS[id].name))); sel.onchange = () => { this.settings.jet = sel.value; this.act.jet(sel.value as JetId); this.act.changed(); };
-    this.set('pause', el('div', { cls: 'pause' }, el('div', {}, el('h2', {}, 'Paused'), ...(info?.online ? [el('p', {}, `The match keeps going while you are here. Friends can join with match code ${info.code}.`)] : []), el('div', { cls: 'go' }, go, quit), el('div', { cls: 'opts' }, el('label', {}, 'Next jet', sel)), this.options(), el('details', { open: true }, el('summary', {}, 'Controls'), keyList())))); go.focus();
+    this.set('pause', el('div', { cls: 'pause' }, el('div', {}, el('h2', {}, 'Paused'), ...(info?.online ? [el('p', {}, `The match keeps going while you are here. Friends can join with match code ${info.code}.`)] : []), el('div', { cls: 'go' }, go, quit), el('div', { cls: 'opts' }, el('label', {}, 'Next jet', sel)), this.controls(true), this.options()))); go.focus();
   }
+
+  /** The lesson card. Only touches the page when something on it changed. */
+  coach(l: Lesson | null): void {
+    if (!l) { if (this.coachKey) { this.set('coach', null); this.coachKey = ''; } return; }
+    const key = `${l.step}|${l.text}|${l.done}|${l.skip}|${l.tap}`, bar = this.layers.get('coach')?.querySelector<HTMLElement>('.bar i');
+    if (key === this.coachKey) { if (bar) bar.style.width = `${Math.round(l.progress * 100)}%`; return; } this.coachKey = key;
+    const skip = l.tap ? el('button', { cls: 'second', type: 'button' }, 'Skip step') : el('small', {}, `${l.skip} skips this step`); if (l.tap) (skip as HTMLButtonElement).onclick = () => this.act.skip();
+    const fill = el('i'); fill.style.width = `${Math.round(l.progress * 100)}%`;
+    this.set('coach', el('div', { cls: `coach${l.done ? ' ok' : ''}`, role: 'status' }, el('header', {}, el('strong', {}, l.done ? 'Well done' : l.title), el('span', {}, `${l.step} of ${l.steps}`)), el('p', {}, l.text), el('div', { cls: 'bar' }, fill), skip));
+  }
+  /** After the last lesson. */
+  graduate(show: boolean, tips: string[] = []): void {
+    if (!show) { this.set('graduate', null); return; }
+    const go = el('button', { cls: 'primary', type: 'button' }, 'Fly against bots'), quit = el('button', { cls: 'second', type: 'button' }, 'Back to menu'); go.onclick = () => this.act.solo(); quit.onclick = () => this.act.quit();
+    this.set('graduate', el('div', { cls: 'pause' }, el('div', {}, el('h2', {}, 'You are ready to fight'), el('ul', {}, ...tips.map((t) => el('li', {}, t))), el('div', { cls: 'go' }, go, quit)))); go.focus();
+  }
+
+  /** Menus by gamepad: d-pad moves, A picks, B or Menu resumes. Call every frame while no jet is being flown. */
+  padMenu(): void {
+    const g = [...(navigator.getGamepads?.() ?? [])].find((p) => p?.connected); if (!g) return; const down = g.buttons.map((b) => b.pressed), hit = (n: number) => down[n] && !this.padWas[n], was = this.padWas.length; const up = hit(12) || hit(14), next = hit(13) || hit(15), ok = hit(0), back = hit(1) || hit(9), side = hit(14) ? -1 : hit(15) ? 1 : 0; this.padWas = down; if (!was) return;
+    const layer = this.layers.get('graduate') ?? this.layers.get('pause') ?? this.layers.get('menu'); if (!layer) return;
+    if (back && this.has('pause')) { this.act.resume(); return; }
+    const all = [...layer.querySelectorAll<HTMLElement>('button, input, select, summary')].filter((e) => e.offsetParent && !(e as HTMLButtonElement).disabled), at = all.indexOf(document.activeElement as HTMLElement), e = all[at];
+    if (side && e instanceof HTMLInputElement && e.type === 'range') { if (side > 0) e.stepUp(); else e.stepDown(); e.dispatchEvent(new Event('input')); }
+    else if (side && e instanceof HTMLSelectElement) { e.selectedIndex = Math.max(0, Math.min(e.options.length - 1, e.selectedIndex + side)); e.dispatchEvent(new Event('change')); }
+    else if (up || next) all[at < 0 ? 0 : (at + (next ? 1 : -1) + all.length) % all.length]?.focus();
+    else if (ok) e?.click();
+  }
+  /** Forget held buttons, so one that was down while flying does not count as a press in the menu. */
+  padReset(): void { this.padWas = []; }
 
   board(show: boolean, roster: RosterEntry[] = [], myId = -1, score: [number, number] = [0, 0], title = 'Scores'): void {
     if (!show) { if (this.boardKey) { this.set('board', null); this.boardKey = ''; } return; }

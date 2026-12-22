@@ -38,6 +38,10 @@ export class Sound {
   launch(d: number): void { this.burst(1.5, 2600, 0.8 * this.near(d), { to: 300, attack: 0.03 }); }
   flare(d: number): void { for (let i = 0; i < 4; i++) setTimeout(() => this.burst(0.22, 3800, 0.42 * this.near(d), { to: 900, type: 'bandpass' }), i * 85); }
   boom(d: number, big: boolean): void { setTimeout(() => { this.burst(big ? 2.4 : 1.5, big ? 700 : 900, (big ? 2.2 : 1.5) * this.near(d * 0.45), { to: 40 }); }, Math.min(900, d / 1.2)); }
+  catapult(d: number): void { this.burst(2.6, 900, 1.3 * this.near(d), { to: 3200, type: 'bandpass', attack: 0.05 }); this.burst(0.5, 160, 1.6 * this.near(d), { to: 50 }); }
+  touchdown(d: number): void { this.burst(0.35, 2400, 0.7 * this.near(d), { to: 900, type: 'bandpass', q: 3 }); this.burst(0.3, 200, 1.4 * this.near(d), { to: 45 }); }
+  trap(d: number): void { this.burst(1.9, 1700, 0.8 * this.near(d), { to: 240, type: 'bandpass', q: 5, attack: 0.03 }); }
+  gear(): void { this.burst(2.6, 420, 0.4, { to: 300, type: 'bandpass', q: 6, attack: 0.15 }); setTimeout(() => this.burst(0.12, 300, 0.7, { to: 60 }), 2700); }
   hitMarker(): void { this.blip(1500, 0.05, 0.13); }
   hurt(): void { this.burst(0.25, 2000, 0.9, { to: 180 }); }
   kill(): void { this.blip(740, 0.09, 0.14); setTimeout(() => this.blip(1110, 0.16, 0.14), 90); }

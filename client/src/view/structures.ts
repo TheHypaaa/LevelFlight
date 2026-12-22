@@ -11,7 +11,7 @@ import { CreateSphere } from '@babylonjs/core/Meshes/Builders/sphereBuilder';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Scene } from '@babylonjs/core/scene';
-import { AIRFIELDS, CARRIERS, DECK_HEIGHT, RUNWAY_LENGTH, STRUCTURES, rng } from '@levelflight/shared';
+import { AIRFIELDS, ANGLE, CARRIERS, DECK_HEIGHT, DECK_OUTLINE, RUNWAY_LENGTH, STRUCTURES, WIRES, fromAngle, rng, v3 } from '@levelflight/shared';
 import { type P3, loft, solid } from './geometry.ts';
 import { SHIPS, type Ship } from './fleet.ts';
 import { TEAM_COLOURS } from './palette.ts';
@@ -78,7 +78,7 @@ export class Structures {
     this.add(loft('boot', s, stripe.map((r, i) => { const w = Math.abs(rings[i][1][0]) + 0.15, zz = rings[i][1][2]; return [[w, 2.2, zz], [w, -4, zz], [-w, -4, zz], [-w, 2.2, zz]] as P3[]; })), boot, root);
 
     // Deck outline, port (left) and starboard edges at stations along the ship.
-    const st: [number, number, number][] = [[-163, -24, 24], [-140, -33, 28], [-90, -38, 35], [-20, -38, 38], [30, -37, 38], [55, -30, 37], [95, -24, 27], [140, -19, 20], [166, -13, 13]];
+    const st = DECK_OUTLINE;
     const top: P3[][] = [], side: P3[][] = [];
     const Y = DECK_HEIGHT, B = DECK_HEIGHT - 3;
     for (let i = 0; i < st.length - 1; i++) {
@@ -128,7 +128,7 @@ export class Structures {
     const line = (x0: number, z0: number, x1: number, z1: number, w: number, col: string, dash: number[] = []) => { c.strokeStyle = col; c.lineWidth = w * px; c.setLineDash(dash.map((d) => d * px)); c.beginPath(); c.moveTo(X(x0), Z(z0)); c.lineTo(X(x1), Z(z1)); c.stroke(); c.setLineDash([]); };
     // Angled landing area
     line(-1, -158, -27, 48, 0.9, '#e9e7df'); line(-24, -158, -40, 30, 0.9, '#e9e7df'); line(-12.5, -158, -33.5, 40, 0.8, '#f3c21b', [9, 6]); line(-2, -158, -23.5, -158, 1.1, '#e9e7df');
-    for (let i = 0; i < 4; i++) { const zz = -118 + i * 13; line(-24, zz - 2, -2, zz + 1, 0.35, '#0f1112'); line(-24, zz - 1.2, -2, zz + 1.8, 0.14, '#b9bbbb'); }
+    for (const w of WIRES) for (const [d, t, col] of [[0, 0.7, 'rgba(15,17,18,0.55)'], [-1.6, 0.16, '#b9bbbb']] as const) { const p = fromAngle(v3(-ANGLE.halfWidth, 0, w + d)), q = fromAngle(v3(ANGLE.halfWidth, 0, w + d)); line(p.x, p.z, q.x, q.z, t, col); }
     // Catapults and blast deflectors
     for (const [cx, cz] of [[-9, -28], [11, 12]]) { line(cx, cz, cx, 160, 1.9, '#33373a'); line(cx, cz, cx, 160, 0.4, '#0c0d0e'); line(cx - 2, cz, cx - 2, 160, 0.18, '#e9e7df'); line(cx + 2, cz, cx + 2, 160, 0.18, '#e9e7df'); line(cx - 6, cz - 14, cx + 6, cz - 14, 3.4, '#6d6a62'); line(cx - 6, cz - 12, cx + 6, cz - 12, 0.5, '#c9402f'); }
     // Foul line, elevator outlines

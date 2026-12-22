@@ -6,18 +6,27 @@
  * sits a fly-by-wire layer that turns stick input into angle of attack and roll rate, and
  * limits both, so the jet can be flown to its edge without departing.
  */
+import { CATAPULTS, type Footing, GEAR_HEIGHT, RUNOUT, WIRES, WIRE_LIMIT, ANGLE, DECK_ANGLE, footing, nearestCatapult, toAngle, toShip } from './deck.ts';
 import type { JetSpec } from './jets.ts';
 import {
-  type Quat, type Vec3, DEG, addScaled, clamp, dot, forward, len, norm, qMul, qNorm, right, scale,
+  type Quat, type Vec3, DEG, addScaled, clamp, dot, forward, len, norm, qAxis, qMul, qNorm, right, scale, smoothstep,
   unrotate, up, v3,
 } from './math.ts';
 
 export const TICK_RATE = 60;
 export const DT = 1 / TICK_RATE;
 export const GRAVITY = 9.81;
-/** Seconds and acceleration of the catapult or runway launch. */
-export const LAUNCH_TIME = 2.6;
-export const LAUNCH_ACCEL = 46;
+/** Acceleration of a catapult stroke, engines included. */
+export const CATAPULT_ACCEL = 39;
+/** Seconds the landing gear takes to travel. */
+export const GEAR_TIME = 3;
+/** Fastest descent the gear survives, m/s, on a flight deck and on a runway. */
+export const MAX_SINK = { deck: 9, runway: 7 };
+/** What the jet is doing. Anything but `air` means it is standing on something. */
+export const MODE = { air: 0, roll: 1, catapult: 2, stroke: 3, trap: 4, tow: 5 } as const;
+export type Mode = (typeof MODE)[keyof typeof MODE];
+/** Why a touchdown wrecked the jet. */
+export type Mishap = 'gear' | 'sink' | 'attitude';
 export const CEILING = 6000;
 
 export interface FlightInput {
@@ -27,8 +36,12 @@ export interface FlightInput {
   throttle: number;
   burner: boolean;
   brake: boolean;
+  /** Where the gear and hook levers are, true for down. The gear cannot come up while standing on it. */
+  gear: boolean; hook: boolean;
+  /** Fires the catapult. Stopped on a flight deck, asks the crew for a tow to the nearest one. */
+  launch: boolean;
 }
-export const neutralInput = (): FlightInput => ({ pitch: 0, roll: 0, yaw: 0, throttle: 0.8, burner: false, brake: false });
+export const neutralInput = (): FlightInput => ({ pitch: 0, roll: 0, yaw: 0, throttle: 0.8, burner: false, brake: false, gear: false, hook: false, launch: false });
 
 export interface FlightState {
   pos: Vec3; vel: Vec3; rot: Quat;
@@ -36,17 +49,21 @@ export interface FlightState {
   rates: Vec3;
   /** Spooled engine output, 0..1 dry and up to 2 with afterburner. */
   engine: number;
-  /** Seconds of assisted launch remaining. */
-  launch: number;
+  mode: Mode;
+  /** Landing gear, 0 up to 1 down and locked. */
+  gear: number;
+  hook: boolean;
+  /** Arresting wire caught, 1 to 4 from the stern, or 0. */
+  wire: number;
   /** Load factor and angle of attack from the last step, for the HUD and effects. */
   g: number; aoa: number;
 }
 export const newFlightState = (): FlightState => ({
-  pos: v3(), vel: v3(0, 0, 200), rot: { x: 0, y: 0, z: 0, w: 1 }, rates: v3(), engine: 0.8, launch: 0, g: 1, aoa: 0,
+  pos: v3(), vel: v3(0, 0, 200), rot: { x: 0, y: 0, z: 0, w: 1 }, rates: v3(), engine: 0.8, mode: MODE.air, gear: 0, hook: false, wire: 0, g: 1, aoa: 0,
 });
 export function copyFlight(o: FlightState, a: FlightState): FlightState {
   o.pos = { ...a.pos }; o.vel = { ...a.vel }; o.rot = { ...a.rot }; o.rates = { ...a.rates };
-  o.engine = a.engine; o.launch = a.launch; o.g = a.g; o.aoa = a.aoa;
+  o.engine = a.engine; o.mode = a.mode; o.gear = a.gear; o.hook = a.hook; o.wire = a.wire; o.g = a.g; o.aoa = a.aoa;
   return o;
 }
 
@@ -61,26 +78,32 @@ export function liftCurve(aoa: number, aoaMax: number): number {
   return s * Math.max(0.25, 0.9 - (x - 1.2) * 0.8);
 }
 
-/** Highest G the wing can make at this airspeed. */
-export const availableG = (spec: JetSpec, speed: number, density: number): number =>
-  density * (speed / spec.stallSpeed) ** 2;
+/** Highest G the wing can make at this airspeed. The flaps come down with the gear and add lift. */
+export const availableG = (spec: JetSpec, speed: number, density: number, gear = 0): number =>
+  density * (speed / spec.stallSpeed) ** 2 * (1 + 0.25 * gear);
+/** Speeds to fly near the ground, m/s: raise the nose for takeoff, and hold on the way in to land. */
+export const rotateSpeed = (spec: JetSpec): number => spec.stallSpeed;
+export const approachSpeed = (spec: JetSpec): number => spec.stallSpeed * 1.15;
 
-export function stepFlight(s: FlightState, input: FlightInput, spec: JetSpec, dt: number): void {
+const thrustOf = (spec: JetSpec, engine: number, density: number): number =>
+  (engine <= 1 ? spec.dryThrust * engine : spec.dryThrust + (spec.burnerThrust - spec.dryThrust) * (engine - 1)) * (0.35 + 0.65 * density);
+const headingOf = (q: Quat): number => { const f = forward(q); return Math.atan2(f.x, f.z); };
+const pitchOf = (q: Quat): number => Math.asin(clamp(forward(q).y, -1, 1));
+const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
+/** Orientation from heading, nose-up pitch and right-wing-up roll. */
+const attitude = (heading: number, pitch: number, roll: number): Quat =>
+  qNorm(qMul(qMul(qAxis(v3(0, 1, 0), heading), qAxis(v3(1, 0, 0), -pitch)), qAxis(v3(0, 0, 1), roll)));
+const rollOf = (q: Quat): number => Math.asin(clamp(right(q).y / Math.max(0.2, Math.cos(pitchOf(q))), -1, 1));
+
+/** Advance one tick. Returns why the jet was wrecked if this tick was a touchdown it could not survive. */
+export function stepFlight(s: FlightState, input: FlightInput, spec: JetSpec, dt: number): Mishap | null {
   const throttle = clamp(input.throttle, 0, 1);
-  const engineTarget = input.burner ? 2 : throttle;
+  const engineTarget = s.mode === MODE.tow ? 0 : input.burner ? 2 : throttle;
   s.engine += clamp(engineTarget - s.engine, -1.6 * dt, 1.3 * dt);
 
-  if (s.launch > 0) {
-    // Rails: held straight and level until the catapult lets go.
-    const f = forward(s.rot);
-    const speed = dot(s.vel, f) + LAUNCH_ACCEL * dt;
-    s.vel = scale(f, speed);
-    addScaled(s.pos, s.vel, dt);
-    s.launch = Math.max(0, s.launch - dt);
-    if (s.launch === 0) s.vel.y += 9; // A hop off the bow, so the jet clears the deck edge.
-    s.engine = 2; s.g = 1; s.aoa = 0; s.rates = v3();
-    return;
-  }
+  s.hook = input.hook;
+  if (s.mode !== MODE.air) { s.gear = 1; stepGround(s, input, spec, dt); return null; }
+  s.gear = clamp(s.gear + (input.gear ? dt : -dt) / GEAR_TIME, 0, 1);
 
   const speed = Math.max(1, len(s.vel));
   const density = airDensity(s.pos.y);
@@ -92,21 +115,19 @@ export function stepFlight(s: FlightState, input: FlightInput, spec: JetSpec, dt
 
   // --- Aerodynamic forces -------------------------------------------------
   const aoaMax = spec.aoaMax * DEG;
-  const maxLiftG = availableG(spec, speed, density);
+  const maxLiftG = availableG(spec, speed, density, s.gear);
   const liftG = clamp(maxLiftG * liftCurve(aoa, aoaMax), -4, spec.maxG * 1.1);
   const liftDir = norm(addScaled({ ...u }, vHat, -dot(u, vHat)));
   const sideDir = norm(addScaled({ ...r }, vHat, -dot(r, vHat)));
   const v2 = speed * speed * density;
-  const parasitic = (spec.burnerThrust / (spec.topSpeed * spec.topSpeed)) * v2 * (input.brake ? 3.4 : 1);
+  const parasitic = (spec.burnerThrust / (spec.topSpeed * spec.topSpeed)) * v2 * (input.brake ? 3.4 : 1) * (1 + 1.8 * s.gear);
   const liftAcc = liftG * GRAVITY;
   const induced = (spec.inducedDrag * liftAcc * liftAcc) / Math.max(2500, v2);
   // Past the stall the whole airframe becomes an air brake.
   const separated = Math.max(0, Math.abs(aoa) / aoaMax - 1) * 0.0009 * v2;
   const sideAcc = clamp(-slip * 0.0016 * v2, -35, 35);
 
-  const e = s.engine;
-  const thrust = (e <= 1 ? spec.dryThrust * e : spec.dryThrust + (spec.burnerThrust - spec.dryThrust) * (e - 1))
-    * (0.35 + 0.65 * density);
+  const thrust = thrustOf(spec, s.engine, density);
 
   const acc = v3(0, -GRAVITY, 0);
   addScaled(acc, f, thrust);
@@ -146,7 +167,106 @@ export function stepFlight(s: FlightState, input: FlightInput, spec: JetSpec, dt
 
   if (s.pos.y > CEILING) { s.pos.y = CEILING; if (s.vel.y > 0) s.vel.y *= 0.9; }
   s.g = liftG; s.aoa = aoa;
+  return s.gear > 0 && s.pos.y < 80 ? touchdown(s) : null;
 }
+
+/** Put the wheels down if they have reached a runway or deck. */
+function touchdown(s: FlightState): Mishap | null {
+  const on = footing(s.pos); if (!on) return null;
+  const deck = on.kind === 'deck', wheels = s.pos.y - GEAR_HEIGHT - on.height;
+  // A hanging hook reaches the wires a little before the wheels reach the deck.
+  if (deck && wheels < 0.9 && wheels > -1.5 && s.vel.y <= 0 && s.gear >= 1 && catchWire(s, on, s.vel)) { /* arrested below */ }
+  else if (wheels > 0 || wheels < -1.5 || s.vel.y > 0) return null;
+  if (s.gear < 1) return 'gear';
+  if (-s.vel.y > (deck ? MAX_SINK.deck : MAX_SINK.runway)) return 'sink';
+  if (Math.abs(rollOf(s.rot)) > 16 * DEG || up(s.rot).y < 0.5 || pitchOf(s.rot) < -6 * DEG) return 'attitude';
+  if (s.mode === MODE.air) s.mode = MODE.roll;
+  s.pos.y = on.height + GEAR_HEIGHT; s.vel.y = 0;
+  return null;
+}
+
+/** Catch an arresting wire if the lowered hook crosses one during this tick. */
+function catchWire(s: FlightState, on: Footing, vel: Vec3): boolean {
+  const speed = len(vel); if (!s.hook || !on.carrier || speed < 20 || speed > WIRE_LIMIT) return false;
+  const p = toAngle(toShip(on.carrier, s.pos)), step = DT * unrotate(qAxis(v3(0, 1, 0), on.carrier.heading + DECK_ANGLE), vel).z;
+  // The hook trails about 8 m behind the middle of the jet.
+  const hook = p.z - 8; if (step <= 0 || Math.abs(p.x) > ANGLE.halfWidth) return false;
+  const i = WIRES.findIndex((w) => hook >= w && hook - step < w); if (i < 0) return false;
+  s.wire = i + 1; s.mode = MODE.trap; return true;
+}
+
+/** Wheels on something solid: rolling, waiting on or riding a catapult, stopping on a wire, or being towed. */
+function stepGround(s: FlightState, input: FlightInput, spec: JetSpec, dt: number): void {
+  const on = footing(s.pos); s.rates = v3(); s.aoa = 0; s.g = 1;
+  if (!on) { s.mode = MODE.air; s.wire = 0; return; }
+  const c = on.carrier; let heading = headingOf(s.rot), pitch = pitchOf(s.rot), roll = rollOf(s.rot);
+  s.pos.y = on.height + GEAR_HEIGHT;
+
+  if (s.mode === MODE.catapult) {
+    s.vel = v3(); if (input.launch && s.engine >= 0.95) s.mode = MODE.stroke;
+    return;
+  }
+  if (s.mode === MODE.stroke && c) {
+    const f = forward(qAxis(v3(0, 1, 0), heading)); s.vel = scale(f, dot(s.vel, f) + CATAPULT_ACCEL * dt); addScaled(s.pos, s.vel, dt); s.g = 1;
+    if (toShip(c, s.pos).z >= CATAPULTS[0].end) { s.mode = MODE.air; s.vel.y = 7; } // A hop off the bow, so the jet clears the deck edge.
+    return;
+  }
+  if (s.mode === MODE.tow && c) {
+    const to = nearestCatapult(c, s.pos), d = v3(to.x - s.pos.x, 0, to.z - s.pos.z), far = len(d), turn = wrap(c.heading - heading), left = Math.max(far / 8, Math.abs(turn) / 0.9);
+    if (left <= dt) { s.pos = to; s.rot = attitude(c.heading, 0, 0); s.vel = v3(); s.mode = MODE.catapult; return; }
+    s.vel = scale(d, 1 / left); addScaled(s.pos, s.vel, dt); s.rot = attitude(heading + (turn * dt) / left, 0, 0); return;
+  }
+
+  // --- Rolling ------------------------------------------------------------
+  const flat = qAxis(v3(0, 1, 0), heading), f = forward(flat), r = right(flat), density = airDensity(s.pos.y);
+  let v = dot(s.vel, f), slide = dot(s.vel, r); const speed = Math.max(1, Math.abs(v));
+  if (s.mode === MODE.roll && on.kind === 'deck' && catchWire(s, on, s.vel)) v = Math.max(v, 1);
+  const settle = 1 - Math.exp(-dt * 3); roll -= roll * (1 - Math.exp(-dt * 7));
+
+  if (s.mode === MODE.trap && c) {
+    const p = toAngle(toShip(c, s.pos)), room = Math.max(1, RUNOUT - (p.z - 8 - WIRES[s.wire - 1]));
+    v = Math.max(0, v - Math.min(60, (v * v) / (2 * room) + 1) * dt); slide *= Math.exp(-dt * 6);
+    // The wire pulls the jet back toward the middle and straightens it.
+    heading += wrap(c.heading + DECK_ANGLE - heading) * settle * 0.6; pitch -= pitch * settle;
+    s.rot = attitude(heading, pitch, roll); s.vel = addScaled(scale(f, v), r, slide); addScaled(s.pos, s.vel, dt);
+    if (v < 0.5) {
+      s.vel = v3(); if (input.launch) { s.mode = MODE.tow; s.wire = 0; }
+      else if (s.engine < 0.15) { s.mode = MODE.roll; s.wire = 0; } // Held by the wire until the throttle is back.
+    }
+    return;
+  }
+  if (c && input.launch && speed < 3) { s.mode = MODE.tow; return; }
+
+  // Lift takes weight off the wheels as speed builds.
+  const aoa = Math.max(0, pitch), liftG = Math.min(spec.maxG, availableG(spec, speed, density, 1) * liftCurve(aoa, spec.aoaMax * DEG));
+  const thrust = thrustOf(spec, s.engine, density), rise = liftG * GRAVITY * Math.cos(pitch) + thrust * Math.sin(pitch) - GRAVITY, weight = clamp(-rise / GRAVITY, 0, 1);
+  const v2 = speed * speed * density, drag = (spec.burnerThrust / spec.topSpeed ** 2) * v2 * 2.8 * (input.brake ? 2.2 : 1) + liftG * GRAVITY * Math.tan(aoa);
+  const grip = (on.kind === 'field' ? 2.2 : 0.25) + (input.brake ? (on.kind === 'field' ? 4 : 8.5) : 0), push = thrust * Math.cos(pitch), hold = grip * weight * dt;
+  v += (push - drag * Math.sign(v)) * dt; v = Math.abs(v) <= hold ? 0 : v - Math.sign(v) * hold;
+  slide *= Math.exp(-dt * 6 * Math.max(0.3, weight));
+
+  // Nose wheel at walking pace, rudder at speed. Limited so the jet cannot tip over.
+  const steer = clamp(input.yaw + input.roll, -1, 1), turnRate = steer * Math.min(0.7, Math.abs(v) / 7, 6 / speed) * Math.sign(v);
+  heading += turnRate * dt;
+  const lift = smoothstep(0.75, 0.92, speed / rotateSpeed(spec)), want = Math.max(0, input.pitch) * 15 * DEG * lift;
+  pitch += clamp(want - pitch, -0.22 * dt, 0.3 * dt);
+  s.rot = attitude(heading, pitch, roll); s.vel = addScaled(scale(f, v), r, slide); s.rates.y = turnRate;
+  if (rise > 0 && lift > 0) { s.mode = MODE.air; s.vel.y = rise * dt; s.g = liftG; s.aoa = aoa; }
+  addScaled(s.pos, s.vel, dt);
+}
+
+/**
+ * Stick and lever positions that take a jet from its launch point into a climb with the gear up.
+ * Flown by the bots, and by players who choose automatic takeoff.
+ */
+export function takeoffInput(s: FlightState, spec: JetSpec): FlightInput {
+  const f = forward(s.rot), speed = len(s.vel), i = { ...neutralInput(), throttle: 1, burner: true, gear: true, launch: s.mode === MODE.catapult };
+  if (s.mode === MODE.roll) i.pitch = speed > rotateSpeed(spec) ? 0.8 : 0;
+  if (s.mode === MODE.air) { Object.assign(i, steerToward({ ...s, gear: 0 }, v3(f.x, 0.2 * Math.hypot(f.x, f.z), f.z))); i.gear = s.vel.y < 2; }
+  return i;
+}
+/** Whether a takeoff is over and normal flying can begin. */
+export const climbingAway = (s: FlightState): boolean => s.mode === MODE.air && s.gear === 0 && len(s.vel) > 130;
 
 /**
  * Autopilot used by mouse aiming and by the bots: stick input that brings the nose onto `dir`.
@@ -154,9 +274,20 @@ export function stepFlight(s: FlightState, input: FlightInput, spec: JetSpec, dt
  */
 export function steerToward(s: FlightState, dir: Vec3, aggression = 1): { pitch: number; roll: number; yaw: number } {
   const d = unrotate(s.rot, norm(dir));
+  // On the ground there is only the nose wheel and raising the nose.
+  if (s.mode !== MODE.air) return { pitch: clamp(Math.asin(clamp(norm(dir).y, -1, 1)) * 5, 0, 1), roll: 0, yaw: clamp(Math.atan2(d.x, d.z) * 3, -1, 1) };
   const off = Math.acos(clamp(d.z, -1, 1));
   const worldUp = unrotate(s.rot, v3(0, 1, 0));
   const levelRoll = Math.atan2(worldUp.x, worldUp.y);
+  if (s.gear > 0.5) {
+    // Gear down means landing: gentle banks, and steer where the jet is going rather than where its raised nose points.
+    const want = norm(dir), path = norm(s.vel), turn = wrap(Math.atan2(want.x, want.z) - Math.atan2(path.x, path.z));
+    const climb = Math.asin(clamp(want.y, -1, 1)) - Math.asin(clamp(path.y, -1, 1)), bank = clamp(turn * 2.6, -0.7, 0.7);
+    return {
+      pitch: clamp(climb * 2.4 + (1 / Math.max(0.6, worldUp.y) - worldUp.y) * 0.1, -0.5, 0.6),
+      roll: clamp((levelRoll + bank) * 1.5 - s.rates.z * 0.16, -1, 1), yaw: clamp(turn * 1.5, -0.4, 0.4),
+    };
+  }
   let bank: number;
   if (off < 0.004) bank = levelRoll;
   else {
