@@ -1,0 +1,41 @@
+# F-22 Raptor model
+
+Original procedural model. Shape measured from public-domain US Navy orthographic views on DVIDS
+(images 9081649, 9081653, 9081638, 9081672, 9081641) and scaled to the published 18.92 m length and 13.56 m span.
+
+| File | Use | Triangles | Draw calls |
+|---|---|---|---|
+| `f22.glb` | player and nearby jets, 2K textures | 79,888 | 97 |
+| `f22_raptor_lod1.glb` | medium distance, 1K textures | 15,115 | 36 |
+| `f22_raptor_lod2.glb` | far distance, 1K textures | 2,888 | 4 |
+
+Units are metres, Y up, nose toward +Z, left wing +X. The origin is on the fuselage waterline 11.3 m aft of the nose
+(centre of gravity). With gear down the wheels touch the ground at about y = -1.98.
+
+## Moving parts
+
+Rotate the named mesh about its **local X**; each sits under a `<name>_hinge` node that holds the hinge direction.
+Limits are in the glTF node `extras`. Positive angles:
+
+| Part | Positive |
+|---|---|
+| `Stabilator_L/R`, `Aileron_L/R`, `Flaperon_L/R` | trailing edge down |
+| `LEFlap_L/R` | leading edge up, so use negative angles to droop |
+| `Rudder_L/R` | trailing edge right |
+| `Nozzle_Upper_L/R`, `Nozzle_Lower_L/R` (inside `nozzle_L/R`) | thrust down, nose down |
+
+Clips: `Gear`, `MainBay`, `SideBay`, `Canopy`. Each runs from closed/up to open/down. In Babylon.js, open with
+`group.start(false, 1, group.from, group.to)` and close with `group.start(false, -1, group.from, group.to)`; keep from/to in that order.
+The file rests with gear up and everything closed. Stowed gear is scaled to 0.001, so use the clip, not visibility alone.
+Other nodes: `gear`, `canopy`, `Wheel_*`, `AIM120_1..6`, `AIM9X_L/R`, `Exhaust_L/R`, `PilotEye`, `Pilot`, `Cockpit`.
+Disable the missile nodes while the bays are closed to save draw calls. The `EngineGlow` material is the afterburner ring.
+LOD1 keeps the control surfaces and nozzles. LOD2 is static.
+
+## Rebuild
+
+From `source/` (also writes a 4K-texture version and an editable `.blend`, which are not committed):
+
+    pip install bpy numpy pillow
+    python build_f22.py f22.blend && python paint.py && python finish.py f22.blend out --ao
+
+`shape.py` holds the outer shape, `build_f22.py` the parts, `paint.py` the textures, `finish.py` materials, baking, clips and export.
