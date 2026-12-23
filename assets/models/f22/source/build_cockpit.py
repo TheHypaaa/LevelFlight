@@ -45,6 +45,7 @@ PANELS = {
     'c5': ('INT LIGHTS', ['kkk', 'kkk']), 'c6': ('ENVIRONMENT', ['r r', 'ttt']), 'c7': ('OXYGEN', [' r ', 'ttt']), 'c8': ('COMM', ['bbb', 'krk']), 'c9': ('SEAT / HEAD', ['r g', 't t']),
 }
 TAGS = 'OFF ON AUTO NORM TEST MAN HI LO ARM BIT L R FWD AFT INT EXT DIM BRT'.split()
+OFF = 'OFF'
 rng = np.random.default_rng(22)
 
 
@@ -94,7 +95,7 @@ def paint():
                     a = math.radians(-225 + i * 33.75); d.line((x + R * math.cos(a), y + R * math.sin(a), x + (R + 11) * math.cos(a), y + (R + 11) * math.sin(a)), fill=W, width=3)
                 mid(x, y + R + 22, TAGS[rng.integers(len(TAGS))], 21, DIM)
             elif k in 'tg':
-                mid(x, y - 48, TAGS[rng.integers(8)], 22); mid(x, y + 52, 'OFF', 22, DIM)
+                mid(x, y - 48, TAGS[rng.integers(8)], 22); mid(x, y + 52, OFF, 22, DIM)
             else:
                 mid(x, y + 44, TAGS[rng.integers(8, len(TAGS))], 21)
     a = np.asarray(im, np.float32)
@@ -170,6 +171,65 @@ def control(P, m, k, r, h):
                 P.box(m, r + q * .0115, h, 0, .003, .034, .022, 'red', .001)
     elif k == 'b':
         P.box(m, r, h, 0, .021, .019, .007, 'button', .002)
+
+
+def consoles(m, side_stick=True):
+    """Side consoles with their control panels, throttle rails and arm rests."""
+    for s, first in ((1, 0), (-1, 5)):
+        x0, x1, yc, w, z = 3.50, 4.80, .385, .185, .50
+        box(m, ((x0 + x1) / 2, s * yc, z - .11), (x1 - x0, w, .22), 'console', .010)
+        box(m, ((x0 + x1) / 2, s * (yc - w / 2 - .004), z - .11), (x1 - x0 - .04, .012, .2), 'panel', .004)
+        order = [0, 1, 2, 3, 4] if s > 0 else [0, 1, 2, 3, 4]
+        x = x0 + .015
+        for k, i in enumerate(order):
+            ln = .40 if (s > 0 and k == 0) else .20
+            n = CONSOLE[first + i]
+            if s < 0 and k == 1 and side_stick:
+                x += .20                            # room for the side stick
+            C = Plane((x + ln / 2, s * yc, z + .001), (0, -1, 0), (-1, 0, 0))
+            C.box(m, 0, 0, -.004, w - .012, ln - .006, .008, 'console', .002)
+            if n == 'c0':
+                C.face(m, 0, 0, .0045, w - .02, ln - .014, None, 'black_')
+            else:
+                C.face(m, 0, 0, .0045, w - .016, ln - .010, n)
+                for kk, u, vv in spots(n):
+                    PP = Plane(C.at(0, 0, .0045), C.r, C.h); control(PP, m, kk, (u - .5) * (w - .016), (.5 - vv) * (ln - .010))
+            x += ln
+    m.m = ['black' if t == 'black_' else t for t in m.m]
+    # throttle quadrant rails and arm rests
+    for y in (.335, .385, .435):
+        box(m, (3.715, y, .512), (.36, .012, .016), 'steel', .003)
+    box(m, (4.30, .385, .53), (.26, .10, .035), 'rubber', .014)
+    if not side_stick:
+        return
+    box(m, (4.36, -.385, .545), (.30, .10, .05), 'rubber', .018)
+    box(m, (3.84, -.385, .515), (.15, .13, .03), 'panel', .01); tube(m, [(3.84, -.385, .525), (3.84, -.385, .56)], [.040, .024], 'rubber', 16)
+
+
+def pedals(m):
+    """Rudder pedals."""
+    for s in (-1, 1):
+        R = Matrix.Rotation(math.radians(38), 3, 'Y')
+        box(m, (3.02, s * .205, .27), (.02, .11, .19), 'steel', .006, R); box(m, (3.06, s * .205, .17), (.03, .02, .16), 'metal', .004)
+        for k in range(4):
+            box(m, tuple(Vector((3.02, s * .205, .27)) + R @ Vector((.012, 0, -.06 + k * .04))), (.008, .095, .008), 'rubber', .002, R)
+
+
+def seat(m):
+    """Ejection seat."""
+    lean = Matrix.Rotation(math.radians(17), 3, 'Y')
+    box(m, (4.36, 0, .27), (.56, .44, .24), 'black', .02); box(m, (4.33, 0, .425), (.48, .37, .085), 'cushion', .035); box(m, (4.18, 0, .43), (.12, .34, .07), 'cushion', .03)
+    box(m, (4.70, 0, .70), (.10, .37, .52), 'cushion', .035, lean); box(m, (4.80, 0, .74), (.15, .46, .84), 'seat', .02, lean)
+    box(m, (4.84, 0, 1.08), (.15, .29, .20), 'black', .03, lean); box(m, (4.765, 0, 1.075), (.05, .24, .15), 'cushion', .022, lean)
+    for s in (-1, 1):
+        tube(m, [(4.70, s * .235, .25), (5.00, s * .235, 1.22)], [.017, .017], 'steel', 10)
+        box(m, (4.93, s * .165, 1.17), (.12, .045, .13), 'steel', .012, lean)
+        box(m, (4.34, s * .235, .40), (.50, .045, .13), 'seat', .014)
+        tube(m, [(4.74, s * .10, .98), (4.62, s * .12, .80), (4.60, s * .13, .62), (4.52, s * .10, .50)], [.020, .020, .020, .016], 'strap', 8); box(m, (4.60, s * .127, .70), (.02, .05, .05), 'metal', .005, lean)
+        tube(m, [(4.25, s * .232, .455), (4.235, s * .222, .545), (4.19, s * .217, .575), (4.13, s * .217, .570), (4.095, s * .222, .530), (4.10, s * .232, .455)], [.0135] * 6, 'yellow', 10)
+        for xx in (4.145, 4.165, 4.185):
+            box(m, (xx, s * .217, .5735), (.008, .029, .029), 'black', .003)
+    tube(m, [(4.05, -.06, .455), (4.02, -.05, .50), (4.015, 0, .515), (4.02, .05, .50), (4.05, .06, .455)], [.008] * 5, 'yellow', 8)
 
 
 def make():
@@ -273,54 +333,7 @@ def make():
         for y, d in ((y0, -s), (y1, s)):
             q = [(x, y, z) for x, z in side]; m.add(q, orient(q, [(0, 1, 2, 7), (2, 3, 6, 7), (3, 4, 5, 6)], lambda c: np.array([0, d, 0])), 'black')
 
-    # ---- side consoles
-    for s, first in ((1, 0), (-1, 5)):
-        x0, x1, yc, w, z = 3.50, 4.80, .385, .185, .50
-        box(m, ((x0 + x1) / 2, s * yc, z - .11), (x1 - x0, w, .22), 'console', .010)
-        box(m, ((x0 + x1) / 2, s * (yc - w / 2 - .004), z - .11), (x1 - x0 - .04, .012, .2), 'panel', .004)
-        order = [0, 1, 2, 3, 4] if s > 0 else [0, 1, 2, 3, 4]
-        x = x0 + .015
-        for k, i in enumerate(order):
-            ln = .40 if (s > 0 and k == 0) else .20
-            n = CONSOLE[first + i]
-            if s < 0 and k == 1:
-                x += .20                            # room for the side stick
-            C = Plane((x + ln / 2, s * yc, z + .001), (0, -1, 0), (-1, 0, 0))
-            C.box(m, 0, 0, -.004, w - .012, ln - .006, .008, 'console', .002)
-            if n == 'c0':
-                C.face(m, 0, 0, .0045, w - .02, ln - .014, None, 'black_')
-            else:
-                C.face(m, 0, 0, .0045, w - .016, ln - .010, n)
-                for kk, u, vv in spots(n):
-                    PP = Plane(C.at(0, 0, .0045), C.r, C.h); control(PP, m, kk, (u - .5) * (w - .016), (.5 - vv) * (ln - .010))
-            x += ln
-    m.m = ['black' if t == 'black_' else t for t in m.m]
-    # throttle quadrant rails and arm rests
-    for y in (.335, .385, .435):
-        box(m, (3.715, y, .512), (.36, .012, .016), 'steel', .003)
-    box(m, (4.36, -.385, .545), (.30, .10, .05), 'rubber', .018); box(m, (4.30, .385, .53), (.26, .10, .035), 'rubber', .014)
-    box(m, (3.84, -.385, .515), (.15, .13, .03), 'panel', .01); tube(m, [(3.84, -.385, .525), (3.84, -.385, .56)], [.040, .024], 'rubber', 16)
-    # rudder pedals and footwell
-    for s in (-1, 1):
-        R = Matrix.Rotation(math.radians(38), 3, 'Y')
-        box(m, (3.02, s * .205, .27), (.02, .11, .19), 'steel', .006, R); box(m, (3.06, s * .205, .17), (.03, .02, .16), 'metal', .004)
-        for k in range(4):
-            box(m, tuple(Vector((3.02, s * .205, .27)) + R @ Vector((.012, 0, -.06 + k * .04))), (.008, .095, .008), 'rubber', .002, R)
-
-    # ---- ejection seat
-    lean = Matrix.Rotation(math.radians(17), 3, 'Y')
-    box(m, (4.36, 0, .27), (.56, .44, .24), 'black', .02); box(m, (4.33, 0, .425), (.48, .37, .085), 'cushion', .035); box(m, (4.18, 0, .43), (.12, .34, .07), 'cushion', .03)
-    box(m, (4.70, 0, .70), (.10, .37, .52), 'cushion', .035, lean); box(m, (4.80, 0, .74), (.15, .46, .84), 'seat', .02, lean)
-    box(m, (4.84, 0, 1.08), (.15, .29, .20), 'black', .03, lean); box(m, (4.765, 0, 1.075), (.05, .24, .15), 'cushion', .022, lean)
-    for s in (-1, 1):
-        tube(m, [(4.70, s * .235, .25), (5.00, s * .235, 1.22)], [.017, .017], 'steel', 10)
-        box(m, (4.93, s * .165, 1.17), (.12, .045, .13), 'steel', .012, lean)
-        box(m, (4.34, s * .235, .40), (.50, .045, .13), 'seat', .014)
-        tube(m, [(4.74, s * .10, .98), (4.62, s * .12, .80), (4.60, s * .13, .62), (4.52, s * .10, .50)], [.020, .020, .020, .016], 'strap', 8); box(m, (4.60, s * .127, .70), (.02, .05, .05), 'metal', .005, lean)
-        tube(m, [(4.25, s * .232, .455), (4.235, s * .222, .545), (4.19, s * .217, .575), (4.13, s * .217, .570), (4.095, s * .222, .530), (4.10, s * .232, .455)], [.0135] * 6, 'yellow', 10)
-        for xx in (4.145, 4.165, 4.185):
-            box(m, (xx, s * .217, .5735), (.008, .029, .029), 'black', .003)
-    tube(m, [(4.05, -.06, .455), (4.02, -.05, .50), (4.015, 0, .515), (4.02, .05, .50), (4.05, .06, .455)], [.008] * 5, 'yellow', 8)
+    consoles(m); pedals(m); seat(m)
     # deck behind the seat
     box(m, (5.25, 0, .52), (.44, .80, .62), 'black', .03); v = [(4.95, -.46, .60), (5.6, -.40, .74), (5.6, .40, .74), (4.95, .46, .60)]; m.add(v, orient(v, [(0, 1, 2, 3)], lambda c: np.array([0, 0, 1])), 'floor')
     for y, w in ((-.27, .18), (0, .26), (.28, .16)):

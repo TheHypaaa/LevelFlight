@@ -59,7 +59,7 @@ Pick a control method in the menu or the pause screen. Touch is picked for you o
 | Camera, look back | V, C | V, C | Right stick click, LB | View, Behind |
 | Scores, pause | Tab, Esc | Tab, Esc | View, Menu | Scores, Pause |
 
-The camera button goes from behind the jet to the cockpit (F-22 only so far) to the nose. Inside the cockpit the displays work, and your head turns toward where you steer.
+The camera button goes from behind the jet to the cockpit (not in the F-15 yet) to the nose. Inside the cockpit the displays work, and your head turns toward where you steer.
 
 With **Level out when I let go** on, the keyboard and gamepad bring the jet back to level flight, and the keyboard stops at a steep bank. Turn it off for full rolls.
 
@@ -99,4 +99,4 @@ The browser sends only stick and trigger input. It flies its own jet ahead with 
 
 ## Credits
 
-The F-22 and B-21 models are original work made for this project. The F-15 is by [MNDV.ecb on OpenGameArt](https://opengameart.org/content/f-15), used under [OGA-BY 3.0](https://static.opengameart.org/OGA-BY-3.0.txt), recoloured and converted to GLB. Ground, rock, runway and building textures are photo scans from [Poly Haven](https://polyhaven.com), CC0. Sounds, the shape of the land, trees, sky and water are generated in code. Fonts: Inter, B612 Mono and Big Shoulders Stencil, all under the SIL Open Font License.
+The F-16, Su-27, F-22 and B-21 models are original work made for this project. The F-15 is by [MNDV.ecb on OpenGameArt](https://opengameart.org/content/f-15), used under [OGA-BY 3.0](https://static.opengameart.org/OGA-BY-3.0.txt), recoloured and converted to GLB. Ground, rock, runway and building textures are photo scans from [Poly Haven](https://polyhaven.com), CC0. Sounds, the shape of the land, trees, sky and water are generated in code. Fonts: Inter, B612 Mono and Big Shoulders Stencil, all under the SIL Open Font License.

@@ -97,6 +97,14 @@ export const MODEL_FILES: Partial<Record<JetId, ModelFile>> = {
     file: 'f22.glb', credit: 'F-22 Raptor, made for LevelFlight', licence: 'original work', source: 'assets/models/f22', exact: true, hide: ['AIM'],
     far: [{ file: 'f22_raptor_lod1.glb', beyond: 75 }, { file: 'f22_raptor_lod2.glb', beyond: 320 }],
   },
+  falcon: {
+    file: 'f16.glb', credit: 'F-16C Fighting Falcon, made for LevelFlight', licence: 'original work', source: 'assets/models/fighters', exact: true,
+    far: [{ file: 'f16_lod1.glb', beyond: 70 }, { file: 'f16_lod2.glb', beyond: 300 }],
+  },
+  flanker: {
+    file: 'su27.glb', credit: 'Su-27 Flanker, made for LevelFlight', licence: 'original work', source: 'assets/models/fighters', exact: true,
+    far: [{ file: 'su27_lod1.glb', beyond: 80 }, { file: 'su27_lod2.glb', beyond: 340 }],
+  },
   raider: { file: 'b21.glb', credit: 'B-21 Raider, made for LevelFlight', licence: 'original work', source: 'assets/models/b21', exact: true },
 };
 
@@ -117,7 +125,7 @@ const SURFACES: [string, (m: Motion) => number][] = [
   ['Aileron_L', (m) => clampTo(m.roll * 7, 22)], ['Aileron_R', (m) => clampTo(-m.roll * 7, 22)],
   ['Flaperon_L', (m) => clampTo(m.roll * 4 + m.gear * 18, 25)], ['Flaperon_R', (m) => clampTo(-m.roll * 4 + m.gear * 18, 25)],
   ['LEFlap_L', (m) => -clampTo(Math.abs(m.pitch) * 14 + m.gear * 12, 25)], ['LEFlap_R', (m) => -clampTo(Math.abs(m.pitch) * 14 + m.gear * 12, 25)],
-  ['Rudder_L', (m) => clampTo(m.yaw * 40, 20)], ['Rudder_R', (m) => clampTo(m.yaw * 40, 20)],
+  ['Rudder_L', (m) => clampTo(m.yaw * 40, 20)], ['Rudder_R', (m) => clampTo(m.yaw * 40, 20)], ['Rudder', (m) => clampTo(m.yaw * 40, 20)],
   ['Nozzle_Upper_L', nozzle], ['Nozzle_Upper_R', nozzle], ['Nozzle_Lower_L', nozzle], ['Nozzle_Lower_R', nozzle],
 ];
 

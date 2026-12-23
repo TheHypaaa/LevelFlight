@@ -1,4 +1,4 @@
-/** The F-22's cockpit as the pilot sees it: the model, six working displays and the head-up display. */
+/** The cockpits as the pilot sees them: the model, working displays and instruments, and the head-up display. */
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import { LoadAssetContainerAsync } from '@babylonjs/core/Loading/sceneLoader';
@@ -8,14 +8,26 @@ import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import { Color3 } from '@babylonjs/core/Maths/math.color';
 import { Quaternion, type Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { Scene } from '@babylonjs/core/scene';
+import { Dials, SHEET } from './dials.ts';
 import type { JetLibrary, JetModel, Motion } from './jets.ts';
 import {
   HALF, JETS, type JetId, type JetSnap, MISSILES, type MissileType, type Quat, type RosterEntry, type SelfState, type Snapshot, type Vec3, WORLD_POINTS,
   clamp, dist, forward, len, qAxis, qMul, right, rotate, scale, sub, unrotate, up, v3,
 } from '@levelflight/shared';
 
-/** Where the pilot's eyes are, in metres from the jet's centre. The cockpit model is built around this point. */
-export const COCKPIT_EYE: Partial<Record<JetId, Vec3>> = { raptor: v3(0, 1.12, 7.08) };
+interface Seat {
+  file: string;
+  /** Where the pilot's eyes are, in metres from the jet's centre. The cockpit model is built around this point. */
+  eye: Vec3;
+  /** The combiner glass, from the eye: middle of its lower edge, middle of its upper edge, half its width. Matches the script that built the model. */
+  glass: { y0: number; z0: number; y1: number; z1: number; half: number };
+}
+/** The jets with a cockpit to sit in. Scripts: assets/models/f22/source/build_cockpit.py and assets/models/fighters/source/cockpit.py. */
+export const SEATS: Partial<Record<JetId, Seat>> = {
+  raptor: { file: 'f22_cockpit.glb', eye: v3(0, 1.12, 7.08), glass: { y0: -0.225, z0: 1.07, y1: 0.105, z1: 0.81, half: 0.165 } },
+  falcon: { file: 'f16_cockpit.glb', eye: v3(0, 1.02, 4.62), glass: { y0: -0.215, z0: 0.98, y1: 0.088, z1: 0.765, half: 0.138 } },
+  flanker: { file: 'su27_cockpit.glb', eye: v3(0, 1.56, 6.98), glass: { y0: -0.215, z0: 0.78, y1: 0.08, z1: 0.6, half: 0.118 } },
+};
 /**
  * The camera clips everything closer than 2 m, to keep the far coastline steady. In the cockpit view the jet is drawn this
  * many times larger around the pilot's eye. That looks the same from there and moves the panel past the clipping distance.
@@ -33,22 +45,19 @@ const MONO = '"B612 Mono", monospace';
 type Pen = CanvasRenderingContext2D;
 interface Screen { pen: Pen; texture: DynamicTexture; w: number; h: number; draw: (c: Pen, f: Flight, w: number, h: number) => void }
 
-/** The combiner glass, from the eye: middle of its lower edge, middle of its upper edge, half its width. Matches build_cockpit.py. */
-const GLASS = { y0: -0.225, z0: 1.07, y1: 0.105, z1: 0.81, half: 0.165 };
-
 export class Cockpit {
   private root: TransformNode; private scene: Scene; private map: HTMLCanvasElement;
   private screens: Screen[] = []; private hud: Screen | null = null; private turn = 0;
   private throttle: TransformNode | null = null; private stick: TransformNode | null = null; private rest = { throttle: Quaternion.Identity(), stick: Quaternion.Identity() };
   /** The jet's own nose, wings and tail, as seen from inside. */
-  private shell: { type: JetId; model: JetModel } | null = null;
+  private shell: JetModel | null = null; private type: JetId; private seat: Seat;
   meshes: AbstractMesh[] = [];
 
-  constructor(scene: Scene, map: HTMLCanvasElement) { this.scene = scene; this.map = map; this.root = new TransformNode('cockpit', scene); this.root.rotationQuaternion = Quaternion.Identity(); this.root.scaling.setAll(SCALE); this.root.setEnabled(false); }
+  constructor(scene: Scene, map: HTMLCanvasElement, type: JetId) { this.type = type; this.seat = SEATS[type]!; this.scene = scene; this.map = map; this.root = new TransformNode('cockpit', scene); this.root.rotationQuaternion = Quaternion.Identity(); this.root.scaling.setAll(SCALE); this.root.setEnabled(false); }
   get ready(): boolean { return this.meshes.length > 0; }
 
   async load(): Promise<void> {
-    const file = await LoadAssetContainerAsync(`${import.meta.env.BASE_URL}models/f22_cockpit.glb`, this.scene); file.addAllToScene();
+    const file = await LoadAssetContainerAsync(`${import.meta.env.BASE_URL}models/${this.seat.file}`, this.scene); file.addAllToScene();
     for (const n of file.rootNodes) n.parent = this.root;
     this.meshes = this.root.getChildMeshes(); for (const m of this.meshes) { m.renderingGroupId = GROUP; m.isPickable = false; m.applyFog = false; m.alwaysSelectAsActiveMesh = true; }
     const body = file.materials.find((m) => m.name === 'Cockpit') as PBRMaterial | undefined; if (body) { body.ambientTextureImpactOnAnalyticalLights = 0.7; body.environmentIntensity = 1.8; } // The sun casts no shadows in here
@@ -67,23 +76,24 @@ export class Cockpit {
       }
       return screen;
     };
+    const g = this.seat.glass, dials = new Dials(this.type === 'flanker' ? 'east' : 'west');
     this.screens = [
-      on('ScreenMain', 512, 512, this.situation), on('ScreenLeft', 512, 512, this.attack), on('ScreenRight', 512, 512, this.defence),
+      on('ScreenMain', 512, 512, this.situation), on('ScreenLeft', 512, 512, this.attack), this.type === 'raptor' ? on('ScreenRight', 512, 512, this.defence) : on('ScreenRight', 512, this.type === 'flanker' ? 416 : 512, this.situation),
       on('ScreenLow', 512, 512, this.stores), on('ScreenUpLeft', 342, 256, this.engines), on('ScreenUpRight', 342, 256, this.standby),
+      on('ScreenData', 448, 200, this.data), on('Dials', SHEET.w, SHEET.h, (c, f) => dials.draw(c, f)),
     ].filter((s) => s !== null);
-    this.hud = on('HudGlass', 512, 652, this.headUp);
+    this.hud = on('HudGlass', 512, Math.round((256 * Math.hypot(g.y1 - g.y0, g.z1 - g.z0)) / g.half), this.headUp);
   }
 
-  show(on: boolean): void { this.root.setEnabled(on); this.shell?.model.root.setEnabled(on); }
+  show(on: boolean): void { this.root.setEnabled(on); this.shell?.root.setEnabled(on); }
 
   /** Put the cockpit around the eye and refresh the displays. */
   update(eye: Vector3, rot: Quat, f: Flight, motion: Motion, jets: JetLibrary): void {
-    const mine = f.roster.get(f.me.id), seat = mine && COCKPIT_EYE[mine.type]; if (!mine || !seat) return;
-    if (this.shell?.type !== mine.type) {
-      this.shell?.model.dispose(); const model = jets.create(mine.type, mine.team, true); this.shell = { type: mine.type, model }; model.root.scaling.setAll(SCALE);
+    if (!this.shell) {
+      const model = this.shell = jets.create(this.type, f.roster.get(f.me.id)?.team ?? 0, true); model.root.scaling.setAll(SCALE);
       for (const m of model.meshes) { m.renderingGroupId = GROUP; m.applyFog = false; } for (const n of model.root.getDescendants()) if (REPLACED.includes(n.name)) n.setEnabled(false);
     }
-    const { model } = this.shell!, o = rotate(rot, scale(seat, -SCALE)); model.root.position.set(eye.x + o.x, eye.y + o.y, eye.z + o.z); model.root.rotationQuaternion!.set(rot.x, rot.y, rot.z, rot.w); model.update(0, motion);
+    const model = this.shell, o = rotate(rot, scale(this.seat.eye, -SCALE)); model.root.position.set(eye.x + o.x, eye.y + o.y, eye.z + o.z); model.root.rotationQuaternion!.set(rot.x, rot.y, rot.z, rot.w); model.update(0, motion);
     this.root.position.copyFrom(eye); this.root.rotationQuaternion!.set(rot.x, rot.y, rot.z, rot.w);
     const tilt = (n: TransformNode | null, rest: Quaternion, x: number, z = 0) => { if (n) (n.rotationQuaternion ??= new Quaternion()).copyFrom(rest.multiply(Quaternion.RotationYawPitchRoll(0, x, z))); };
     tilt(this.throttle, this.rest.throttle, (f.me.engine / 2 - 0.5) * 0.75); tilt(this.stick, this.rest.stick, clamp(-motion.pitch * 0.12, -0.12, 0.12), clamp(motion.roll * 0.04, -0.12, 0.12));
@@ -181,10 +191,16 @@ export class Cockpit {
     c.fillStyle = 'rgba(3,8,10,0.75)'; c.fillRect(0, h - 54, w, 54); this.text(c, String(Math.round(len(f.me.vel) * 3.6)), 10, h - 25, 46, WHITE); this.text(c, String(Math.round(f.me.pos.y)), w - 10, h - 25, 46, WHITE, 'right');
   };
 
+  /** F-16, beside the control panel: weapons and flares in green letters. */
+  private data = (c: Pen, f: Flight, w: number, h: number): void => {
+    c.fillStyle = BACK; c.fillRect(0, 0, w, h); const line = (y: number, a: string, b: string, col = GREEN) => { this.text(c, a, 14, y, 46, col); this.text(c, b, w - 14, y, 46, col, 'right'); };
+    line(38, `${f.weapon === 0 ? '>' : ' '}HEAT ${f.self.ammo[0]}`, `${f.weapon === 1 ? '>' : ' '}RDR ${f.self.ammo[1]}`); line(100, ` GUN ${f.self.jammed ? 'HOT' : Math.round((1 - f.self.gunHeat) * 100)}`, `FLR ${f.self.flares}`, f.self.jammed ? RED : GREEN); line(162, ' HULL', `${Math.ceil(f.me.health * 100)}%`, f.me.health < 0.35 ? RED : GREEN);
+  };
+
   /** Where a direction seen from the eye crosses the combiner glass, in texture pixels. */
   private onGlass(d: Vec3, w: number, h: number): [number, number] | null {
-    const uy = GLASS.y1 - GLASS.y0, uz = GLASS.z1 - GLASS.z0, t = (GLASS.y0 * uz - GLASS.z0 * uy) / (d.y * uz - d.z * uy); if (!(t > 0) || t > 40) return null;
-    return [(0.5 + (t * d.x) / (2 * GLASS.half)) * w, (1 - (t * d.y - GLASS.y0) / uy) * h];
+    const g = this.seat.glass, uy = g.y1 - g.y0, uz = g.z1 - g.z0, t = (g.y0 * uz - g.z0 * uy) / (d.y * uz - d.z * uy); if (!(t > 0) || t > 40) return null;
+    return [(0.5 + (t * d.x) / (2 * g.half)) * w, (1 - (t * d.y - g.y0) / uy) * h];
   }
   /** The head-up display. Its horizon, flight path marker and target box line up with the world outside. */
   private headUp = (c: Pen, f: Flight, w: number, h: number): void => {

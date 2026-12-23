@@ -1,0 +1,40 @@
+"""Fails if any gear part touches a door or the airframe during the Gear clip: python check_gear.py file.blend. Works for the F-16 and Su-27"""
+import sys
+import bpy
+import numpy as np
+from mathutils.bvhtree import BVHTree
+
+bpy.ops.wm.open_mainfile(filepath=sys.argv[1])
+sc = bpy.context.scene
+for o in bpy.data.objects:                       # only the gear clip matters here
+    if o.animation_data:
+        for t in o.animation_data.nla_tracks:
+            t.mute = t.name != 'Gear'
+
+
+def tree(o, dg):
+    e = o.evaluated_get(dg)
+    m = e.to_mesh()
+    t = BVHTree.FromPolygons([o.matrix_world @ v.co for v in m.vertices], [tuple(p.vertices) for p in m.polygons])
+    e.to_mesh_clear()
+    return t
+
+
+end = int(max(s.frame_end for o in bpy.data.objects if o.animation_data for t in o.animation_data.nla_tracks if t.name == 'Gear' for s in t.strips))
+MOVING = {'main leg L': ['Gear_Main_L', 'Wheel_Main_L'], 'other wheel': ['Wheel_Main_R'], 'main brace L': ['Gear_Main_L_BraceUpper', 'Gear_Main_L_BraceLower'],
+          'nose leg': ['Gear_Nose', 'Wheel_Nose'], 'nose brace': ['Gear_Nose_BraceUpper', 'Gear_Nose_BraceLower']}
+DOORS = ['GearDoor_Main_L', 'GearDoor_Nose_L', 'GearDoor_Nose_R']
+FIXED = [n for n in ('Hull', 'Wing_L', 'Engine', 'Engine_L', 'Cockpit', 'Pilot', 'Missiles', 'Ventral_L') if n in bpy.data.objects]
+bad = 0
+for f in range(0, end + 1, 2):
+    sc.frame_set(f)
+    dg = bpy.context.evaluated_depsgraph_get()
+    T = {n: tree(bpy.data.objects[n], dg) for n in sum(MOVING.values(), []) + DOORS + FIXED}
+    row = [f'{a}x{d}:{len(h)}' for g in MOVING.values() for a in g for d in DOORS + FIXED if (h := T[a].overlap(T[d]))]
+    row += [f'{a}x{d}:{len(h)}' for a in DOORS for d in FIXED[1:] if (h := T[a].overlap(T[d]))]
+    row += [f'{w}x{b}:{len(h)}' for w, b in (('Wheel_Main_L', 'Gear_Main_L_BraceUpper'), ('Wheel_Main_L', 'Gear_Main_L_BraceLower'), ('Wheel_Nose', 'Gear_Nose_BraceUpper'), ('Wheel_Nose', 'Gear_Nose_BraceLower'), ('Gear_Main_L', 'Gear_Main_L_BraceUpper'), ('Gear_Nose', 'Gear_Nose_BraceUpper')) if (h := T[w].overlap(T[b]))]
+    bad += bool(row)
+    if row:
+        print(f, row)
+print('frames checked:', end // 2 + 1, ' frames with contact:', bad)
+sys.exit(bad > 0)

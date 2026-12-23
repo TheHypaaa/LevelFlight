@@ -110,6 +110,7 @@ function onEvent(e: GameEvent, s: Session, f: Frame): void {
 
 /** Slow orbit around the chosen jet, waiting on deck. */
 function menuShot(): void {
+  stage.hasCockpit(settings.jet as JetId); // So that the cockpit is there by the time the flight starts
   const c = CARRIERS[0], a = 0.8 + Math.sin(clock * 0.09) * 0.45, p = Structures.onDeck(0, -9, GEAR_HEIGHT, 36), pos = v3(p.x, p.y, p.z), gear = 0.012;
   stage.placeJet(0, settings.jet as JetId, 0, pos, qMul(qAxis(v3(0, 1, 0), c.heading), qAxis(v3(1, 0, 0), -gear)), true, 0, 1);
   const r = 27, h = c.heading + a, from = v3(pos.x + Math.sin(h) * r, pos.y + 4.4 + Math.sin(clock * 0.13) * 1.1, pos.z + Math.cos(h) * r), q = lookRotation(sub(v3(pos.x, pos.y + 0.6, pos.z), from));
@@ -168,7 +169,7 @@ function play(s: Session, dt: number): void {
 async function boot(): Promise<void> {
   ui.loading('Raising the islands'); await new Promise((r) => setTimeout(r, 30)); await Promise.allSettled([document.fonts.load('700 40px "Big Shoulders Stencil"'), document.fonts.load('600 20px "Inter Variable"'), document.fonts.load('700 20px "B612 Mono"')]);
   const ready = loadSurfaces(QUALITY[settings.quality].ground); terrain = new Terrain(); ui.loading('Launching the fleet'); const surfaces = await ready; await new Promise((r) => setTimeout(r, 30));
-  stage = new Stage(canvas, terrain, settings.quality, surfaces); await stage.loadModels(); await stage.warmUp();
+  stage = new Stage(canvas, terrain, settings.quality, surfaces); await stage.loadModels(settings.jet as JetId); await stage.warmUp();
   stage.wrecks.onImpact = (kind, at) => { stage.effects.boom(kind, at, stage.camera.position); sound.boom(dist(at, stage.camera.position), kind === 'ground'); };
   hud = new Hud(document.getElementById('hud') as HTMLCanvasElement, stage.environment.mapImage, terrain); hud.showNet = query.has('net') || import.meta.env.DEV;
   menuShot(); await Promise.race([stage.scene.whenReadyAsync(true), new Promise((r) => setTimeout(r, 12000))]); menuShot(); ui.loading(null); ui.menu(true, !soloOnly);
