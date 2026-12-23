@@ -57,7 +57,7 @@ export class Cockpit {
 
     const on = (material: string, w: number, h: number, draw: Screen['draw']): Screen | null => {
       const meshes = this.meshes.filter((m) => m.material?.name === material); if (!meshes.length) return null;
-      const texture = new DynamicTexture(material, { width: w, height: h }, this.scene, true); texture.anisotropicFilteringLevel = 8; const pen = texture.getContext() as unknown as Pen;
+      const texture = new DynamicTexture(material, { width: w, height: h }, this.scene, true); texture.anisotropicFilteringLevel = 8; texture.update(false); /* Until its first update it counts as still loading, and the start screen waits for it */ const pen = texture.getContext() as unknown as Pen;
       const screen = { pen, texture, w, h, draw };
       if (material === 'HudGlass') {
         const m = new StandardMaterial('hud', this.scene); m.disableLighting = true; m.emissiveTexture = m.opacityTexture = texture; texture.hasAlpha = true; texture.level = 1.5; // Bright enough to read against the sky

@@ -63,7 +63,7 @@ void main() {
 }`;
 ShaderStore.ShadersStore.oceanFragmentShader = `
 precision highp float; varying vec3 vP;
-uniform vec3 eye; uniform float time; uniform sampler2D waves; uniform sampler2D foamTex; uniform sampler2D heights; uniform sampler2D land; uniform vec4 ships[${SHIPS.length}]; uniform vec4 hulls[${SHIPS.length}];
+uniform vec3 eye; uniform float time; uniform float mirror; uniform sampler2D waves; uniform sampler2D foamTex; uniform sampler2D heights; uniform sampler2D land; uniform vec4 ships[${SHIPS.length}]; uniform vec4 hulls[${SHIPS.length}];
 const vec3 SUN = ${vec([SUN_DIR.x, SUN_DIR.y, SUN_DIR.z])}; const vec3 SUNC = ${vec(SUN_COLOUR)}; const vec3 HOR = ${vec(HORIZON)}; const vec3 ZEN = ${vec(ZENITH)};
 vec2 mapUv(vec2 p) { return p / ${f(2 * HALF)} + 0.5; }
 float ground(vec2 p) { vec2 u = mapUv(p); return any(greaterThan(abs(u - 0.5), vec2(0.5))) ? -200.0 : texture2D(heights, u).r; }
@@ -101,7 +101,7 @@ void main() {
 
   vec3 R = reflect(-V, normalize(vec3(-slope.x, 1.0 + sv * 1.2, -slope.y))); R.y = abs(R.y) + 0.015; R = normalize(R); vec3 refl = sky(R); vec4 here = texture2D(land, mapUv(p)); float lit = smoothstep(0.25, 0.9, here.a);
 #ifdef MIRROR
-  if (F > 0.03) { // Mountains reflect too: walk the mirrored ray over the height map.
+  if (F > 0.03 && mirror > 0.5) { // Mountains reflect too: walk the mirrored ray over the height map.
     vec3 M = normalize(vec3(R.x, max(R.y * 0.75, 0.012), R.z)); float t = 24.0, last = 0.0, over = 0.0, lastOver = -1.0;
     for (int i = 0; i < 13; i++) { vec3 q = vec3(p.x, 0.0, p.y) + M * t; if (q.y > 1500.0) break; over = ground(q.xz) - q.y; if (over > 0.0) { t = mix(last, t, lastOver / (lastOver - over)); vec2 g = mapUv(p + M.xz * t); vec3 c = pow(textureLod(land, g, 1.0).rgb, vec3(2.2)) * 1.5; float fg = t * ${f(FOG_DENSITY)}; refl = mix(refl, mix(HOR, c, exp(-fg * fg)), 0.88); break; } last = t; lastOver = over; t *= 1.55; }
   }
@@ -130,8 +130,8 @@ export class Ocean {
   readonly mesh: Mesh; private mat: ShaderMaterial; private time = 0;
   /** `heights` is metres above the sea. `land` is the lit map picture, with sunlight in its alpha. */
   constructor(scene: Scene, heights: BaseTexture, land: BaseTexture, mirror: boolean) {
-    const mat = (this.mat = new ShaderMaterial('ocean', scene, 'ocean', { attributes: ['position'], uniforms: ['viewProjection', 'eye', 'time', 'ships', 'hulls'], samplers: ['waves', 'foamTex', 'heights', 'land'], defines: mirror ? ['#define MIRROR'] : [] }));
-    mat.backFaceCulling = false; mat.setTexture('waves', waveTexture(scene, 512)); mat.setTexture('foamTex', foamTexture(scene)); mat.setTexture('heights', heights); mat.setTexture('land', land);
+    const mat = (this.mat = new ShaderMaterial('ocean', scene, 'ocean', { attributes: ['position'], uniforms: ['viewProjection', 'eye', 'time', 'mirror', 'ships', 'hulls'], samplers: ['waves', 'foamTex', 'heights', 'land'], defines: mirror ? ['#define MIRROR'] : [] }));
+    mat.backFaceCulling = false; mat.setFloat('mirror', 1); mat.setTexture('waves', waveTexture(scene, 512)); mat.setTexture('foamTex', foamTexture(scene)); mat.setTexture('heights', heights); mat.setTexture('land', land);
     mat.setArray4('ships', SHIPS.flatMap((s) => [s.x, s.z, Math.cos(s.heading), Math.sin(s.heading)])); mat.setArray4('hulls', SHIPS.flatMap((s) => [s.length / 2, s.beam / 2, 0, 0]));
 
     // Rings that follow the camera, fine underneath and huge at the horizon.
@@ -141,5 +141,7 @@ export class Ocean {
     for (let i = 0; i < R - 1; i++) for (let k = 0; k < S; k++) { const a = 1 + i * S + k, b = 1 + i * S + ((k + 1) % S); idx.push(a, a + S, b, b, a + S, b + S); }
     const m = (this.mesh = new Mesh('sea', scene)), d = new VertexData(); d.positions = pos; d.indices = idx; d.applyToMesh(m); m.material = mat; m.isPickable = false; m.alwaysSelectAsActiveMesh = true; m.freezeWorldMatrix();
   }
+  /** Mountains reflected in the water, where the quality setting has them. */
+  set mirror(on: boolean) { this.mat.setFloat('mirror', on ? 1 : 0); }
   update(dt: number, eye: Vector3): void { this.time += dt; this.mat.setFloat('time', this.time); this.mat.setVector3('eye', eye); }
 }

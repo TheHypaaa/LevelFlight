@@ -13,7 +13,7 @@ set('addEventListener', on); set('document', { addEventListener: on, pointerLock
 
 const terrain = new Terrain();
 function rig(method: Method, autoLevel = true) {
-  listeners.clear(); pads = []; const settings: Settings = { sensitivity: 1, invert: false, volume: 0, quality: 'low', name: '', jet: 'raptor', server: '', method, autoLevel, trained: false, takeoff: 'manual' };
+  listeners.clear(); pads = []; const settings: Settings = { sensitivity: 1, invert: false, volume: 0, quality: 'low', name: '', jet: 'raptor', server: '', method, autoLevel, aimHelp: true, trained: false, takeoff: 'manual' };
   const c = new Controls(canvas, settings), w = new World(terrain, 0, 5, true), me = w.addPlayer('Me', 'raptor', 0); c.active = true; c.reset(me.flight); c.target = NO_TARGET;
   const run = (seconds: number, each?: () => void) => { for (let i = 0; i < seconds / DT; i++) { each?.(); c.frame(DT, w.snapshot().jets.find((j) => j.id === me.id), w.snapshot(), 0); c.pressed.clear(); me.input = c.tick(me.flight, me.alive); w.step(); } };
   const held = new Set<string>(), hold = (code: string, down: boolean) => { if (down === held.has(code)) return; if (down) held.add(code); else held.delete(code); emit(down ? 'keydown' : 'keyup', { code, repeat: false }); };
@@ -58,6 +58,19 @@ describe('other methods', () => {
   it('mouse: a click fires the gun and the right button the missile', () => {
     const r = rig('mouse'); emit('mousedown', { button: 0 }); r.run(0.05); expect(r.me.input.gun).toBe(true); emit('mouseup', { button: 0 }); emit('mousedown', { button: 2 }); r.run(0.05); expect(r.me.input.gun).toBe(false); expect(r.me.input.missile).toBe(true);
   });
+});
+
+describe('aim help', () => {
+  /** Seconds out of six that the gun points close enough to hit a target drifting across the nose. */
+  function onTarget(method: Method, aimHelp: boolean, thumb: number) {
+    const r = rig(method); r.settings.aimHelp = aimHelp; const s = r.me.flight, d = r.w.addDrone({ x: s.pos.x + 25, y: s.pos.y + 12, z: s.pos.z + 500 }, { x: s.pos.x + 700, y: s.pos.y + 200, z: s.pos.z + 9000 }, len(s.vel), 1e6);
+    r.c.teamOf = (id) => (id === d.id ? 1 : 0); r.c.target = d.id; r.c.throttle = r.c.touch.throttle = 0.7; r.c.touch.held.add('gun'); r.c.touch.x = thumb; if (method === 'keyboard') r.hold('Space', true);
+    let on = 0; r.run(6, () => { if (r.c.lead && angleBetween(forward(s.rot), r.c.lead) < 0.016) on += DT; }); return { on, f: forward(s.rot) };
+  }
+  it.each(['touch', 'keyboard'] as Method[])('%s: holds the gun on a target it is nearly lined up with', (m) => {
+    const help = onTarget(m, true, 0).on; expect(help).toBeGreaterThan(2.5); expect(help).toBeGreaterThan(onTarget(m, false, 0).on + 2);
+  });
+  it('lets go when the thumb pushes away', () => { const a = onTarget('touch', true, -1).f, b = onTarget('touch', false, -1).f; expect(angleBetween(a, b)).toBeLessThan(0.05); });
 });
 
 const carrier = APPROACHES.find((a) => a.kind === 'carrier' && a.team === 0)!, field = APPROACHES.filter((a) => a.kind === 'airfield' && a.team === 0)[1];

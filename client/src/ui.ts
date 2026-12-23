@@ -38,9 +38,10 @@ export class Ui {
     const s = this.settings, ch = () => this.act.changed(), range = (label: string, min: number, max: number, key: 'sensitivity' | 'volume') => { const i = el('input', { type: 'range', min: String(min), max: String(max), step: '0.05', value: String(s[key]) }); const paint = () => i.style.setProperty('--at', `${((Number(i.value) - min) / (max - min)) * 100}%`); paint(); i.oninput = () => { s[key] = Number(i.value); paint(); ch(); }; return el('label', {}, label, i); };
     const inv = el('input', { type: 'checkbox', checked: s.invert }); inv.onchange = () => { s.invert = inv.checked; ch(); };
     const lev = el('input', { type: 'checkbox', checked: s.autoLevel }); lev.onchange = () => { s.autoLevel = lev.checked; ch(); };
+    const aid = el('input', { type: 'checkbox', checked: s.aimHelp }); aid.onchange = () => { s.aimHelp = aid.checked; ch(); };
     const q = el('select', {}, ...(['low', 'medium', 'high'] as const).map((v) => el('option', { value: v, selected: v === s.quality }, v[0].toUpperCase() + v.slice(1)))); q.onchange = () => { s.quality = q.value as Settings['quality']; ch(); this.toast('Graphics quality changes the next time you load the page.'); };
     const off = el('select', {}, ...(['manual', 'automatic'] as const).map((v) => el('option', { value: v, selected: v === s.takeoff }, v[0].toUpperCase() + v.slice(1)))); off.onchange = () => { s.takeoff = off.value as Settings['takeoff']; ch(); };
-    return el('div', { cls: 'opts' }, el('label', {}, 'Takeoff', off), range('Aim speed', 0.3, 2.5, 'sensitivity'), range('Volume', 0, 1, 'volume'), el('label', {}, 'Flip up and down', inv), el('label', {}, 'Level out when I let go', lev), el('label', {}, 'Graphics', q));
+    return el('div', { cls: 'opts' }, el('label', {}, 'Takeoff', off), range('Aim speed', 0.3, 2.5, 'sensitivity'), range('Volume', 0, 1, 'volume'), el('label', {}, 'Flip up and down', inv), el('label', {}, 'Level out when I let go', lev), el('label', {}, 'Help aim the gun (not with a mouse)', aid), el('label', {}, 'Graphics', q));
   }
 
   menu(show: boolean, onlineAvailable = true): void {

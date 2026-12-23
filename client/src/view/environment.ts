@@ -218,5 +218,7 @@ export class Environment {
     if (this.cloudTick-- <= 0) { this.cloudTick = 12; this.clouds.update(0, eye); }
   }
   get skyMesh(): Mesh { return this.sky; }
+  /** Turn off the costliest part of the sea. */
+  simplify(): void { this.ocean.mirror = false; }
   get seaMesh(): Mesh { return this.ocean.mesh; }
 }

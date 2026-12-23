@@ -1,12 +1,12 @@
 /** Mouse, keyboard, touch and gamepad, turned into stick input and a camera direction. */
 import {
   type FlightState, JETS, type JetId, type JetSnap, MODE, type MissileType, NO_TARGET, type PlayerInput, type Quat, type Snapshot, type Team, type Vec3, add, angleBetween,
-  clamp, climbingAway, dist, dot, forward, len, lerp3, lookRotation, neutralPlayerInput, norm, qAxis, right, rotate, scale, steerToward, sub, takeoffInput, up, v3,
+  clamp, climbingAway, dist, dot, forward, len, lerp3, lookRotation, leadPoint, GUN, neutralPlayerInput, norm, qAxis, right, rotate, scale, steerToward, sub, takeoffInput, turnToward, unrotate, up, v3,
 } from '@levelflight/shared';
 import { type Action, BINDINGS, type Method } from './bindings.ts';
 import { COCKPIT_EYE, headTurn } from './view/cockpit.ts';
 
-export interface Settings { sensitivity: number; invert: boolean; volume: number; quality: 'low' | 'medium' | 'high'; name: string; jet: string; server: string; method: Method; autoLevel: boolean; trained: boolean; takeoff: 'manual' | 'automatic' }
+export interface Settings { sensitivity: number; invert: boolean; volume: number; quality: 'low' | 'medium' | 'high'; name: string; jet: string; server: string; method: Method; autoLevel: boolean; aimHelp: boolean; trained: boolean; takeoff: 'manual' | 'automatic' }
 /** What the on-screen controls are doing right now. */
 export interface TouchState { x: number; y: number; steering: boolean; throttle: number; burner: boolean; brake: boolean; held: Set<Action> }
 
@@ -114,7 +114,7 @@ export class Controls {
     if (this.view === 'cockpit' && !this.cockpit) this.view = 'nose';
     this.triedMissile = p.has('missile'); this.scoreboard = this.held('scores'); this.lookBack = this.held('lookBack');
 
-    if (!me?.alive) return;
+    this.lead = null; if (!me?.alive) return;
     if (p.has('gear')) this.gear = me.mode !== MODE.air || !this.gear; // Weight on the wheels locks the lever.
     if (p.has('hook')) this.hook = !this.hook;
     if (me.mode === MODE.tow || me.mode === MODE.catapult) { this.hook = false; if (this.automatic) this.autopilot = true; }
@@ -127,8 +127,27 @@ export class Controls {
       let best = Infinity; this.target = NO_TARGET;
       for (const j of enemies) { const c = dist(j.pos, me.pos) * (1 + angleBetween(this.aim, sub(j.pos, me.pos))); if (c < best) { best = c; this.target = j.id; } }
     }
+    this.lead = this.findLead(me, snap);
+    // Thumbs are less exact than a mouse, so near the mark the circle is drawn onto it. A full push always wins.
+    if (this.lead && this.settings.aimHelp && this.active && this.method === 'touch' && me.gear === 0) {
+      const push = Math.min(1, Math.hypot(this.touch.x, this.touch.y)), gun = this.held('gun');
+      if ((gun || push > 0.05) && angleBetween(this.aim, this.lead) < 0.17) this.aim = turnToward(this.aim, this.lead, dt * (gun ? 0.6 : 0.3) * (1 - push * push * 0.85));
+    }
   }
   teamOf: (id: number) => Team = () => 0;
+  /** Direction to point the gun to hit the target, or null when there is nothing in reach. */
+  lead: Vec3 | null = null;
+  private findLead(me: JetSnap, snap: Snapshot): Vec3 | null {
+    const t = me.mode === MODE.air ? snap.jets.find((j) => j.alive && j.id === this.target) : undefined; if (!t || dist(t.pos, me.pos) > 1250) return null;
+    return norm(sub(leadPoint(me.pos, me.vel, t.pos, t.vel, GUN.speed), me.pos));
+  }
+  /** Shake the gamepad or phone. iPhones do not allow it, so there it does nothing. */
+  rumble(strength: number, ms: number): void {
+    try {
+      if (this.usingPad) void (this.pad()?.vibrationActuator?.playEffect('dual-rumble', { duration: ms, strongMagnitude: strength, weakMagnitude: strength * 0.7 }) as Promise<unknown> | undefined)?.catch(() => {});
+      else if (this.method === 'touch') navigator.vibrate?.(ms * strength);
+    } catch { /* not supported */ }
+  }
 
   private pad(): Gamepad | null { return [...(navigator.getGamepads?.() ?? [])].find((g) => g?.connected && g.axes.length >= 2) ?? null; }
   /** Name of the connected gamepad. Browsers hide it until one of its buttons is pressed. */
@@ -183,9 +202,15 @@ export class Controls {
         if (help || Math.abs(bank) < 0.35) stick.roll = clamp(-bank * 1.6 - s.rates.z * 0.16, -0.6, 0.6);
         if (help && Math.abs(bank) < 0.6) stick.pitch = clamp(-s.vel.y / Math.max(60, len(s.vel)) * 0.8, -0.25, 0.3);
       } else if (help && this.method === 'keyboard' && stick.roll * bank > 0) stick.roll = clamp((1.25 - Math.abs(bank)) * 2.5 - Math.abs(s.rates.z) * 0.2, -0.5, 1) * stick.roll; // Keys roll fast, so stop at a steep bank.
+      if (flying && this.lead && this.settings.aimHelp && this.byStick) { // The same help for a stick: a nudge of pitch and rudder when nearly lined up.
+        const d = unrotate(s.rot, this.lead), gun = this.held('gun');
+        if (d.z > 0.985 && (gun || Math.abs(stick.roll) + Math.abs(stick.pitch) > 0.05)) { const k = gun ? 1 : 0.5; stick.pitch = clamp(stick.pitch + clamp(Math.atan2(d.y, d.z) * 5 * k, -0.35, 0.35), -1, 1); stick.yaw = clamp(stick.yaw + clamp(Math.atan2(d.x, d.z) * 24 * k, -0.9, 0.9), -1, 1); }
+      }
       Object.assign(i, stick); this.aim = norm(lerp3(this.aim, forward(s.rot), 0.14)); this.camUp = norm(lerp3(this.camUp, up(s.rot), 0.02));
     } else {
-      Object.assign(i, steerToward(s, this.aim));
+      // The nose trails a moving circle, so on a target steer past it by as much as it trails.
+      const nose = forward(s.rot), hold = this.method === 'touch' && this.settings.aimHelp && this.lead && this.held('gun') && angleBetween(this.aim, this.lead) < 0.03 && angleBetween(nose, this.lead) < 0.12;
+      Object.assign(i, steerToward(s, hold ? norm(add(this.aim, scale(sub(this.lead!, nose), 1.5))) : this.aim));
       if (Math.abs(ks.roll) > 0.01) { i.roll = ks.roll; i.pitch = clamp(i.pitch, -0.2, 1); } if (Math.abs(ks.yaw) > 0.01) i.yaw = ks.yaw;
     }
     i.throttle = clamp(this.throttle, 0, 1); i.gun = this.held('gun'); i.missile = this.held('missile'); i.flare = this.held('flare'); i.launch = this.held('launch');

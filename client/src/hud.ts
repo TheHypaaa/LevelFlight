@@ -1,7 +1,7 @@
 /** Everything drawn over the 3D view while flying. */
 import {
   GUN, HALF, JETS, type JetSnap, MODE, MATCH, MISSILES, type MissileType, NO_TARGET, type RosterEntry, TEAM_NAMES, type Team, type Terrain, type Vec3, WORLD_POINTS, add,
-  airDensity, availableG, clamp, dist, forward, leadPoint, len, norm, scale, sub, v3,
+  airDensity, angleBetween, availableG, clamp, dist, forward, leadPoint, len, norm, scale, sub, v3,
 } from '@levelflight/shared';
 import { label } from './bindings.ts';
 import type { Controls } from './controls.ts';
@@ -21,7 +21,9 @@ export class Hud {
   inset = 0;
   private c: CanvasRenderingContext2D; private canvas: HTMLCanvasElement; private map: HTMLCanvasElement; private terrain: Terrain;
   private plates: Panel[] = [];
-  feed: FeedLine[] = []; private hitAt = -9; private hurtAt = -9; private hurtFrom: Vec3 | null = null; private notice: { text: string; sub: string; until: number; colour: string } | null = null;
+  /** Canvas pixels per CSS pixel. Phones have three, but two look the same here and are half the work. */
+  private static density = (): number => Math.min(2, window.devicePixelRatio || 1);
+  feed: FeedLine[] = []; private hitAt = -9; private killAt = -9; private tallies: { id: number; amount: number; at: number; pos: Vec3 | null }[] = []; private hurtAt = -9; private hurtFrom: Vec3 | null = null; private notice: { text: string; sub: string; until: number; colour: string } | null = null;
   private procedures = new Procedures(); showNet = false; fps = 60;
   /** Hides the match clock and score. */
   training = false;
@@ -29,12 +31,16 @@ export class Hud {
   marker: Vec3 | null = null;
 
   constructor(canvas: HTMLCanvasElement, map: HTMLCanvasElement, terrain: Terrain) { this.canvas = canvas; this.c = canvas.getContext('2d')!; this.map = map; this.terrain = terrain; }
-  hit(t: number): void { this.hitAt = t; }
+  /** Your own shots landing. Gun hits close together add up to one number. */
+  hit(t: number, victim: number, damage: number, killed = false): void {
+    this.hitAt = t; if (killed) { this.killAt = t; return; }
+    const last = this.tallies.find((h) => h.id === victim && t - h.at < 0.6); if (last) { last.amount += damage; last.at = t; } else this.tallies.push({ id: victim, amount: damage, at: t, pos: null });
+  }
   hurt(t: number, from: Vec3 | null): void { this.hurtAt = t; this.hurtFrom = from; }
   say(text: string, sub: string, until: number, colour = INK): void { this.notice = { text, sub, until, colour }; }
   push(line: [string, string][], t: number): void { this.feed.unshift({ text: line, until: t + 6 }); this.feed.length = Math.min(5, this.feed.length); }
-  clear(): void { const d = window.devicePixelRatio || 1; this.c.setTransform(d, 0, 0, d, 0, 0); this.c.clearRect(0, 0, innerWidth, innerHeight); }
-  reset(): void { this.marker = null; this.feed = []; this.notice = null; this.hitAt = this.hurtAt = -9; this.clear(); }
+  clear(): void { const d = Hud.density(); this.c.setTransform(d, 0, 0, d, 0, 0); this.c.clearRect(0, 0, innerWidth, innerHeight); }
+  reset(): void { this.marker = null; this.feed = []; this.notice = null; this.hitAt = this.killAt = this.hurtAt = -9; this.tallies = []; this.clear(); }
 
   /** Returns the width. */
   text(s: string, x: number, y: number, size: number, colour = INK, align: CanvasTextAlign = 'left', font = FONT, weight = 500): number {
@@ -58,7 +64,7 @@ export class Hud {
   private range = (d: number): string => (d >= 1000 ? `${(d / 1000).toFixed(1)} km` : `${Math.round(d / 10) * 10} m`);
 
   draw(f: Frame, session: Session, stage: Stage, ctl: Controls, now: number): void {
-    const d = window.devicePixelRatio || 1, W = innerWidth, H = innerHeight; if (this.canvas.width !== Math.round(W * d) || this.canvas.height !== Math.round(H * d)) { this.canvas.width = Math.round(W * d); this.canvas.height = Math.round(H * d); }
+    const d = Hud.density(), W = innerWidth, H = innerHeight; if (this.canvas.width !== Math.round(W * d) || this.canvas.height !== Math.round(H * d)) { this.canvas.width = Math.round(W * d); this.canvas.height = Math.round(H * d); }
     this.clear(); this.plates = []; const c = this.c, u = clamp(H / 900, 0.72, 1.25), roster = new Map(session.roster.map((r) => [r.id, r])), mine = roster.get(session.myId), team: Team = mine?.team ?? 0;
     const touch = ctl.method === 'touch';
     if (!this.training) this.top(f, W, u, team); this.drawFeed(W, u, now, touch ? 62 : 28 * u);
@@ -72,7 +78,8 @@ export class Hud {
       const nose = stage.project(add(me.pos, scale(forward(me.rot), 1400))), aim = stage.project(add(me.pos, scale(ctl.aim, 1400)));
       if (nose.front && ctl.view !== 'cockpit') { const s = 9 * u; this.line([[nose.x - s * 2, nose.y], [nose.x - s * 0.7, nose.y]], INK, 2); this.line([[nose.x + s * 0.7, nose.y], [nose.x + s * 2, nose.y]], INK, 2); this.line([[nose.x, nose.y - s * 1.4], [nose.x, nose.y - s * 0.6]], INK, 2); this.circle(nose.x, nose.y, 1.4 * u, INK, 2); }
       if (aim.front && ctl.circle) this.circle(aim.x, aim.y, 15 * u, DIM, 1.6);
-      if (now - this.hitAt < 0.22 && nose.front) { const a = 8 * u, b = 16 * u; for (const [x, y] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) this.line([[nose.x + x * a, nose.y + y * a], [nose.x + x * b, nose.y + y * b]], '#ffffff', 2.4); }
+      const kill = now - this.killAt < 0.55; if ((kill || now - this.hitAt < 0.22) && nose.front) { const a = (kill ? 14 : 13) * u, b = (kill ? 27 : 20) * u; for (const [x, y] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) this.line([[nose.x + x * a, nose.y + y * a], [nose.x + x * b, nose.y + y * b]], kill ? RED : '#ffffff', kill ? 3.6 : 2.4); }
+      this.damage(f, stage, u, W, H, now);
 
       // Looking ahead in the cockpit, the jet's own displays show speed, height, throttle and map. The lesson card covers them, so lessons keep the usual readouts.
       const inside = ctl.view === 'cockpit' && !this.training && nose.front && Math.hypot(nose.x - W / 2, nose.y - H / 2) < H * 0.4;
@@ -131,18 +138,29 @@ export class Hud {
       if (d < 4200) this.text(foe ? this.range(d) : r.name, p.x, y - 17 * u, 12 * u, col, 'center');
     }
   }
+  /** Half the size of the frame around a jet at this distance. */
+  private box = (d: number, u: number, H: number): number => clamp((14 / d) * H * 0.9, 17 * u, 90 * u);
   private target(f: Frame, me: JetSnap, stage: Stage, roster: Map<number, RosterEntry>, ctl: Controls, u: number, W: number, H: number): void {
     const t = f.snap.jets.find((j) => j.id === ctl.target), r = roster.get(ctl.target); if (!t?.alive || !r) return; const d = dist(t.pos, me.pos), p = stage.project(t.pos);
     if (!this.on(p, W, H, 10)) { this.arrow(stage, me.pos, t.pos, W, H, Math.min(W, H) * 0.36, RED, 13 * u); return; }
-    const b = clamp((14 / d) * H * 0.9, 17 * u, 90 * u), k = b * 0.45; for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) this.line([[p.x + x * b, p.y + y * (b - k)], [p.x + x * b, p.y + y * b], [p.x + x * (b - k), p.y + y * b]], RED, 2.2);
+    const b = this.box(d, u, H), k = b * 0.45; for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) this.line([[p.x + x * b, p.y + y * (b - k)], [p.x + x * b, p.y + y * b], [p.x + x * (b - k), p.y + y * b]], RED, 2.2);
     this.text(`${r.name}  ${JETS[r.type].name}`, p.x, p.y - b - 25 * u, 13 * u, RED, 'center'); this.bar(p.x - 28 * u, p.y - b - 13 * u, 56 * u, 4 * u, t.health, RED); this.text(this.range(d), p.x, p.y + b + 15 * u, 14 * u, INK, 'center', NUM);
+    const on = !!ctl.lead && angleBetween(forward(me.rot), ctl.lead) < (GUN.radius * 0.9) / Math.max(120, d);
     const spec = MISSILES[ctl.weapon], lock = f.self.lockTarget === ctl.target ? f.self.lock : 0;
     if (lock > 0) { const s = lock >= 1 ? b * 1.02 : b * (1.02 + (1 - lock) * 2.4); this.line([[p.x, p.y - s], [p.x + s, p.y], [p.x, p.y + s], [p.x - s, p.y]], lock >= 1 ? YELLOW : INK, lock >= 1 ? 3 : 1.8, true); if (lock >= 1) this.text(f.self.ammo[ctl.weapon] ? 'Locked' : 'Reloading', p.x, p.y + b + 34 * u, 15 * u, YELLOW, 'center', FONT, 700); }
     else if (d > spec.lockRange) this.text('Out of range', p.x, p.y + b + 33 * u, 12 * u, DIM, 'center');
     // Where to put the nose to hit with the gun
-    if (d < 1450) { const l = leadPoint(me.pos, me.vel, t.pos, t.vel, GUN.speed), q = stage.project(add(me.pos, scale(norm(sub(l, me.pos)), 1400))); if (q.front) { this.line([[p.x, p.y], [q.x, q.y]], 'rgba(255,208,46,0.4)', 1); this.circle(q.x, q.y, 9 * u, YELLOW, 2.2); this.circle(q.x, q.y, 1.5 * u, YELLOW, 2); } }
+    if (d < 1450) { const l = leadPoint(me.pos, me.vel, t.pos, t.vel, GUN.speed), q = stage.project(add(me.pos, scale(norm(sub(l, me.pos)), 1400))); if (q.front) { this.line([[p.x, p.y], [q.x, q.y]], 'rgba(255,208,46,0.4)', 1); this.circle(q.x, q.y, (on ? 11 : 9) * u, YELLOW, on ? 4 : 2.2); if (!on) this.circle(q.x, q.y, 1.5 * u, YELLOW, 2); } }
   }
 
+  /** How much each of your hits took off, floating up from the jet it hit. */
+  private damage(f: Frame, stage: Stage, u: number, W: number, H: number, now: number): void {
+    this.tallies = this.tallies.filter((h) => now - h.at < 1.1);
+    for (const h of this.tallies) {
+      const j = f.snap.jets.find((x) => x.id === h.id); if (j?.alive || !h.pos) h.pos = j ? { ...j.pos } : h.pos; if (!h.pos) continue; const p = stage.project(h.pos), t = now - h.at, off = this.box(dist(h.pos, f.me!.pos), u, H) + 8 * u; if (!this.on(p, W, H, 0)) continue;
+      this.c.globalAlpha = clamp((1.1 - t) * 3, 0, 1); this.text(String(Math.round(h.amount)), p.x + off, p.y - (10 + t * 26) * u, (h.amount >= 40 ? 24 : 18) * u, YELLOW, 'left', NUM, 700); this.c.globalAlpha = 1;
+    }
+  }
   private weapons(f: Frame, hp: number, ctl: Controls, u: number, W: number, H: number, mine: RosterEntry): void {
     const s = f.self, h = 52 * u, y = H - h - 16 * u, cell = 138 * u, w = cell * 4, x0 = W / 2 - w / 2, spec = JETS[mine.type], gap = 4 * u;
     const slot = (i: number, name: string, key: string, count: string, load: number, on: boolean, bad = false) => {

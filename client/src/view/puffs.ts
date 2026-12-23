@@ -17,7 +17,7 @@ precision highp float;
 attribute vec3 position;
 attribute vec4 world0; attribute vec4 world1; attribute vec4 world2; attribute vec4 world3;
 uniform mat4 view; uniform mat4 viewProjection; uniform vec3 eye;
-varying vec2 vUv; varying vec4 vColor; varying vec3 vMisc; varying float vFog; varying float vUp;
+varying vec2 vUv; varying vec4 vColor; varying vec4 vMisc; varying float vFog; varying float vUp;
 void main() {
   vec3 centre = world0.xyz; float size = world0.w;
   vec3 camRight = vec3(view[0][0], view[1][0], view[2][0]);
@@ -34,7 +34,7 @@ void main() {
     vec2 q = vec2(position.x * c - position.y * s, position.x * s + position.y * c);
     p = centre + (camRight * q.x + camUp * q.y) * size;
   }
-  vUv = position.xy; vColor = world1; vMisc = world3.xyz;
+  vUv = position.xy; vColor = world1; vMisc = world3;
   vUp = dot(normalize(p - centre + vec3(0.0, 0.0001, 0.0)), normalize(vec3(${SUN_DIR.x.toFixed(3)}, ${SUN_DIR.y.toFixed(3)}, ${SUN_DIR.z.toFixed(3)}) + vec3(0.0, 0.6, 0.0)));
   float f = d * ${FOG_DENSITY.toExponential(4)}; vFog = exp(-f * f);
   // Fade before the quad cuts through the camera.
@@ -43,20 +43,25 @@ void main() {
 }`;
 ShaderStore.ShadersStore.puffFragmentShader = `
 precision highp float;
-varying vec2 vUv; varying vec4 vColor; varying vec3 vMisc; varying float vFog; varying float vUp;
+varying vec2 vUv; varying vec4 vColor; varying vec4 vMisc; varying float vFog; varying float vUp;
 float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float n(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
 void main() {
   float r = length(vUv);
   float a = 1.0 - smoothstep(0.0, 1.0, r);
-  // vMisc.x = how ragged, vMisc.y = seed, vMisc.z = how much sunlight shapes it
+  // vMisc.x = how ragged, vMisc.y = seed, vMisc.z = how much sunlight shapes it, vMisc.w = how hot
+  float k = 0.0;
   if (vMisc.x > 0.0) {
-    float k = n(vUv * 2.6 + vMisc.y) * 0.6 + n(vUv * 6.0 - vMisc.y) * 0.4;
+    k = n(vUv * 2.6 + vMisc.y) * 0.6 + n(vUv * 6.0 - vMisc.y) * 0.4;
     a = clamp(a * 1.7 - k * vMisc.x, 0.0, 1.0);
   }
   if (a * vColor.a < 0.004) discard;
   vec3 c = vColor.rgb * mix(1.0, 0.62 + 0.5 * vUp * r + 0.38, vMisc.z);
+  if (vMisc.w > 0.0) { // Burning: white-yellow where it is hottest, deep red in the folds, then soot.
+    float q = vMisc.w * clamp(1.25 - r * 0.75 - k * 0.85, 0.0, 1.0);
+    c = c * (1.0 - min(q, 1.0) * 0.8) + vec3(3.4, 1.35, 0.32) * q * q + vec3(1.5, 0.24, 0.02) * q;
+  }
   #ifdef ADDITIVE
     gl_FragColor = vec4(c * a * vColor.a * vFog, 1.0);
   #else
@@ -74,6 +79,8 @@ export interface Puff {
   /** Length of the streak along (sx, sy, sz); zero for round puffs. */
   sx: number; sy: number; sz: number;
   rot: number; spin: number; drag: number; ragged: number; seed: number; lit: number;
+  /** How brightly it burns at first, and the seconds until the fire has gone out of it. */
+  heat: number; burn: number;
 }
 export type PuffInit = Partial<Puff> & Pick<Puff, 'x' | 'y' | 'z' | 'size' | 'life'>;
 
@@ -102,7 +109,7 @@ export class PuffSystem {
   add(p: PuffInit): Puff {
     const q: Puff = {
       vx: 0, vy: 0, vz: 0, grow: 0, age: 0, r: 1, g: 1, b: 1, a: 1, r2: p.r ?? 1, g2: p.g ?? 1, b2: p.b ?? 1,
-      sx: 0, sy: 0, sz: 0, rot: Math.random() * 6.28, spin: 0, drag: 0, ragged: 0, seed: Math.random() * 40, lit: 0, ...p,
+      sx: 0, sy: 0, sz: 0, rot: Math.random() * 6.28, spin: 0, drag: 0, ragged: 0, seed: Math.random() * 40, lit: 0, heat: 0, burn: 1, ...p,
     };
     if (this.items.length >= this.capacity) this.items.shift();
     this.items.push(q);
@@ -124,11 +131,11 @@ export class PuffSystem {
     }
     const o = this.data;
     for (let i = 0; i < n; i++) {
-      const p = it[i], t = p.life === Infinity ? 0 : p.age / p.life, j = i * 16, fade = p.life === Infinity ? 1 : Math.min(1, t * 12) * (1 - t) ** 1.2;
+      const p = it[i], t = p.life === Infinity ? 0 : p.age / p.life, j = i * 16, fade = p.life === Infinity ? 1 : Math.min(1, p.heat ? p.age * 30 : t * 12) * (1 - t) ** 1.2;
       o[j] = p.x; o[j + 1] = p.y; o[j + 2] = p.z; o[j + 3] = p.size;
       o[j + 4] = p.r + (p.r2 - p.r) * t; o[j + 5] = p.g + (p.g2 - p.g) * t; o[j + 6] = p.b + (p.b2 - p.b) * t; o[j + 7] = p.a * fade;
       o[j + 8] = p.sx; o[j + 9] = p.sy; o[j + 10] = p.sz; o[j + 11] = p.rot;
-      o[j + 12] = p.ragged; o[j + 13] = p.seed; o[j + 14] = p.lit; o[j + 15] = 1;
+      o[j + 12] = p.ragged; o[j + 13] = p.seed; o[j + 14] = p.lit; o[j + 15] = p.heat ? p.heat * Math.max(0, 1 - p.age / p.burn) : 0;
     }
     this.mesh.thinInstanceCount = n;
     if (n) this.mesh.thinInstanceBufferUpdated('matrix');

@@ -58,6 +58,10 @@ The camera button goes from behind the jet to the cockpit (F-22 only so far) to 
 
 With **Level out when I let go** on, the keyboard and gamepad bring the jet back to level flight, and the keyboard stops at a steep bank. Turn it off for full rolls.
 
+On touch, gamepad and keyboard the gun gets some aim help near the target. Turn it off in Settings. The target circle thickens when the nose is on.
+
+If frames come too slowly, the game lowers its resolution and then the reflections in the sea by itself.
+
 Flares fool most heat seekers and some radar missiles, but only when the missile is within about 2 km. Hills between you and a missile break its lock. Flying low past your own carrier or runway repairs and rearms the jet slowly. Landing there does it in seconds.
 
 ### Taking off and landing

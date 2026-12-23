@@ -17,14 +17,15 @@ import type { InstancedMesh } from '@babylonjs/core/Meshes/instancedMesh';
 import { RenderingGroup } from '@babylonjs/core/Rendering/renderingGroup';
 import { DefaultRenderingPipeline } from '@babylonjs/core/PostProcesses/RenderPipeline/Pipelines/defaultRenderingPipeline';
 import { Scene } from '@babylonjs/core/scene';
-import { qInv, qMul, type JetId, type MissileSnap, type Quat, type Snapshot, type Team, type Terrain, type Vec3 } from '@levelflight/shared';
+import { MODE, lookRotation, qInv, qMul, v3, type JetId, type JetSnap, type MissileSnap, type Quat, type Snapshot, type Team, type Terrain, type Vec3 } from '@levelflight/shared';
 import { COCKPIT_EYE, Cockpit, type Flight } from './cockpit.ts';
 import { Effects } from './effects.ts';
 import { Environment, type Quality } from './environment.ts';
-import { JetLibrary, type JetModel, type Motion, SHAPES } from './jets.ts';
+import { JetLibrary, type JetModel, MODEL_FILES, type Motion, SHAPES } from './jets.ts';
 import { FlightDeck } from './flightdeck.ts';
 import { Glass } from './glass.ts';
 import { Structures } from './structures.ts';
+import { Wrecks } from './wrecks.ts';
 import { SUN_DIR } from './palette.ts';
 import type { Surfaces } from './textures.ts';
 
@@ -35,17 +36,17 @@ export const QUALITY: Record<QualityName, Quality & { scale: number; ground: num
   high: { trees: 70000, clouds: 64, shadows: true, mirror: true, ground: 1024, sharp: 8, scale: 1, msaa: 4, bloom: true },
 };
 
-interface JetView { type: JetId; team: Team; model: JetModel; last: Quat | null; motion: Motion }
+interface JetView { type: JetId; team: Team; model: JetModel; last: Quat | null; motion: Motion; /** As last seen flying. */ seen: JetSnap | null; /** Shot down, and about to be a wreck. */ doomed: boolean }
 
 export class Stage {
   readonly engine: Engine; readonly scene: Scene; readonly camera: FreeCamera;
-  readonly effects: Effects; readonly environment: Environment;
+  readonly effects: Effects; readonly environment: Environment; readonly wrecks: Wrecks;
   /** The material behind the menus and the HUD. */
   readonly glass: Glass;
   private jets = new Map<number, JetView>(); private library: JetLibrary; private structures: Structures; private deck: FlightDeck; private cockpit: Cockpit;
   private missileMaster: Mesh; private missiles = new Map<number, InstancedMesh>();
   private shadow: ShadowGenerator | null = null; private pipeline: DefaultRenderingPipeline;
-  private pace = { last: 0, frames: 0, total: 0, before: 0, steps: 0 };
+  private pace = { last: 0, frames: 0, total: 0, before: 0, steps: 0, done: false };
   private ring: Mesh | null = null;
   time = 0;
 
@@ -56,7 +57,7 @@ export class Stage {
     const s = (this.scene = new Scene(this.engine)); s.skipPointerMovePicking = true; s.skipPointerDownPicking = true; s.skipPointerUpPicking = true; s.autoClear = true;
     s.setRenderingOrder(0, RenderingGroup.frontToBackSortCompare); // Hidden ground is the costliest thing to draw
     const c = (this.camera = new FreeCamera('eye', new Vector3(0, 400, 0), s)); c.minZ = 2; c.maxZ = 60000; c.fov = 1.0; c.rotationQuaternion = Quaternion.Identity(); c.inputs.clear();
-    this.environment = new Environment(s, terrain, q, surfaces); this.structures = new Structures(s, surfaces); this.deck = new FlightDeck(s); this.library = new JetLibrary(s); this.effects = new Effects(s);
+    this.environment = new Environment(s, terrain, q, surfaces); this.structures = new Structures(s, surfaces); this.deck = new FlightDeck(s); this.library = new JetLibrary(s); this.effects = new Effects(s); this.wrecks = new Wrecks(s, terrain, this.effects);
     this.missileMaster = this.buildMissile(); this.cockpit = new Cockpit(s, this.environment.mapImage);
 
     if (q.shadows) {
@@ -97,7 +98,7 @@ export class Stage {
   placeJet(id: number, type: JetId, team: Team, pos: Vec3, rot: Quat, visible: boolean, engine = 0, gear = 0, dt = 0, hook = false): void {
     let v = this.jets.get(id);
     if (v && (v.type !== type || v.team !== team)) { this.dropJet(id); v = undefined; }
-    if (!v) { v = { type, team, model: this.library.create(type, team), last: null, motion: { pitch: 0, roll: 0, yaw: 0, engine: 0, gear: 0, hook: false } }; this.jets.set(id, v); if (this.shadow) for (const m of v.model.meshes) this.shadow.addShadowCaster(m, false); }
+    if (!v) { v = { type, team, model: this.library.create(type, team), last: null, motion: { pitch: 0, roll: 0, yaw: 0, engine: 0, gear: 0, hook: false }, seen: null, doomed: false }; this.jets.set(id, v); if (this.shadow) for (const m of v.model.meshes) this.shadow.addShadowCaster(m, false); }
     const { root } = v.model; root.setEnabled(visible); root.position.set(pos.x, pos.y, pos.z); root.rotationQuaternion!.set(rot.x, rot.y, rot.z, rot.w); if (!visible) { v.last = null; return; }
     if (v.last && dt > 0) { // Turn rates, from how far the jet rotated since the last frame.
       const d = qMul(qInv(v.last), rot), k = (d.w < 0 ? -2 : 2) / dt; v.motion.pitch = -d.x * k; v.motion.yaw = d.y * k; v.motion.roll = -d.z * k;
@@ -110,38 +111,62 @@ export class Stage {
   sync(snap: Snapshot, info: Map<number, { type: JetId; team: Team }>, hideId: number, dt: number, flight: Flight | null = null): void {
     const seen = new Set<number>(); this.cockpit.show(!!flight);
     for (const j of snap.jets) {
+      if (this.wrecks.has(j.id)) { if (!j.alive) { seen.add(j.id); continue; } this.wrecks.stop(j.id); }
+      if (!j.alive && this.fell(j.id)) { seen.add(j.id); continue; }
       const i = info.get(j.id); if (!i) continue; seen.add(j.id);
       this.placeJet(j.id, i.type, i.team, j.pos, j.rot, j.alive && j.id !== hideId, j.engine, j.gear, dt, j.hook);
-      const v = this.jets.get(j.id)!, inside = j.id === flight?.me.id; if (inside) { v.model.root.setEnabled(false); this.cockpit.update(this.camera.position, j.rot, flight!, v.motion, this.library); }
+      const v = this.jets.get(j.id)!; if (j.alive) v.seen = j; const inside = j.id === flight?.me.id; if (inside) { v.model.root.setEnabled(false); this.cockpit.update(this.camera.position, j.rot, flight!, v.motion, this.library); }
       if (j.alive && j.id !== hideId) this.effects.jet(j, inside ? [] : this.library.engines(i.type), SHAPES[i.type].wing.span, dt, this.time, v.model.thrustAngle);
     }
-    for (const id of [...this.jets.keys()]) if (!seen.has(id)) this.dropJet(id);
+    for (const id of [...this.jets.keys()]) if (!seen.has(id) && !this.wrecks.has(id) && !this.fell(id)) this.dropJet(id);
+    this.wrecks.update(dt);
     this.deck.update(snap.jets, dt, this.camera.position, this.effects);
     const live = new Set<number>();
     for (const m of snap.missiles) { live.add(m.id); this.placeMissile(m); }
     for (const [id, n] of this.missiles) if (!live.has(id)) { n.dispose(); this.missiles.delete(id); }
     if (dt > 0) this.effects.missiles(snap.missiles);
   }
+  /** Turn a jet that was just shot down into a falling wreck. Jets on the ground simply blow up. */
+  shotDown(id: number): void { const v = this.jets.get(id); if (v?.seen && v.seen.mode === MODE.air) v.doomed = true; }
+  /** The picture runs slightly behind the events, so the wreck starts when the jet itself is gone. */
+  private fell(id: number): boolean { const v = this.jets.get(id); if (!v?.doomed) return false; v.doomed = false; this.wrecks.start(id, v.seen!, v.model.root); return true; }
+  /** Wing span of a jet on screen, in metres from the middle. */
+  span(id: number): number { const v = this.jets.get(id); return v ? SHAPES[v.type].wing.span : 5; }
   private placeMissile(m: MissileSnap): void {
     let n = this.missiles.get(m.id); if (!n) { n = this.missileMaster.createInstance('missile'); n.isPickable = false; this.missiles.set(m.id, n); }
     n.position.set(m.pos.x, m.pos.y, m.pos.z); n.lookAt(new Vector3(m.pos.x + m.dir.x, m.pos.y + m.dir.y, m.pos.z + m.dir.z));
   }
   jetIds(): number[] { return [...this.jets.keys()]; }
-  clearJets(): void { this.placeRing(null); this.cockpit.show(false); for (const id of this.jetIds()) this.dropJet(id); for (const n of this.missiles.values()) n.dispose(); this.missiles.clear(); this.effects.clear(); }
+  clearJets(): void { this.placeRing(null); this.wrecks.clear(); this.cockpit.show(false); for (const id of this.jetIds()) this.dropJet(id); for (const n of this.missiles.values()) n.dispose(); this.missiles.clear(); this.effects.clear(); }
 
-  /** `focus` is where shadows are sharpest, normally the player's jet. */
   /**
-   * Lower the picture's resolution a step when the computer keeps missing about 40 frames a second.
+   * Draw one of everything that can turn up in a fight, far out over the sea. The browser prepares each
+   * material the first time it is drawn, which would otherwise stall the first shot, missile and explosion.
+   */
+  async warmUp(): Promise<void> {
+    const c = this.camera, at = v3(0, 4000, -9000), face = lookRotation(v3(0, 0, 1)), types = Object.keys(SHAPES) as JetId[]; let id = 200;
+    c.position.set(at.x, at.y, at.z); c.rotationQuaternion!.set(0, 0, 0, 1);
+    for (const z of [40, 160, 480]) types.forEach((t, i) => { if (z === 40 || MODEL_FILES[t]?.far) for (const team of (z === 40 ? [0, 1] : [0]) as Team[]) this.placeJet(id++, t, team, v3((i * 2 + team - 3.5) * z * 0.12, at.y, at.z + z), face, true, 2, 1, 0, true); });
+    this.placeMissile({ id: 1, type: 0, owner: 0, target: 0, pos: v3(0, at.y + 3, at.z + 30), dir: v3(0, 0, 1) }); this.placeRing(v3(0, at.y, at.z + 300), v3(0, 0, 1), 40);
+    this.wrecks.start(200, { id: 200, alive: false, pos: v3(0, at.y, at.z + 40), vel: v3(0, 0, 1), rot: face, engine: 0, g: 1, health: 0, firing: false, protected: false, mode: MODE.air, gear: 0, hook: false, wire: 0 }, this.jets.get(200)!.model.root);
+    this.effects.boom('missile', v3(0, at.y, at.z + 120), at); this.wrecks.update(0.03);
+    const draw = () => this.render(0.02, at); draw(); await Promise.race([this.scene.whenReadyAsync(true), new Promise((r) => setTimeout(r, 12000))]); draw(); this.clearJets(); this.effects.shake = 0;
+  }
+
+  /**
+   * Lighten the picture a step at a time while the device keeps missing about 50 frames a second: resolution first, then reflections.
    * If a step doesn't help, the limit is elsewhere (a 30 Hz screen, say), so take it back and stop.
    */
   private keepUp(): void {
     const now = performance.now(), took = now - this.pace.last, p = this.pace; p.last = now;
     if (took > 400) { p.frames = p.total = 0; return; } // Loading, or the tab was hidden
-    p.total += took; if (++p.frames < 150) return;
+    p.total += Math.min(took, 60); if (++p.frames < 120) return;
     const mean = p.total / p.frames, scale = this.engine.getHardwareScalingLevel(); p.frames = p.total = 0;
-    if (p.before && mean > p.before * 0.93) { this.engine.setHardwareScalingLevel(scale / 1.2); p.before = 0; p.steps = 4; return; }
-    p.before = 0; if (mean > 25 && p.steps < 4) { p.steps++; p.before = mean; this.engine.setHardwareScalingLevel(scale * 1.2); }
+    if (p.before && mean > p.before * 0.93) { this.engine.setHardwareScalingLevel(scale / 1.2); p.before = 0; p.done = true; return; }
+    p.before = 0; if (mean < 20 || p.done || p.steps >= 5) return;
+    if (++p.steps === 3) this.environment.simplify(); else { p.before = mean; this.engine.setHardwareScalingLevel(scale * 1.2); }
   }
+  /** `focus` is where shadows are sharpest, normally the player's jet. */
   render(dt: number, focus: Vec3): void {
     this.keepUp(); this.time += dt; const e = this.camera.position;
     this.environment.sun.position.set(focus.x + SUN_DIR.x * 800, focus.y + SUN_DIR.y * 800, focus.z + SUN_DIR.z * 800);
