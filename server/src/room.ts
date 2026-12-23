@@ -21,9 +21,9 @@ export class MatchRoom extends Room {
   private last = 0;
   private owed = 0;
 
-  onCreate(options: { teamSize?: unknown }): void {
+  onCreate(options: { teamSize?: unknown; mode?: unknown }): void {
     const size = Math.floor(Number(options?.teamSize));
-    this.world = new World(terrain, size >= 1 && size <= 5 ? size : 5, (Math.random() * 2 ** 31) | 0);
+    this.world = new World(terrain, size >= 1 && size <= 5 ? size : 5, (Math.random() * 2 ** 31) | 0, false, options?.mode === 'escort' ? 'escort' : 'dogfight');
     this.maxClients = this.world.teamSize * 2;
 
     this.onMessageBytes(MSG.input, (client: Client, bytes: Uint8Array) => {

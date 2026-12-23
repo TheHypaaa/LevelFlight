@@ -1,5 +1,5 @@
 /** Menus and the scoreboard, as ordinary HTML. */
-import { JETS, JET_IDS, type JetId, type RosterEntry, TEAM_NAMES, type Team } from '@levelflight/shared';
+import { type GameMode, JETS, JET_IDS, type JetId, type RosterEntry, TEAM_NAMES, type Team } from '@levelflight/shared';
 import { METHODS, type Method, keyRows } from './bindings.ts';
 import type { Settings } from './controls.ts';
 import { MODEL_FILES } from './view/jets.ts';
@@ -8,6 +8,10 @@ type Child = Node | string;
 export function el<K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<Omit<HTMLElementTagNameMap[K], 'style'>> & { cls?: string } = {}, ...kids: Child[]): HTMLElementTagNameMap[K] {
   const e = document.createElement(tag), { cls, ...rest } = props; if (cls) e.className = cls; Object.assign(e, rest); e.append(...kids); return e;
 }
+const MODES: Record<GameMode, { name: string; about: string }> = {
+  dogfight: { name: 'Dogfight', about: 'Five against five. Six minutes. First to 25 kills.' },
+  escort: { name: 'Bomber escort', about: 'Bring a B-21 to the enemy air base, then swap sides and hunt theirs. The team whose bomber does better wins.' },
+};
 const keyList = (m: Method) => el('dl', { cls: 'keys' }, ...keyRows(m).flatMap(([k, v]) => [el('dt', {}, k), el('dd', {}, v)]));
 
 /** One lesson, as shown on the card at the top of the screen. */
@@ -49,10 +53,12 @@ export class Ui {
     const s = this.settings, name = el('input', { type: 'text', value: s.name, placeholder: 'Your name', maxLength: 16, autocomplete: 'off', spellcheck: false }); name.oninput = () => { s.name = name.value; this.act.changed(); };
     const jets = el('div', { cls: 'jets', role: 'group', ariaLabel: 'Jet' }), pick = (id: JetId) => { s.jet = id; for (const b of jets.children) b.setAttribute('aria-pressed', String((b as HTMLElement).dataset.id === id)); this.act.jet(id); this.act.changed(); };
     for (const id of JET_IDS) { const j = JETS[id], b = el('button', { type: 'button' }, el('strong', {}, j.name), el('span', {}, `${j.heatMissiles + j.radarMissiles} missiles`), el('small', {}, j.role)); b.dataset.id = id; b.setAttribute('aria-pressed', String(s.jet === id)); b.onclick = () => pick(id); jets.append(b); }
+    const about = el('p', { role: 'status' }), modes = el('div', { cls: 'pick two', role: 'group', ariaLabel: 'Game mode' }), showMode = () => { about.textContent = MODES[s.mode].about; for (const b of modes.children) b.setAttribute('aria-pressed', String((b as HTMLElement).dataset.id === s.mode)); modes.style.setProperty('--at', String(Object.keys(MODES).indexOf(s.mode))); };
+    for (const m of Object.keys(MODES) as GameMode[]) { const b = el('button', { type: 'button' }, MODES[m].name); b.dataset.id = m; b.onclick = () => { s.mode = m; showMode(); this.act.changed(); }; modes.append(b); } showMode();
     const solo = el('button', { cls: 'primary', type: 'button' }, 'Fly against bots'), net = el('button', { cls: 'second', type: 'button' }, 'Join online match'), code = el('input', { type: 'text', placeholder: 'Optional', autocomplete: 'off', spellcheck: false }), err = el('p', { cls: 'error', id: 'join-error', role: 'alert' });
     const learn = el('button', { cls: 'second learn', type: 'button' }, s.trained ? 'Flying lessons' : 'New here? Learn to fly'); learn.onclick = () => this.act.learn(); solo.onclick = () => this.act.solo(); net.onclick = () => this.act.online(code.value.trim());
     const credits = Object.values(MODEL_FILES).filter((m) => m).map((m) => `${m!.credit} (${m!.licence})`);
-    this.set('menu', el('div', { cls: 'menu glass' }, el('div', { cls: 'scroll' }, el('div', {}, el('h1', { cls: 'wordmark' }, 'Level', el('br'), 'Flight'), el('p', {}, 'Five against five. Six minutes. First to 25 kills.')),
+    this.set('menu', el('div', { cls: 'menu glass' }, el('div', { cls: 'scroll' }, el('div', {}, el('h1', { cls: 'wordmark' }, 'Level', el('br'), 'Flight')), el('div', { cls: 'methods' }, modes, about),
       el('label', { cls: 'field' }, el('span', {}, 'Callsign'), name), jets, this.controls(false),
       ...(onlineAvailable ? [el('label', { cls: 'field code' }, el('span', {}, 'Match code'), code)] : [el('p', {}, 'This copy plays against bots only.')]),
       el('details', {}, el('summary', {}, 'Settings'), this.options()), ...(credits.length ? [el('p', { cls: 'credits' }, `Jet models: ${credits.join(', ')}`)] : [])), el('div', { cls: 'foot' }, ...(onlineAvailable ? [err] : []), el('div', { cls: 'go' }, solo, ...(onlineAvailable ? [net] : []), learn))));
@@ -101,7 +107,7 @@ export class Ui {
     const key = JSON.stringify([roster, score, title]); if (key === this.boardKey) return; this.boardKey = key;
     const mine = roster.find((r) => r.id === myId)?.team ?? 0;
     const table = (t: Team) => el('table', { cls: t === mine ? 'blue' : 'red' }, el('caption', {}, `${TEAM_NAMES[t]}  ${score[t]}`), el('thead', {}, el('tr', {}, el('th', {}, 'Pilot'), el('th', {}, 'Kills'), el('th', {}, 'Deaths'))),
-      el('tbody', {}, ...roster.filter((r) => r.team === t).sort((a, b) => b.kills - a.kills || a.deaths - b.deaths).map((r) => el('tr', { cls: r.id === myId ? 'you' : '' }, el('td', {}, `${r.name} `, el('span', { cls: 'jet' }, JETS[r.type].name + (r.bot ? ', bot' : ''))), el('td', {}, String(r.kills)), el('td', {}, String(r.deaths))))));
+      el('tbody', {}, ...roster.filter((r) => r.team === t && !JETS[r.type].bomber).sort((a, b) => b.kills - a.kills || a.deaths - b.deaths).map((r) => el('tr', { cls: r.id === myId ? 'you' : '' }, el('td', {}, `${r.name} `, el('span', { cls: 'jet' }, JETS[r.type].name + (r.bot ? ', bot' : ''))), el('td', {}, String(r.kills)), el('td', {}, String(r.deaths))))));
     this.set('board', el('div', { cls: 'board glass' }, el('h2', {}, title), el('div', { cls: 'teams' }, table(mine), table(mine ? 0 : 1))));
   }
 }

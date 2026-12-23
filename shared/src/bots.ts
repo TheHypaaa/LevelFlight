@@ -1,5 +1,6 @@
 /** Computer pilots. They fly with the same inputs and limits as a person. */
 import { GUN, MISSILES } from './combat.ts';
+import { bomberPath } from './escort.ts';
 import { DT, MODE, climbingAway, leadPoint, steerToward, takeoffInput } from './flight.ts';
 import { JETS } from './jets.ts';
 import { DEG, type Vec3, add, angleBetween, clamp, dist, forward, len, norm, scale, sub, v3 } from './math.ts';
@@ -43,17 +44,27 @@ export function botThink(w: World, j: Jet, random: () => number): void {
   if (m.rethink <= 0) {
     m.rethink = 0.8 + random() * 0.8;
     let best = Infinity; const f = forward(s.rot); m.target = NO_TARGET;
+    // In bomber escort one side fights around the bomber, and most of the other side goes for it.
+    const run = w.escort, bomber = run ? w.jets.get(run.bomber) : undefined, guarding = !!bomber?.alive && run?.state === 'flying' && run.team === j.team;
     if (!m.drone) for (const t of w.jets.values()) {
+      if (t === bomber && run?.state !== 'flying') continue;
       if (!t.alive || t.team === j.team || t.flight.mode !== MODE.air) continue;
       const rel = sub(t.flight.pos, pos), d = len(rel);
       const crowd = [...w.jets.values()].filter((o) => o !== j && o.team === j.team && o.bot?.target === t.id).length;
-      const cost = d * (1 + angleBetween(f, rel) * 0.45) + crowd * 1500;
+      let cost = d * (1 + angleBetween(f, rel) * 0.45) + crowd * 1500;
+      if (t === bomber) cost = j.id % 5 < 3 ? cost * 0.3 - crowd * 450 : cost * 1.3;
+      else if (guarding) {
+        const near = dist(t.flight.pos, bomber.flight.pos); if (near > 5200 && d > 1800) continue;
+        cost = cost * 0.5 + near * 0.8 - (t.input.target === bomber.id ? 1500 : 0);
+      }
       if (cost < best) { best = cost; m.target = t.id; }
     }
     const e = (1 - m.skill) * 26;
     m.aimError = v3((random() - 0.5) * e, (random() - 0.5) * e, (random() - 0.5) * e);
     if (random() < 0.3) m.dodgeSide = -m.dodgeSide;
-    if (dist(pos, m.wander) < 1200) m.wander = v3((random() - 0.5) * 9000, 700 + random() * 1200, (random() - 0.5) * 9000);
+    if (guarding) { // Nobody to fight: stay a little ahead of the bomber.
+      const at = bomberPath(run.route, run.team).at(run.progress * bomberPath(run.route, run.team).length + 900), side = (j.id % 5 - 2) * 260; m.wander = v3(at.pos.x + at.dir.z * side, at.pos.y + 120 + (j.id % 3) * 90, at.pos.z - at.dir.x * side);
+    } else if (dist(pos, m.wander) < 1200) m.wander = v3((random() - 0.5) * 9000, 700 + random() * 1200, (random() - 0.5) * 9000);
   }
 
   const t = w.jets.get(m.target);

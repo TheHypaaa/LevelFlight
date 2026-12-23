@@ -13,6 +13,7 @@ interface Layout { nose: number; main: [number, number]; top: number; hook: [num
 const LAYOUT: Record<JetId, Layout> = {
   falcon: { nose: 2.4, main: [1.15, -1.5], top: -0.7, hook: [-0.72, -4.6] }, eagle: { nose: 5.2, main: [1.5, -1.6], top: -0.7, hook: [-0.62, -5.6] },
   flanker: { nose: 5.4, main: [2.0, -1.6], top: -0.5, hook: [-0.3, -7.4] }, raptor: { nose: 5.4, main: [1.6, -1.2], top: -0.7, hook: [-0.3, -7.1] },
+  raider: { nose: 5.6, main: [3.4, -0.6], top: -0.5, hook: [-0.5, -4] },
 };
 const HOOK_LENGTH = 3;
 

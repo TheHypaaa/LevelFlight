@@ -16,6 +16,6 @@ const site = fileURLToPath(new URL('../../client/dist', import.meta.url));
 if (existsSync(site)) app.use(express.static(site));
 
 const server = new Server({ transport: new WebSocketTransport({ server: createServer(app) }) });
-server.define(ROOM, MatchRoom).filterBy(['teamSize']);
+server.define(ROOM, MatchRoom).filterBy(['teamSize', 'mode']);
 await server.listen(port);
 console.log(`LevelFlight server on http://localhost:${port}${existsSync(site) ? '' : ' (matches only; run "npm run build" to serve the game here too)'}`);

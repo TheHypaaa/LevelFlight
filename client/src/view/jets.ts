@@ -16,7 +16,7 @@ import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Scene } from '@babylonjs/core/scene';
-import type { JetId, Team } from '@levelflight/shared';
+import { JETS, type JetId, type Team } from '@levelflight/shared';
 import { type P3, loft, panel, ring } from './geometry.ts';
 import { GearKit } from './gear.ts';
 import { TEAM_COLOURS } from './palette.ts';
@@ -69,6 +69,13 @@ export const SHAPES: Record<JetId, Shape> = {
     tail: { root: [-5, -8.6], tip: [-7.9, -9.6], span: 4.4, y: 0.05, x: 1.75 }, fins: both({ x: 1.95, root: [-2.6, -6.6], tip: [-5.1, -7], h: 2.9, cant: 0.5, y: 0.5 }),
     intakes: both({ x: 1.5, y: -0.1, z: [4.6, -1] as [number, number], w: 0.6, h: 0.7 }), engines: both({ x: 0.75, y: 0, z: -7.9, r: 0.6 }),
   },
+  raider: {
+    length: 17.8, grey: [0.4, 0.42, 0.44], accentGrey: [0.3, 0.32, 0.34],
+    body: [[9.3, 0.1, 0.05, 0, 2], [6, 1.9, 0.8, 0.2, 2], [3, 3.4, 1.4, 0.3, 2], [-1, 4.4, 1.3, 0.3, 2], [-5, 2, 0.6, 0.1, 2], [-7.2, 0.3, 0.1, 0, 2]],
+    canopy: { z: 5, y: 1.3, l: 2.6, w: 1.9, h: 0.9 },
+    wing: { root: [9, -7], tip: [-5.7, -8.6], span: 22, y: 0, x: 0.5 }, tail: { root: [-1, -2], tip: [-1, -2], span: 1, y: 0, x: 0.5 }, fins: [],
+    intakes: [], engines: both({ x: 3.75, y: 0.4, z: -4.5, r: 0.5 }),
+  },
 };
 
 export interface ModelFile {
@@ -90,10 +97,11 @@ export const MODEL_FILES: Partial<Record<JetId, ModelFile>> = {
     file: 'f22.glb', credit: 'F-22 Raptor, made for LevelFlight', licence: 'original work', source: 'assets/models/f22', exact: true, hide: ['AIM'],
     far: [{ file: 'f22_raptor_lod1.glb', beyond: 75 }, { file: 'f22_raptor_lod2.glb', beyond: 320 }],
   },
+  raider: { file: 'b21.glb', credit: 'B-21 Raider, made for LevelFlight', licence: 'original work', source: 'assets/models/b21', exact: true },
 };
 
 /** What the moving parts follow. Rates are in rad/s: nose up, right wing down, nose right. */
-export interface Motion { pitch: number; roll: number; yaw: number; engine: number; /** 0 up to 1 down. */ gear: number; hook: boolean }
+export interface Motion { pitch: number; roll: number; yaw: number; engine: number; /** 0 up to 1 down. */ gear: number; hook: boolean; /** Weapon bay, 0 shut to 1 open. */ bay?: number }
 export interface JetModel {
   root: TransformNode; meshes: AbstractMesh[];
   /** How far the engine nozzles are turned, in radians. Positive pushes the exhaust down. */
@@ -145,7 +153,7 @@ export class JetLibrary {
     const key = `${id}${team}`; let master = this.masters.get(key);
     if (!master) this.masters.set(key, (master = this.build(id, team)));
     const meshes = master.map((m) => { const i = m.createInstance(m.name); i.parent = root; i.isPickable = false; return i; });
-    const under = this.kit.fit(id, root, true);
+    const under = this.kit.fit(id, root, !JETS[id].bomber);
     return { root, meshes: [...meshes, ...under.meshes], thrustAngle: 0, update: (_, m) => under.update(m.gear, m.hook), dispose: () => root.dispose() };
   }
 
@@ -165,9 +173,10 @@ export class JetLibrary {
       const found = [...levels[0].nodes].filter(([n]) => n.startsWith('Exhaust')).map(([, n]) => { n.computeWorldMatrix(true); const p = n.getAbsolutePosition(); return { x: p.x, y: p.y, z: p.z, r: SHAPES[id].engines[0].r }; });
       this.exhausts.set(id, spec.engines ?? (found.length ? found : SHAPES[id].engines));
     }
-    const clip = levels[0].gear, under = own ? null : this.kit.fit(id, root, !clip); let shown = -1, gear = -1; const turn = new Quaternion();
+    const clip = levels[0].gear, under = own ? null : this.kit.fit(id, root, !clip && !JETS[id].bomber); let shown = -1, gear = -1; const turn = new Quaternion();
     const show = (i: number) => { if (i !== shown) { shown = i; levels.forEach((l, k) => l.holder.setEnabled(k === i)); } }; show(0);
     const vectoring = levels[0].nodes.has('Nozzle_Upper_L');
+    const doors = [levels[0].nodes.get('BayDoor_L'), levels[0].nodes.get('BayDoor_R')]; let open = -1;
     return {
       root, meshes: [...levels.flatMap((l) => l.holder.getChildMeshes()), ...(under?.meshes ?? [])], thrustAngle: 0,
       update(distance, m) {
@@ -175,6 +184,7 @@ export class JetLibrary {
         let i = levels.length - 1; while (i > 0 && distance < levels[i].beyond) i--; show(i); const l = levels[i];
         for (const p of l.moving) { p.at += (p.by(m) - p.at) * 0.22; const a = (p.at * Math.PI) / 360; turn.set(Math.sin(a), 0, 0, Math.cos(a)); p.rest.multiplyToRef(turn, (p.n.rotationQuaternion ??= new Quaternion())); }
         under?.update(m.gear, m.hook);
+        if (doors[0] && (m.bay ?? 0) !== open) { open = m.bay ?? 0; const a = open * 0.84; doors.forEach((d, k) => (d!.rotationQuaternion ??= new Quaternion()).set(0, 0, Math.sin(k ? -a : a), Math.cos(a))); }
         // Hold the clip wherever the simulation says the gear is.
         if (clip && m.gear !== gear) { if (gear < 0) { clip.start(false, 1, clip.from, clip.to); clip.pause(); } gear = m.gear; clip.goToFrame(clip.from + (clip.to - clip.from) * gear); }
       },
@@ -215,7 +225,7 @@ export class JetLibrary {
     }
     // Missiles on the wing rails
     const w = p.wing; for (const k of [1, -1]) for (const t of [0.5, 0.74]) {
-      const x = (w.x + (w.span - w.x) * t) * k, z = w.root[0] + (w.tip[0] - w.root[0]) * t - 0.2, y = w.y - 0.42, len = 3; if (id === 'raptor') continue;
+      const x = (w.x + (w.span - w.x) * t) * k, z = w.root[0] + (w.tip[0] - w.root[0]) * t - 0.2, y = w.y - 0.42, len = 3; if (id === 'raptor' || id === 'raider') continue;
       const m = CreateCylinder('missile', { height: len, diameter: 0.17, tessellation: 8 }, s); m.rotation.x = Math.PI / 2; m.position.set(x, y, z); metal.push(m);
       const n = CreateCylinder('nose', { height: 0.4, diameterTop: 0.02, diameterBottom: 0.17, tessellation: 8 }, s); n.rotation.x = Math.PI / 2; n.position.set(x, y, z + len / 2 + 0.2); dark.push(n);
       const py = CreateBox('pylon', { width: 0.08, height: 0.34, depth: 1.5 }, s); py.position.set(x, y + 0.24, z); main.push(py);

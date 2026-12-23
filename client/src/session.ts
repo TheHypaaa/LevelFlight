@@ -1,7 +1,7 @@
 /** Where the match comes from: a simulation in this tab, or a server. The rest of the game cannot tell. */
 import { Client, type Room } from '@colyseus/sdk';
 import {
-  DT, type FlightState, type GameEvent, Interpolator, type JetId, type JetSnap, MSG, type PlayerInput, Predictor, ROOM, type RosterEntry,
+  DT, type GameMode, type FlightState, type GameEvent, Interpolator, type JetId, type JetSnap, MSG, type PlayerInput, Predictor, ROOM, type RosterEntry,
   type SelfState, type Snapshot, type Terrain, World, add, blend, copyFlight, decodeSnapshot, encodeInputs, lerp3, newFlightState, slerp,
 } from '@levelflight/shared';
 
@@ -28,8 +28,8 @@ export class LocalSession implements Session {
   readonly online = false; readonly ping = null; readonly lost = null; readonly myId: number;
   roster: RosterEntry[]; paused = false;
   readonly world: World; private owed = 0; private prev: Snapshot; private cur: Snapshot; private events: GameEvent[] = [];
-  constructor(terrain: Terrain, name: string, jet: JetId, teamSize: number, training = false) {
-    this.world = new World(terrain, teamSize, (Math.random() * 2 ** 31) | 0, training); this.myId = this.world.addPlayer(name, jet, 0).id;
+  constructor(terrain: Terrain, name: string, jet: JetId, teamSize: number, training = false, mode: GameMode = 'dogfight') {
+    this.world = new World(terrain, teamSize, (Math.random() * 2 ** 31) | 0, training, mode); this.myId = this.world.addPlayer(name, jet, 0).id;
     this.roster = this.world.roster(); this.prev = this.cur = this.world.snapshot(); this.events = this.world.takeEvents();
   }
   update(dt: number, pilot: Pilot): Frame {
@@ -67,8 +67,8 @@ export class NetSession implements Session {
     room.onLeave((code: number) => { this.lost ??= code === 1000 ? 'You left the match.' : 'The connection to the server dropped.'; });
     this.pingTimer = window.setInterval(() => { if (!this.lost) room.send(MSG.ping, performance.now()); }, 1000);
   }
-  static async join(url: string, name: string, jet: JetId, code: string): Promise<NetSession> {
-    const client = new Client(url), options = { name, jet, teamSize: 5 };
+  static async join(url: string, name: string, jet: JetId, code: string, mode: GameMode): Promise<NetSession> {
+    const client = new Client(url), options = { name, jet, teamSize: 5, mode };
     const join = code ? client.joinById(code, options) : client.joinOrCreate(ROOM, options);
     const late = new Promise<never>((_, no) => { setTimeout(() => no(new Error('timeout')), 9000); });
     return new NetSession(await Promise.race([join, late]));

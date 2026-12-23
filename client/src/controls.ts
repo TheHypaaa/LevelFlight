@@ -1,12 +1,12 @@
 /** Mouse, keyboard, touch and gamepad, turned into stick input and a camera direction. */
 import {
-  type FlightState, JETS, type JetId, type JetSnap, MODE, type MissileType, NO_TARGET, type PlayerInput, type Quat, type Snapshot, type Team, type Vec3, add, angleBetween,
+  type FlightState, type GameMode, JETS, type JetId, type JetSnap, MODE, type MissileType, NO_TARGET, type PlayerInput, type Quat, type Snapshot, type Team, type Vec3, add, angleBetween,
   clamp, climbingAway, dist, dot, forward, len, lerp3, lookRotation, leadPoint, GUN, neutralPlayerInput, norm, qAxis, right, rotate, scale, steerToward, sub, takeoffInput, turnToward, unrotate, up, v3,
 } from '@levelflight/shared';
 import { type Action, BINDINGS, type Method } from './bindings.ts';
 import { COCKPIT_EYE, headTurn } from './view/cockpit.ts';
 
-export interface Settings { sensitivity: number; invert: boolean; volume: number; quality: 'low' | 'medium' | 'high'; name: string; jet: string; server: string; method: Method; autoLevel: boolean; aimHelp: boolean; trained: boolean; takeoff: 'manual' | 'automatic' }
+export interface Settings { sensitivity: number; invert: boolean; volume: number; quality: 'low' | 'medium' | 'high'; name: string; jet: string; server: string; mode: GameMode; method: Method; autoLevel: boolean; aimHelp: boolean; trained: boolean; takeoff: 'manual' | 'automatic' }
 /** What the on-screen controls are doing right now. */
 export interface TouchState { x: number; y: number; steering: boolean; throttle: number; burner: boolean; brake: boolean; held: Set<Action> }
 
@@ -118,14 +118,14 @@ export class Controls {
     if (p.has('gear')) this.gear = me.mode !== MODE.air || !this.gear; // Weight on the wheels locks the lever.
     if (p.has('hook')) this.hook = !this.hook;
     if (me.mode === MODE.tow || me.mode === MODE.catapult) { this.hook = false; if (this.automatic) this.autopilot = true; }
-    const enemies = snap.jets.filter((j) => j.alive && this.teamOf(j.id) !== team);
+    const run = snap.escort, enemies = snap.jets.filter((j) => j.alive && this.teamOf(j.id) !== team && !(j.id === run?.bomber && run.state !== 'flying'));
     const now = enemies.find((j) => j.id === this.target);
     if (p.has('target')) {
       const ranked = enemies.map((j) => ({ j, a: angleBetween(this.aim, sub(j.pos, me.pos)) + dist(j.pos, me.pos) / 14000 })).sort((a, b) => a.a - b.a);
       const next = ranked[0]?.j.id === this.target ? ranked[1] ?? ranked[0] : ranked[0]; if (next) this.target = next.j.id;
     } else if (!now) {
       let best = Infinity; this.target = NO_TARGET;
-      for (const j of enemies) { const c = dist(j.pos, me.pos) * (1 + angleBetween(this.aim, sub(j.pos, me.pos))); if (c < best) { best = c; this.target = j.id; } }
+      for (const j of enemies) { const c = dist(j.pos, me.pos) * (1 + angleBetween(this.aim, sub(j.pos, me.pos))) * (j.id === run?.bomber ? 0.3 : 1); if (c < best) { best = c; this.target = j.id; } }
     }
     this.lead = this.findLead(me, snap);
     // Thumbs are less exact than a mouse, so near the mark the circle is drawn onto it. A full push always wins.

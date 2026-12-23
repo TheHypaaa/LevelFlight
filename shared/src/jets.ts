@@ -1,5 +1,5 @@
 /** Per-jet tuning. Every number a designer would want to change lives here. */
-export type JetId = 'falcon' | 'eagle' | 'flanker' | 'raptor';
+export type JetId = 'falcon' | 'eagle' | 'flanker' | 'raptor' | 'raider';
 
 export interface JetSpec {
   id: JetId;
@@ -25,6 +25,10 @@ export interface JetSpec {
   flares: number;
   /** 0..1, how much harder the jet is to lock with radar missiles. */
   stealth: number;
+  /** Flown by the match itself along a fixed path, never by a pilot. */
+  bomber?: boolean;
+  /** Middles of the 8 m balls that gunfire can hit, in metres from the centre: x right, z forward. Without it there is one, at the centre. */
+  hitPoints?: [number, number][];
 }
 
 export const JETS: Record<JetId, JetSpec> = {
@@ -48,5 +52,11 @@ export const JETS: Record<JetId, JetSpec> = {
     stallSpeed: 66, maxG: 9.5, aoaMax: 30, dryThrust: 16, burnerThrust: 27, topSpeed: 440, inducedDrag: 124,
     rollRate: 240, health: 90, heatMissiles: 2, radarMissiles: 3, flares: 3, stealth: 0.55,
   },
+  raider: {
+    id: 'raider', name: 'B-21 Raider', role: 'Stealth bomber. Flies itself, and needs an escort.', bomber: true, hitPoints: [[0, 1], [7, 0], [-7, 0], [14, -3], [-14, -3], [19, -6], [-19, -6]],
+    stallSpeed: 60, maxG: 2, aoaMax: 12, dryThrust: 8, burnerThrust: 8, topSpeed: 280, inducedDrag: 100,
+    rollRate: 30, health: 420, heatMissiles: 0, radarMissiles: 0, flares: 5, stealth: 0.8,
+  },
 };
-export const JET_IDS = Object.keys(JETS) as JetId[];
+/** The jets a pilot can fly. */
+export const JET_IDS = (Object.keys(JETS) as JetId[]).filter((id) => !JETS[id].bomber);

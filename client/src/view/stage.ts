@@ -17,7 +17,7 @@ import type { InstancedMesh } from '@babylonjs/core/Meshes/instancedMesh';
 import { RenderingGroup } from '@babylonjs/core/Rendering/renderingGroup';
 import { DefaultRenderingPipeline } from '@babylonjs/core/PostProcesses/RenderPipeline/Pipelines/defaultRenderingPipeline';
 import { Scene } from '@babylonjs/core/scene';
-import { MODE, lookRotation, qInv, qMul, v3, type JetId, type JetSnap, type MissileSnap, type Quat, type Snapshot, type Team, type Terrain, type Vec3 } from '@levelflight/shared';
+import { MODE, type BombDrop, lerp3, lookRotation, qInv, qMul, v3, type JetId, type JetSnap, type MissileSnap, type Quat, type Snapshot, type Team, type Terrain, type Vec3 } from '@levelflight/shared';
 import { COCKPIT_EYE, Cockpit, type Flight } from './cockpit.ts';
 import { Effects } from './effects.ts';
 import { Environment, type Quality } from './environment.ts';
@@ -48,6 +48,7 @@ export class Stage {
   private shadow: ShadowGenerator | null = null; private pipeline: DefaultRenderingPipeline;
   private pace = { last: 0, frames: 0, total: 0, before: 0, steps: 0, done: false };
   private ring: Mesh | null = null;
+  private bombs: { mesh: InstancedMesh; drop: BombDrop; age: number; fall: number }[] = []; private bay = 0; private droppedAt = -99;
   time = 0;
 
   constructor(canvas: HTMLCanvasElement, terrain: Terrain, quality: QualityName, surfaces: Surfaces) {
@@ -98,7 +99,7 @@ export class Stage {
   placeJet(id: number, type: JetId, team: Team, pos: Vec3, rot: Quat, visible: boolean, engine = 0, gear = 0, dt = 0, hook = false): void {
     let v = this.jets.get(id);
     if (v && (v.type !== type || v.team !== team)) { this.dropJet(id); v = undefined; }
-    if (!v) { v = { type, team, model: this.library.create(type, team), last: null, motion: { pitch: 0, roll: 0, yaw: 0, engine: 0, gear: 0, hook: false }, seen: null, doomed: false }; this.jets.set(id, v); if (this.shadow) for (const m of v.model.meshes) this.shadow.addShadowCaster(m, false); }
+    if (!v) { v = { type, team, model: this.library.create(type, team), last: null, motion: { pitch: 0, roll: 0, yaw: 0, engine: 0, gear: 0, hook: false, bay: 0 }, seen: null, doomed: false }; this.jets.set(id, v); if (this.shadow) for (const m of v.model.meshes) this.shadow.addShadowCaster(m, false); }
     const { root } = v.model; root.setEnabled(visible); root.position.set(pos.x, pos.y, pos.z); root.rotationQuaternion!.set(rot.x, rot.y, rot.z, rot.w); if (!visible) { v.last = null; return; }
     if (v.last && dt > 0) { // Turn rates, from how far the jet rotated since the last frame.
       const d = qMul(qInv(v.last), rot), k = (d.w < 0 ? -2 : 2) / dt; v.motion.pitch = -d.x * k; v.motion.yaw = d.y * k; v.motion.roll = -d.z * k;
@@ -110,16 +111,18 @@ export class Stage {
   /** Draw the current state of the match. `flight` is set when looking out of the cockpit. */
   sync(snap: Snapshot, info: Map<number, { type: JetId; team: Team }>, hideId: number, dt: number, flight: Flight | null = null): void {
     const seen = new Set<number>(); this.cockpit.show(!!flight);
+    // The bomber opens its bay a few seconds before the drop and shuts it afterwards.
+    const run = snap.escort, want = run && ((run.state === 'flying' && snap.timeLeft < 5) || (run.state === 'struck' && this.time - this.droppedAt < 3.5)) ? 1 : 0; this.bay += Math.max(-dt / 1.6, Math.min(dt / 1.6, want - this.bay));
     for (const j of snap.jets) {
       if (this.wrecks.has(j.id)) { if (!j.alive) { seen.add(j.id); continue; } this.wrecks.stop(j.id); }
       if (!j.alive && this.fell(j.id)) { seen.add(j.id); continue; }
       const i = info.get(j.id); if (!i) continue; seen.add(j.id);
       this.placeJet(j.id, i.type, i.team, j.pos, j.rot, j.alive && j.id !== hideId, j.engine, j.gear, dt, j.hook);
-      const v = this.jets.get(j.id)!; if (j.alive) v.seen = j; const inside = j.id === flight?.me.id; if (inside) { v.model.root.setEnabled(false); this.cockpit.update(this.camera.position, j.rot, flight!, v.motion, this.library); }
+      const v = this.jets.get(j.id)!; v.motion.bay = j.id === run?.bomber ? this.bay : 0; if (j.alive) v.seen = j; const inside = j.id === flight?.me.id; if (inside) { v.model.root.setEnabled(false); this.cockpit.update(this.camera.position, j.rot, flight!, v.motion, this.library); }
       if (j.alive && j.id !== hideId) this.effects.jet(j, inside ? [] : this.library.engines(i.type), SHAPES[i.type].wing.span, dt, this.time, v.model.thrustAngle);
     }
     for (const id of [...this.jets.keys()]) if (!seen.has(id) && !this.wrecks.has(id) && !this.fell(id)) this.dropJet(id);
-    this.wrecks.update(dt);
+    this.wrecks.update(dt); this.moveBombs(dt);
     this.deck.update(snap.jets, dt, this.camera.position, this.effects);
     const live = new Set<number>();
     for (const m of snap.missiles) { live.add(m.id); this.placeMissile(m); }
@@ -136,8 +139,19 @@ export class Stage {
     let n = this.missiles.get(m.id); if (!n) { n = this.missileMaster.createInstance('missile'); n.isPickable = false; this.missiles.set(m.id, n); }
     n.position.set(m.pos.x, m.pos.y, m.pos.z); n.lookAt(new Vector3(m.pos.x + m.dir.x, m.pos.y + m.dir.y, m.pos.z + m.dir.z));
   }
+  /** Bombs on their way down. The match says where and when they go off. */
+  dropBombs(drops: BombDrop[], fall: number): void {
+    this.droppedAt = this.time; for (const drop of drops) { const mesh = this.missileMaster.createInstance('bomb'); mesh.isPickable = false; mesh.scaling.set(2.1, 2.1, 1.1); mesh.setEnabled(false); this.bombs.push({ mesh, drop, age: -drop.wait, fall }); }
+  }
+  private moveBombs(dt: number): void {
+    for (const b of this.bombs) {
+      b.age += dt; if (b.age < 0) continue; const at = (t: number) => { const p = lerp3(b.drop.from, b.drop.to, t); p.y = b.drop.from.y + (b.drop.to.y - b.drop.from.y) * t * t; return p; }; // Forward speed stays, the fall gets faster
+      const t = b.age / b.fall, p = at(t), n = at(t + 0.02); b.mesh.setEnabled(t < 1); b.mesh.position.set(p.x, p.y, p.z); b.mesh.lookAt(new Vector3(n.x, n.y, n.z));
+    }
+    if (this.bombs.some((b) => b.age >= b.fall)) this.bombs = this.bombs.filter((b) => { if (b.age >= b.fall) b.mesh.dispose(); return b.age < b.fall; });
+  }
   jetIds(): number[] { return [...this.jets.keys()]; }
-  clearJets(): void { this.placeRing(null); this.wrecks.clear(); this.cockpit.show(false); for (const id of this.jetIds()) this.dropJet(id); for (const n of this.missiles.values()) n.dispose(); this.missiles.clear(); this.effects.clear(); }
+  clearJets(): void { this.placeRing(null); this.wrecks.clear(); this.cockpit.show(false); for (const id of this.jetIds()) this.dropJet(id); for (const n of this.missiles.values()) n.dispose(); this.missiles.clear(); for (const b of this.bombs) b.mesh.dispose(); this.bombs = []; this.bay = 0; this.effects.clear(); }
 
   /**
    * Draw one of everything that can turn up in a fight, far out over the sea. The browser prepares each
@@ -146,7 +160,7 @@ export class Stage {
   async warmUp(): Promise<void> {
     const c = this.camera, at = v3(0, 4000, -9000), face = lookRotation(v3(0, 0, 1)), types = Object.keys(SHAPES) as JetId[]; let id = 200;
     c.position.set(at.x, at.y, at.z); c.rotationQuaternion!.set(0, 0, 0, 1);
-    for (const z of [40, 160, 480]) types.forEach((t, i) => { if (z === 40 || MODEL_FILES[t]?.far) for (const team of (z === 40 ? [0, 1] : [0]) as Team[]) this.placeJet(id++, t, team, v3((i * 2 + team - 3.5) * z * 0.12, at.y, at.z + z), face, true, 2, 1, 0, true); });
+    for (const z of [40, 160, 480]) types.forEach((t, i) => { if (z === 40 || MODEL_FILES[t]?.far) for (const team of (z === 40 ? [0, 1] : [0]) as Team[]) this.placeJet(id++, t, team, v3((i * 2 + team - types.length + 0.5) * z * 0.12, at.y, at.z + z), face, true, 2, 1, 0, true); });
     this.placeMissile({ id: 1, type: 0, owner: 0, target: 0, pos: v3(0, at.y + 3, at.z + 30), dir: v3(0, 0, 1) }); this.placeRing(v3(0, at.y, at.z + 300), v3(0, 0, 1), 40);
     this.wrecks.start(200, { id: 200, alive: false, pos: v3(0, at.y, at.z + 40), vel: v3(0, 0, 1), rot: face, engine: 0, g: 1, health: 0, firing: false, protected: false, mode: MODE.air, gear: 0, hook: false, wire: 0 }, this.jets.get(200)!.model.root);
     this.effects.boom('missile', v3(0, at.y, at.z + 120), at); this.wrecks.update(0.03);
