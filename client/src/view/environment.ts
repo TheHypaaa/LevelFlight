@@ -23,7 +23,8 @@ import { AIR, AIR_GLSL, AIR_UNIFORMS, LOOKS, type Rgb, light, mixLook, setSky } 
 import { plantForest } from './forest.ts';
 import { Ocean } from './ocean.ts';
 import { Rain } from './rain.ts';
-import { groundMaterial } from './terrainMaterial.ts';
+import { groundMaterial, plainLand } from './terrainMaterial.ts';
+import { StandIn } from './standin.ts';
 import { type Surfaces, groundArray } from './textures.ts';
 
 ShaderStore.ShadersStore.skyVertexShader = `
@@ -105,7 +106,7 @@ export class Environment {
     if (LAMPS[sky]) this.lamps = new Lamps(scene, LAMPS[sky]);
   }
 
-  private terrain: Terrain; private lit = '';
+  private terrain: Terrain; private lit = ''; private standIn!: StandIn;
   private buildLand(scene: Scene, terrain: Terrain, q: Quality, surfaces: Surfaces): void {
     const h = terrain.heights, N = GRID, normals = new Float32Array(N * N * 3);
     const H = (i: number, j: number) => h[clamp(j, 0, N - 1) * N + clamp(i, 0, N - 1)];
@@ -129,7 +130,7 @@ export class Environment {
     const mat = groundMaterial(scene, { colour: groundArray(scene, surfaces.colour, surfaces.size), normal: groundArray(scene, surfaces.normal, surfaces.size), shape: map(shape, N), light: map(shade, W), desert });
     const half = new Uint16Array(N * N); for (let o = 0; o < N * N; o++) half[o] = ToHalfFloat(h[o]);
     const heights = RawTexture.CreateRTexture(half, N, N, scene, false, false, Texture.BILINEAR_SAMPLINGMODE, Constants.TEXTURETYPE_HALF_FLOAT); heights.wrapU = heights.wrapV = Texture.CLAMP_ADDRESSMODE;
-    this.ocean = new Ocean(scene, heights, map(this.paintMap(terrain, normals, light), 1024), q.mirror);
+    const picture = map(this.paintMap(terrain, normals, light), 1024); this.ocean = new Ocean(scene, heights, picture, q.mirror); const ground: Mesh[] = [];
     if (q.trees && !desert) plantForest(scene, terrain, q.trees, wood, (x, z) => light.sun[clamp(Math.round((z / HALF + 1) / 2 * (W - 1)), 0, W - 1) * W + clamp(Math.round((x / HALF + 1) / 2 * (W - 1)), 0, W - 1)]);
 
     // Chunks with four levels of detail. Skirts hide the seams between levels.
@@ -152,10 +153,11 @@ export class Environment {
         for (let k = 0; k < E; k++) { const a = edge[k][1] * w + edge[k][0], b = edge[(k + 1) % E][1] * w + edge[(k + 1) % E][0], c = base + k, d = base + ((k + 1) % E); idx.push(a, c, b, b, c, d); }
         const m = new Mesh(`ground${ci}_${cj}_${step}`, scene), vd = new VertexData();
         vd.positions = pos; vd.normals = nor; vd.uvs = uv; vd.indices = idx; vd.applyToMesh(m);
-        m.material = mat; m.isPickable = false; m.applyFog = false; m.freezeWorldMatrix(); m.doNotSyncBoundingInfo = true; return m;
+        m.isPickable = false; m.applyFog = false; m.freezeWorldMatrix(); m.doNotSyncBoundingInfo = true; ground.push(m); return m;
       };
       const m = build(1); m.addLODLevel(1900 * q.land, build(2)); m.addLODLevel(4200 * q.land, build(4)); m.addLODLevel(8000 * q.land, build(8));
     }
+    this.standIn = new StandIn(mat, plainLand(scene, picture), ground);
   }
 
   /** Sun shadows and a soft occlusion term, marched over the height grid once at start-up. */
@@ -217,7 +219,7 @@ export class Environment {
   }
 
   update(dt: number, eye: Vector3): void {
-    this.time += dt; this.air(dt, eye); this.sky.setEnabled(!this.clouds.covers(eye.y)); light(this.skyMat); this.skyMat.setFloat('time', this.time);
+    this.time += dt; this.air(dt, eye); this.standIn.update(eye); this.sky.setEnabled(!this.clouds.covers(eye.y)); light(this.skyMat); this.skyMat.setFloat('time', this.time);
     this.ocean.update(dt, eye); this.clouds.update(dt, eye); this.lamps?.update();
     const deck = this.weather.deck; if (this.rain && deck) this.rain.update(dt, eye, smoothstep(deck[0] + 60, deck[0] - 350, eye.y));
   }
