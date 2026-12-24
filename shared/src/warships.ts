@@ -38,7 +38,7 @@ export const SHIP_DEFENCE = {
     intercept: 0.1,
   },
   /** Rises from its hatch, tips over toward the target and chases it. Flares and hard turns beat it. */
-  missile: { name: 'Ship missile', short: 'SAM', lockCone: 180, lockRange: 3800, lockTime: 2.5, maxSpeed: 780, accel: 330, burnTime: 4, life: 9, turnRate: 0.55, damage: 36, fuse: 15, flareChance: 0.75, reload: 16, shipDamage: 0, boost: 1.1 } satisfies MissileSpec,
+  missile: { key: 'radar', class: 'missile', targets: ['air'], groundDamage: 0, blast: 0, boom: 'missile', name: 'Ship missile', short: 'SAM', code: 'SAM', lockCone: 180, lockRange: 3800, lockTime: 2.5, maxSpeed: 780, accel: 330, burnTime: 4, life: 9, turnRate: 0.55, damage: 36, fuse: 15, flareChance: 0.75, reload: 16, shipDamage: 0, boost: 1.1 } satisfies MissileSpec,
   /** Nearer than this the guns take over. */
   missileMin: 700,
   /** Metres from the carrier inside which destroyers fire at jets. */

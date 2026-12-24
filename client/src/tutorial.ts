@@ -106,7 +106,7 @@ export class Tutorial {
     if (this.downed) { this.drone = null; return 1; }
     if (!this.drone?.alive || dist(this.drone.flight.pos, this.me.flight.pos) > Math.max(5200, range * 1.6)) { this.target(range, speed, health); return 0; }
     if (weapon < 0) return 0.9 * (1 - this.drone.health / health);
-    if (this.me.ammo[weapon as 0 | 1] === 0 && !this.world.missiles.some((m) => m.owner === this.me.id)) this.world.refill(this.me);
+    if (this.me.ammo[weapon] === 0 && !this.world.missiles.some((m) => m.owner === this.me.id)) this.world.refill(this.me);
     return this.me.lockTarget === this.drone.id ? this.me.lock * 0.7 : 0;
   }
 
