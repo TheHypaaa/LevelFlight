@@ -1,12 +1,15 @@
 /** Points: what earns them and what they buy. Points are only ever earned by flying. */
 import { JETS, JET_IDS, type JetId } from './jets.ts';
+import { type Loadout, type StoreId, defaultLoadout, stationsOf } from './loadouts.ts';
 import type { Team } from './map.ts';
 import { SHIPS, SHIP_ID } from './ships.ts';
 import { UPGRADE_IDS, UPGRADE_LEVELS, type Fit, type UpgradeId, type Upgrades } from './upgrades.ts';
 import type { GameEvent, RosterEntry } from './world.ts';
 
 export const AWARDS = {
-  kill: 100, assist: 40, bomber: 300, destroyer: 150, carrier: 250,
+  kill: 100, assist: 40, bomber: 300,
+  /** For everyone, when their bomber gets through or the enemy's does not. */
+  round: 100, destroyer: 150, carrier: 250,
   /** For each point of damage to a ship. */
   shipDamage: 0.25,
   /** For each carrier landing, up to `trapLimit` a match. */
@@ -42,8 +45,13 @@ export const PAINT_IDS = Object.keys(PAINTS) as PaintId[];
 /** Price of each upgrade level, for one jet. */
 export const UPGRADE_PRICES = [300, 600, 1200];
 
-/** Extra weapons that have to be bought, by weapon id. A weapon that is not listed here is free. */
-export const WEAPON_PRICES: Record<string, number> = {};
+/**
+ * Weapons to unlock, once for every jet. Heat seekers and radar missiles are free. So is anything a jet carries by default in
+ * the mode being played: unlocking a weapon lets a pilot hang it wherever it fits, in every mode.
+ */
+export const WEAPON_PRICES = { rockets: 500, flares: 500, bomb: 800, agm: 800, antiship: 1000 } satisfies Partial<Record<StoreId, number>>;
+export type WeaponUnlock = keyof typeof WEAPON_PRICES;
+export const WEAPON_UNLOCKS = Object.keys(WEAPON_PRICES) as WeaponUnlock[];
 
 export interface Award { label: string; points: number }
 
@@ -80,6 +88,7 @@ export class Tally {
         const s = SHIPS.find((o) => o.id === e.id); if (e.by !== me || !s || s.team === team) return [];
         return s.kind === 'carrier' ? this.give('Carrier sunk', AWARDS.carrier) : this.give('Destroyers sunk', AWARDS.destroyer);
       }
+      case 'roundOver': return e.team === team ? (e.struck ? this.give('Bomber escorted', AWARDS.round) : []) : e.struck ? [] : this.give('Bomber stopped', AWARDS.round);
       case 'trap': return e.id === me && this.traps++ < AWARDS.trapLimit ? this.give('Carrier landings', AWARDS.trap) : [];
     }
     return [];
@@ -121,12 +130,18 @@ export function cleanProfile(v: unknown): Profile {
 export const fitOf = (p: Profile, jet: JetId): Fit => ({ paint: p.worn[jet] ?? '', upgrades: { ...p.upgrades[jet] } });
 /** Price of the next level, or null when there is none left. */
 export const upgradePrice = (p: Profile, jet: JetId, id: UpgradeId): number | null => UPGRADE_PRICES[p.upgrades[jet]?.[id] ?? 0] ?? null;
-export const ownsWeapon = (p: Profile, id: string): boolean => !WEAPON_PRICES[id] || p.weapons.includes(id);
+export const ownsWeapon = (p: Profile, id: StoreId): boolean => !Object.hasOwn(WEAPON_PRICES, id) || p.weapons.includes(id);
+/** Null when a jet may carry this store in this mode, or a short text on what it takes. */
+export const weaponLock = (p: Profile, jet: JetId, id: StoreId, mode: string): string | null => (ownsWeapon(p, id) || defaultLoadout(jet, mode).includes(id) ? null : `${WEAPON_PRICES[id as WeaponUnlock]} points`);
+/** The loadout, or the usual one for the mode if any of it is still locked. */
+export const allowedLoadout = (p: Profile, jet: JetId, mode: string, l: Loadout): Loadout => (l.every((id) => !weaponLock(p, jet, id, mode)) ? l : defaultLoadout(jet, mode));
+/** Whether a jet has somewhere to hang it. */
+export const canCarry = (jet: JetId, id: StoreId): boolean => stationsOf(jet).some((s) => (s.fits[id] ?? 0) > 0);
 
 const pay = (p: Profile, price: number): boolean => { if (p.points < price) return false; p.points -= price; return true; };
 /** Each of these returns whether it was bought. */
 export const buyPaint = (p: Profile, id: PaintId): boolean => { if (p.paints.includes(id) || !pay(p, PAINTS[id].price)) return false; p.paints.push(id); return true; };
-export const buyWeapon = (p: Profile, id: string): boolean => { if (ownsWeapon(p, id) || !pay(p, WEAPON_PRICES[id])) return false; p.weapons.push(id); return true; };
+export const buyWeapon = (p: Profile, id: WeaponUnlock): boolean => { if (ownsWeapon(p, id) || !pay(p, WEAPON_PRICES[id])) return false; p.weapons.push(id); return true; };
 export const buyUpgrade = (p: Profile, jet: JetId, id: UpgradeId): boolean => {
   const price = upgradePrice(p, jet, id); if (price === null || !pay(p, price)) return false; const u = (p.upgrades[jet] ??= {}); u[id] = (u[id] ?? 0) + 1; return true;
 };

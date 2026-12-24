@@ -2,7 +2,6 @@
 import { GUN, MISSILES } from './combat.ts';
 import { bomberPath } from './escort.ts';
 import { DT, MODE, climbingAway, leadPoint, steerToward, takeoffInput } from './flight.ts';
-import { JETS } from './jets.ts';
 import { DEG, type Vec3, add, angleBetween, clamp, dist, forward, len, norm, scale, sub, v3 } from './math.ts';
 import { SHIP_ID } from './ships.ts';
 import { HALF } from './terrain.ts';
@@ -40,7 +39,7 @@ export function botThink(w: World, j: Jet, random: () => number): void {
   const m = j.bot!, s = j.flight, inp = j.input, pos = s.pos, speed = len(s.vel);
   inp.missile = false; inp.flare = false; inp.gun = false; inp.brake = false;
   if (s.mode !== MODE.air) m.departing = true; else if (climbingAway(s)) m.departing = false;
-  if (m.departing) { Object.assign(inp, takeoffInput(s, JETS[j.type])); return; }
+  if (m.departing) { Object.assign(inp, takeoffInput(s, j.spec)); return; }
   inp.gear = inp.hook = inp.launch = false;
 
   m.rethink -= DT; m.fireWait -= DT;

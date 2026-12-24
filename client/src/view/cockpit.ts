@@ -12,7 +12,7 @@ import { Dials, SHEET } from './dials.ts';
 import type { JetLibrary, JetModel, Motion } from './jets.ts';
 import { nozzleAngle } from './swivel.ts';
 import {
-  HALF, JETS, type JetId, type JetSnap, MISSILES, type MissileType, type Quat, type RosterEntry, type SelfState, type Snapshot, type Vec3, WORLD_POINTS,
+  HALF, JETS, type JetId, type JetSnap, MISSILES, type MissileType, type Quat, WEAPONS, loadoutStats, preset, type RosterEntry, type SelfState, type Snapshot, type Vec3, WORLD_POINTS,
   clamp, dist, forward, len, qAxis, qMul, right, rotate, scale, sub, unrotate, up, v3,
 } from '@levelflight/shared';
 
@@ -159,7 +159,7 @@ export class Cockpit {
   private attack = (c: Pen, f: Flight, w: number, h: number): void => {
     this.clear(c, w, h, 'ATTACK'); const me = f.me, spec = MISSILES[f.weapon], reach = spec.lockRange * 1.5, x0 = 24, y0 = 58, W = w - 48, H = 282;
     c.strokeStyle = DIM; c.lineWidth = 2; c.strokeRect(x0, y0, W, H); for (let i = 1; i < 4; i++) { this.path(c, [[x0 + (W * i) / 4, y0], [x0 + (W * i) / 4, y0 + H]], '#20307a'); this.path(c, [[x0, y0 + (H * i) / 4], [x0 + W, y0 + (H * i) / 4]], '#20307a'); }
-    const lockY = y0 + H * (1 - spec.lockRange / reach); this.path(c, [[x0, lockY], [x0 + W, lockY]], AMBER, 2); this.text(c, spec.short.toUpperCase(), w - 12, 28, 38, AMBER, 'right');
+    const lockY = y0 + H * (1 - spec.lockRange / reach); this.path(c, [[x0, lockY], [x0 + W, lockY]], AMBER, 2); this.text(c, spec.code, w - 12, 28, 38, AMBER, 'right');
     for (const { j, foe } of this.others(f)) {
       const d = unrotate(me.rot, sub(j.pos, me.pos)), az = Math.atan2(d.x, d.z), r = len(d); if (Math.abs(az) > 1.05 || r > reach) continue;
       const x = x0 + W * (0.5 + az / 2.1), y = y0 + H * (1 - r / reach); this.contact(c, x, y, this.heading(j.rot) - this.heading(me.rot), foe, f.self.lockTarget === j.id && f.self.lock >= 1); if (j.id === f.target) this.ring(c, x, y, 29, AMBER, 5);
@@ -185,13 +185,14 @@ export class Cockpit {
 
   /** Between the knees: the jet from above with what is left in each bay. */
   private stores = (c: Pen, f: Flight, w: number, h: number): void => {
-    this.clear(c, w, h, ''); const type = f.roster.get(f.me.id)?.type ?? 'raptor', spec = JETS[type], cx = w / 2, own = type === 'lightning', s = own ? 26.5 : 22.5, y = (z: number) => 44 + z * s;
+    this.clear(c, w, h, ''); const type = f.roster.get(f.me.id)?.type ?? 'raptor', cx = w / 2, own = type === 'lightning', s = own ? 26.5 : 22.5, y = (z: number) => 44 + z * s;
     const half: [number, number][] = own ? [[0, 0], [0.9, 3.5], [1.45, 4.4], [1.7, 6.8], [5.33, 9.2], [5.33, 10.8], [1.7, 11.6], [1.4, 12.4], [3.33, 13.7], [3.33, 15.2], [1.9, 15.6], [1.4, 14.5], [0.5, 14.4], [0, 14.5]] : type === 'felon' ? [[0, 0], [0.7, 2.3], [1, 4.6], [1.05, 5.7], [2.08, 7.4], [2.45, 8.4], [7.05, 13.9], [7.05, 14.5], [2.6, 15.8], [5.1, 18.8], [5.1, 19.4], [2.6, 19.8], [2.1, 18.8], [0.6, 18.4], [0, 20.1]] : [[0, 0], [1, 2.6], [1.1, 4.6], [2.05, 7], [2.2, 8.3], [6.78, 13.4], [6.78, 14.4], [2.6, 14.9], [4.4, 17], [4.4, 17.6], [2.6, 18.9], [1.9, 18], [1.6, 17.6], [0, 17.8]];
     this.path(c, [...half.map(([a, b]): [number, number] => [cx + a * s, y(b)]), ...half.slice().reverse().map(([a, b]): [number, number] => [cx - a * s, y(b)])], '#7f969c', 3);
     const missile = (x: number, z: number, l: number, full: boolean, sel: boolean) => { const col = full ? (sel ? AMBER : GREEN) : '#24423a', X = cx + x * s; this.path(c, [[X, y(z)], [X + 5, y(z + 0.5)], [X + 5, y(z + l)], [X - 5, y(z + l)], [X - 5, y(z + 0.5)]], col, 2.5, full); if (!full) this.path(c, [[X - 6, y(z + l / 2) - 6], [X + 6, y(z + l / 2) + 6]], '#5a2a26', 3); };
-    for (let i = 0; i < spec.heatMissiles; i++) missile((i % 2 ? 1 : -1) * (1.55 + (i >> 1) * 0.5), 8, 2.9, i < f.self.ammo[0], f.weapon === 0);
-    for (let i = 0; i < spec.radarMissiles; i++) missile((i - (spec.radarMissiles - 1) / 2) * 0.72, 7.4, 3.6, i < f.self.ammo[1], f.weapon === 1);
-    this.text(c, 'HEAT', 12, 30, 38, f.weapon === 0 ? AMBER : GREEN); this.text(c, String(f.self.ammo[0]), 12, 78, 50, f.weapon === 0 ? AMBER : GREEN); this.text(c, 'RADAR', w - 12, 30, 38, f.weapon === 1 ? AMBER : GREEN, 'right'); this.text(c, String(f.self.ammo[1]), w - 12, 78, 50, f.weapon === 1 ? AMBER : GREEN, 'right');
+    // Everything it took off with, side by side under the wings. What is used up is dimmed.
+    const { caps } = loadoutStats(type, f.roster.get(f.me.id)?.loadout ?? preset(type, 'air')), carried = WEAPONS.filter((k) => caps[k] > 0), all = carried.flatMap((k) => Array.from({ length: caps[k] }, (_, i) => ({ k, full: i < f.self.ammo[k] })));
+    all.forEach((o, i) => { const x = (i % 2 ? -1 : 1) * (0.45 + (i >> 1) * 0.78); missile(x, 7.4 + Math.abs(x) * 0.75, MISSILES[o.k].class === 'rocket' ? 1.7 : o.k > 1 ? 3.6 : 2.9, o.full, f.weapon === o.k); });
+    carried.forEach((k, i) => { const right = i % 2, x = right ? w - 12 : 12, y0 = 28 + (i >> 1) * 88, col = f.weapon === k ? AMBER : GREEN; this.text(c, MISSILES[k].code, x, y0, 36, col, right ? 'right' : 'left'); this.text(c, String(f.self.ammo[k]), x, y0 + 44, 46, col, right ? 'right' : 'left'); });
     this.text(c, 'GUN', 12, 440, 34, f.self.jammed ? RED : GREEN); this.text(c, f.self.jammed ? 'HOT' : String(Math.round((1 - f.self.gunHeat) * 100)), 12, 482, 42, f.self.jammed ? RED : GREEN); this.text(c, 'FLR', w - 12, 440, 34, GREEN, 'right'); this.text(c, String(f.self.flares), w - 12, 482, 42, GREEN, 'right');
   };
 
@@ -231,7 +232,8 @@ export class Cockpit {
   /** F-16, beside the control panel: weapons and flares in green letters. */
   private data = (c: Pen, f: Flight, w: number, h: number): void => {
     c.fillStyle = BACK; c.fillRect(0, 0, w, h); const line = (y: number, a: string, b: string, col = GREEN) => { this.text(c, a, 14, y, 46, col); this.text(c, b, w - 14, y, 46, col, 'right'); };
-    line(38, `${f.weapon === 0 ? '>' : ' '}HEAT ${f.self.ammo[0]}`, `${f.weapon === 1 ? '>' : ' '}RDR ${f.self.ammo[1]}`); line(100, ` GUN ${f.self.jammed ? 'HOT' : Math.round((1 - f.self.gunHeat) * 100)}`, `FLR ${f.self.flares}`, f.self.jammed ? RED : GREEN); line(162, ' HULL', `${Math.ceil(f.me.health * 100)}%`, f.me.health < 0.35 ? RED : GREEN);
+    const caps = loadoutStats(f.roster.get(f.me.id)?.type ?? this.type, f.roster.get(f.me.id)?.loadout ?? preset(this.type, 'air')).caps, arms = WEAPONS.filter((k) => caps[k] > 0), other = arms[(arms.indexOf(f.weapon) + 1) % Math.max(1, arms.length)];
+    line(38, arms.length ? `>${MISSILES[f.weapon].code} ${f.self.ammo[f.weapon]}` : ' EMPTY', arms.length > 1 ? `${MISSILES[other].code} ${f.self.ammo[other]}` : ''); line(100, ` GUN ${f.self.jammed ? 'HOT' : Math.round((1 - f.self.gunHeat) * 100)}`, `FLR ${f.self.flares}`, f.self.jammed ? RED : GREEN); line(162, ' HULL', `${Math.ceil(f.me.health * 100)}%`, f.me.health < 0.35 ? RED : GREEN);
   };
 
   /** Where a direction seen from the eye crosses the combiner glass, in texture pixels. */
@@ -252,7 +254,7 @@ export class Cockpit {
     const path = speed > 20 ? at(me.vel) : null; if (path) { this.ring(c, path[0], path[1], 16, G, 5); this.path(c, [[path[0] - 40, path[1]], [path[0] - 16, path[1]]], G, 5); this.path(c, [[path[0] + 16, path[1]], [path[0] + 40, path[1]]], G, 5); this.path(c, [[path[0], path[1] - 32], [path[0], path[1] - 16]], G, 5); }
     const t = f.snap.jets.find((j) => j.id === f.target && j.alive), box = t ? at(sub(t.pos, me.pos)) : null; if (box) { const s = 36; c.strokeStyle = G; c.lineWidth = 5; c.strokeRect(box[0] - s, box[1] - s, s * 2, s * 2); if (f.self.lockTarget === f.target && f.self.lock >= 1) this.path(c, [[box[0], box[1] - s * 1.5], [box[0] + s * 1.5, box[1]], [box[0], box[1] + s * 1.5], [box[0] - s * 1.5, box[1]], [box[0], box[1] - s * 1.5]], G, 5); }
     // Speed and height near the top corners, clear of the target; heading along the bottom.
-    this.text(c, String(Math.round(speed * 3.6)), 14, 60, 62, G); this.text(c, String(Math.round(me.pos.y)), w - 14, 60, 62, G, 'right'); this.text(c, `${me.g.toFixed(1)}G`, 14, 116, 40, G); this.text(c, `${MISSILES[f.weapon].short.toUpperCase()} ${f.self.ammo[f.weapon]}`, w - 14, 116, 40, G, 'right');
+    this.text(c, String(Math.round(speed * 3.6)), 14, 60, 62, G); this.text(c, String(Math.round(me.pos.y)), w - 14, 60, 62, G, 'right'); this.text(c, `${me.g.toFixed(1)}G`, 14, 116, 40, G); this.text(c, `${MISSILES[f.weapon].code} ${f.self.ammo[f.weapon]}`, w - 14, 116, 40, G, 'right');
     const hy = h - 78, step = w / 26; for (let i = -14; i <= 14; i++) { const deg = Math.round(head / D) + i; if (deg % 5) continue; const x = w / 2 + (deg - head / D) * step; if (x < 40 || x > w - 40) continue; this.path(c, [[x, hy], [x, hy - (deg % 10 ? 12 : 22)]], G, 5); if (!(deg % 10)) this.text(c, String((((deg % 360) + 360) % 360) / 10).padStart(2, '0'), x, hy + 30, 40, G, 'center'); }
     this.path(c, [[w / 2, hy - 28], [w / 2 - 12, hy - 46], [w / 2 + 12, hy - 46], [w / 2, hy - 28]], G, 5);
   };

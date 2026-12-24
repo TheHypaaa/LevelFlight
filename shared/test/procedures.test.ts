@@ -66,7 +66,7 @@ describe('landing', () => {
     let why; for (let i = 0; i < 120 && j.alive; i++) { f.vel.y = -16; w.step(); } why = w.takeEvents().find((e) => e.t === 'kill'); expect(why).toMatchObject({ why: 'sink' });
   });
   it('repairs a parked jet much faster than a passing one', () => {
-    const { w, j } = alone(); start(j, 5); j.input.throttle = 0; j.health = 10; j.ammo = [0, 0]; for (let i = 0; i < 3 / DT; i++) w.step(); expect(j.health).toBe(JETS.raptor.health); expect(j.ammo).toEqual([2, 3]);
+    const { w, j } = alone(); start(j, 5); j.input.throttle = 0; j.health = 10; j.ammo = j.caps.map(() => 0); for (let i = 0; i < 3 / DT; i++) w.step(); expect(j.health).toBe(JETS.raptor.health); expect(j.ammo).toEqual(j.caps);
   });
 });
 

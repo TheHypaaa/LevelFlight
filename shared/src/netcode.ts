@@ -1,6 +1,6 @@
 /** Browser-side netcode: predicts your own jet, and smooths everyone else's. */
 import { DT, copyFlight, newFlightState, stepFlight } from './flight.ts';
-import { fittedSpec } from './upgrades.ts';
+import { JETS, type JetSpec } from './jets.ts';
 import { type Vec3, clamp, dist, lerp, lerp3, norm, slerp, v3 } from './math.ts';
 import { SNAPSHOT_EVERY, quantizeInput } from './protocol.ts';
 import type { MissileSnap, PlayerInput, SelfState, Snapshot } from './world.ts';
@@ -10,8 +10,8 @@ export class Predictor {
   private pending: { seq: number; input: PlayerInput }[] = [];
   private seq = 0;
   private alive = false;
-  /** The jet being flown, with its upgrades. */
-  spec = fittedSpec('falcon');
+  /** The jet as it was loaded for this flight. */
+  spec: JetSpec = JETS.falcon;
   /** Leftover difference after a correction. Faded out instead of snapping. */
   offset: Vec3 = v3();
   /** Size of the last correction in metres, for the network readout. */

@@ -1,14 +1,14 @@
 /** The hangar: spend points on paint schemes and upgrades. The jet on deck shows what is picked, bought or not. */
-import { AWARDS, JETS, JET_IDS, type JetId, PAINTS, PAINT_IDS, type PaintId, UPGRADES, UPGRADE_IDS, UPGRADE_LEVELS, buyPaint, buyUpgrade, upgradePrice } from '@levelflight/shared';
+import { AWARDS, JETS, JET_IDS, type JetId, PAINTS, PAINT_IDS, type PaintId, UPGRADES, UPGRADE_IDS, UPGRADE_LEVELS, STORES, WEAPON_PRICES, WEAPON_UNLOCKS, buyPaint, buyUpgrade, buyWeapon, canCarry, ownsWeapon, upgradePrice } from '@levelflight/shared';
 import type { Settings } from './controls.ts';
 import type { ProfileStore } from './profile.ts';
 import { type Ui, el } from './ui.ts';
 import { SCHEMES } from './view/paint.ts';
 
 export const points = (n: number): string => `${n.toLocaleString('en-US')} ${n === 1 ? 'point' : 'points'}`;
-const TABS = { paint: 'Paint', upgrades: 'Upgrades' };
+const TABS = { paint: 'Paint', weapons: 'Weapons', upgrades: 'Upgrades' };
 const EARN: [string, string][] = [
-  ['Kill', `${AWARDS.kill}`], ['Assist', `${AWARDS.assist}`], ['B-21 shot down', `${AWARDS.bomber}`], ['Destroyer sunk', `${AWARDS.destroyer}`], ['Carrier sunk', `${AWARDS.carrier}`], ['Ship damage', `1 for every ${1 / AWARDS.shipDamage}`],
+  ['Kill', `${AWARDS.kill}`], ['Assist', `${AWARDS.assist}`], ['B-21 shot down', `${AWARDS.bomber}`], ['B-21 escorted or stopped', `${AWARDS.round}`], ['Destroyer sunk', `${AWARDS.destroyer}`], ['Carrier sunk', `${AWARDS.carrier}`], ['Ship damage', `1 for every ${1 / AWARDS.shipDamage}`],
   ['Carrier landing', `${AWARDS.trap}, up to ${AWARDS.trapLimit} a match`], ['Match finished', `${AWARDS.finish}`], ['Win', `${AWARDS.win} more`], ['Flying lessons', `${AWARDS.lessons}, once`],
 ];
 const swatch = (id: PaintId): HTMLElement => { const i = el('i', { cls: 'swatch' }), c = id === 'factory' ? ['#8d979e', '#5d6870', '#747f87'] : SCHEMES[id].colours; i.style.background = `linear-gradient(115deg, ${c[0]} 42%, ${c[1]} 42% 72%, ${c[2]} 72%)`; return i; };
@@ -26,7 +26,7 @@ export class Hangar {
   enter(): void {
     this.tried = null; this.purse = el('span', { role: 'status' }); this.body = el('div', { cls: 'stack' }); this.foot = el('div', { cls: 'go' });
     const jet = el('select', {}, ...JET_IDS.map((id) => el('option', { value: id, selected: id === this.jet }, JETS[id].name))); jet.onchange = () => { this.s.jet = jet.value; this.tried = null; this.act.changed(); this.show(); };
-    const tabs = el('div', { cls: 'pick two', role: 'group', ariaLabel: 'What to change' });
+    const tabs = el('div', { cls: 'pick three', role: 'group', ariaLabel: 'What to change' });
     for (const id of Object.keys(TABS) as (keyof typeof TABS)[]) { const b = el('button', { type: 'button' }, TABS[id]); b.dataset.id = id; b.onclick = () => { this.tab = id; this.tried = null; this.show(); scroll.scrollTop = 0; }; tabs.append(b); }
     const scroll = el('div', { cls: 'scroll' }, el('header', {}, el('h2', {}, 'Hangar'), this.purse), el('div', { cls: 'opts' }, el('label', {}, 'Jet', jet)), tabs, this.body,
       el('details', {}, el('summary', {}, 'How to earn points'), el('dl', { cls: 'keys' }, ...EARN.flatMap(([k, v]) => [el('dt', {}, k), el('dd', {}, v)]))), el('p', { cls: 'credits' }, 'Points and purchases are kept in this browser. Clearing its data removes them.'));
@@ -39,7 +39,7 @@ export class Hangar {
     root.querySelectorAll<HTMLElement>('.pick button').forEach((b, i) => { const on = b.dataset.id === this.tab; b.setAttribute('aria-pressed', String(on)); if (on) (b.parentElement as HTMLElement).style.setProperty('--at', String(i)); });
     const buttons: HTMLButtonElement[] = [];
     if (this.tab === 'paint') { this.body.replaceChildren(this.paints()); const t = this.tried, price = t ? PAINTS[t].price : 0; if (t) { const short = price - d.points, b = el('button', { cls: 'primary', type: 'button', disabled: short > 0 }, short > 0 ? `${points(short)} short` : `Buy for ${points(price)}`); b.dataset.key = 'buy'; b.onclick = () => this.buyPaint(t); buttons.push(b); } }
-    else this.body.replaceChildren(this.upgrades());
+    else this.body.replaceChildren(this.tab === 'weapons' ? this.weapons() : this.upgrades());
     const done = el('button', { cls: buttons.length ? 'second' : 'primary', type: 'button' }, 'Done'); done.dataset.key = 'done'; done.onclick = () => this.leave(); this.foot.replaceChildren(...buttons, done);
     if (at) (root.querySelector<HTMLElement>(`[data-key="${at}"]:not(:disabled)`) ?? done).focus({ preventScroll: true });
   }
@@ -54,6 +54,15 @@ export class Hangar {
   private wear(id: PaintId): void { this.tried = null; if (id === 'factory') delete this.store.data.worn[this.jet]; else this.store.data.worn[this.jet] = id; this.store.save(); this.show(); }
   private buyPaint(id: PaintId): void { if (this.store.buy((p) => buyPaint(p, id))) this.wear(id); }
 
+  private weapons(): HTMLElement {
+    const d = this.store.data, list = el('div', { cls: 'tracks' });
+    for (const id of WEAPON_UNLOCKS) {
+      const s = STORES[id], has = ownsWeapon(d, id), price = WEAPON_PRICES[id], b = el('button', { cls: 'second', type: 'button', disabled: has || price > d.points, ariaLabel: has ? `${s.name}, owned` : `Unlock ${s.name} for ${points(price)}` }, has ? 'Owned' : price.toLocaleString('en-US')); b.dataset.key = id;
+      b.onclick = () => { if (this.store.buy((p) => buyWeapon(p, id))) this.show(); };
+      list.append(el('div', {}, el('strong', {}, s.name), el('small', {}, canCarry(this.jet, id) ? s.about : `${s.about} The ${JETS[this.jet].name} cannot carry it.`), b));
+    }
+    return el('div', { cls: 'stack' }, el('p', {}, 'Unlock a weapon once to carry it on any jet that fits it, in every mode. A mode that needs it lends it to you for free.'), list);
+  }
   private upgrades(): HTMLElement {
     const d = this.store.data, list = el('div', { cls: 'tracks' });
     for (const id of UPGRADE_IDS) {

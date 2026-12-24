@@ -21,17 +21,14 @@ export type Upgrades = Partial<Record<UpgradeId, number>>;
 /** What a pilot brings to one jet. */
 export interface Fit { paint: string; upgrades: Upgrades }
 
-/** A jet as one pilot flies it. The multipliers are 1 without upgrades. */
-export interface FittedSpec extends JetSpec { lockTime: number; gunHeat: number; flareReload: number }
-
-const level = (u: Upgrades, id: UpgradeId): number => u[id] ?? 0;
-export function fittedSpec(type: JetId, u: Upgrades = {}): FittedSpec {
-  const s = JETS[type], by = (id: UpgradeId) => UPGRADES[id].step * level(u, id);
-  return {
-    ...s, dryThrust: s.dryThrust * (1 + by('engine')), burnerThrust: s.burnerThrust * (1 + by('engine')), health: Math.round(s.health * (1 + by('airframe'))),
-    lockTime: 1 - by('seeker'), gunHeat: 1 - by('cooling'), flareReload: 1 - by('flares'),
-  };
+const change = (u: Upgrades, id: UpgradeId): number => UPGRADES[id].step * (u[id] ?? 0);
+/** The jet with its upgrades. A loadout builds on this. */
+export function upgradedSpec(type: JetId, u: Upgrades = {}): JetSpec {
+  const s = JETS[type], thrust = 1 + change(u, 'engine'); return { ...s, dryThrust: s.dryThrust * thrust, burnerThrust: s.burnerThrust * thrust, health: Math.round(s.health * (1 + change(u, 'airframe'))) };
 }
+/** Upgrades to things that are the same on every jet, as multipliers. All 1 without upgrades. */
+export interface Tuning { lockTime: number; gunHeat: number; flareReload: number }
+export const tuning = (u: Upgrades = {}): Tuning => ({ lockTime: 1 - change(u, 'seeker'), gunHeat: 1 - change(u, 'cooling'), flareReload: 1 - change(u, 'flares') });
 
 /** A fit from the network or from storage, with anything unknown or out of range left out. */
 export function cleanFit(v: unknown): Fit {

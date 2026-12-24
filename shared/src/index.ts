@@ -8,6 +8,7 @@ export * from './map.ts';
 export * from './deck.ts';
 export * from './ships.ts';
 export * from './combat.ts';
+export * from './loadouts.ts';
 export * from './escort.ts';
 export * from './warships.ts';
 export * from './world.ts';

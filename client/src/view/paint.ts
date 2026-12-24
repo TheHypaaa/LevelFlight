@@ -63,7 +63,7 @@ float pNoise(vec3 p) {
 float pBlot(vec3 p) { return pNoise(p) * .72 + pNoise(p * 2.7 + 7.) * .28; }
 float pOver(float v, float at) { float w = max(fwidth(v), .002); return smoothstep(at - w, at + w, v); }
 vec3 paintAt(vec3 p, float up) {
-  vec3 a = paintA.rgb, b = paintB.rgb, c = paintC.rgb, col = a; int kind = int(paintA.w + .5); float x = abs(p.x), under = 1. - pOver(up, -.3);
+  vec3 a = paintA.rgb, b = paintB.rgb, c = paintC.rgb, col = a; int kind = int(paintA.w + .5); float x = abs(p.x), under = 1. - pOver(up, -.6);
   if (kind == 0) {
     col = mix(col, c, pOver(pBlot(p * .5 + 31.), .56)); col = mix(col, b, pOver(pBlot(p * .46), .55)); col = mix(col, paintD.rgb, under);
   } else if (kind == 1) {
