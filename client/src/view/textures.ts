@@ -3,6 +3,7 @@ import { RawTexture } from '@babylonjs/core/Materials/Textures/rawTexture';
 import { RawTexture2DArray } from '@babylonjs/core/Materials/Textures/rawTexture2DArray';
 import { Texture } from '@babylonjs/core/Materials/Textures/texture';
 import type { Scene } from '@babylonjs/core/scene';
+import { asset } from './assets.ts';
 
 /** Order matters: these are the layer numbers in the terrain shader. */
 export const GROUND = ['grass', 'heath', 'scree', 'cliff', 'sand', 'snow'] as const;
@@ -15,7 +16,7 @@ export interface Surfaces {
   /** Decoded pictures for painting runways and decks. Missing if a download failed. */
   pictures: Partial<Record<`${Surface}` | `${Surface}_n`, ImageBitmap>>;
 }
-const url = (n: string) => `${import.meta.env.BASE_URL}textures/${n}.webp`;
+const url = (n: string) => asset(`textures/${n}.webp`);
 const picture = async (n: string): Promise<ImageBitmap> => {
   const r = await fetch(url(n)); if (!r.ok) throw new Error(`${n}: ${r.status}`);
   return createImageBitmap(await r.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });

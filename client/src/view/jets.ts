@@ -22,6 +22,7 @@ import { TEAM_COLOURS } from './palette.ts';
 import { Texture } from '@babylonjs/core/Materials/Textures/texture';
 import { Paint, markRest, schemeOf } from './paint.ts';
 import { rotorParts } from './rotors.ts';
+import { asset } from './assets.ts';
 import { LIFT_PARTS, nozzleAngle, nozzleExit } from './swivel.ts';
 
 interface Shape {
@@ -224,13 +225,34 @@ export class JetLibrary {
   private scene: Scene; private kit: GearKit;
   constructor(scene: Scene) { this.scene = scene; this.kit = new GearKit(scene); }
 
-  async load(): Promise<void> {
-    const files = Object.values(MODEL_FILES).flatMap((f) => [f!.file, ...(f!.far ?? []).map((x) => x.file)]);
-    await Promise.all(files.map(async (file) => {
-      try { this.loaded.set(file, await LoadAssetContainerAsync(`${import.meta.env.BASE_URL}models/${file}`, this.scene, REST)); }
-      catch (e) { console.warn(`Could not load ${file}, using a simpler shape`, e); }
-    }));
-    for (const id of Object.keys(MODEL_FILES) as JetId[]) if (this.loaded.has(MODEL_FILES[id]!.file)) this.create(id, 0).dispose();
+  /** How many files of a jet have arrived. A model made from fewer is out of date. */
+  private arrived = new Map<JetId, number>(); private coming = new Map<string, Promise<void>>();
+  detail(id: JetId): number { return this.arrived.get(id) ?? 0; }
+  /** Whether the full model is here, or never will be. */
+  private settled = new Set<string>(); near(id: JetId): boolean { const f = MODEL_FILES[id]?.file; return !f || this.settled.has(f); }
+  /** The version for the furthest distance, which is small enough to wait for. Only for aircraft that have one. */
+  async loadFar(): Promise<void> { await Promise.all((Object.keys(MODEL_FILES) as JetId[]).map((id) => { const f = MODEL_FILES[id]!.far?.at(-1); return f && this.fetch(id, f.file); })); }
+  loadNear(id: JetId): Promise<void> { const f = MODEL_FILES[id]; return f ? this.fetch(id, f.file) : Promise.resolve(); }
+  /** What is still missing, most useful first. `near` adds the full models of the jets that pilots fly. */
+  missing(near: boolean): (() => Promise<void>)[] {
+    const all = Object.entries(MODEL_FILES) as [JetId, ModelFile][], small = all.filter(([, f]) => !f.far), far = all.filter(([, f]) => f.far);
+    return [...small.sort(([a]) => (a === 'raider' ? 1 : -1)).map(([id, f]) => [id, f.file] as const), ...far.flatMap(([id, f]) => f.far!.map((x) => [id, x.file] as const)), ...(near ? far.map(([id, f]) => [id, f.file] as const) : [])]
+      .filter(([, file]) => !this.coming.has(file)).map(([id, file]) => () => this.fetch(id, file));
+  }
+  private fetch(id: JetId, file: string): Promise<void> {
+    let p = this.coming.get(file); if (p) return p;
+    p = (async () => {
+      try {
+        const box = await LoadAssetContainerAsync(asset(`models/${file}`), this.scene, REST); if (this.scene.isDisposed) { box.dispose(); return; }
+        await this.compile(box.meshes.filter((m) => m.getTotalVertices() > 0), true); this.loaded.set(file, box); this.arrived.set(id, this.detail(id) + 1);
+        const paint = this.wanted.get(id); if (paint) { this.readying.delete(id); await this.readyPaint(id, paint); }
+      } catch (e) { if (!this.scene.isDisposed) console.warn(`Could not load ${file}, using a simpler shape`, e); }
+      finally { this.settled.add(file); }
+    })(); this.coming.set(file, p); return p;
+  }
+  /** Get the shaders ready before anything is shown, so that a model arriving in the middle of a fight doesn't hold it up. */
+  private async compile(meshes: AbstractMesh[], copies: boolean): Promise<void> {
+    await Promise.all([...new Map(meshes.filter((m) => m.material).map((m) => [m.material!, m])).entries()].map(([mat, mesh]) => mat.forceCompilationAsync(mesh, { useInstances: copies }).catch(() => { /* It gets its shader when it is first drawn */ })));
   }
   private mat(name: string, c: readonly number[], rough: number, metal: number): PBRMaterial {
     let m = this.mats.get(name); if (m) return m;
@@ -239,12 +261,12 @@ export class JetLibrary {
   engines(id: JetId): Shape['engines'] { return this.exhausts.get(id) ?? SHAPES[id].engines; }
 
   // --- Paint schemes ---------------------------------------------------------
-  private coats = new Map<string, PBRMaterial>(); private wear = new Map<JetId, Texture>(); private readying = new Map<JetId, Promise<void>>(); private paintable = new Set<JetId>();
+  private coats = new Map<string, PBRMaterial>(); private wear = new Map<JetId, Texture>(); private readying = new Map<JetId, Promise<void>>(); private paintable = new Set<JetId>(); /** The scheme that was asked for last. */ private wanted = new Map<JetId, string>();
   /** Whether a jet can be shown in this scheme right now. Starts getting it ready if not, which takes a moment the first time. */
   painted(id: JetId, paint: string | undefined): boolean { if (!schemeOf(paint)) return false; if (!this.paintable.has(id)) void this.readyPaint(id, paint!); return this.paintable.has(id); }
   /** Load the wear sheet and build the shader, so that a painted jet never appears half drawn. All schemes share both. */
   readyPaint(id: JetId, paint: string): Promise<void> {
-    const spec = MODEL_FILES[id]; if (!schemeOf(paint) || !spec || !this.loaded.has(spec.file)) return Promise.resolve();
+    if (!schemeOf(paint) || !this.detail(id)) return Promise.resolve(); this.wanted.set(id, paint);
     let p = this.readying.get(id); if (p) return p;
     p = (async () => {
       const m = this.create(id, 0, false, paint, true);
@@ -261,7 +283,7 @@ export class JetLibrary {
       if (!coat) {
         coat = from.clone(key) as PBRMaterial; const s = SHAPES[id], z = s.body.map((b) => b[0]);
         if (spec.wear) {
-          let t = this.wear.get(id); if (!t) { t = new Texture(`${import.meta.env.BASE_URL}models/${spec.wear}`, this.scene, false, false); t.gammaSpace = false; t.anisotropicFilteringLevel = 8; this.wear.set(id, t); }
+          let t = this.wear.get(id); if (!t) { t = new Texture(asset(`models/${spec.wear}`), this.scene, false, false); t.gammaSpace = false; t.anisotropicFilteringLevel = 8; this.wear.set(id, t); }
           coat.albedoTexture = t; coat.albedoColor = Color3.White();
         } else coat.albedoColor = new Color3(0.5, 0, 0); // Clean, with no bare metal
         new Paint(coat, scheme, [Math.max(...z), -Math.min(...z), s.wing.span]); this.coats.set(key, coat);
@@ -271,9 +293,9 @@ export class JetLibrary {
   }
 
   /** `own` gives the jet meshes of its own instead of shared copies, and only the closest detail level. The tail hook is left out, since the pilot cannot see it. */
-  create(id: JetId, team: Team, own = false, paint = '', early = false): JetModel {
+  create(id: JetId, team: Team, own = false, paint = '', early = false, /** Never seen from close by, so without the full model. */ parked = false): JetModel {
     const root = new TransformNode(`jet-${id}`, this.scene); root.rotationQuaternion = Quaternion.Identity();
-    const spec = MODEL_FILES[id]; if (spec && this.loaded.has(spec.file)) return this.fromFile(id, spec, root, own, early || this.painted(id, paint) ? paint : '');
+    const spec = MODEL_FILES[id]; if (spec && this.detail(id)) return this.fromFile(id, spec, root, own, early || this.painted(id, paint) ? paint : '', parked);
     const key = `${id}${team}`; let master = this.masters.get(key);
     if (!master) this.masters.set(key, (master = this.build(id, team)));
     const meshes = master.map((m) => { const i = m.createInstance(m.name); i.parent = root; i.isPickable = false; return i; });
@@ -281,8 +303,9 @@ export class JetLibrary {
     return { root, meshes: [...meshes, ...under.meshes], thrustAngle: [0, 0], exhaust: null, update: (_, m) => under.update(m.gear, m.hook), dispose: () => root.dispose() };
   }
 
-  private fromFile(id: JetId, spec: ModelFile, root: TransformNode, own: boolean, paint: string): JetModel {
-    const levels = [{ file: spec.file, beyond: 0 }, ...((!own && spec.far) || [])].filter((l) => this.loaded.has(l.file)).map((l) => {
+  private fromFile(id: JetId, spec: ModelFile, root: TransformNode, own: boolean, paint: string, parked: boolean): JetModel {
+    const here = [{ file: spec.file, beyond: 0 }, ...(spec.far ?? [])].filter((l) => this.loaded.has(l.file)), away = parked ? here.filter((l) => l.file !== spec.file) : here;
+    const levels = (own ? here.slice(0, 1) : away.length ? away : here).map((l) => {
       const inst = this.loaded.get(l.file)!.instantiateModelsToScene((n) => n, false, { doNotInstantiate: own || !!paint }), holder = new TransformNode('model', this.scene);
       for (const n of inst.rootNodes) n.parent = holder;
       for (const g of inst.animationGroups) g.stop();
@@ -296,11 +319,12 @@ export class JetLibrary {
     });
     if (!this.exhausts.has(id)) {
       const found = [...levels[0].nodes].filter(([n]) => n.startsWith('Exhaust')).map(([, n]) => { n.computeWorldMatrix(true); const p = n.getAbsolutePosition(); return { x: p.x, y: p.y, z: p.z, r: SHAPES[id].engines[0].r }; });
-      this.exhausts.set(id, spec.engines ?? (found.length ? found : SHAPES[id].engines));
+      if (spec.engines || found.length) this.exhausts.set(id, spec.engines ?? found); // The version for far away has no nozzles to go by
     }
     const propeller = levels[0].nodes.get('Propeller'), clip = levels[0].gear, under = own ? null : this.kit.fit(id, root, !clip && isCrewed(id)); let shown = -1, gear = -1; const turn = new Quaternion();
     const show = (i: number) => { if (i !== shown) { shown = i; levels.forEach((l, k) => l.holder.setEnabled(k === i)); } }; show(0);
     const vectoring = ['Nozzle_Upper_L', 'Nozzle_L'].some((n) => levels[0].nodes.has(n)), swivel = levels[0].nodes.has('Swivel_A'), fan = levels[0].nodes.get('LiftFan'), fanRest = fan?.rotationQuaternion?.clone() ?? Quaternion.Identity(); let spin = 0;
+    const legs = [...levels[0].nodes].flatMap(([n, o]) => (/^(Gear|Wheel)_/.test(n) ? [o] : []));
     const doors = [levels[0].nodes.get('BayDoor_L'), levels[0].nodes.get('BayDoor_R')]; let open = -1;
     return {
       root, meshes: [...levels.flatMap((l) => l.holder.getChildMeshes()), ...(under?.meshes ?? [])], thrustAngle: [0, 0], exhaust: null,
@@ -316,7 +340,7 @@ export class JetLibrary {
         under?.update(m.gear, m.hook); l.rotor?.(m.clock ?? 0, m.turret ?? AHEAD);
         if (doors[0] && (m.bay ?? 0) !== open) { open = m.bay ?? 0; const a = open * 0.84; doors.forEach((d, k) => (d!.rotationQuaternion ??= new Quaternion()).set(0, 0, Math.sin(k ? -a : a), Math.cos(a))); }
         // Hold the clip wherever the simulation says the gear is.
-        if (clip && m.gear !== gear) { if (gear < 0) { clip.start(false, 1, clip.from, clip.to); clip.pause(); } gear = m.gear; clip.goToFrame(clip.from + (clip.to - clip.from) * gear); }
+        if (clip && m.gear !== gear) { if (gear < 0) { clip.start(false, 1, clip.from, clip.to); clip.pause(); } if ((gear > 0) !== (m.gear > 0) || gear < 0) for (const n of legs) n.setEnabled(m.gear > 0); /* Nobody sees them behind closed doors */ gear = m.gear; clip.goToFrame(clip.from + (clip.to - clip.from) * gear); }
       },
       dispose: () => { for (const l of levels) for (const g of l.inst.animationGroups) g.dispose(); root.dispose(); },
     };
