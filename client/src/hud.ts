@@ -167,13 +167,13 @@ export class Hud {
   }
   /** Bases from afar, and each target in them from nearby. */
   private sites(f: Frame, me: JetSnap, stage: Stage, team: Team, ctl: Controls, u: number, W: number, H: number, now: number): void {
-    const sites = groundIn(f.snap); if (!sites.length) return;
+    const sites = groundIn(f.snap); if (!sites.length) return; const chosen = sites.find((s) => s.id === ctl.target), mark = chosen && stage.project(siteCentre(chosen));
     for (const b of GROUND_BASES) {
       const left = this.standing(sites, b.index), d = dist(b.pos, me.pos), ours = b.team === team, col = ours ? FRIEND : RED; if (left <= 0) continue;
       if (d > 3400 || ours) { const p = stage.project(add(b.pos, v3(0, 60, 0))); if (d < 900 || !this.on(p, W, H, 24) || sites.some((s) => s.id === ctl.target && s.base === b.index)) continue; const k = 8 * u; this.line([[p.x - k, p.y - k * 0.6], [p.x, p.y], [p.x + k, p.y - k * 0.6]], col, ours ? 1.8 : 2.6); this.text(`${BASE_NAMES[b.kind]}  ${this.range(d)}`, p.x, p.y - k - 9 * u, 12 * u, col, 'center', FONT, 600); continue; }
       for (const s of sites) {
-        if (s.base !== b.index || s.health <= 0 || s.id === ctl.target) continue; const at = siteCentre(s), p = stage.project(add(at, v3(0, 14, 0))); if (!this.on(p, W, H, 10)) continue; const k = 5 * u, near = dist(at, me.pos) < 1500;
-        this.line([[p.x - k, p.y - k], [p.x, p.y], [p.x + k, p.y - k]], RED, 2); if (near || s.kind === 'bunker' || s.kind === 'radar' || s.kind === 'sam') this.text(GROUND_ATTACK.targets[s.kind].name, p.x, p.y - k - 8 * u, 11 * u, RED, 'center'); if (s.health < 1) this.bar(p.x - 14 * u, p.y + 3 * u, 28 * u, 3 * u, s.health, RED);
+        if (s.base !== b.index || s.health <= 0 || s.id === ctl.target) continue; const at = siteCentre(s), p = stage.project(add(at, v3(0, 14, 0))); if (!this.on(p, W, H, 10)) continue; const k = 5 * u, near = dist(at, me.pos) < 1500; const clear = !mark || Math.hypot(p.x - mark.x, p.y - mark.y) > 90 * u; // Leaves the name of the chosen target readable
+        this.line([[p.x - k, p.y - k], [p.x, p.y], [p.x + k, p.y - k]], RED, 2); if (clear && (near || s.kind === 'bunker' || s.kind === 'radar' || s.kind === 'sam')) this.text(GROUND_ATTACK.targets[s.kind].name, p.x, p.y - k - 8 * u, 11 * u, RED, 'center'); if (s.health < 1) this.bar(p.x - 14 * u, p.y + 3 * u, 28 * u, 3 * u, s.health, RED);
       }
     }
     if (now - this.baseHit.at < 2 && f.snap.phase === 'live' && !(this.notice && now < this.notice.until)) this.text(`Your ${this.baseHit.name.toLowerCase()} is under attack`, W / 2, H * 0.3, 15 * u, RED, 'center', FONT, 650);
