@@ -53,6 +53,8 @@ export class Stage {
   private ring: Mesh | null = null; private courses = new Map<CourseId, CourseView>(); private course: CourseView | null = null;
   private bombs: { mesh: InstancedMesh; drop: BombDrop; age: number; fall: number }[] = []; private terrain: Terrain; private bay = 0; private droppedAt = -99;
   time = 0;
+  /** Catching up unseen, before a cut in a replay. */
+  hushed = false;
 
   readonly map: MapId; readonly sky: SkyId;
   /** Pass the engine of the stage this one replaces, if there is one. A page gets a single engine. */
@@ -175,6 +177,12 @@ export class Stage {
   }
   /** Frees everything drawn, but keeps the engine for the next map. */
   dispose(): void { this.clearJets(); this.scene.dispose(); }
+  /** Before the picture jumps to another time: no smoke, wrecks or missiles are left over. */
+  cut(): void {
+    this.effects.clear(); this.wrecks.clear(); this.ships.clear(); this.bases.still(); for (const v of this.jets.values()) { v.last = null; v.seen = null; v.doomed = false; } for (const n of this.missiles.values()) n.dispose(); this.missiles.clear(); for (const b of this.bombs) b.mesh.dispose(); this.bombs = []; this.droppedAt = -99;
+  }
+  /** Let time pass for smoke and gunfire without drawing. */
+  skim(dt: number): void { const e = this.camera.position; this.time += dt; this.ships.update(dt, e, this.around, this.effects); this.bases.update(dt, e, this.around, this.effects); this.effects.update(dt, e); }
   jetIds(): number[] { return [...this.jets.keys()]; }
   clearJets(): void { this.ships.clear(); this.bases.clear(this.effects); this.around = []; this.fates.update([], 0); this.environment.wakes(SHIPS.map(() => true)); this.placeRing(null); this.showCourse(null); this.wrecks.clear(); for (const c of this.cockpits.values()) c.show(false); for (const id of this.jetIds()) this.dropJet(id); for (const n of this.missiles.values()) n.dispose(); this.missiles.clear(); for (const b of this.bombs) b.mesh.dispose(); this.bombs = []; this.bay = 0; this.effects.clear(); }
 

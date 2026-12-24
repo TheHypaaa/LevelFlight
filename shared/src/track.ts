@@ -41,7 +41,7 @@ export class Track {
   /** The aircraft at a time, or null when that is outside what was recorded. */
   at(t: number): Pose | null {
     const i = this.before(t), a = this.list[i], b = this.list[i + 1]; if (!a || (!b && t > a.t)) return null;
-    if (!b || a.alive !== b.alive || dist(a.pos, b.pos) > JUMP) return a;
+    if (!b || (!a.alive && b.alive) || dist(a.pos, b.pos) > JUMP) return a; // Up to the moment it is shot down it keeps flying
     const turret = a.turret && b.turret && { yaw: a.turret.yaw + (((b.turret.yaw - a.turret.yaw + 3 * Math.PI) % (2 * Math.PI)) - Math.PI) * ((t - a.t) / (b.t - a.t)), pitch: lerp(a.turret.pitch, b.turret.pitch, (t - a.t) / (b.t - a.t)) };
     const d = b.t - a.t, k = (t - a.t) / d, k2 = k * k, k3 = k2 * k, along = (o: 'x' | 'y' | 'z') => (2 * k3 - 3 * k2 + 1) * a.pos[o] + (k3 - 2 * k2 + k) * d * a.vel[o] + (3 * k2 - 2 * k3) * b.pos[o] + (k3 - k2) * d * b.vel[o];
     const mix = (key: 'engine' | 'gear' | 'vtol' | 'g' | 'health' | 'stealth') => lerp(a[key], b[key], k);

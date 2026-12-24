@@ -6,7 +6,7 @@ import {
 import { type Action, BINDINGS, type Method, liftKey } from './bindings.ts';
 import { SEATS, headTurn } from './view/cockpit.ts';
 
-export interface Settings { sensitivity: number; invert: boolean; volume: number; quality: 'low' | 'medium' | 'high'; name: string; jet: string; server: string; mode: GameMode; map: MapId; /** For races, instead of the map. */ course: CourseId; sky: SkyId; difficulty: Difficulty; /** Where friends fly in a match you start. */ sides: Sides; method: Method; autoLevel: boolean; aimHelp: boolean; trained: boolean; takeoff: 'manual' | 'automatic'; /** What the pilot hung on each jet for each mode, under `jet:mode`. */ loadouts: Record<string, Loadout> }
+export interface Settings { sensitivity: number; invert: boolean; volume: number; quality: 'low' | 'medium' | 'high'; name: string; jet: string; server: string; mode: GameMode; map: MapId; /** For races, instead of the map. */ course: CourseId; sky: SkyId; difficulty: Difficulty; /** Where friends fly in a match you start. */ sides: Sides; method: Method; autoLevel: boolean; aimHelp: boolean; trained: boolean; takeoff: 'manual' | 'automatic'; /** Show who got you, and how. */ killCam: boolean; /** What the pilot hung on each jet for each mode, under `jet:mode`. */ loadouts: Record<string, Loadout> }
 /** What the on-screen controls are doing right now. */
 export interface TouchState { x: number; y: number; steering: boolean; /** Where the slider stands, 0 to 1. In the air its middle is the base speed, or holds a hovering jet's height. */ throttle: number; /** A thumb is on the slider. */ sliding: boolean; held: Set<Action> }
 
@@ -308,7 +308,7 @@ export class Controls {
     Object.assign(i, holdSpeed(s, this.spec, this.base, this.order, landing)); this.throttle = i.throttle;
   }
   private triggers(i: PlayerInput, alive: boolean): PlayerInput {
-    i.gun = this.held('gun'); i.missile = this.held('missile'); i.flare = this.held('flare'); i.launch = this.held('launch') || (this.racing && this.active); if (this.racing) i.gun = i.missile = false; // In a race, launch means ready
+    i.gun = this.held('gun'); i.missile = this.held('missile'); i.flare = this.held('flare'); i.launch ||= this.held('launch') || (this.racing && this.active); if (this.racing) i.gun = i.missile = false; // In a race, launch means ready
     if (!alive) { i.gun = i.missile = i.flare = false; }
     return i;
   }
