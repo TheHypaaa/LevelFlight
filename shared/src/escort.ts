@@ -4,10 +4,10 @@
  */
 import type { Team } from './map.ts';
 import { type Quat, type Vec3, clamp, dist, lerp, lerp3, norm, qAxis, qMul, sub, v3 } from './math.ts';
-import { AIRFIELDS } from './terrain.ts';
+import { AIRFIELDS, type MapId, activeMap } from './terrain.ts';
 
-export type GameMode = 'dogfight' | 'escort';
-export const GAME_MODES: GameMode[] = ['dogfight', 'escort'];
+export type GameMode = 'dogfight' | 'escort' | 'carriers';
+export const GAME_MODES: GameMode[] = ['dogfight', 'escort', 'carriers'];
 export const ESCORT = {
   /** Bomber speed, m/s. */
   speed: 142,
@@ -22,13 +22,18 @@ export const ESCORT = {
 };
 
 /** Ways across the map as the blue bomber flies them. Red flies the same ones turned half a circle, which the map mirrors. */
-const ROUTES: { name: string; points: [number, number][]; height: number }[] = [
+interface Route { name: string; points: [number, number][]; height: number }
+const ROUTES: Record<MapId, Route[]> = { isles: [
   { name: 'south coast', points: [[-7600, -5200], [-5200, -6100], [-2200, -6000], [800, -5700], [3800, -5200], [5900, -4300]], height: 1050 },
   { name: 'middle', points: [[-7600, -1900], [-6000, 400], [-3700, 1500], [-1000, 800], [1300, -900], [3600, -400]], height: 1720 },
   { name: 'north coast', points: [[-7600, 2600], [-6100, 4300], [-3400, 5300], [-300, 5000], [2700, 3900], [4600, 1700]], height: 1250 },
-];
-export const ROUTE_COUNT = ROUTES.length;
-export const routeName = (route: number): string => ROUTES[route].name;
+], reef: [
+  { name: 'south', points: [[-7600, -4300], [-5300, -4100], [-2600, -4300], [200, -5000], [2700, -4700], [4300, -3900]], height: 900 },
+  { name: 'middle', points: [[-7600, 800], [-5400, 700], [-3000, 1700], [-600, 700], [1600, -900], [3800, -2300]], height: 1000 },
+  { name: 'north', points: [[-7600, 5400], [-5600, 5700], [-2600, 4400], [200, 3200], [2600, 1200], [4600, -1300]], height: 950 },
+] };
+export const ROUTE_COUNT = ROUTES.isles.length;
+export const routeName = (route: number): string => ROUTES[activeMap()][route].name;
 
 /** The base the escorting team is out to bomb. */
 export const targetField = (team: Team) => AIRFIELDS.find((a) => a.team !== team)!;
@@ -48,8 +53,8 @@ const paths = new Map<string, Path>();
 const STEP = 40;
 
 export function bomberPath(route: number, team: Team): Path {
-  const key = `${route}${team}`, known = paths.get(key); if (known) return known;
-  const r = ROUTES[route], flip = team === 0 ? 1 : -1, end = targetPoint(team), last = r.points.at(-1)!;
+  const key = `${activeMap()}${route}${team}`, known = paths.get(key); if (known) return known;
+  const r = ROUTES[activeMap()][route], flip = team === 0 ? 1 : -1, end = targetPoint(team), last = r.points.at(-1)!;
   const target = [end.x * flip, end.z * flip], run = Math.hypot(target[0] - last[0], target[1] - last[1]), over = 2600 / run;
   // Through the points, over the target and on for a little, so the bomber has somewhere to go afterwards.
   const p = [...r.points, target, [target[0] + (target[0] - last[0]) * over, target[1] + (target[1] - last[1]) * over]];

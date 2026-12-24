@@ -4,6 +4,7 @@ import { bomberPath } from './escort.ts';
 import { DT, MODE, climbingAway, leadPoint, steerToward, takeoffInput } from './flight.ts';
 import { JETS } from './jets.ts';
 import { DEG, type Vec3, add, angleBetween, clamp, dist, forward, len, norm, scale, sub, v3 } from './math.ts';
+import { SHIP_ID } from './ships.ts';
 import { HALF } from './terrain.ts';
 import { type Jet, NO_TARGET, type World } from './world.ts';
 
@@ -17,10 +18,12 @@ export interface BotMind {
   drone: number;
   /** Still taking off. */
   departing: boolean;
+  /** Flying clear of a ship after an attack on it. */
+  leaving: boolean;
 }
 export const newBotMind = (random: () => number): BotMind => ({
   skill: 0.25 + random() * 0.55, target: NO_TARGET, rethink: random(), fireWait: 2 + random() * 3, flareWait: -1, dodgeSide: 1,
-  wander: v3((random() - 0.5) * 6000, 900 + random() * 900, (random() - 0.5) * 6000), aimError: v3(), departing: false, drone: 0,
+  wander: v3((random() - 0.5) * 6000, 900 + random() * 900, (random() - 0.5) * 6000), aimError: v3(), departing: false, leaving: false, drone: 0,
 });
 
 /** 0 = clear, 1 or more = hits the ground soon along this direction. */
@@ -46,6 +49,8 @@ export function botThink(w: World, j: Jet, random: () => number): void {
     let best = Infinity; const f = forward(s.rot); m.target = NO_TARGET;
     // In bomber escort one side fights around the bomber, and most of the other side goes for it.
     const run = w.escort, bomber = run ? w.jets.get(run.bomber) : undefined, guarding = !!bomber?.alive && run?.state === 'flying' && run.team === j.team;
+    // In carrier battle two of five stay near their own carrier, and the others go for the enemy's ships.
+    const battle = w.mode === 'carriers', raider = battle && j.id % 5 < 3, home = w.carrier(j.team), homeAt = v3(home.x, 700, home.z);
     if (!m.drone) for (const t of w.jets.values()) {
       if (t === bomber && run?.state !== 'flying') continue;
       if (!t.alive || t.team === j.team || t.flight.mode !== MODE.air) continue;
@@ -57,14 +62,22 @@ export function botThink(w: World, j: Jet, random: () => number): void {
         const near = dist(t.flight.pos, bomber.flight.pos); if (near > 5200 && d > 1800) continue;
         cost = cost * 0.5 + near * 0.8 - (t.input.target === bomber.id ? 1500 : 0);
       }
+      else if (raider) cost += t.input.target === j.id ? 0 : 1800; // Not worth turning back for, unless it is after this jet
+      else if (battle) cost = cost * 0.6 + dist(t.flight.pos, homeAt) * 0.6 - (t.input.target >= SHIP_ID ? 1500 : 0);
       if (cost < best) { best = cost; m.target = t.id; }
+    }
+    if (raider) for (const s of w.ships) {
+      if (s.team === j.team || s.sunkAt !== null) continue;
+      // One of them clears the destroyers out of the way first.
+      const d = dist(pos, v3(s.x, 0, s.z)), cost = 2300 + d * 0.12 + (s.kind === 'carrier' ? 0 : j.id % 5 === 0 ? -400 : 900); if (cost < best) { best = cost; m.target = s.id; }
     }
     const e = (1 - m.skill) * 26;
     m.aimError = v3((random() - 0.5) * e, (random() - 0.5) * e, (random() - 0.5) * e);
     if (random() < 0.3) m.dodgeSide = -m.dodgeSide;
     if (guarding) { // Nobody to fight: stay a little ahead of the bomber.
       const at = bomberPath(run.route, run.team).at(run.progress * bomberPath(run.route, run.team).length + 900), side = (j.id % 5 - 2) * 260; m.wander = v3(at.pos.x + at.dir.z * side, at.pos.y + 120 + (j.id % 3) * 90, at.pos.z - at.dir.x * side);
-    } else if (dist(pos, m.wander) < 1200) m.wander = v3((random() - 0.5) * 9000, 700 + random() * 1200, (random() - 0.5) * 9000);
+    } else if (battle && !raider) { if (dist(pos, m.wander) < 900 || dist(m.wander, homeAt) > 3600) m.wander = add(homeAt, v3((random() - 0.5) * 5000, random() * 500, (random() - 0.5) * 5000)); }
+    else if (dist(pos, m.wander) < 1200) m.wander = v3((random() - 0.5) * 9000, 700 + random() * 1200, (random() - 0.5) * 9000);
   }
 
   const t = w.jets.get(m.target);
@@ -84,6 +97,22 @@ export function botThink(w: World, j: Jet, random: () => number): void {
     inp.weapon = d > 2300 && j.ammo[1] > 0 ? 1 : j.ammo[0] > 0 ? 0 : 1;
     if (j.lock >= 1 && j.lockTarget === t.id && m.fireWait <= 0 && d > 350 && d < MISSILES[inp.weapon].lockRange * 0.85) {
       inp.missile = true; m.fireWait = 5.5 - m.skill * 2 + random() * 4;
+    }
+  }
+
+  const ship = m.target >= SHIP_ID ? w.mark(m.target, pos) : null;
+  if (ship?.ship) {
+    // Come in level, let the missiles go, use the gun on the way past, then get well clear, back over the map, before the next run.
+    const at = ship.ship, d = dist(ship.pos, pos), off = angleBetween(forward(s.rot), sub(ship.pos, pos));
+    if (d < 750) m.leaving = true; else if (d > 4300 || (d > 2600 && j.ammo[1] > 0 && off < 0.9)) m.leaving = false;
+    if (m.leaving) {
+      const side = m.dodgeSide * 0.5, out = norm(v3((pos.x - at.x) * 0.4 - Math.sign(at.x) * 900, 0, pos.z - at.z)), f = forward(s.rot), way = d < 1100 ? v3(f.x, 0, f.z) : out;
+      goal = norm(v3(way.x + way.z * side, clamp((450 - pos.y) / 900, -0.3, 0.4), way.z - way.x * side)); burner = true; throttle = 1;
+    } else {
+      goal = norm(d < 1500 ? sub(ship.pos, pos) : sub(v3(ship.pos.x, 230 + m.skill * 260 + (j.id % 3) * 90, ship.pos.z), pos)); burner = speed < 260;
+      if (d < 1200 && off < 0.05) inp.gun = true;
+      inp.weapon = j.ammo[1] > 0 ? 1 : 0;
+      if (j.lock >= 1 && j.lockTarget === m.target && m.fireWait <= 0 && d < MISSILES[inp.weapon].lockRange * 0.8) { inp.missile = true; m.fireWait = 1.6 + (1 - m.skill) * 2 + random(); }
     }
   }
 

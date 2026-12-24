@@ -1,10 +1,12 @@
 import { type Client, Room } from '@colyseus/core';
 import {
-  JET_IDS, type JetId, MSG, type PlayerInput, SNAPSHOT_EVERY, TICK_RATE, Terrain, World, decodeInputs, encodeSnapshot, neutralPlayerInput,
+  GAME_MODES, type GameMode, JET_IDS, type JetId, MAP_IDS, type MapId, MSG, type PlayerInput, SNAPSHOT_EVERY, TICK_RATE, Terrain, World, decodeInputs, encodeSnapshot, neutralPlayerInput,
 } from '@levelflight/shared';
 
-/** Built once and shared by every match on this server. */
-const terrain = new Terrain();
+/** Each map is built once, when a match first needs it, and shared by every match on this server. */
+const terrains = new Map<MapId, Terrain>();
+const terrainOf = (map: MapId): Terrain => { let t = terrains.get(map); if (!t) terrains.set(map, (t = new Terrain(map))); return t; };
+terrainOf('isles');
 
 interface Pilot { id: number; queue: { seq: number; input: PlayerInput }[]; ack: number; starved: number; /** Shortest the queue has been in this second. */ spare: number }
 
@@ -21,9 +23,10 @@ export class MatchRoom extends Room {
   private last = 0;
   private owed = 0;
 
-  onCreate(options: { teamSize?: unknown; mode?: unknown }): void {
+  onCreate(options: { teamSize?: unknown; mode?: unknown; map?: unknown }): void {
     const size = Math.floor(Number(options?.teamSize));
-    this.world = new World(terrain, size >= 1 && size <= 5 ? size : 5, (Math.random() * 2 ** 31) | 0, false, options?.mode === 'escort' ? 'escort' : 'dogfight');
+    const map = MAP_IDS.includes(options?.map as MapId) ? (options.map as MapId) : 'isles', mode = GAME_MODES.includes(options?.mode as GameMode) ? (options.mode as GameMode) : 'dogfight';
+    this.world = new World(terrainOf(map), size >= 1 && size <= 5 ? size : 5, (Math.random() * 2 ** 31) | 0, false, mode);
     this.maxClients = this.world.teamSize * 2;
 
     this.onMessageBytes(MSG.input, (client: Client, bytes: Uint8Array) => {
@@ -47,7 +50,7 @@ export class MatchRoom extends Room {
   onJoin(client: Client, options: { name?: unknown; jet?: unknown }): void {
     const jet = this.world.addPlayer(cleanName(options?.name), cleanJet(options?.jet));
     this.pilots.set(client.sessionId, { id: jet.id, queue: [], ack: 0, starved: 0, spare: 0 });
-    client.send(MSG.welcome, { id: jet.id });
+    client.send(MSG.welcome, { id: jet.id, map: this.world.terrain.map });
     client.send(MSG.roster, this.world.roster());
   }
   onLeave(client: Client): void {

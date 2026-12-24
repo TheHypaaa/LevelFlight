@@ -4,7 +4,7 @@
  */
 import { type Quat, type Vec3, DEG, addScaled, clamp, forward, len, qAxis, rotate, unrotate, v3 } from './math.ts';
 import { CARRIERS, type Carrier, DECK_HEIGHT, type Team } from './map.ts';
-import { AIRFIELDS, RUNWAY_LENGTH } from './terrain.ts';
+import { AIRFIELDS, RUNWAY_LENGTH, perMap } from './terrain.ts';
 
 /** From the jet's origin down to the bottom of its wheels. */
 export const GEAR_HEIGHT = 1.98;
@@ -66,14 +66,15 @@ export function nearestCatapult(c: Carrier, p: Vec3): Vec3 {
 
 /** A way in to land: aim point on the ground and the direction of travel. */
 export interface Approach { kind: 'carrier' | 'airfield'; team: Team; aim: Vec3; heading: number }
-export const APPROACHES: Approach[] = [
+export let APPROACHES: Approach[];
+perMap((): Approach[] => [
   // Wheels down here put the hook, which trails behind, on the second or third wire.
   ...CARRIERS.map((c): Approach => ({ kind: 'carrier', team: c.team, aim: fromShip(c, fromAngle(v3(0, 0, WIRES[2] + 5))), heading: c.heading + DECK_ANGLE })),
   ...AIRFIELDS.flatMap((a) => [0, Math.PI].map((turn): Approach => {
     const heading = a.heading + turn, aim = addScaled(v3(a.x, a.elevation + 0.35, a.z), forward(yaw(heading)), -RUNWAY_LENGTH / 2 + 230);
     return { kind: 'airfield', team: a.team, aim, heading };
   })),
-];
+], (v) => { APPROACHES = v; });
 export interface Guide {
   /** Metres left to the aim point, negative once past it. */
   left: number;
@@ -105,9 +106,13 @@ export function pickApproach(team: Team, p: Vec3, vel: Vec3): { approach: Approa
 
 /** Where jets start: on a catapult, or lined up on the runway. */
 export interface LaunchPoint { pos: Vec3; heading: number; from: 'carrier' | 'airfield' }
-export const LAUNCH_POINTS: [LaunchPoint[], LaunchPoint[]] = [[], []];
-for (const c of CARRIERS) for (const k of CATAPULTS) LAUNCH_POINTS[c.team].push({ pos: fromShip(c, v3(k.x, GEAR_HEIGHT, k.z)), heading: c.heading, from: 'carrier' });
-for (const a of AIRFIELDS) for (const [x, z] of [[-14, 0], [14, -45], [-14, -90], [14, -135]]) {
-  const r = rotate(yaw(a.heading), v3(x, 0, z - RUNWAY_LENGTH / 2 + 200));
-  LAUNCH_POINTS[a.team].push({ pos: v3(a.x + r.x, a.elevation + 0.35 + GEAR_HEIGHT, a.z + r.z), heading: a.heading, from: 'airfield' });
-}
+export let LAUNCH_POINTS: [LaunchPoint[], LaunchPoint[]];
+perMap(() => {
+  const out: [LaunchPoint[], LaunchPoint[]] = [[], []];
+  for (const c of CARRIERS) for (const k of CATAPULTS) out[c.team].push({ pos: fromShip(c, v3(k.x, GEAR_HEIGHT, k.z)), heading: c.heading, from: 'carrier' });
+  for (const a of AIRFIELDS) for (const [x, z] of [[-14, 0], [14, -45], [-14, -90], [14, -135]]) {
+    const r = rotate(yaw(a.heading), v3(x, 0, z - RUNWAY_LENGTH / 2 + 200));
+    out[a.team].push({ pos: v3(a.x + r.x, a.elevation + 0.35 + GEAR_HEIGHT, a.z + r.z), heading: a.heading, from: 'airfield' });
+  }
+  return out;
+}, (v) => { LAUNCH_POINTS = v; });
