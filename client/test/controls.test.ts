@@ -136,6 +136,9 @@ describe('mouse', () => {
     r.c.capture(); await vi.advanceTimersByTimeAsync(2000); expect(asked).toBe(4); expect(r.c.locked).toBe(true); expect([paused, refused]).toEqual([0, 0]);
     lock(false); expect(paused).toBe(1); vi.useRealTimers();
   });
+  it('fires for a click that is over before the next frame', () => {
+    const r = rig('mouse'); r.run(0.05); emit('mousedown', { button: 0 }); emit('mouseup', { button: 0 }); r.run(0.1); expect(r.w.bullets.length).toBeGreaterThan(0); r.run(0.1); expect(r.me.input.gun).toBe(false); lock(false);
+  });
   it('says so when it is refused for good, asks again at a click, and lets go when granted too late', async () => {
     vi.useFakeTimers(); const r = rig('mouse'); let asked = 0, refused = 0; r.c.onRefused = () => { refused++; }; lockable.requestPointerLock = () => { asked++; return Promise.reject(new Error('no')); };
     r.c.capture(); await vi.advanceTimersByTimeAsync(9000); expect(refused).toBe(1); const before = asked; emit('mousedown', { button: 0 }); expect(asked).toBe(before + 1); await vi.advanceTimersByTimeAsync(9000);

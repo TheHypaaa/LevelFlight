@@ -15,6 +15,8 @@ export interface TouchState { x: number; y: number; steering: boolean; /** Where
 export const SLIDER = { burner: 0.86, brake: 0.08 };
 /** Seconds to hold the order button to let the wingmen loose. */
 const HOLD = 0.4;
+/** Ticks that the shortest press of the trigger fires for, enough for a few rounds. */
+const BURST = 6;
 /** What the slider asks for in the air: 0 is the base speed, 1 as fast as it goes, -1 as slow as it goes. */
 const slideOrder = (v: number): number => (v > SLIDER.burner ? 1 : v < SLIDER.brake ? -1 : v > 0.5 ? ((v - 0.5) / (SLIDER.burner - 0.5)) * FULL : (v - 0.5) / (0.5 - SLIDER.brake));
 
@@ -79,7 +81,7 @@ export class Controls {
     });
     addEventListener('keyup', (e) => { if (this.active && e.code === 'AltLeft') e.preventDefault(); /* Or the browser opens its menu */ this.keys.delete(e.code); });
     addEventListener('blur', () => { this.letGo(); this.edge = { x: 0, y: 0 }; });
-    canvas.addEventListener('mousedown', (e) => { if (!this.active || this.method !== 'mouse') return; if (e.button === 1) e.preventDefault(); /* No scrolling with the middle button */ if (!this.locked) this.capture(); this.keys.add(`Mouse${e.button}`); this.press(`Mouse${e.button}`); });
+    canvas.addEventListener('mousedown', (e) => { if (!this.active || this.settings.method !== 'mouse') return; this.usingPad = false; if (e.button === 1) e.preventDefault(); /* No scrolling with the middle button */ if (!this.locked) this.capture(); this.keys.add(`Mouse${e.button}`); this.press(`Mouse${e.button}`); });
     addEventListener('mouseup', (e) => { this.keys.delete(`Mouse${e.button}`); });
     addEventListener('contextmenu', (e) => { if (this.active) e.preventDefault(); });
     addEventListener('wheel', (e) => { if (this.active && Math.abs(e.deltaY) > 4) this.press('Wheel'); }, { passive: true });
@@ -104,10 +106,10 @@ export class Controls {
   get circle(): boolean { return this.hovering ? this.method === 'mouse' : !this.byStick || this.onSlope; }
   /** Whether the sticks move a hovering jet right now, instead of flying it on its wings. */
   get hovering(): boolean { return this.hover && this.converted; }
-  private press(code: string): void { for (const a of Object.keys(BINDINGS) as Action[]) if (BINDINGS[a][this.layout].includes(code)) this.pressed.add(a); }
+  private press(code: string): void { for (const a of Object.keys(BINDINGS) as Action[]) if (BINDINGS[a][this.layout].includes(code)) { this.pressed.add(a); if (a === 'gun') this.burst = BURST; } }
   /** Whether an action is held on any device. */
   held(a: Action): boolean { return BINDINGS[a][this.layout].some((c) => this.keys.has(c)) || this.padHeld.has(a) || this.touch.held.has(a); }
-  private letGo(): void { this.keys.clear(); this.padHeld.clear(); this.touch.held.clear(); this.touch.x = this.touch.y = 0; this.touch.steering = this.touch.sliding = false; this.keyStick = { pitch: 0, roll: 0, yaw: 0, push: 0 }; }
+  private letGo(): void { this.burst = 0; this.keys.clear(); this.padHeld.clear(); this.touch.held.clear(); this.touch.x = this.touch.y = 0; this.touch.steering = this.touch.sliding = false; this.keyStick = { pitch: 0, roll: 0, yaw: 0, push: 0 }; }
 
   get locked(): boolean { return document.pointerLockElement === this.canvas; }
   /** Ask for the mouse. For about a second after Escape browsers refuse, so ask again for a while, and later at every click. */
@@ -319,8 +321,9 @@ export class Controls {
     const landing = this.gear && !this.departing; this.base = this.pace ?? baseSpeed(this.spec, landing);
     Object.assign(i, holdSpeed(s, this.spec, this.base, this.order, landing)); this.throttle = i.throttle;
   }
+  private burst = 0;
   private triggers(i: PlayerInput, alive: boolean): PlayerInput {
-    i.gun = this.held('gun'); i.missile = this.held('missile'); i.flare = this.held('flare'); i.launch = this.held('launch') || (this.racing && this.active); if (this.racing) i.gun = i.missile = false; // In a race, launch means ready
+    const now = (a: Action) => this.held(a) || this.pressed.has(a); /* A tap can be over before the next frame */ i.gun = now('gun') || this.burst > 0; this.burst--; i.missile = now('missile'); i.flare = now('flare'); i.launch = this.held('launch') || (this.racing && this.active); if (this.racing) i.gun = i.missile = false; // In a race, launch means ready
     if (!alive) { i.gun = i.missile = i.flare = false; }
     return i;
   }
