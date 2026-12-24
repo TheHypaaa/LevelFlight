@@ -50,7 +50,7 @@ export class MatchRoom extends Room {
   onJoin(client: Client, options: { name?: unknown; jet?: unknown; loadout?: unknown }): void {
     const type = cleanJet(options?.jet), jet = this.world.addPlayer(cleanName(options?.name), type, undefined, cleanLoadout(type, options?.loadout, this.world.mode));
     this.pilots.set(client.sessionId, { id: jet.id, queue: [], ack: 0, starved: 0, spare: 0 });
-    client.send(MSG.welcome, { id: jet.id, map: this.world.terrain.map });
+    client.send(MSG.welcome, { id: jet.id, map: this.world.terrain.map, mode: this.world.mode });
     client.send(MSG.roster, this.world.roster());
   }
   onLeave(client: Client): void {

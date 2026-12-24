@@ -51,8 +51,9 @@ export class Armoury {
     const put = (kind: string, x: number, y: number, z: number): AbstractMesh => { const master = this.master(kind), m = own ? master.clone('store', holder) : master.createInstance('store'); m.parent = holder; m.position.set(x, y, z); m.isVisible = true; m.isPickable = false; meshes.push(m); return m; };
     if (jet !== 'raider') stationsOf(jet).forEach((s, i) => {
       const p = POINTS[jet][i], id = loadout[i], n = s.fits[id] ?? 0; if (!p || id === 'empty' || !n) return;
-      const [x, y, z] = p.at, r = GIRTH[id], pods = id === 'rockets' || id === 'flares', sides = x ? [1, -1] : [1], each = pods ? 1 : Math.ceil(n / sides.length), weapon = STORES[id].weapon;
+      const [x, y, z] = p.at, r = GIRTH[id], pods = id === 'rockets' || id === 'flares', sides = x ? [1, -1] : [1], weapon = STORES[id].weapon;
       for (const side of sides) {
+        const each = pods ? 1 : Math.floor(n / sides.length) + (side > 0 ? n % sides.length : 0); if (!each) continue;
         if (p.pylon) put(`pylon${p.pylon}`, x * side, y, z);
         for (let k = 0; k < each; k++) {
           const off = each > 1 ? (k - (each - 1) / 2) * (r * 2 + 0.16) : 0, m = put(id, x * side + off + (p.tip ? r * 0.6 * side : 0), p.tip ? y : y - r, z); if (!p.tip && id === 'heat') m.rotation.z = Math.PI / 4;

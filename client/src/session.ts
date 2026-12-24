@@ -12,8 +12,8 @@ export type Pilot = (state: FlightState, alive: boolean) => PlayerInput;
 export interface Session {
   readonly online: boolean;
   readonly myId: number;
-  /** The map the match is on. */
-  readonly map: MapId;
+  /** The map the match is on, and what is played. */
+  readonly map: MapId; readonly mode: GameMode;
   roster: RosterEntry[];
   /** Round trip in ms, or null offline. */
   readonly ping: number | null;
@@ -30,9 +30,9 @@ export interface Session {
 export class LocalSession implements Session {
   readonly online = false; readonly ping = null; readonly lost = null; readonly myId: number;
   roster: RosterEntry[]; paused = false;
-  readonly map: MapId; readonly world: World; private owed = 0; private prev: Snapshot; private cur: Snapshot; private events: GameEvent[] = [];
+  readonly map: MapId; readonly mode: GameMode; readonly world: World; private owed = 0; private prev: Snapshot; private cur: Snapshot; private events: GameEvent[] = [];
   constructor(terrain: Terrain, name: string, jet: JetId, teamSize: number, training = false, mode: GameMode = 'dogfight', loadout?: Loadout) {
-    this.map = terrain.map; this.world = new World(terrain, teamSize, (Math.random() * 2 ** 31) | 0, training, mode); this.myId = this.world.addPlayer(name, jet, 0, loadout).id;
+    this.map = terrain.map; this.mode = mode; this.world = new World(terrain, teamSize, (Math.random() * 2 ** 31) | 0, training, mode); this.myId = this.world.addPlayer(name, jet, 0, loadout).id;
     this.roster = this.world.roster(); this.prev = this.cur = this.world.snapshot(); this.events = this.world.takeEvents();
   }
   update(dt: number, pilot: Pilot): Frame {
@@ -55,12 +55,12 @@ export class NetSession implements Session {
   readonly online = true; myId = -1; roster: RosterEntry[] = []; ping: number | null = null; lost: string | null = null;
   private room: Room; private events: GameEvent[] = []; private predictor = new Predictor(); private view = new Interpolator();
   private self: SelfState | null = null; private owed = 0; private before = newFlightState();
-  map: MapId = 'isles'; private welcomed!: () => void; private readonly welcome = new Promise<void>((r) => { this.welcomed = r; });
+  map: MapId = 'isles'; mode: GameMode = 'dogfight'; private welcomed!: () => void; private readonly welcome = new Promise<void>((r) => { this.welcomed = r; });
   private outbox: { seq: number; input: PlayerInput }[] = []; private pingTimer: number;
 
   private constructor(room: Room) {
     this.room = room;
-    room.onMessage(MSG.welcome, (m: { id: number; map: MapId }) => { this.myId = m.id; this.map = m.map; this.welcomed(); });
+    room.onMessage(MSG.welcome, (m: { id: number; map: MapId; mode: GameMode }) => { this.myId = m.id; this.map = m.map; this.mode = m.mode; this.welcomed(); });
     room.onMessage(MSG.roster, (r: RosterEntry[]) => { this.roster = r; const me = r.find((x) => x.id === this.myId); if (me) this.predictor.spec = loadedSpec(me.type, me.loadout); });
     room.onMessage(MSG.events, (e: GameEvent[]) => { this.events.push(...e); });
     room.onMessage(MSG.ping, (t: number) => { const rtt = performance.now() - t; this.ping = this.ping === null ? rtt : this.ping * 0.7 + rtt * 0.3; });

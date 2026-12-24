@@ -21,7 +21,10 @@ import { Structures } from './view/structures.ts';
 import { type Surfaces, loadSurfaces } from './view/textures.ts';
 
 const saved = (() => { try { return JSON.parse(localStorage.getItem('levelflight') ?? '{}') as Partial<Settings>; } catch { return {}; } })();
-const loadout = () => cleanLoadout(settings.jet as JetId, settings.loadouts[`${settings.jet}:${settings.mode}`], settings.mode);
+/** The mode being played, or picked in the menu. */
+const modeNow = () => session?.mode ?? settings.mode;
+/** What the chosen jet carries in that mode. */
+const loadout = () => cleanLoadout(settings.jet as JetId, settings.loadouts[`${settings.jet}:${modeNow()}`], modeNow());
 const query = new URLSearchParams(location.search);
 const settings: Settings = { sensitivity: 1, invert: false, volume: 0.6, quality: 'medium', name: '', server: '', method: matchMedia('(pointer: coarse)').matches ? 'touch' : 'mouse', autoLevel: true, aimHelp: true, trained: false, takeoff: 'manual', loadouts: {}, ...saved, mode: GAME_MODES.includes(saved.mode!) ? saved.mode! : 'dogfight', map: MAP_IDS.includes(saved.map!) ? saved.map! : 'isles', jet: JET_IDS.includes(saved.jet as JetId) ? saved.jet! : 'raptor' };
 if (['low', 'medium', 'high'].includes(query.get('quality') ?? '')) settings.quality = query.get('quality') as Settings['quality'];
@@ -36,7 +39,7 @@ const sound = new Sound(); sound.setVolume(settings.volume);
 const controls = new Controls(canvas, settings), touchPad = new TouchPad(controls), calm = matchMedia('(prefers-reduced-motion: reduce)'); let lessons: Tutorial | null = null;
 const contacts = new Contacts();
 let session: Session | null = null, stage: Stage, hud: Hud, terrain: Terrain, surfaces: Surfaces, /** While another map is being built. */ building = false; const terrains = new Map<MapId, Terrain>();
-let paused = false, wasAlive = false, clock = 0, streak = 0, bomberBy = -1, briefedAt = -99, deathCam: { pos: Vec3; vel: Vec3; look: Vec3; away: Vec3; killer: number } | null = null, frame: Frame | null = null;
+let closeUp = 0, paused = false, wasAlive = false, clock = 0, streak = 0, bomberBy = -1, briefedAt = -99, deathCam: { pos: Vec3; vel: Vec3; look: Vec3; away: Vec3; killer: number } | null = null, frame: Frame | null = null;
 
 const ui = new Ui(settings, {
   learn: () => { sound.start(); controls.capture(); void travel('isles').then(() => { const s = new LocalSession(terrain, settings.name.trim() || 'You', settings.jet as JetId, 0, true); begin(s); lessons = new Tutorial(s.world, s.myId, controls, terrain); hud.training = controls.lessons = true; }).catch(stuck); },
@@ -44,13 +47,14 @@ const ui = new Ui(settings, {
   solo: () => { sound.start(); controls.capture(); void travel(settings.map).then(() => begin(new LocalSession(terrain, settings.name.trim() || 'You', settings.jet as JetId, 5, false, settings.mode, loadout()))).catch(stuck); },
   online: (code) => { sound.start(); void joinOnline(code); },
   jet: (id) => { if (!session) return; if (lessons) { session.setJet(id, preset(id, 'air')); return; } const waiting = !frame?.me?.alive || frame.me.mode !== MODE.air; session.setJet(id, loadout()); if (!waiting) ui.toast(`Next flight: ${JETS[id].name}, with your loadout for it.`); },
+  mode: modeNow,
   changed: () => { sound.setVolume(settings.volume); save(); },
   resume: () => setPaused(false), quit: () => leave(), click: () => sound.click(),
 });
 
 async function joinOnline(code: string): Promise<void> {
   ui.joining(true); controls.capture();
-  try { const s = await NetSession.join(serverUrl, settings.name.trim() || 'Pilot', settings.jet as JetId, loadout(), code, settings.mode, settings.map); await travel(s.map); begin(s); }
+  try { const s = await NetSession.join(serverUrl, settings.name.trim() || 'Pilot', settings.jet as JetId, loadout(), code, settings.mode, settings.map); await travel(s.map); begin(s); if (s.mode !== settings.mode) s.setJet(settings.jet as JetId, loadout()); /* A match code can lead to any mode */ }
   catch (e) { controls.release(); console.warn(e); ui.joining(false, code ? 'No match with that code. Check it, or leave the box empty to join any match.' : 'Could not reach the match server. Start it with "npm run dev", or fly against bots.'); }
 }
 const stuck = (e: unknown) => { console.error(e); building = false; controls.release(); ui.loading(null); ui.toast('That map could not be loaded. Reload the page and try again.', 7000); };
@@ -130,16 +134,19 @@ function onEvent(e: GameEvent, s: Session, f: Frame): void {
   }
 }
 
-const battleOrders = () => hud.say('Sink the enemy carrier', 'It is across the map. Radar missiles hurt it the most', clock + 6, YELLOW);
+const battleOrders = () => hud.say('Sink the enemy carrier', 'It is across the map. Anti-ship missiles hurt it the most', clock + 6, YELLOW);
 
 /** Slow orbit around the chosen jet, waiting on deck. */
-function menuShot(): void {
+function menuShot(dt = 0): void {
   stage.hasCockpit(settings.jet as JetId); // So that the cockpit is there by the time the flight starts
   const c = CARRIERS[0], a = 0.8 + Math.sin(clock * 0.09) * 0.45, p = Structures.onDeck(0, CATAPULTS[1].x, GEAR_HEIGHT, CATAPULTS[1].z), pos = v3(p.x, p.y, p.z), gear = 0.012;
   stage.placeJet(0, settings.jet as JetId, 0, pos, qMul(qAxis(v3(0, 1, 0), c.heading + CATAPULTS[1].turn), qAxis(v3(1, 0, 0), -gear)), true, 0, 1); stage.arm(0, settings.jet as JetId, loadout(), 0);
-  const r = 27, h = c.heading + a, from = v3(pos.x + Math.sin(h) * r, pos.y + 4.4 + Math.sin(clock * 0.13) * 1.1, pos.z + Math.cos(h) * r), q = lookRotation(sub(v3(pos.x, pos.y + 0.6, pos.z), from));
+  closeUp += ((ui.has('loadout') ? 1 : 0) - closeUp) * (1 - Math.exp(-dt * 5)); // Low and near, to see what hangs under the wings
+  const tall = innerHeight > innerWidth, r = 27 - closeUp * (tall ? -12 : 9), h = c.heading + a, from = v3(pos.x + Math.sin(h) * r, pos.y + 4.4 - closeUp * 4.6 + Math.sin(clock * 0.13) * (1.1 - closeUp * 0.9), pos.z + Math.cos(h) * r), q = lookRotation(sub(v3(pos.x, pos.y + 0.6, pos.z), from));
   // Shift the view so the jet sits right of the menu.
-  const shift = innerWidth > 900 ? -0.12 : 0, q2 = qMul(q, qAxis(v3(0, 1, 0), shift)); stage.camera.position.set(from.x, from.y, from.z); stage.camera.rotationQuaternion!.set(q2.x, q2.y, q2.z, q2.w); stage.camera.fov = 0.8; stage.render(1 / 60, pos);
+  // Beside the loadout panel it sits in the middle of the free part, and on an upright phone above the panel.
+  const wide = innerWidth > 900 ? -0.12 : 0, panel = Math.min(innerHeight > 500 ? 400 : 460, innerWidth - 32) + 16, beside = tall ? 0 : -Math.atan((panel / innerWidth) * Math.tan(0.4) * (innerWidth / innerHeight));
+  const q2 = qMul(qMul(q, qAxis(v3(0, 1, 0), wide + (beside - wide) * closeUp)), qAxis(v3(1, 0, 0), tall ? closeUp * 0.27 : 0)); stage.camera.position.set(from.x, from.y, from.z); stage.camera.rotationQuaternion!.set(q2.x, q2.y, q2.z, q2.w); stage.camera.fov = 0.8; stage.render(1 / 60, pos);
 }
 
 function teach(t: Tutorial, s: Session, f: Frame, dt: number): void {
@@ -196,7 +203,7 @@ async function boot(): Promise<void> {
   surfaces = await loadSurfaces(QUALITY[settings.quality].ground); await travel(settings.map); ui.menu(true, !soloOnly);
   // The time the browser gives a frame is evenly spaced; the moment our code happens to run is not, and flying by it shows as judder.
   const beat = () => Number(document.timeline?.currentTime ?? performance.now()); let last = beat();
-  stage.engine.runRenderLoop(() => { const now = beat(), dt = Math.min(0.1, (now - last) / 1000); last = now; if (building) return; clock += dt; if (session) play(session, dt); else menuShot(); if (!controls.active) ui.padMenu(); });
+  stage.engine.runRenderLoop(() => { const now = beat(), dt = Math.min(0.1, (now - last) / 1000); last = now; if (building) return; clock += dt; if (session) play(session, dt); else menuShot(dt); if (!controls.active) ui.padMenu(); });
   // Switching apps on a phone must not leave the jet flying on its own.
   document.addEventListener('visibilitychange', () => { if (document.hidden) { if (session && !session.online) setPaused(true); } else sound.wake(); });
   // For automated checks and the browser console.
