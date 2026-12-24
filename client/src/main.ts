@@ -23,7 +23,9 @@ import { type Heard, Sound, type Surroundings } from './audio.ts';
 import { TouchPad, goFullscreen } from './touch.ts';
 import { Tutorial } from './tutorial.ts';
 import { Ui, el } from './ui.ts';
-import { QUALITY, Stage } from './view/stage.ts';
+import { automatic, LEVELS, type Level, slower, thisDevice } from './device.ts';
+import { useLite } from './view/assets.ts';
+import { pictureFor, Stage } from './view/stage.ts';
 import { Structures } from './view/structures.ts';
 import { type Surfaces, loadSurfaces } from './view/textures.ts';
 
@@ -34,10 +36,16 @@ const modeNow = () => session?.mode ?? settings.mode;
 const mapPicked = (): MapId => (settings.mode === 'race' ? COURSES[settings.course].map : settings.map);
 /** What a jet carries in a mode, leaving out what is still locked. */
 const loadout = (mode: GameMode = modeNow(), id = settings.jet as JetId) => allowedLoadout(profile.data, id, mode, cleanLoadout(id, settings.loadouts[`${id}:${mode}`], mode));
+/** The setting before there was an automatic one. Medium was what everybody started with, so it says nothing. */
+const was = (saved as { quality?: string }).quality;
 const query = new URLSearchParams(location.search);
-const settings: Settings = { sensitivity: 1, invert: false, volume: 0.6, quality: 'medium', name: '', server: '', method: matchMedia('(pointer: coarse)').matches ? 'touch' : 'mouse', autoLevel: true, aimHelp: true, trained: false, takeoff: 'manual', loadouts: {}, ...saved, sides: saved.sides === 'against' ? 'against' : 'together', difficulty: DIFFICULTIES.includes(saved.difficulty!) ? saved.difficulty! : 'normal', mode: GAME_MODES.includes(saved.mode!) ? saved.mode! : 'dogfight', map: MAP_IDS.includes(saved.map!) ? saved.map! : 'isles', course: COURSE_IDS.includes(saved.course!) ? saved.course! : 'grand', sky: SKY_IDS.includes(saved.sky!) ? saved.sky! : 'day', jet: JET_IDS.includes(saved.jet as PilotJet) ? saved.jet! : 'raptor' };
-if (['low', 'medium', 'high'].includes(query.get('quality') ?? '')) settings.quality = query.get('quality') as Settings['quality'];
+const settings: Settings = { sensitivity: 1, invert: false, volume: 0.6, name: '', server: '', method: matchMedia('(pointer: coarse)').matches ? 'touch' : 'mouse', autoLevel: true, aimHelp: true, trained: false, takeoff: 'manual', loadouts: {}, ...saved, graphics: ['auto', ...LEVELS].includes(saved.graphics!) ? saved.graphics! : was === 'low' || was === 'high' ? was : 'auto', sides: saved.sides === 'against' ? 'against' : 'together', difficulty: DIFFICULTIES.includes(saved.difficulty!) ? saved.difficulty! : 'normal', mode: GAME_MODES.includes(saved.mode!) ? saved.mode! : 'dogfight', map: MAP_IDS.includes(saved.map!) ? saved.map! : 'isles', course: COURSE_IDS.includes(saved.course!) ? saved.course! : 'grand', sky: SKY_IDS.includes(saved.sky!) ? saved.sky! : 'day', jet: JET_IDS.includes(saved.jet as PilotJet) ? saved.jet! : 'raptor' };
 const save = () => { try { localStorage.setItem('levelflight', JSON.stringify(settings)); } catch { /* private browsing */ } };
+
+const device = thisDevice(), SLOW = 'levelflight-slow', asked = LEVELS.find((l) => l === query.get('quality'));
+const automaticNow = (): Level => { try { return automatic(device, JSON.parse(localStorage.getItem(SLOW) ?? 'null'), Date.now()); } catch { return automatic(device, null, 0); } };
+/** How much to draw: as the address says, as the player picked, or what suits the device. */
+const level = (): Level => asked ?? (settings.graphics === 'auto' ? automaticNow() : settings.graphics);
 
 const profile = new ProfileStore(); let tally = new Tally();
 const canvas = document.getElementById('view') as HTMLCanvasElement;
@@ -57,6 +65,8 @@ const ui = new Ui(settings, {
   mode: modeNow, loadout: (id) => loadout(modeNow(), id), locked: (id, store, mode) => weaponLock(profile.data, id, store, mode),
   jet: (id) => { if (!session) return; if (lessons) { session.setJet(id, preset(id, 'air'), profile.fit(id)); return; } const waiting = !frame?.me?.alive || frame.me.mode !== MODE.air; session.setJet(id, loadout(), profile.fit(id)); if (!waiting) ui.toast(`Next flight: ${JETS[id].name}, with your loadout for it.`); },
   changed: () => { sound.setVolume(settings.volume); save(); },
+  automatic: automaticNow,
+  graphics: () => { if (level() === stage.level) return; if (session) ui.toast('The new graphics start with your next match.'); else void travel(stage.map, stage.sky).catch(stuck); },
   resume: () => setPaused(false), quit: () => leave(tally.total && !lessons ? `You earned ${points(tally.total)}.` : ''), click: () => sound.click(),
   hangar: () => { ui.menu(false); hangar.enter(); }, points: () => profile.data.points,
 });
@@ -83,14 +93,16 @@ function answerInvite(lost = '', early?: Promise<Door>): void {
 const stuck = (e: unknown) => { console.error(e); building = false; controls.release(); ui.loading(null); ui.toast('That map could not be loaded. Reload the page and try again.', 7000); };
 /** Build the world for a map under a sky, unless it is already there. */
 async function travel(map: MapId, sky: SkyId): Promise<void> {
-  if (building) return; if (stage?.map === map && stage.sky === sky) { useMap(map); return; }
+  if (building) return; const detail = level(), picture = pictureFor(detail, device.phone); if (stage?.map === map && stage.sky === sky && stage.level === detail) { useMap(map); return; }
   building = true; ui.loading(`Heading for ${MAPS[map].name}${{ day: '', sunset: ' at sunset', night: ' by night', storm: ' in a storm' }[sky]}`); await new Promise((r) => setTimeout(r, 40));
+  useLite(picture.lite); if (surfaces?.size !== picture.ground) surfaces = await loadSurfaces(picture.ground);
   terrain = terrains.get(map) ?? new Terrain(map); terrains.set(map, terrain); const old = stage as Stage | undefined; old?.dispose();
-  stage = new Stage(canvas, terrain, settings.quality, surfaces, old?.engine, sky); await stage.loadModels(settings.jet as JetId, profile.fit(settings.jet as JetId).paint); await stage.warmUp();
-  const st = stage; st.wrecks.onImpact = (kind, at) => { st.effects.boom(kind, at, st.camera.position); sound.boom(dist(at, st.camera.position), kind === 'ground'); };
+  stage = new Stage(canvas, terrain, detail, device.phone, surfaces, old?.engine, sky); await stage.loadModels(settings.jet as JetId, profile.fit(settings.jet as JetId).paint); await stage.warmUp();
+  const st = stage; st.onStruggle = () => { const note = slower(st.level, Date.now()); if (note && !asked && settings.graphics === 'auto') try { localStorage.setItem(SLOW, JSON.stringify(note)); } catch { /* private browsing */ } };
+  st.wrecks.onImpact = (kind, at) => { st.effects.boom(kind, at, st.camera.position); sound.boom(dist(at, st.camera.position), kind === 'ground'); };
   st.environment.onStrike = (path) => { st.effects.bolt(path); if (session && !paused) sound.thunder(Math.hypot(path[0].x - st.camera.position.x, path[0].z - st.camera.position.z)); };
   const net = hud?.showNet ?? (query.has('net') || import.meta.env.DEV); hud = new Hud(document.getElementById('hud') as HTMLCanvasElement, stage.environment.mapImage, terrain); hud.showNet = net;
-  menuShot(); await Promise.race([stage.scene.whenReadyAsync(true), new Promise((r) => setTimeout(r, 12000))]); menuShot(); building = false; ui.loading(null);
+  menuShot(); await Promise.race([stage.scene.whenReadyAsync(true), new Promise((r) => setTimeout(r, 12000))]); menuShot(); building = false; ui.loading(null); void st.loadRest(settings.jet as JetId);
 }
 function begin(s: Session): void {
   if (settings.method === 'touch') goFullscreen(); lessons = null; controls.lessons = false; hud.training = false; ui.graduate(false); ui.coach(null); controls.pressed.clear();
@@ -210,7 +222,7 @@ const groundOrders = () => {
 
 /** Slow orbit around the chosen jet, waiting on deck. */
 function menuShot(dt = 0): void {
-  stage.hasCockpit(settings.jet as JetId); // So that the cockpit is there by the time the flight starts
+  if (!building) stage.hasCockpit(settings.jet as JetId); // So that the cockpit is there by the time the flight starts
   const show = hangar.open, tall = innerHeight > innerWidth, wide = innerWidth / innerHeight, c = CARRIERS[0], a = 0.8 + Math.sin(clock * (show ? 0.16 : 0.09)) * (show ? 0.95 : 0.45), p = Structures.onDeck(0, CATAPULTS[1].x, GEAR_HEIGHT, CATAPULTS[1].z), pos = v3(p.x, p.y, p.z), gear = 0.012;
   stage.placeJet(0, settings.jet as JetId, 0, pos, qMul(qAxis(v3(0, 1, 0), c.heading + CATAPULTS[1].turn), qAxis(v3(1, 0, 0), -gear)), true, 0, 1, 0, false, 0, hangar.paint); stage.arm(0, settings.jet as JetId, loadout(), 0);
   closeUp += ((ui.has('loadout') ? 1 : 0) - closeUp) * (1 - Math.exp(-dt * 5)); // Low and near for the loadout, to see what hangs under the wings
@@ -287,7 +299,6 @@ function play(s: Session, dt: number): void {
 
 async function boot(): Promise<void> {
   ui.loading('Fetching the ground'); await new Promise((r) => setTimeout(r, 30)); await Promise.allSettled([document.fonts.load('700 40px "Big Shoulders Stencil"'), document.fonts.load('600 20px "Inter Variable"'), document.fonts.load('700 20px "B612 Mono"')]);
-  surfaces = await loadSurfaces(QUALITY[settings.quality].ground);
   const code = invitedTo(), early = code && !wasHosting(code) ? exchange().then((x) => x.knock(code, () => {}, new AbortController().signal)) : null; early?.catch(() => {});
   const there = early && (await Promise.race([early.then((d) => d.card, () => null), new Promise<null>((r) => setTimeout(() => r(null), 5000))])); // Load the right map at once
   await travel(there?.map ?? mapPicked(), there?.sky ?? settings.sky); ui.menu(true); answerInvite('', early ?? undefined); addEventListener('hashchange', () => answerInvite());

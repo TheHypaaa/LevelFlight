@@ -3,10 +3,11 @@ import {
   type CourseId, CCA_ID, DRONE_ID, type FlightState, type Difficulty, type GameMode, type MapId, type SkyId, SHIP_ID, aimPoint, shipsIn, JETS, type JetId, type JetSnap, type JetSpec, type Loadout, MISSILES, MODE, type MissileType, type TargetKind, type Upgrades, WEAPONS, flownSpec, loadoutStats, NO_TARGET, ORDER, type Order, type PlayerInput, type Quat, type Sides, type Snapshot, type Team, type Vec3, add, angleBetween, groundIn, isGround, siteCentre,
   CONVERT_SPEED, DT, FULL, TIP, baseSpeed, holdSpeed, clamp, climbingAway, dist, dot, forward, len, lerp3, lookRotation, leadPoint, GUN, hoverToward, neutralPlayerInput, norm, qAxis, qMul, right, rotate, roomBelow, scale, smoothstep, steerToward, sub, takeoffInput, turnToward, unrotate, up, v3,
 } from '@levelflight/shared';
+import type { Graphics } from './device.ts';
 import { type Action, BINDINGS, type Method, liftKey } from './bindings.ts';
 import { SEATS, headTurn } from './view/cockpit.ts';
 
-export interface Settings { sensitivity: number; invert: boolean; volume: number; quality: 'low' | 'medium' | 'high'; name: string; jet: string; server: string; mode: GameMode; map: MapId; /** For races, instead of the map. */ course: CourseId; sky: SkyId; difficulty: Difficulty; /** Where friends fly in a match you start. */ sides: Sides; method: Method; autoLevel: boolean; aimHelp: boolean; trained: boolean; takeoff: 'manual' | 'automatic'; /** What the pilot hung on each jet for each mode, under `jet:mode`. */ loadouts: Record<string, Loadout> }
+export interface Settings { sensitivity: number; invert: boolean; volume: number; graphics: Graphics; name: string; jet: string; server: string; mode: GameMode; map: MapId; /** For races, instead of the map. */ course: CourseId; sky: SkyId; difficulty: Difficulty; /** Where friends fly in a match you start. */ sides: Sides; method: Method; autoLevel: boolean; aimHelp: boolean; trained: boolean; takeoff: 'manual' | 'automatic'; /** What the pilot hung on each jet for each mode, under `jet:mode`. */ loadouts: Record<string, Loadout> }
 /** What the on-screen controls are doing right now. */
 export interface TouchState { x: number; y: number; steering: boolean; /** Where the slider stands, 0 to 1. In the air its middle is the base speed, or holds a hovering jet's height. */ throttle: number; /** A thumb is on the slider. */ sliding: boolean; held: Set<Action> }
 
