@@ -9,6 +9,7 @@ export * from './ships.ts';
 export * from './combat.ts';
 export * from './escort.ts';
 export * from './warships.ts';
+export * from './groundwar.ts';
 export * from './world.ts';
 export * from './protocol.ts';
 export * from './netcode.ts';

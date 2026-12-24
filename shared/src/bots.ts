@@ -1,6 +1,8 @@
 /** Computer pilots. They fly with the same inputs and limits as a person. */
 import { GUN, MISSILES } from './combat.ts';
 import { bomberPath } from './escort.ts';
+import { flyAttack, guardPost, isAttacker, pickSite } from './groundbots.ts';
+import { GROUND_ID } from './groundwar.ts';
 import { DT, MODE, climbingAway, leadPoint, steerToward, takeoffInput } from './flight.ts';
 import { JETS } from './jets.ts';
 import { DEG, type Vec3, add, angleBetween, clamp, dist, forward, len, norm, scale, sub, v3 } from './math.ts';
@@ -20,17 +22,19 @@ export interface BotMind {
   departing: boolean;
   /** Flying clear of a ship after an attack on it. */
   leaving: boolean;
+  /** Diving at something on the ground, so the ground ahead is no reason to turn away until it is close. */
+  diving: boolean;
 }
 export const newBotMind = (random: () => number): BotMind => ({
   skill: 0.25 + random() * 0.55, target: NO_TARGET, rethink: random(), fireWait: 2 + random() * 3, flareWait: -1, dodgeSide: 1,
-  wander: v3((random() - 0.5) * 6000, 900 + random() * 900, (random() - 0.5) * 6000), aimError: v3(), departing: false, leaving: false, drone: 0,
+  wander: v3((random() - 0.5) * 6000, 900 + random() * 900, (random() - 0.5) * 6000), aimError: v3(), departing: false, leaving: false, diving: false, drone: 0,
 });
 
 /** 0 = clear, 1 or more = hits the ground soon along this direction. */
-function blocked(w: World, pos: Vec3, dir: Vec3, speed: number): number {
+function blocked(w: World, pos: Vec3, dir: Vec3, speed: number, ahead = 6): number {
   let worst = 0;
   for (const look of [0.6, 1.3, 2.1, 3, 4, 5.2]) {
-    const p = add(pos, scale(dir, speed * look));
+    if (look > ahead) break; const p = add(pos, scale(dir, speed * look));
     worst = Math.max(worst, clamp((110 - (p.y - w.terrain.surface(p.x, p.z))) / 130, 0, 1) * (1.35 - look * 0.14));
   }
   return worst;
@@ -50,7 +54,7 @@ export function botThink(w: World, j: Jet, random: () => number): void {
     // In bomber escort one side fights around the bomber, and most of the other side goes for it.
     const run = w.escort, bomber = run ? w.jets.get(run.bomber) : undefined, guarding = !!bomber?.alive && run?.state === 'flying' && run.team === j.team;
     // In carrier battle two of five stay near their own carrier, and the others go for the enemy's ships.
-    const battle = w.mode === 'carriers', raider = battle && j.id % 5 < 3, home = w.carrier(j.team), homeAt = v3(home.x, 700, home.z);
+    const ground = w.mode === 'ground', battle = w.mode === 'carriers' || ground, raider = battle && isAttacker(j), home = w.carrier(j.team), homeAt = ground ? guardPost(w, j) : v3(home.x, 700, home.z);
     if (!m.drone) for (const t of w.jets.values()) {
       if (t === bomber && run?.state !== 'flying') continue;
       if (!t.alive || t.team === j.team || t.flight.mode !== MODE.air) continue;
@@ -66,7 +70,8 @@ export function botThink(w: World, j: Jet, random: () => number): void {
       else if (battle) cost = cost * 0.6 + dist(t.flight.pos, homeAt) * 0.6 - (t.input.target >= SHIP_ID ? 1500 : 0);
       if (cost < best) { best = cost; m.target = t.id; }
     }
-    if (raider) for (const s of w.ships) {
+    if (raider && ground) { const s = pickSite(w, j); if (s && s.cost < best) { best = s.cost; m.target = s.id; } }
+    else if (raider) for (const s of w.ships) {
       if (s.team === j.team || s.sunkAt !== null) continue;
       // One of them clears the destroyers out of the way first.
       const d = dist(pos, v3(s.x, 0, s.z)), cost = 2300 + d * 0.12 + (s.kind === 'carrier' ? 0 : j.id % 5 === 0 ? -400 : 900); if (cost < best) { best = cost; m.target = s.id; }
@@ -116,6 +121,9 @@ export function botThink(w: World, j: Jet, random: () => number): void {
     }
   }
 
+  const site = m.target >= GROUND_ID ? w.targets[m.target - GROUND_ID] : undefined; m.diving = false;
+  if (site && site.health > 0) ({ goal, burner, throttle } = flyAttack(w, j, site, m, random));
+
   // A missile is coming: turn across it and flare late.
   let threat = Infinity, from: Vec3 | null = null;
   if (!m.drone) for (const mi of w.missiles) if (mi.target === j.id && !mi.decoy && !mi.lost) { const d = dist(mi.pos, pos); if (d < threat) { threat = d; from = mi.pos; } }
@@ -136,7 +144,7 @@ export function botThink(w: World, j: Jet, random: () => number): void {
   // Stay out of the ground. Check the current path and the wanted one; if either meets the
   // hills, fan out and take the clear direction closest to where we want to go.
   const vd = norm(s.vel);
-  const danger = Math.max(blocked(w, pos, vd, speed), blocked(w, pos, goal, speed) * 0.6);
+  const danger = Math.max(blocked(w, pos, vd, speed, m.diving ? 3 : 6), blocked(w, pos, goal, speed, m.diving ? 3 : 6) * 0.6);
   if (danger > 0.15) {
     const heading = Math.atan2(vd.x, vd.z);
     let best = Infinity, pick = v3(vd.x, 1.2, vd.z);

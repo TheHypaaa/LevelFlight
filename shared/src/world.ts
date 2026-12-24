@@ -15,6 +15,7 @@ import {
 import { HALF, type Terrain, useMap } from './terrain.ts';
 import { CARRIER_BATTLE, SHIP_ID, type ShipState, aimPoint, newShips, shipHit } from './ships.ts';
 import { SHIP_DEFENCE, type ShipCrew, stepShipGuns } from './warships.ts';
+import { type Crew, GROUND_ATTACK, GROUND_ID, type GroundSite, type GroundTarget, damageSite, groundHit, groundMark, newTargets, stepGroundDefence } from './groundwar.ts';
 
 export const NO_TARGET = 255;
 
@@ -74,6 +75,8 @@ export type GameEvent =
   | { t: 'bombs'; id: number; fall: number; drops: BombDrop[] }
   /** Carrier battle: a ship is going down. `by` may be nobody. */
   | { t: 'sunk'; id: number; by: number }
+  /** Ground attack: a target is destroyed. */
+  | { t: 'razed'; id: number; by: number }
   | { t: 'roundOver'; team: Team; struck: boolean; points: number };
 
 /** Something that can be locked and aimed at. */
@@ -94,6 +97,8 @@ export interface Snapshot {
   escort?: EscortState;
   /** Only in carrier battle, in the order of `SHIPS`. */
   ships?: ShipSnap[];
+  /** Only in ground attack: health of every target, 0 to 1, in the order of `GROUND_SITES`. */
+  ground?: number[];
 }
 export interface ShipSnap { /** 0..1 */ health: number; /** Seconds since it was sunk, or -1 while it floats. */ sunkFor: number }
 /** What only the pilot needs to know about their own jet. */
@@ -134,6 +139,8 @@ export class World {
   /** Whether ships defend themselves. */
   shipsFire = true;
   private crews = new Map<number, ShipCrew>();
+  /** Every target of ground attack. They stand on the map in all modes, but only that one hurts them. */
+  targets: GroundTarget[]; private groundCrews = new Map<number, Crew>();
 
   readonly terrain: Terrain;
   /** Bots fill each team up to this many jets. */
@@ -142,10 +149,14 @@ export class World {
   readonly training: boolean;
   constructor(terrain: Terrain, teamSize: number = MATCH.teamSize, seed = 1, training = false, mode: GameMode = 'dogfight') {
     this.terrain = terrain; this.teamSize = teamSize; this.random = rng(seed); this.training = training; this.mode = mode;
-    useMap(terrain.map); this.ships = newShips(); if (mode === 'carriers') this.timeLeft = CARRIER_BATTLE.length;
+    useMap(terrain.map); this.ships = newShips(); this.targets = newTargets(); this.timeLeft = this.fullTime;
     this.fillBots(); if (mode === 'escort') this.startRound(0);
   }
 
+  /** Seconds on the clock when a match starts. */
+  private get fullTime(): number { return this.mode === 'carriers' ? CARRIER_BATTLE.length : this.mode === 'ground' ? GROUND_ATTACK.length : MATCH.length; }
+  /** Modes that are won by wrecking things, where shooting down jets earns nothing. */
+  private get siege(): boolean { return this.mode === 'carriers' || this.mode === 'ground'; }
   get time(): number { return this.tick * DT; }
 
   // --- Players --------------------------------------------------------------
@@ -246,7 +257,7 @@ export class World {
     else if (this.phase === 'live') {
       this.timeLeft = Math.max(0, this.timeLeft - DT);
       // The clock also runs out shortly after a carrier goes down, so there is time to watch.
-      if (this.mode === 'carriers' ? this.timeLeft === 0 : this.timeLeft === 0 || Math.max(...this.score) >= MATCH.scoreLimit) {
+      if (this.siege ? this.timeLeft === 0 : this.timeLeft === 0 || Math.max(...this.score) >= MATCH.scoreLimit) {
         this.phase = 'ended'; this.endedFor = 0; this.events.push({ t: 'match', phase: 'ended' });
       }
     } else if ((this.endedFor += DT) >= MATCH.endPause) this.restart();
@@ -258,13 +269,13 @@ export class World {
       if (j.bot) botThink(this, j, this.random);
       this.stepJet(j);
     }
-    stepShipGuns(this, this.crews, this.random);
+    stepShipGuns(this, this.crews, this.random); stepGroundDefence(this, this.groundCrews, this.random);
     this.stepMissiles();
     this.stepBullets();
   }
 
   private restart(): void {
-    this.phase = 'live'; this.ships = newShips(); this.timeLeft = this.mode === 'carriers' ? CARRIER_BATTLE.length : MATCH.length; this.score = [0, 0]; this.missiles = []; this.bullets = [];
+    this.phase = 'live'; this.ships = newShips(); this.targets = newTargets(); this.timeLeft = this.fullTime; this.score = [0, 0]; this.missiles = []; this.bullets = [];
     for (const j of this.jets.values()) { j.kills = 0; j.deaths = 0; j.alive = false; }
     if (this.escort) this.startRound(0); else for (const j of this.jets.values()) this.spawn(j);
     this.rosterDirty = true; this.events.push({ t: 'match', phase: 'live' });
@@ -275,6 +286,7 @@ export class World {
   /** What an id in `input.target` or `missile.target` stands for, while it can still be hit. `from` picks the part of a ship to aim at. */
   mark(id: number, from: Vec3): Mark | null {
     if (id < SHIP_ID) { const j = this.jets.get(id); return j?.alive ? { pos: j.flight.pos, vel: j.flight.vel, team: j.team, stealth: JETS[j.type].stealth, ship: null } : null; }
+    if (id >= GROUND_ID) return groundMark(this, id);
     const s = this.mode === 'carriers' ? this.ships.find((o) => o.id === id && o.sunkAt === null) : undefined;
     return s ? { pos: aimPoint(s, from), vel: v3(), team: s.team, stealth: 0, ship: s } : null;
   }
@@ -360,6 +372,7 @@ export class World {
     if (s.pos.y < 140 && s.mode !== MODE.stroke && s.mode !== MODE.tow) {
       for (const b of STRUCTURES) if (b.kind !== 'hull' && insideStructure(b, s.pos, 4)) { this.crash(j, false); return; }
     }
+    if (s.mode === MODE.air && groundHit(this.targets, s.pos, s.pos, 2.5, (o) => o.health > 0)) { this.crash(j, false); return; }
     // The deck goes down with its carrier.
     if (s.mode !== MODE.air) { const on = footing(s.pos); if (on?.carrier && this.carrier(on.team).sunkAt !== null) { this.crash(j, true); return; } }
     // Edge of the combat area.
@@ -455,6 +468,13 @@ export class World {
     this.nextMissile = (this.nextMissile % 65000) + 1; this.events.push({ t: 'shipLaunch', ship: s.id, target: t.id, pos: { ...pos } });
   }
 
+  /** A launcher on the ground fires, up and toward the target. */
+  launchFromGround(s: GroundSite, pos: Vec3, t: Jet, spec: MissileSpec): void {
+    const out = norm(sub(t.flight.pos, pos)), dir = norm(v3(out.x, Math.max(1.1, out.y), out.z));
+    this.missiles.push({ id: this.nextMissile, type: 1, owner: s.id, team: s.team, target: t.id, pos: { ...pos }, dir, speed: 60, age: 0, decoy: null, lastSalvo: t.flareUntil > this.time ? t.flareSalvo : 0, lost: false, blind: 0, spec });
+    this.nextMissile = (this.nextMissile % 65000) + 1; this.events.push({ t: 'shipLaunch', ship: s.id, target: t.id, pos: { ...pos } });
+  }
+
   private stepMissiles(): void {
     this.missiles = this.missiles.filter((m) => {
       const spec = m.spec ?? MISSILES[m.type], boost = spec.boost ?? 0; m.age += DT;
@@ -531,8 +551,13 @@ export class World {
     });
   }
 
-  /** Whether something fired by `team` runs into an enemy ship on this step. Sets off the hit if so. */
+  /** Whether something fired by `team` runs into an enemy ship or ground target on this step. Sets off the hit if so. */
   private strike(from: Vec3, to: Vec3, team: Team, amount: number, by: number, weapon: WeaponName): boolean {
+    if (this.mode === 'ground') {
+      const hit = groundHit(this.targets, from, to, weapon === 'gun' ? 1.5 : 3, (s) => s.team !== team && s.health > 0); if (!hit) return false;
+      if (weapon !== 'gun') this.events.push({ t: 'boom', kind: 'missile', pos: hit.at });
+      damageSite(this, hit.site, GROUND_ATTACK.damage[weapon as 'gun' | 'heat' | 'radar'] ?? 0, by, weapon, hit.at); return true;
+    }
     if (this.mode !== 'carriers' || Math.min(from.y, to.y) > 90) return false;
     for (const s of this.ships) {
       if (s.team === team || s.sunkAt !== null) continue;
@@ -559,7 +584,7 @@ export class World {
     const by = this.time - j.lastHitAt < 8 ? this.jets.get(j.lastHitBy) : undefined;
     if (this.phase === 'live' && !this.training) {
       if (by && by.team !== j.team) by.kills++;
-      if (this.escort || this.mode === 'carriers') { /* Points come from the bomber's run or the enemy carrier */ } else if (by && by.team !== j.team) this.score[by.team]++;
+      if (this.escort || this.siege) { /* Points come from the bomber's run, the enemy carrier or ground targets */ } else if (by && by.team !== j.team) this.score[by.team]++;
       else this.score[j.team === 0 ? 1 : 0]++;
     }
     if (weapon !== 'ground') this.events.push({ t: 'boom', kind: 'jet', pos: { ...j.flight.pos } });
@@ -573,6 +598,7 @@ export class World {
     return {
       tick: this.tick, timeLeft: this.timeLeft, phase: this.phase, score: [...this.score], ...(this.escort ? { escort: { ...this.escort } } : {}),
       ...(this.mode === 'carriers' ? { ships: this.ships.map((s) => ({ health: s.health / s.max, sunkFor: s.sunkAt === null ? -1 : this.time - s.sunkAt })) } : {}),
+      ...(this.mode === 'ground' ? { ground: this.targets.map((s) => s.health / s.max) } : {}),
       jets: [...this.jets.values()].map((j) => ({
         id: j.id, alive: j.alive, pos: { ...j.flight.pos }, vel: { ...j.flight.vel }, rot: { ...j.flight.rot }, engine: j.flight.engine, g: j.flight.g,
         health: clamp(j.health / JETS[j.type].health, 0, 1), firing: j.firing, protected: this.time < j.protectUntil,
