@@ -12,7 +12,7 @@ export const METHODS: Record<Method, { name: string; about: string }> = {
 
 export type Action =
   | 'faster' | 'slower' | 'burner' | 'noseUp' | 'noseDown' | 'rollLeft' | 'rollRight' | 'yawLeft' | 'yawRight'
-  | 'gun' | 'missile' | 'flare' | 'swap' | 'arm1' | 'arm2' | 'arm3' | 'arm4' | 'arm5' | 'arm6' | 'target' | 'view' | 'look' | 'lookBack' | 'scores' | 'pause' | 'skip' | 'gear' | 'hook' | 'vtol' | 'launch' | 'order' | 'again';
+  | 'gun' | 'missile' | 'flare' | 'swap' | 'arm1' | 'arm2' | 'arm3' | 'arm4' | 'arm5' | 'arm6' | 'target' | 'view' | 'look' | 'lookBack' | 'scores' | 'pause' | 'skip' | 'gear' | 'hook' | 'vtol' | 'launch' | 'order' | 'regroup' | 'again';
 
 /** Key codes as in KeyboardEvent.code, plus Mouse0..2 for mouse buttons and Wheel. Numbers are standard gamepad buttons. */
 interface Binding { mouse: string[]; keyboard: string[]; pad: number[] }
@@ -49,13 +49,14 @@ export const BINDINGS: Record<Action, Binding> = {
   vtol: { mouse: ['KeyB'], keyboard: ['KeyB'], pad: [14] }, // Shares its gamepad button with the hook: jets that hover have none
   launch: { mouse: ['KeyL'], keyboard: ['KeyL'], pad: [12] },
   order: { mouse: ['KeyZ'], keyboard: ['KeyZ'], pad: [12] }, // Shares its gamepad button with the catapult: one is for the deck, the other for the air
+  regroup: { mouse: ['KeyJ'], keyboard: ['KeyJ'], pad: [15] }, // Shares its gamepad button with skipping a step, which only lessons have
   skip: { mouse: ['KeyN'], keyboard: ['KeyN'], pad: [15] },
 };
 
 const PAD = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'View', 'Menu', 'Left stick click', 'Right stick click', 'D-pad up', 'D-pad down', 'D-pad left', 'D-pad right'];
 const TOUCH: Partial<Record<Action, string>> = {
   gun: 'Gun', missile: 'Missile', flare: 'Flares', swap: 'Swap', target: 'Target', view: 'View', lookBack: 'Behind', scores: 'Scores', pause: 'Pause',
-  gear: 'Gear', hook: 'Hook', vtol: 'Hover', launch: 'Launch', order: 'Wingmen', again: 'Restart', faster: 'the slider up', slower: 'the slider down', burner: 'Top of the slider', skip: 'Skip step',
+  gear: 'Gear', hook: 'Hook', vtol: 'Hover', launch: 'Launch', order: 'Wingmen', regroup: 'Regroup', again: 'Restart', faster: 'the slider up', slower: 'the slider down', burner: 'Top of the slider', skip: 'Skip step',
 };
 const NAMED: Record<string, string> = {
   Mouse0: 'Left click', Mouse1: 'Middle click', Mouse2: 'Right click', Wheel: 'Mouse wheel', ShiftLeft: 'Shift', AltLeft: 'Left Alt', Escape: 'Esc',
@@ -96,7 +97,7 @@ export function keyRows(m: Method): [string, string][] {
   };
   const rows: [string, string][] = [
     [all('gun'), 'Gun. Put the nose on the yellow circle'], [all('missile'), 'Fire the chosen weapon. All but rockets need a lock first'], [all('swap'), `Next weapon${m === 'mouse' || m === 'keyboard' ? ', or 1 to 6 to pick one' : ''}`],
-    [all('flare'), 'Flares. Wait until the missile is close'], [all('target'), 'Next target'], [all('order'), 'Send your CCAs after your target, or call them back. Hold it to let them attack freely'], [all('gear'), 'Landing gear up or down'], [all('hook'), 'Tail hook, for landing on the carrier'], [all('vtol'), `F-35B: hover on or off. ${HOVER_KEYS[m]}`], [all('launch'), 'Fire the catapult. After stopping on deck, go back to it'], [all('again'), 'In a time trial: start the lap again'], [all('view'), 'Change camera: behind, cockpit in the F-16, Su-27, F-22 and F-35B, nose'], [{ mouse: 'Right click or Left Alt', keyboard: 'Left Alt and arrows', touch: 'Right half', gamepad: 'Left stick click and right stick' }[m], m === 'touch' ? 'Drag on an empty spot to look around. Let go to look ahead again' : 'Hold to look around while the jet keeps its course'], [all('lookBack'), 'Look back'], [all('scores'), 'Scores'], [all('pause'), 'Pause'],
+    [all('flare'), 'Flares. Wait until the missile is close'], [all('target'), 'Next target'], [all('order'), 'Send your wingmen after your target, or have them cover you. Hold it to let them attack freely'], [all('regroup'), 'Call your wingmen back beside you, holding their fire. Again to have them cover you'], [all('gear'), 'Landing gear up or down'], [all('hook'), 'Tail hook, for landing on the carrier'], [all('vtol'), `F-35B: hover on or off. ${HOVER_KEYS[m]}`], [all('launch'), 'Fire the catapult. After stopping on deck, go back to it'], [all('again'), 'In a time trial: start the lap again'], [all('view'), 'Change camera: behind, cockpit in the F-16, Su-27, F-22 and F-35B, nose'], [{ mouse: 'Right click or Left Alt', keyboard: 'Left Alt and arrows', touch: 'Right half', gamepad: 'Left stick click and right stick' }[m], m === 'touch' ? 'Drag on an empty spot to look around. Let go to look ahead again' : 'Hold to look around while the jet keeps its course'], [all('lookBack'), 'Look back'], [all('scores'), 'Scores'], [all('pause'), 'Pause'],
   ];
   return [...steer[m], ...rows];
 }

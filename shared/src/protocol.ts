@@ -131,7 +131,7 @@ export function decodeInputs(b: Uint8Array): { seq: number; viewDelay: number; i
   const r = new Reader(b), seq = r.u32(), viewDelay = r.u8(), inputs: PlayerInput[] = [];
   for (let n = r.u8(); n > 0; n--) {
     const pitch = r.i16() / 32767, roll = r.i16() / 32767, yaw = r.i16() / 32767, throttle = r.unit(), tilt = r.i16() / 32767, f = r.u16(), target = r.u8(), orderTarget = r.u8();
-    inputs.push({ pitch, roll, yaw, throttle, tilt, burner: !!(f & 1), brake: !!(f & 2), gun: !!(f & 4), missile: !!(f & 8), flare: !!(f & 16), weapon: Math.min(WEAPONS.length - 1, (f >> 10) & 7) as MissileType, gear: !!(f & 64), hook: !!(f & 128), launch: !!(f & 256), hover: !!(f & 512), target, order: Math.min(2, (f >> 13) & 3) as Order, orderTarget });
+    inputs.push({ pitch, roll, yaw, throttle, tilt, burner: !!(f & 1), brake: !!(f & 2), gun: !!(f & 4), missile: !!(f & 8), flare: !!(f & 16), weapon: Math.min(WEAPONS.length - 1, (f >> 10) & 7) as MissileType, gear: !!(f & 64), hook: !!(f & 128), launch: !!(f & 256), hover: !!(f & 512), target, order: ((f >> 13) & 3) as Order, orderTarget });
   }
   return { seq, viewDelay, inputs };
 }

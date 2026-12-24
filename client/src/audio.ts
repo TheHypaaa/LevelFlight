@@ -4,11 +4,13 @@ export interface Heard { d: number; pan: number; closing: number }
 export interface Surroundings { gun: boolean; guns: Heard | null; jet: Heard | null; /** A helicopter. */ rotor: Heard | null; missile: Heard | null }
 interface Voice { gain: GainNode; filter: BiquadFilterNode; pan: StereoPannerNode }
 
-/** Every sound is synthesised, so there are no audio files to license or download. */
+/** Everything but the voices on the radio is synthesised. */
 export class Sound {
   private ctx: AudioContext | null = null; private master!: GainNode; private noise!: AudioBuffer; private volume = 0.6;
   private engine: { roar: GainNode; roarF: BiquadFilterNode; whine: GainNode; osc: OscillatorNode; burn: GainNode; wind: GainNode } | null = null;
   private tone: { osc: OscillatorNode; gain: GainNode } | null = null; private voices: { gun: Voice; guns: Voice; jet: Voice; rotor: Voice; missile: Voice; rain: Voice } | null = null; private wasFiring = false; private lastBeep = 0;
+
+  private radio: { gain: GainNode; sound: AudioBuffer | null; now: AudioBufferSourceNode | null } | null = null; private radioVolume = 0.8;
 
   /** Browsers only allow sound after a click. */
   start(): void {
@@ -29,6 +31,7 @@ export class Sound {
       o.connect(depth); depth.connect(chop.gain); hiss(chop); chop.connect(v.filter); o.connect(growl); growl.connect(v.filter); o.start(); return v;
     };
     const jet = voice('lowpass', 600, 0.5), missile = voice('bandpass', 2200, 0.7); hiss(jet.filter); hiss(missile.filter); const rain = voice('highpass', 2600, 0.4); hiss(rain.filter); this.voices = { gun: chopped(2600, 62, 0.32), guns: chopped(1300, 62, 0.32), rotor: chopped(520, 19, 0.6), jet, missile, rain };
+    const rg = c.createGain(); rg.gain.value = this.radioVolume; rg.connect(this.master); this.radio = { gain: rg, sound: null, now: null }; void this.tune();
     addEventListener('pointerdown', () => this.wake());
   }
   /** Phones silence the game for calls and other apps, and only start it again when asked. */
@@ -52,6 +55,18 @@ export class Sound {
     set(v.gun.gain.gain, firing ? 0.85 : 0, firing ? 0.006 : 0.02); if (this.wasFiring && !firing) this.burst(0.35, 900, 0.45, { to: 120 }); this.wasFiring = firing;
     const place = (x: Voice, h: Heard | null | undefined, loud: number, freq: number) => { set(x.gain.gain, h ? loud * this.near(h.d) : 0, h ? 0.05 : 0.12); if (!h) return; set(x.pan.pan, Math.max(-0.85, Math.min(0.85, h.pan))); set(x.filter.frequency, freq * Math.max(0.5, Math.min(1.9, 340 / Math.max(120, 340 - h.closing * 0.55)))); };
     place(v.guns, s?.guns, 0.7, 1300); place(v.jet, s?.jet, 0.95, 620); place(v.rotor, s?.rotor, 1.25, 520); place(v.missile, s?.missile, 1.1, 2200);
+  }
+  /** Fetches the voices, but only once somebody wants to hear them. */
+  private fetching = false;
+  private async tune(): Promise<void> {
+    if (!this.ctx || !this.radio || this.radio.sound || this.fetching || !this.radioVolume) return; this.fetching = true;
+    try { const r = await fetch(`${import.meta.env.BASE_URL}sound/radio.mp3`); if (r.ok) this.radio.sound = await this.ctx.decodeAudioData(await r.arrayBuffer()); } catch { /* The words are on the screen */ } this.fetching = false;
+  }
+  setRadio(v: number): void { this.radioVolume = v; if (this.ctx && this.radio) this.radio.gain.gain.setTargetAtTime(v, this.ctx.currentTime, 0.05); void this.tune(); }
+  /** Says one line of the recording, cutting off the one before. Without a length it only does the latter. */
+  voice(start = 0, length = 0): void {
+    const c = this.ctx, r = this.radio; if (!c || !r) return; try { r.now?.stop(); } catch { /* It had not begun */ } r.now = null; if (!r.sound || !length || !this.radioVolume) return;
+    const s = c.createBufferSource(); s.buffer = r.sound; s.connect(r.gain); s.start(0, Math.max(0, start - 0.03), length + 0.12); r.now = s; // A little more at both ends, since browsers disagree on where an MP3 begins
   }
   private burst(dur: number, freq: number, gain: number, opts: { to?: number; type?: BiquadFilterType; q?: number; attack?: number } = {}): void {
     const c = this.ctx; if (!c || gain < 0.004) return; const t = c.currentTime, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(); s.buffer = this.noise; s.loop = true; f.type = opts.type ?? 'lowpass'; f.Q.value = opts.q ?? 0.7;

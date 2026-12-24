@@ -27,7 +27,7 @@ export class Hud {
   /** Canvas pixels per CSS pixel. Phones have three, but two look the same here and are half the work. */
   private static density = (): number => Math.min(2, window.devicePixelRatio || 1);
   feed: FeedLine[] = []; private hitAt = -9; private killAt = -9; private tallies: { id: number; amount: number; at: number; pos: Vec3 | null }[] = []; private bomberHealth = 1; private bomberHitAt = -9; private carrierHealth = 1; private carrierHitAt = -9; private baseHealth = 1; private baseHit = { at: -9, name: '' }; private hurtAt = -9; private hurtFrom: Vec3 | null = null; private notice: { text: string; sub: string; until: number; colour: string } | null = null;
-  private procedures = new Procedures(); showNet = false; fps = 60;
+  readonly procedures = new Procedures(); /** What is being said on the radio. */ caption: { name: string; text: string } | null = null; showNet = false; fps = 60;
   /** Whether an enemy can see this jet. Shown to pilots of stealth jets. */
   spotted = true;
   /** Hides the match clock and score. */
@@ -47,7 +47,7 @@ export class Hud {
   say(text: string, sub: string, until: number, colour = INK): void { this.notice = { text, sub, until, colour }; }
   push(line: [string, string][], t: number): void { this.feed.unshift({ text: line, until: t + 6 }); this.feed.length = Math.min(5, this.feed.length); }
   clear(): void { const d = Hud.density(); this.c.setTransform(d, 0, 0, d, 0, 0); this.c.clearRect(0, 0, innerWidth, innerHeight); }
-  reset(): void { this.marker = null; this.ghost = null; this.feed = []; this.notice = null; this.hitAt = this.killAt = this.hurtAt = -9; this.tallies = []; this.bomberHealth = this.carrierHealth = 1; this.bomberHitAt = this.carrierHitAt = this.baseHit.at = -9; this.baseHealth = 1; this.clear(); }
+  reset(): void { this.marker = null; this.ghost = null; this.caption = null; this.procedures.way = null; this.feed = []; this.notice = null; this.hitAt = this.killAt = this.hurtAt = -9; this.tallies = []; this.bomberHealth = this.carrierHealth = 1; this.bomberHitAt = this.carrierHitAt = this.baseHit.at = -9; this.baseHealth = 1; this.clear(); }
 
   /** Returns the width. */
   text(s: string, x: number, y: number, size: number, colour = INK, align: CanvasTextAlign = 'left', font = FONT, weight = 500): number {
@@ -119,11 +119,17 @@ export class Hud {
     } else if (!self.alive && f.snap.phase === 'live') this.text(self.respawnIn > 0.1 ? `${race ? 'Back on the course' : 'Next jet'} in ${Math.ceil(self.respawnIn)}` : 'Getting your jet ready', W / 2, H * 0.62, 20 * u, INK, 'center');
 
     if (this.notice && now < this.notice.until) { const a = clamp((this.notice.until - now) * 2.5, 0, 1); c.globalAlpha = a; this.text(this.notice.text, W / 2, H * 0.24, 30 * u, this.notice.colour, 'center', FONT, 700); if (this.notice.sub) this.text(this.notice.sub, W / 2, H * 0.24 + 31 * u, 16 * u, DIM, 'center'); c.globalAlpha = 1; }
+    if (this.caption) this.radio(this.caption, ctl.view === 'cockpit' && !!me?.alive, touch, u, W, H);
     if (this.showNet) this.text(`${Math.round(this.fps)} fps${session.ping !== null ? `   ${Math.round(session.ping)} ms` : ''}`, 14, H - 14, 12, DIM);
     // Nothing shows through a menu or a button but the view.
     c.globalCompositeOperation = 'destination-out'; for (const p of stage.glass.elements) this.pill(p.x, p.y, p.w, p.h, '#000', p.r); c.globalCompositeOperation = 'source-over'; stage.glass.overlay = this.plates;
   }
 
+  /** Who is talking on the radio, and the words, above the weapons. */
+  private radio(s: { name: string; text: string }, inside: boolean, touch: boolean, u: number, W: number, H: number): void {
+    const c = this.c, size = 16 * u, gap = 9 * u, y = touch ? H - 62 : H - (inside ? 150 : 136) * u; c.font = `700 ${size}px ${FONT}`; const a = c.measureText(s.name).width; c.font = `500 ${size}px ${FONT}`; const x = W / 2 - (a + gap + c.measureText(s.text).width) / 2;
+    this.text(s.name, x, y, size, FRIEND, 'left', FONT, 700); this.text(s.text, x + a + gap, y, size);
+  }
   private top(f: Frame, W: number, u: number, team: Team): void {
     const s = f.snap.score, t = Math.ceil(f.snap.timeLeft), h = 40 * u, y = 12 * u, mid = y + h / 2 + 1, side = 104 * u, clock = 92 * u, gap = 4 * u, w = side * 2 + clock, x = W / 2 - w / 2, other: Team = team ? 0 : 1;
     this.glass(x, y, w, h); this.pill(x + gap, y + gap, side - gap, h - gap * 2, 'rgba(24,104,214,0.78)'); this.pill(x + w - side, y + gap, side - gap, h - gap * 2, 'rgba(206,48,32,0.78)');
@@ -245,7 +251,7 @@ export class Hud {
     const lock = f.self.lockTarget === ctl.target ? f.self.lock : 0;
     if (lock > 0) { const s = lock >= 1 ? b * 1.02 : b * (1.02 + (1 - lock) * 2.4); this.line([[p.x, p.y - s], [p.x + s, p.y], [p.x, p.y + s], [p.x - s, p.y]], lock >= 1 ? YELLOW : INK, lock >= 1 ? 3 : 1.8, true); if (lock >= 1) this.text(f.self.ammo[ctl.weapon] ? 'Locked' : 'Reloading', p.x, p.y + b + 34 * u, 15 * u, YELLOW, 'center', FONT, 700); }
     else { const why = this.hindrance(ctl, site ? 'ground' : ship ? 'ship' : 'air', me.pos, t.pos, jet?.stealth) || (MISSILES[ctl.weapon].key === 'heat' && !this.training && stage.environment.weather.clear(me.pos, t.pos) <= HIDDEN ? 'Behind cloud. Use radar' : ''); if (why) this.text(why, p.x, p.y + b + 33 * u, 12 * u, DIM, 'center'); }
-    if (ctl.wingOrder === ORDER.attack && ctl.orderTarget === ctl.target) this.text(ctl.wingmen > 1 ? 'CCAs attacking' : 'CCA attacking', p.x, p.y - b - 42 * u, 12 * u, FRIEND, 'center', FONT, 650);
+    if (ctl.wingOrder === ORDER.attack && ctl.orderTarget === ctl.target) this.text(ctl.wingmen > 1 ? 'Wingmen attacking' : 'Wingman attacking', p.x, p.y - b - 42 * u, 12 * u, FRIEND, 'center', FONT, 650);
     // Where to put the nose to hit with the gun
     if (d < 1450) { const l = leadPoint(me.pos, me.vel, t.pos, t.vel, GUN.speed), q = stage.project(add(me.pos, scale(norm(sub(l, me.pos)), 1400))); if (q.front) { this.line([[p.x, p.y], [q.x, q.y]], 'rgba(255,208,46,0.4)', 1); this.circle(q.x, q.y, (on ? 11 : 9) * u, YELLOW, on ? 4 : 2.2); if (!on) this.circle(q.x, q.y, 1.5 * u, YELLOW, 2); } }
   }
@@ -283,13 +289,13 @@ export class Hud {
     const v = hp01, bx = x0 + h / 2, by = y - 16 * u; this.bar(bx, by, w - h, 6 * u, v, v < 0.3 ? RED : v < 0.6 ? YELLOW : INK); this.text(`${Math.ceil(v * hp)}`, bx - 10 * u, by + 3 * u, 14 * u, v < 0.3 ? RED : INK, 'right', NUM);
   }
 
-  /** The pilot's CCAs: how they are doing, and what they have been told. A phone shows the order on its button instead. */
+  /** The pilot's wingmen and CCAs: how they are doing, and what they have been told. A phone shows the order on its button instead. */
   private wingmen(f: Frame, me: JetSnap, roster: Map<number, RosterEntry>, ctl: Controls, u: number, H: number): void {
-    if (ctl.method === 'touch' || !ctl.wingmen) return; const mine = [...roster.values()].filter((r) => r.wing === me.id && JETS[r.type].uncrewed), line = 21 * u, w = 218 * u, h = 48 * u + mine.length * line, x = 16 * u, y = H - h - 16 * u, pad = 18 * u, o = ctl.wingOrder;
-    this.glass(x, y, w, h, 22 * u); this.text(o === ORDER.attack ? 'Attacking' : o === ORDER.free ? 'Attacking freely' : 'Covering you', x + pad, y + 21 * u, 14 * u, o === ORDER.cover ? INK : YELLOW, 'left', FONT, 650); this.text(label('order', ctl.method), x + w - pad, y + 21 * u, 12 * u, DIM, 'right');
+    if (ctl.method === 'touch' || !ctl.wingmen) return; const mine = [...roster.values()].filter((r) => r.wing === me.id).sort((a, b) => a.id - b.id), line = 21 * u, w = 218 * u, h = 48 * u + mine.length * line, x = 16 * u, y = H - h - 16 * u, pad = 18 * u, o = ctl.wingOrder;
+    this.glass(x, y, w, h, 22 * u); this.text(o === ORDER.attack ? 'Attacking' : o === ORDER.free ? 'Attacking freely' : o === ORDER.regroup ? 'Beside you, not firing' : 'Covering you', x + pad, y + 21 * u, 14 * u, o === ORDER.cover ? INK : YELLOW, 'left', FONT, 650); this.text(ctl.method === 'gamepad' ? '' : `${label('order', ctl.method)}, ${label('regroup', ctl.method)}`, x + w - pad, y + 21 * u, 12 * u, DIM, 'right');
     mine.forEach((r, i) => {
       const j = f.snap.jets.find((k) => k.id === r.id), mid = y + 45 * u + i * line, up = !!j?.alive, v = up ? j.health : 0; this.text(r.name, x + pad, mid, 12.5 * u, up ? FRIEND : DIM);
-      if (up) this.bar(x + w - pad - 70 * u, mid - 2 * u, 70 * u, 4 * u, v, v < 0.4 ? RED : INK); else this.text('Lost, next on its way', x + w - pad, mid, 11.5 * u, DIM, 'right');
+      if (up && j.mode !== MODE.air) this.text('Taking off', x + w - pad, mid, 11.5 * u, DIM, 'right'); else if (up) this.bar(x + w - pad - 70 * u, mid - 2 * u, 70 * u, 4 * u, v, v < 0.4 ? RED : INK); else this.text(JETS[r.type].uncrewed ? 'Lost, next on its way' : 'Back soon', x + w - pad, mid, 11.5 * u, DIM, 'right');
     });
   }
   private radar(f: Frame, me: JetSnap, roster: Map<number, RosterEntry>, team: Team, ctl: Controls, u: number, W: number, H: number): void {
