@@ -110,7 +110,7 @@ There is no match server to rent. The browser of whoever starts the match runs i
 - Some networks, mostly mobile data and company networks, do not allow direct connections, and there is no relay to go around them. Being on Wi-Fi or letting someone else start the match can help.
 - Players in a match can see each other's internet address.
 
-With ten players the host sends about 150 KB a second.
+With ten players the host sends roughly 250 KB a second in a dogfight, and up to about 350 in ground attack, where the drones fly too.
 
 You can still use a match server instead: run `npm start` on any computer that can be reached from outside, set the repository variable `MATCH_SERVER` to its `wss://` address, and run the **Publish game** workflow. The game and the server must come from the same commit of `shared`. `MAX_MATCHES` limits how many matches run at once (8 unless set).
 
