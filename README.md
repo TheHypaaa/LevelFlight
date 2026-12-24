@@ -78,17 +78,25 @@ Pick how good the enemy is in the menu. Bots on your own team always fly at Norm
 - **Hard.** Sharp enemies and two aces.
 - **Elite.** Hardly any mistakes and three aces. In carrier battle and ground attack there are two at most.
 
-**Wingmen** fly beside you and go for whoever is after you. You have two in a dogfight, none in a race and one in the other modes, marked with a double arrow. A good streak brings **CCAs** as well, more below, and all of them take [orders](#orders-and-radio). **Aces** have their own jet and way of fighting: Reaper shoots from far away, Cobra wants a close gunfight, Comet dives from above, and Wraith sneaks up low from behind.
+**Wingmen** fly beside you and go for whoever is after you. You have two in a dogfight, none in a race and one in the other modes, marked with a double arrow. A good [scorestreak](#scorestreaks) brings **CCAs** as well, and all of them take [orders](#orders-and-radio). **Aces** have their own jet and way of fighting: Reaper shoots from far away, Cobra wants a close gunfight, Comet dives from above, and Wraith sneaks up low from behind.
 
-### CCAs and attack drones
+### Scorestreaks
 
-**CCAs** (collaborative combat aircraft) are small jets without a pilot that fly beside you and fight with you. You earn them with a **scorestreak**: 300 points in one life call in two. That is three kills, or a mix of kills, assists, ships and ground targets, worth the same points as in the hangar. The panel at the bottom left shows how far you are, and crashing or being shot down starts it over. Another 300 points replace the ones you lost and repair the others. American jets bring the YFQ-44A Fury, Russian jets the S-70 Okhotnik.
+Points you earn in one life bring support. A kill is worth 100, and assists, ships and ground targets count too, for the same points as in the hangar. Crashing or being shot down starts the count over, but support you have not called yet stays yours.
 
-Everyone can earn them, the enemy and bots included. Kills by your CCAs earn hangar points but do not count for the streak. There are none in a race.
+| Points in one life | What you get |
+| --- | --- |
+| 300 | Two **CCAs**, which come by themselves |
+| 600 | Four **kamikaze drones**, when you call them |
+| 1,000 | A **B-21 strike**, when you call it. Not in bomber escort |
 
-You see what your CCAs see, so they can find a stealth jet for you. They stay until they are shot down, even if you are. Shooting one down earns points in the hangar but does not count for the team.
+After the last one the count starts again. The panel at the bottom left shows the next step and what is ready. Press K, or the Support button on a touch screen, to send it at your target. With no enemy ship, base or jet as your target, it picks one itself. Everyone can earn these, the enemy and bots included. What your support does earns hangar points but does not count for the streak. There are no scorestreaks in a race.
 
-**Attack drones** come in waves of four per team in carrier battle and ground attack, the first after 25 seconds. They are slow, fly low around the hills and blow up on a ship or a base. The game tells you when a wave comes, so shoot it down on the way. Guns are enough.
+**CCAs** (collaborative combat aircraft) are small jets without a pilot that fly beside you and fight with you. American jets bring the YFQ-44A Fury, Russian jets the S-70 Okhotnik. You see what they see, so they can find a stealth jet for you. They stay until they are shot down, even if you are. Reaching 300 points again replaces the ones you lost and repairs the others. Shooting one down earns points in the hangar but does not count for the team.
+
+**Kamikaze drones** fly low around the hills in carrier battle and ground attack and blow up on a ship or a base. In a dogfight and in bomber escort they chase enemy jets for 40 seconds. They are slower than a jet at full speed, so outrun them or shoot them down. Guns are enough.
+
+The **B-21** is flown by the computer. It comes in high, drops eight heavy bombs on the enemy base or ship you picked, and leaves. In a dogfight it bombs the enemy air base for 3 points. It shows up for everyone, and shooting it down on the way saves the target.
 
 ### Orders and radio
 
@@ -102,6 +110,18 @@ Wingmen and CCAs follow the same orders:
 A wingman who is badly hit goes home for repairs first, and says so.
 
 You hear them on the **radio**, and read their words above the weapons. Wingmen answer orders, tell you which side a missile comes from, and report kills and losses. If none is in the air, a CCA does it. The carrier clears you for launch, talks you down when you lower the gear, waves you off when the last stretch looks bad, and warns of drones, aces and attacks on itself. The tower does the same for runways. **Radio voices** in the settings sets how loud they are, and at zero only the words are left.
+
+### Kill cam and replays
+
+When someone shoots you down, the **kill cam** shows it from their side: who fired, the way of the missile, and the hit in slow motion. It may run on for a moment while your next jet waits on deck. Skip it with the missile button, or turn it off in the settings.
+
+**Replays** in the menu and the pause screen show your best moments: kills, sinkings, ground targets, carrier landings and races finished in the first three. Kills in quick succession become one clip. After a match, P opens them too.
+
+- **Follow** goes along with your jet, the target or the missile. Drag to look from any side, and scroll or pinch to zoom.
+- **Fly-by** waits beside the flight path.
+- **Free** flies anywhere with W, A, S, D, E and Q.
+
+Slow it down to a tenth, or drag the slider to any moment. The red dots mark the hits. A match keeps its eight best moments, and the browser the sixteen best of all matches. They stay on your device. The last time you were shot down can be watched until the match ends.
 
 ## Play it
 
@@ -171,10 +191,12 @@ Pick a control method in the menu or the pause screen. Touch is picked for you o
 | Fire the catapult, or go back to it | L | L | D-pad up | Launch |
 | Orders for your wingmen: tap to attack your target or cover you, hold to attack freely | Z | Z | D-pad up, in the air | Wingmen |
 | Call your wingmen back, again to have them cover you | J | J | D-pad right | Regroup |
+| Call in the drones or the B-21 of your scorestreak | K | K | LB + Y | Support |
 | Look around, while held | Right click or Left Alt, and move the mouse | Left Alt and the arrows | Left stick click and right stick | Drag on an empty spot on the right |
 | Start the lap again, in a time trial | R | R | Y | Restart |
 | Camera, look back | V, C or middle click | V, C | Right stick click, LB | View, Behind |
 | Scores, pause | Tab, Esc | Tab, Esc | View, Menu | Scores, Pause |
+| Replays | P | P | Menu, then Replays | Pause, then Replays |
 
 Every jet has a base speed and returns to it by itself. Hold the faster or slower control to leave it, and let go to come back. With the gear down on the way in, the base speed is the landing speed. On the ground the same controls set the throttle, which stays where you leave it with keys and the slider.
 
@@ -255,7 +277,7 @@ The browser sends only stick and trigger input. It flies its own jet ahead with 
 - Ship health, hit boxes and the length of a carrier battle are in `shared/src/ships.ts`. What a weapon does to a ship is `shipDamage` in `shared/src/combat.ts`.
 - What radar and eyes can find is in `shared/src/sensing.ts`, and how each jet flies is in `shared/src/jets.ts`. After changing jets, weapons or loadouts, run `npm run balance`: bots play a few hundred matches on all processor cores and it prints how each jet did. `npm run balance -- --compare loadouts --mode ground` compares the ready-made loadouts. All options are at the top of `shared/tools/balance.ts`.
 - Difficulty, aces and wingmen are in `shared/src/pilots.ts`, how bots fight is in `shared/src/tactics.ts`, and how they fly is in `shared/src/bots.ts`. `new World(..., { difficulty, aces, skill })` sets them for a match.
-- CCAs, their orders and the waves of attack drones are in `shared/src/drones.ts`. What calls CCAs in is `STREAK` in `shared/src/streak.ts`, and the waves are `SWARM`. The match rules `ccas` and `swarm` switch them off for tests. The models are built by the scripts in `assets/models/drones`.
+- What scorestreaks bring, and for how many points, is `LADDER` in `shared/src/streak.ts`. CCAs, their orders and kamikaze drones are in `shared/src/drones.ts`, the B-21 strike in `shared/src/strike.ts`. The match rule `streaks` switches them all off for tests. The models are built by the scripts in `assets/models/drones`.
 - Tune a jet in `shared/src/jets.ts` and weapons in `shared/src/combat.ts`. What fits on each station, the ready-made sets and the cost of weight are in `shared/src/loadouts.ts`, and where each weapon hangs on a model is `POINTS` in `client/src/view/stores.ts`.
 - How ships defend themselves is `SHIP_DEFENCE` in `shared/src/warships.ts`. Their models and how to rebuild them are in `assets/models/ships`.
 - What earns points and what things cost is in `shared/src/progress.ts`. What upgrades do is `UPGRADES` in `shared/src/upgrades.ts`.
@@ -267,4 +289,4 @@ The browser sends only stick and trigger input. It flies its own jet ahead with 
 
 ## Credits
 
-The F-15, F-16, Su-27, Su-57, F-22, F-35B, B-21, YFQ-44A, S-70, attack drone, AH-64, Ka-52, aircraft carrier and destroyer models are original work made for this project. Ground, rock, runway and building textures are photo scans from [Poly Haven](https://polyhaven.com), CC0. The voices on the radio are computer speech made for this game with [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) (Apache License 2.0), see `assets/radio`. Other sounds, the shape of the land, trees, sky and water are generated in code. Fonts: Inter, B612 Mono and Big Shoulders Stencil, all under the SIL Open Font License.
+The F-15, F-16, Su-27, Su-57, F-22, F-35B, B-21, YFQ-44A, S-70, kamikaze drone, AH-64, Ka-52, aircraft carrier and destroyer models are original work made for this project. Ground, rock, runway and building textures are photo scans from [Poly Haven](https://polyhaven.com), CC0. The voices on the radio are computer speech made for this game with [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) (Apache License 2.0), see `assets/radio`. Other sounds, the shape of the land, trees, sky and water are generated in code. Fonts: Inter, B612 Mono and Big Shoulders Stencil, all under the SIL Open Font License.

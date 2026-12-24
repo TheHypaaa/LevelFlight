@@ -113,7 +113,6 @@ export type GameEvent =
   /** A wingman tells its leader what it is doing, or an ace comes for a person. */
   | { t: 'radio'; from: number; to: number; line: 'cover' | 'home' | 'saved' }
   | { t: 'ace'; id: number; target: number }
-  /** A wave of attack drones sets off. By team, what the first of them flies at. */
   /** A pilot's streak has earned something they can call, and they have called it. `target` is what it goes for. */
   | { t: 'earned'; id: number; what: Support }
   | { t: 'called'; id: number; what: Support; target: number }

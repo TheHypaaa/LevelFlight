@@ -4,6 +4,7 @@ import {
   type GhostRun, bestTurnBand, bestTurnSpeed, turnShare, courseOn, airDensity, radarLockReach, angleBetween, availableG, clamp, dist, forward, leadPoint, len, norm, scale, sub, v3, BASE_NAMES, GROUND_ATTACK, GROUND_BASES, groundIn, isGround, siteCentre,
 } from '@levelflight/shared';
 import { type Action, label } from './bindings.ts';
+import { type Box, placeTag } from './tags.ts';
 import type { Controls } from './controls.ts';
 import { DIM, FONT, FRIEND, GREEN, INK, NUM, RED, YELLOW } from './look.ts';
 import { Procedures } from './procedures.ts';
@@ -23,7 +24,7 @@ export class Hud {
   /** Width of a phone's camera notch on the left, in CSS pixels. */
   inset = 0;
   c: CanvasRenderingContext2D; private canvas: HTMLCanvasElement; private map: HTMLCanvasElement; private terrain: Terrain;
-  private plates: Panel[] = [];
+  private plates: Panel[] = []; /** Where there is text already that names must not cover. */ private taken: Box[] = [];
   /** Canvas pixels per CSS pixel. Phones have three, but two look the same here and are half the work. */
   private static density = (): number => Math.min(2, window.devicePixelRatio || 1);
   feed: FeedLine[] = []; private hitAt = -9; private killAt = -9; private tallies: { id: number; amount: number; at: number; pos: Vec3 | null }[] = []; private bomberHealth = 1; private bomberHitAt = -9; private carrierHealth = 1; private carrierHitAt = -9; private baseHealth = 1; private baseHit = { at: -9, name: '' }; private hurtAt = -9; private hurtFrom: Vec3 | null = null; private notice: { text: string; sub: string; until: number; colour: string } | null = null;
@@ -58,6 +59,11 @@ export class Hud {
     for (const pass of ['stroke', 'fill'] as const) { if (pass === 'fill') c.fillStyle = colour; let at = x0; chars.forEach((k, i) => { c[`${pass}Text`](k, at + widths[i] / 2, y); at += widths[i]; }); }
     return total;
   }
+  /** The name over a mark. It makes way for other names and the readouts, and is left out where there is no room. */
+  private tag(s: string, x: number, y: number, size: number, colour: string, u: number, weight = 500): void {
+    if (!s) return; this.c.font = `${weight} ${size}px ${FONT}`; const w = this.c.measureText(s).width + 8 * u, h = size * 1.25, at = placeTag(this.taken, x, y, w, h, w / 2 + 60 * u); if (!at) return;
+    this.taken.push({ x0: at.x - w / 2, y0: at.y - h / 2, x1: at.x + w / 2, y1: at.y + h / 2 }); this.text(s, at.x, at.y, size, colour, 'center', FONT, weight);
+  }
   line(pts: [number, number][], colour: string, w = 1.6, close = false): void {
     const c = this.c; c.beginPath(); pts.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); if (close) c.closePath(); c.lineCap = 'round'; c.strokeStyle = 'rgba(8,14,20,0.4)'; c.lineWidth = w + 2; c.stroke(); c.strokeStyle = colour; c.lineWidth = w; c.stroke();
   }
@@ -81,7 +87,11 @@ export class Hud {
     if (me?.alive && mine) {
       const spec = ctl.spec, speed = len(me.vel), flying = me.mode === MODE.air, slow = flying && me.vtol < 0.3 && availableG(spec, speed, airDensity(me.pos.y), me.gear) < (me.gear > 0 ? 1.25 : 1.7);
       let astray = ''; if (race) { raceNames(this, f, stage, roster, u, W, H); if (race.trial && this.ghost && this.showGhost) ghostMark(this, this.ghost, me.pos, stage, u, W, H); astray = raceMarks(this, f, course!, stage, u, W, H); }
-      else { this.others(f, me, stage, roster, team, ctl, u, W, H); this.target(f, me, stage, roster, ctl, u, W, H); this.mission(f, me, stage, team, ctl, u, W, H, now); this.fleet(f, me, stage, team, ctl, u, W, H, now); this.sites(f, me, stage, team, ctl, u, W, H, now); }
+      else {
+        this.taken = []; const x = readoutEdge(W, u), y = H * 0.5, block = (x0: number, y0: number, x1: number, y1: number) => { this.taken.push({ x0, y0: y + y0 * u, x1, y1: y + y1 * u }); };
+        if (flying) block(x - 122 * u, -104, x - 86 * u, 88); if (ctl.view !== 'cockpit' || this.training) { block(x - 78 * u, -57, x + 46 * u, 58); block(W - x - 6 * u, -20, W - x + 126 * u, 40); } // The turning meter, speed and height
+        this.target(f, me, stage, roster, ctl, u, W, H); this.others(f, me, stage, roster, team, ctl, u, W, H); this.mission(f, me, stage, team, ctl, u, W, H, now); this.fleet(f, me, stage, team, ctl, u, W, H, now); this.sites(f, me, stage, team, ctl, u, W, H, now);
+      }
       if (this.marker) { const p = stage.project(this.marker), d = dist(this.marker, me.pos); if (this.on(p, W, H, 10)) this.text(this.range(d), p.x, p.y, 14 * u, YELLOW, 'center', NUM, 700); else this.arrow(stage, me.pos, this.marker, W, H, Math.min(W, H) * 0.3, YELLOW, 15 * u); }
 
       // Nose marker and the point the player is steering for.
@@ -175,7 +185,7 @@ export class Hud {
   private fleet(f: Frame, me: JetSnap, stage: Stage, team: Team, ctl: Controls, u: number, W: number, H: number, now: number): void {
     for (const s of shipsIn(f.snap)) {
       if (s.sunkFor >= 0 || s.id === ctl.target) continue; const big = s.kind === 'carrier', ours = s.team === team, col = ours ? FRIEND : RED, at = v3(s.x, big ? 62 : 38, s.z), d = dist(at, me.pos), p = stage.project(at); if (d < 700 || (!big && d > 7000)) continue;
-      if (this.on(p, W, H, 24)) { const k = (big ? 10 : 6) * u; this.line([[p.x - k, p.y - k * 0.6], [p.x, p.y], [p.x + k, p.y - k * 0.6]], col, big ? 3 : 2); this.text(big ? `${ours ? 'Your carrier' : 'Enemy carrier'}  ${this.range(d)}` : ours ? '' : this.range(d), p.x, p.y - k - 9 * u, (big ? 13 : 11) * u, col, 'center', FONT, 600); }
+      if (this.on(p, W, H, 24)) { const k = (big ? 10 : 6) * u; this.line([[p.x - k, p.y - k * 0.6], [p.x, p.y], [p.x + k, p.y - k * 0.6]], col, big ? 3 : 2); this.tag(big ? `${ours ? 'Your carrier' : 'Enemy carrier'}  ${this.range(d)}` : ours ? '' : this.range(d), p.x, p.y - k - 9 * u, (big ? 13 : 11) * u, col, u, 600); }
       else if (big && !ours && me.mode === MODE.air) this.arrow(stage, me.pos, at, W, H, Math.min(W, H) * 0.35, col, 15 * u);
     }
     if (now - this.carrierHitAt < 2 && f.snap.phase === 'live' && !(this.notice && now < this.notice.until)) this.text('Your carrier is under attack', W / 2, H * 0.3, 17 * u, RED, 'center', FONT, 700);
@@ -196,10 +206,10 @@ export class Hud {
     const sites = groundIn(f.snap); if (!sites.length) return; const chosen = sites.find((s) => s.id === ctl.target), mark = chosen && stage.project(siteCentre(chosen));
     for (const b of GROUND_BASES) {
       const left = this.standing(sites, b.index), d = dist(b.pos, me.pos), ours = b.team === team, col = ours ? FRIEND : RED; if (left <= 0) continue;
-      if (d > 3400 || ours) { const p = stage.project(add(b.pos, v3(0, 60, 0))); if (d < 900 || !this.on(p, W, H, 24) || sites.some((s) => s.id === ctl.target && s.base === b.index)) continue; const k = 8 * u; this.line([[p.x - k, p.y - k * 0.6], [p.x, p.y], [p.x + k, p.y - k * 0.6]], col, ours ? 1.8 : 2.6); this.text(`${BASE_NAMES[b.kind]}  ${this.range(d)}`, p.x, p.y - k - 9 * u, 12 * u, col, 'center', FONT, 600); continue; }
+      if (d > 3400 || ours) { const p = stage.project(add(b.pos, v3(0, 60, 0))); if (d < 900 || !this.on(p, W, H, 24) || sites.some((s) => s.id === ctl.target && s.base === b.index)) continue; const k = 8 * u; this.line([[p.x - k, p.y - k * 0.6], [p.x, p.y], [p.x + k, p.y - k * 0.6]], col, ours ? 1.8 : 2.6); this.tag(`${BASE_NAMES[b.kind]}  ${this.range(d)}`, p.x, p.y - k - 9 * u, 12 * u, col, u, 600); continue; }
       for (const s of sites) {
         if (s.base !== b.index || s.health <= 0 || s.id === ctl.target) continue; const at = siteCentre(s), p = stage.project(add(at, v3(0, 14, 0))); if (!this.on(p, W, H, 10)) continue; const k = 5 * u, near = dist(at, me.pos) < 1500; const clear = !mark || Math.hypot(p.x - mark.x, p.y - mark.y) > 90 * u; // Leaves the name of the chosen target readable
-        this.line([[p.x - k, p.y - k], [p.x, p.y], [p.x + k, p.y - k]], RED, 2); if (clear && (near || s.kind === 'bunker' || s.kind === 'radar' || s.kind === 'sam')) this.text(GROUND_ATTACK.targets[s.kind].name, p.x, p.y - k - 8 * u, 11 * u, RED, 'center'); if (s.health < 1) this.bar(p.x - 14 * u, p.y + 3 * u, 28 * u, 3 * u, s.health, RED);
+        this.line([[p.x - k, p.y - k], [p.x, p.y], [p.x + k, p.y - k]], RED, 2); if (clear && (near || s.kind === 'bunker' || s.kind === 'radar' || s.kind === 'sam')) this.tag(GROUND_ATTACK.targets[s.kind].name, p.x, p.y - k - 8 * u, 11 * u, RED, u); if (s.health < 1) this.bar(p.x - 14 * u, p.y + 3 * u, 28 * u, 3 * u, s.health, RED);
       }
     }
     if (now - this.baseHit.at < 2 && f.snap.phase === 'live' && !(this.notice && now < this.notice.until)) this.text(`Your ${this.baseHit.name.toLowerCase()} is under attack`, W / 2, H * 0.3, 15 * u, RED, 'center', FONT, 650);
@@ -235,7 +245,7 @@ export class Hud {
       if (foe) this.line([[p.x - s, y - s], [p.x, y], [p.x + s, y - s]], col, 2.2); else this.line([[p.x - s * 0.7, y - s * 0.7], [p.x, y], [p.x + s * 0.7, y - s * 0.7]], col, 1.8);
       // Aces and your wingmen stand out: a second chevron, and their name from any distance.
       const wing = r.wing === me.id, k = foe ? s : s * 0.7; if (r.ace || wing) this.line([[p.x - k, y - k * 2], [p.x, y - k], [p.x + k, y - k * 2]], col, foe ? 2.2 : 1.8);
-      if (r.ace || wing || JETS[r.type].bomber || d < (drone ? (foe ? 3000 : 900) : 4200)) this.text(foe ? `${r.ace || j.turret || JETS[r.type].bomber ? `${r.name}  ` : ''}${this.range(d)}` : r.name, p.x, y - (r.ace || wing ? 23 : 17) * u, 12 * u, col, 'center', FONT, r.ace || wing ? 650 : 500);
+      if (r.ace || wing || JETS[r.type].bomber || d < (drone ? (foe ? 3000 : 900) : 4200)) this.tag(foe ? `${r.ace || j.turret || JETS[r.type].bomber ? `${r.name}  ` : ''}${this.range(d)}` : r.name, p.x, y - (r.ace || wing ? 23 : 17) * u, 12 * u, col, u, r.ace || wing ? 650 : 500);
     }
   }
   /** Half the size of the frame around a jet at this distance. */

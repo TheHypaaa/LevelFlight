@@ -20,7 +20,7 @@ import { type Jet, NO_TARGET, type World } from './world.ts';
 
 /** First ids of each kind, clear of the ten seats and of everything else in a match. */
 export const CCA_ID = 40, DRONE_ID = 60;
-/** How many ids attack drones take turns with, so that a new one is not mistaken for the last. */
+/** How many ids kamikaze drones take turns with, so that a new one is not mistaken for the last. */
 const DRONE_IDS = 40;
 
 // --- CCAs ---------------------------------------------------------------------
@@ -134,7 +134,7 @@ function pickGoal(w: World, j: Jet, kind?: number): number {
   const base = kind === undefined ? undefined : GROUND_BASES.find((b) => b.team !== j.team && b.index % 3 === kind && left.some((s) => s.base === b.index)), near = base ? left.filter((s) => s.base === base.index) : left;
   return base ? near[j.bot!.slot % near.length].id : near.reduce((a, b) => (dist(a.pos, j.flight.pos) < dist(b.pos, j.flight.pos) ? a : b)).id;
 }
-/** One tick of an attack drone: low over the hills, straight to its target, and down onto it. */
+/** One tick of a kamikaze drone: low over the hills, straight to its target, and down onto it. */
 export function stepDrone(w: World, j: Jet): void {
   if (chasing(w)) { chase(w, j); return; }
   const s = j.flight, S = SWARM; let goal = w.mark(j.input.target, s.pos); if (!goal) { j.input.target = pickGoal(w, j); goal = w.mark(j.input.target, s.pos); }

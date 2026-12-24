@@ -11,7 +11,7 @@
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: #16202a; }
 canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; outline: none; }
-#hud { pointer-events: none; }
+#hud { pointer-events: none; } #view { touch-action: none; }
 .flying, .flying * { cursor: none !important; }
 #ui { position: fixed; inset: 0; pointer-events: none; font-size: 15px; line-height: 1.4; }
 #ui > * { pointer-events: auto; }
@@ -189,3 +189,17 @@ body:has(.board) .touch :is(.fire, .small, .slider) { display: none; }
 /* A phone held upright: the jet above, the hangar below */
 @media (max-width: 560px) and (orientation: portrait) { .hangar { top: auto; height: 58dvh; } }
 @media (max-height: 500px) { .hangar { width: min(380px, 50vw); } .board .earned { margin-top: 8px; padding-top: 6px; font-size: 13px; } }
+
+/* Kill cam: a caption under the picture */
+.killcam { position: absolute; left: 50%; bottom: max(26px, env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; align-items: center; gap: 26px; max-width: 94vw; padding: 12px 24px; border-radius: 30px; } .killcam strong { display: block; font-size: 19px; font-weight: 680; color: var(--red); } .killcam span, .killcam small { font-size: 13.5px; color: var(--soft); } .killcam small { white-space: nowrap; } .killcam .second { min-height: 44px; margin-right: -10px; }
+.encore { position: absolute; left: 50%; bottom: 112px; transform: translateX(-50%); min-height: 44px; padding: 10px 22px; border-radius: 24px; font-weight: 550; white-space: nowrap; } .encore b { color: var(--yellow); }
+/* Replays: the list, then the player */
+.replays header { padding: 0 8px; } .replays h2 { margin: 0; font-size: 26px; font-weight: 700; letter-spacing: -0.015em; } .replays .scroll > p, .takes > p { padding: 0 8px; } .takes > p { padding: 10px 12px; }
+.take { display: grid; grid-template-columns: 1fr auto; } .take .gone { display: grid; place-content: center; padding: 0 14px; font-size: 13px; color: var(--soft); }
+.replay { position: absolute; left: 50%; bottom: max(16px, env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(720px, calc(100vw - 24px)); padding: 14px var(--pad); display: grid; gap: 10px; border-radius: var(--round); }
+.replay header { display: flex; align-items: center; gap: 4px 14px; padding-left: 8px; } .replay header strong { font-size: 17px; font-weight: 680; } .replay header small { flex: 1; font-size: 13px; color: var(--soft); } .replay .second { min-height: 44px; min-width: 84px; border-radius: 22px; }
+.replay .line { display: flex; align-items: center; gap: 12px; } .replay .pick { flex: 1; } .replay select { flex: 0 1 auto; min-width: 0; max-width: 34%; height: 44px; border-radius: 22px; text-overflow: ellipsis; }
+.replay .track { flex: 1; position: relative; display: grid; } .replay .track input { width: 100%; height: 44px; } .replay .marks { position: absolute; inset: 0 17px; pointer-events: none; } .replay .marks i { position: absolute; left: calc(100% * var(--x)); top: 5px; width: 6px; height: 6px; margin-left: -3px; border-radius: 50%; background: var(--red); } .replay .time { min-width: 88px; text-align: right; font-size: 13px; font-variant-numeric: tabular-nums; }
+@media (max-width: 560px) { .replay header { flex-wrap: wrap; } .replay header strong { flex: 1; } .replay header small { order: 3; flex: 1 0 100%; } .replay .line:last-child { flex-wrap: wrap; } .replay .pick { flex: 1 0 100%; } .replay .line select { flex: 1; max-width: none; } }
+@media (max-height: 500px) { .replay { padding: 8px 14px; gap: 4px; bottom: 8px; border-radius: 28px; } .replay header strong { font-size: 15px; } .killcam { bottom: 10px; padding: 8px 20px; } .encore { bottom: 2px; min-height: 40px; padding: 6px 22px; } }
+@media (max-width: 640px) and (orientation: portrait) { .encore { bottom: max(8px, env(safe-area-inset-bottom)); } }

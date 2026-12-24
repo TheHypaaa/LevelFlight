@@ -56,6 +56,8 @@ export class Stage {
   readonly phantom: Phantom;
   private bombs: { mesh: InstancedMesh; drop: BombDrop; age: number; fall: number }[] = []; private terrain: Terrain; private bay = 0; private droppedAt = -99;
   time = 0;
+  /** Catching up unseen, before a cut in a replay. */
+  hushed = false;
 
   readonly map: MapId; readonly sky: SkyId;
   /** Pass the engine of the stage this one replaces, if there is one. A page gets a single engine. */
@@ -182,6 +184,12 @@ export class Stage {
   }
   /** Frees everything drawn, but keeps the engine for the next map. */
   dispose(): void { this.clearJets(); this.scene.dispose(); }
+  /** Before the picture jumps to another time: no smoke, wrecks or missiles are left over. */
+  cut(): void {
+    this.effects.clear(); this.wrecks.clear(); this.ships.clear(); this.bases.still(); for (const v of this.jets.values()) { v.last = null; v.seen = null; v.doomed = false; } for (const n of this.missiles.values()) n.dispose(); this.missiles.clear(); for (const b of this.bombs) b.mesh.dispose(); this.bombs = []; this.droppedAt = -99;
+  }
+  /** Let time pass for smoke and gunfire without drawing. */
+  skim(dt: number): void { const e = this.camera.position; this.time += dt; this.ships.update(dt, e, this.around, this.effects); this.bases.update(dt, e, this.around, this.effects); this.effects.update(dt, e); }
   jetIds(): number[] { return [...this.jets.keys()]; }
   clearJets(): void { this.ships.clear(); this.bases.clear(this.effects); this.around = []; this.fates.update([], 0); this.environment.wakes(SHIPS.map(() => true)); this.placeRing(null); this.showCourse(null); this.phantom.clear(); this.wrecks.clear(); for (const c of this.cockpits.values()) c.show(false); for (const id of this.jetIds()) this.dropJet(id); for (const n of this.missiles.values()) n.dispose(); this.missiles.clear(); for (const b of this.bombs) b.mesh.dispose(); this.bombs = []; this.bay = 0; this.effects.clear(); }
 
@@ -189,7 +197,21 @@ export class Stage {
    * Draw one of everything that can turn up in a fight, far out over the sea. The browser prepares each
    * material the first time it is drawn, which would otherwise stall the first shot, missile and explosion.
    */
-  async warmUp(): Promise<void> {
+  async warmUp(type: JetId, slow: () => void = () => {}): Promise<void> {
+    const late = setTimeout(slow, 4000), first = await this.settle(type); await this.showAll(first ? 12000 : 4000); clearTimeout(late);
+  }
+  /** Draw until everything in the scene can be drawn, or the time is up. Babylon silently leaves out what isn't ready. */
+  private async prepared(at: Vec3, limit: number): Promise<boolean> {
+    const end = performance.now() + limit; this.render(0.02, at);
+    while (!this.scene.isReady(true)) { if (performance.now() > end) { console.warn('Still being prepared by the graphics card:', this.scene.meshes.filter((m) => !m.isReady(true)).length, 'meshes'); return false; } await new Promise((r) => setTimeout(r, 50)); if (this.scene.isDisposed) return false; }
+    this.render(0.02, at); return true;
+  }
+  /** The land, ships, buildings and the pilot's own jet come first, and are worth a longer wait than the rest. */
+  private async settle(type: JetId): Promise<boolean> {
+    const at = v3(0, 4000, -9000); this.camera.position.set(at.x, at.y, at.z); this.camera.rotationQuaternion!.set(0, 0, 0, 1);
+    this.placeJet(200, type, 0, v3(0, at.y, at.z + 40), lookRotation(v3(0, 0, 1)), true, 2, 1); const ok = await this.prepared(at, 40000); this.clearJets(); return ok;
+  }
+  private async showAll(limit: number): Promise<void> {
     const c = this.camera, at = v3(0, 4000, -9000), face = lookRotation(v3(0, 0, 1)), types = Object.keys(SHAPES) as JetId[]; let id = 200;
     c.position.set(at.x, at.y, at.z); c.rotationQuaternion!.set(0, 0, 0, 1);
     for (const z of [40, 160, 480]) types.forEach((t, i) => { if (z === 40 || MODEL_FILES[t]?.far) for (const team of (z === 40 ? [0, 1] : [0]) as Team[]) this.placeJet(id++, t, team, v3(((i % 6) * 2 + team - 5.5) * z * 0.12, at.y + Math.floor(i / 6) * z * 0.16, at.z + z), face, true, 2, 1, 0, true, 1); });
@@ -199,7 +221,7 @@ export class Stage {
     for (const id of COURSE_IDS) if (COURSES[id].map === this.map) { this.showCourse(id); this.course!.update(at, undefined, undefined, 0); }
     if (COURSE_IDS.some((id) => COURSES[id].map === this.map)) { const still = { pos: v3(12, at.y - 6, at.z + 70), vel: v3(0, 0, 1), rot: face, alive: true, firing: false, protected: false, hook: false, engine: 1, gear: 0, vtol: 0, g: 1, health: 1, stealth: 0, mode: MODE.air, wire: 0 } satisfies Pose; this.phantom.show('falcon', still, at, 0); }
     this.effects.boom('missile', v3(0, at.y, at.z + 120), at); this.effects.shipLaunch(v3(8, at.y, at.z + 90)); this.wrecks.update(0.03);
-    this.bases.wreckAll(true, this.effects); const draw = () => this.render(0.02, at); draw(); await Promise.race([this.scene.whenReadyAsync(true), new Promise((r) => setTimeout(r, 12000))]); draw(); this.clearJets(); this.bases.wreckAll(false, this.effects); this.effects.shake = 0;
+    this.bases.wreckAll(true, this.effects); await this.prepared(at, limit); this.clearJets(); this.bases.wreckAll(false, this.effects); this.effects.shake = 0;
   }
 
   /**
