@@ -121,7 +121,7 @@ option { background: #2a3037; color: #fff; }
 .board th { text-align: right; font-weight: 450; font-size: 13px; color: var(--soft); padding: 3px 0; } .board th:first-child { text-align: left; }
 .board td { padding: 6px 0; border-top: 1px solid var(--line); } .board td + td { text-align: right; font-weight: 600; }
 .board.race { width: min(600px, 94vw); } .board.race td:first-child { font-weight: 600; } .board .quickest { color: var(--yellow); }
-.board .you td { color: var(--yellow); } .board .jet { color: var(--soft); font-size: 13px; }
+.board .void td { color: var(--soft); } .board .you td { color: var(--yellow); } .board .jet { color: var(--soft); font-size: 13px; }
 .blue caption { color: #a9d9ff; } .red caption { color: #ffb0a4; }
 .toast { position: absolute; left: 50%; bottom: 150px; transform: translateX(-50%); width: max-content; max-width: 92vw; padding: 12px 22px; border-radius: 24px; pointer-events: none !important; }
 
@@ -143,7 +143,7 @@ option { background: #2a3037; color: #fff; }
 .touch button.on { background: rgba(255, 255, 255, 0.36); } .touch .fire.on { scale: 1.08; } .touch button[hidden] { display: none; } .touch button.ready { background: var(--yellow); color: var(--dark); }
 .touch .tools { top: 8px; right: var(--r); display: flex; height: 46px; padding: 0 4px; border-radius: 23px; } .touch .tools button { width: 58px; height: 46px; border-radius: 23px; font-size: 12.5px; }
 .touch .gun { right: var(--r); bottom: 16px; width: 86px; height: 86px; font-size: 16px; font-weight: 700; } .touch .missile { right: calc(var(--r) + 96px); bottom: 14px; width: 72px; height: 72px; }
-.touch .flare { right: calc(var(--r) + 80px); bottom: 96px; width: 62px; height: 62px; } .touch .target { right: calc(var(--r) + 178px); bottom: 14px; width: 56px; height: 56px; } .touch .swap { right: calc(var(--r) + 154px); bottom: 80px; width: 56px; height: 56px; }
+.touch .flare { right: calc(var(--r) + 80px); bottom: 96px; width: 62px; height: 62px; } .touch .target { right: calc(var(--r) + 178px); bottom: 14px; width: 56px; height: 56px; } /* Stands where the gun is in other modes */ .touch .again { right: var(--r); bottom: 16px; width: 72px; height: 72px; } .touch .swap { right: calc(var(--r) + 154px); bottom: 80px; width: 56px; height: 56px; }
 .touch .slider { right: calc(var(--r) + 14px); top: 64px; bottom: max(118px, 46vh); width: 48px; border-radius: 24px; pointer-events: auto; overflow: hidden; }
 .touch .slider b { position: absolute; inset: 0 0 86% 0; background: rgba(255, 208, 46, 0.5); } .touch .slider i { position: absolute; inset: auto 0 0 0; background: rgba(255, 255, 255, 0.5); } .touch .slider i.hot { background: var(--yellow); }
 /* Flying: the middle is the base speed. */

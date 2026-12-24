@@ -58,9 +58,10 @@ describe('flying lessons', () => {
 });
 
 describe('bindings', () => {
-  it('never put two actions on one key, but for the hook and the hover, which no jet has both of, and the catapult and orders, of which one is for the deck', () => {
+  it('never put two actions on one key, but for the hook and the hover, which no jet has both of, and the catapult and orders, of which one is for the deck, and restarting a time trial, where there is no target', () => {
     expect(BINDINGS.vtol.pad).toEqual(BINDINGS.hook.pad); expect(BINDINGS.order.pad).toEqual(BINDINGS.launch.pad);
-    for (const m of ['mouse', 'keyboard', 'pad'] as const) { const all = Object.entries(BINDINGS).filter(([a]) => m !== 'pad' || (a !== 'vtol' && a !== 'order')).flatMap(([, b]) => b[m] as (string | number)[]); expect(new Set(all).size).toBe(all.length); }
+    for (const m of ['mouse', 'keyboard', 'pad'] as const) for (const k of BINDINGS.again[m]) expect(BINDINGS.target[m] as (string | number)[]).toContain(k);
+    for (const m of ['mouse', 'keyboard', 'pad'] as const) { const all = Object.entries(BINDINGS).filter(([a]) => a !== 'again').filter(([a]) => m !== 'pad' || (a !== 'vtol' && a !== 'order')).flatMap(([, b]) => b[m] as (string | number)[]); expect(new Set(all).size).toBe(all.length); }
   });
   it('name every action the lessons and lists mention', () => {
     for (const m of Object.keys(METHODS) as Method[]) { for (const a of ['gun', 'missile', 'flare', 'swap', 'target', 'order', 'pause', 'skip'] as Action[]) expect(label(a, m), `${a} on ${m}`).toBeTruthy(); for (const [k, v] of keyRows(m)) { expect(k).toBeTruthy(); expect(v).toBeTruthy(); } }

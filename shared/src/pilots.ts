@@ -43,6 +43,8 @@ export interface MatchRules {
   noHelicopters?: boolean;
   /** Which course to race on, in a race. */
   course?: CourseId;
+  /** Fly against the clock instead, in a race. For a world with nobody else in it, on the pilot's own device. */
+  trial?: boolean;
 }
 
 /** How a pilot likes to fight. `steady` is everybody who is not an ace. */
