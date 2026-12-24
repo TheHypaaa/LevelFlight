@@ -1,5 +1,5 @@
 /** Menus and the scoreboard, as ordinary HTML. */
-import { type CourseId, COURSES, COURSE_IDS, type MapId, type MatchSetup, type RaceSnap, standings, DIFFICULTIES, DIFFICULTY, type GameMode, type Loadout, type StoreId, loadoutStats, JETS, JET_IDS, type JetId, MAPS, MAP_IDS, type RosterEntry, SKIES, SKY_IDS, TEAM_NAMES, type Team } from '@levelflight/shared';
+import { type CourseId, COURSES, COURSE_IDS, type MapId, type MatchSetup, type RaceSnap, standings, DIFFICULTIES, DIFFICULTY, type GameMode, type Loadout, type StoreId, loadoutStats, JETS, JET_IDS, type JetId, isCrewed, MAPS, MAP_IDS, type RosterEntry, SKIES, SKY_IDS, TEAM_NAMES, type Team } from '@levelflight/shared';
 import { METHODS, type Method, keyRows } from './bindings.ts';
 import { lapTime } from './racehud.ts';
 import { bestOn } from './records.ts';
@@ -149,7 +149,7 @@ export class Ui {
     const key = JSON.stringify([roster, score, title, earned]); if (key === this.boardKey) return; this.boardKey = key;
     const mine = roster.find((r) => r.id === myId)?.team ?? 0;
     const table = (t: Team) => el('table', { cls: t === mine ? 'blue' : 'red' }, el('caption', {}, `${TEAM_NAMES[t]}  ${score[t]}`), el('thead', {}, el('tr', {}, el('th', {}, 'Pilot'), ground ? el('th', {}, 'Targets') : '', el('th', {}, 'Kills'), el('th', {}, 'Deaths'))),
-      el('tbody', {}, ...roster.filter((r) => r.team === t && !JETS[r.type].bomber).sort((a, b) => b.razed - a.razed || b.kills - a.kills || a.deaths - b.deaths).map((r) => el('tr', { cls: r.id === myId ? 'you' : '' }, el('td', {}, `${r.name} `, el('span', { cls: 'jet' }, JETS[r.type].name + (r.ace ? ', ace' : r.wing === myId ? ', your wingman' : r.bot ? ', bot' : ''))), ground ? el('td', {}, String(r.razed)) : '', el('td', {}, String(r.kills)), el('td', {}, String(r.deaths))))));
+      el('tbody', {}, ...roster.filter((r) => r.team === t && isCrewed(r.type)).sort((a, b) => b.razed - a.razed || b.kills - a.kills || a.deaths - b.deaths).map((r) => el('tr', { cls: r.id === myId ? 'you' : '' }, el('td', {}, `${r.name} `, el('span', { cls: 'jet' }, JETS[r.type].name + (r.ace ? ', ace' : r.wing === myId ? ', your wingman' : r.bot ? ', bot' : ''))), ground ? el('td', {}, String(r.razed)) : '', el('td', {}, String(r.kills)), el('td', {}, String(r.deaths))))));
     this.set('board', el('div', { cls: 'board glass' }, el('h2', {}, title), el('div', { cls: 'teams' }, table(mine), table(mine ? 0 : 1)), ...(earned ? [el('p', { cls: 'earned' }, el('strong', {}, `${earned.total.toLocaleString('en-US')} points earned `), el('span', {}, earned.parts))] : [])));
   }
 }

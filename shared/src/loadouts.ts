@@ -4,7 +4,7 @@
  * A jet has a few stations. A loadout names one store for each of them, in the order of `STATIONS`.
  */
 import { MISSILES, type MissileType, WEAPONS, type WeaponKey } from './combat.ts';
-import { JETS, type JetId, type JetSpec } from './jets.ts';
+import { JETS, type JetId, type JetSpec, type PilotJet, isCrewed } from './jets.ts';
 import { clamp } from './math.ts';
 
 export type StoreId = 'empty' | WeaponKey | 'flares';
@@ -34,7 +34,6 @@ export interface Station {
   /** What fits here, and how many. It can also always stay empty. For rockets, how many salvos. */
   fits: Partial<Record<StoreId, number>>;
 }
-export type PilotJet = Exclude<JetId, 'raider'>;
 export const STATIONS: Record<PilotJet, Station[]> = {
   falcon: [
     { name: 'Wingtips', fits: { radar: 2, heat: 2 } },
@@ -118,9 +117,8 @@ export const LOAD = {
   feel: { thrust: 1, topSpeed: 0.6, maxG: 0.8, rollRate: 1.4, drag: 1 },
 };
 
-const flown = (type: JetId): PilotJet => (type === 'raider' ? 'eagle' : type);
-export const stationsOf = (type: JetId): Station[] => (type === 'raider' ? [] : STATIONS[type]);
-export const preset = (type: JetId, id: PresetId): Loadout => (type === 'raider' ? [] : [...PRESETS[id][flown(type)]]);
+export const stationsOf = (type: JetId): Station[] => (isCrewed(type) ? STATIONS[type] : []);
+export const preset = (type: JetId, id: PresetId): Loadout => (isCrewed(type) ? [...PRESETS[id][type]] : []);
 export const defaultLoadout = (type: JetId, mode: string): Loadout => (mode === 'race' ? bare(type) : preset(type, MODE_PRESET[mode] ?? 'air'));
 export const fits = (s: Station, id: StoreId): boolean => id === 'empty' || (s.fits[id] ?? 0) > 0;
 export const isLoadout = (type: JetId, v: unknown): v is Loadout => { const s = stationsOf(type); return Array.isArray(v) && v.length === s.length && s.every((o, i) => typeof v[i] === 'string' && Object.hasOwn(STORES, v[i]) && fits(o, v[i] as StoreId)); };
@@ -144,12 +142,12 @@ export interface LoadoutStats {
 }
 export function loadoutStats(type: JetId, loadout: Loadout): LoadoutStats {
   const weigh = (l: Loadout) => stationsOf(type).reduce((sum, s, i) => sum + STORES[l[i]].load * (s.fits[l[i]] ?? 0), 0);
-  const caps = WEAPONS.map(() => 0); let flares = 0, outside = 0;
+  const caps = WEAPONS.map((w) => JETS[type].arms?.[w] ?? 0); let flares = 0, outside = 0;
   stationsOf(type).forEach((s, i) => {
     const id = loadout[i], n = s.fits[id] ?? 0, w = STORES[id].weapon; if (id === 'empty') return;
     if (w !== null) caps[w] += n; else flares += n; if (!s.inside) outside++;
   });
-  const load = weigh(loadout), extra = type === 'raider' ? 0 : (load - weigh(preset(type, 'air'))) * LOAD.cost * LOAD.bears[flown(type)];
+  const load = weigh(loadout), extra = isCrewed(type) ? (load - weigh(preset(type, 'air'))) * LOAD.cost * LOAD.bears[type] : 0;
   return { caps, flares, load, cost: clamp(extra, LOAD.least, LOAD.most), stealthKept: Math.max(LOAD.keeps, 1 - outside * LOAD.outside) };
 }
 /** The jet as it flies with this loadout. Pass a spec that something else has already changed to build on it. */

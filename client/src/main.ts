@@ -5,7 +5,7 @@ import '@fontsource/big-shoulders-stencil/700.css';
 import '@fontsource/big-shoulders-stencil/800.css';
 import './style.css';
 import {
-  BATTERY_ID, type RaceSnap, COURSES, COURSE_IDS, AWARDS, type Award, weaponLock, Tally, allowedLoadout, CARRIERS, CATAPULTS, ACES, DIFFICULTIES, GAME_MODES, MAPS, MAP_IDS, type GameMode, type MapId, SKIES, SKY_IDS, type SkyId, SHIP_ID, SHIPS, onShip, useMap, GEAR_HEIGHT, MODE, type Mishap, MISSILES, cleanLoadout, preset, type GameEvent, JETS, JET_IDS, type JetId, NO_TARGET, type RosterEntry, TEAM_NAMES, type Team, Terrain, type Vec3, add, addScaled, dist, dot, footing, len, lerp3, lookRotation, norm, qAxis, qMul, right, scale, sub, v3, groundIn, BASE_NAMES, GROUND_ATTACK, GROUND_BASES, GROUND_ID, GROUND_SITES, isGround,
+  BATTERY_ID, type RaceSnap, COURSES, COURSE_IDS, AWARDS, type Award, weaponLock, Tally, allowedLoadout, CARRIERS, CATAPULTS, ACES, DIFFICULTIES, GAME_MODES, MAPS, MAP_IDS, type GameMode, type MapId, SKIES, SKY_IDS, type SkyId, SHIP_ID, SHIPS, onShip, useMap, GEAR_HEIGHT, MODE, type Mishap, MISSILES, cleanLoadout, preset, type GameEvent, JETS, JET_IDS, type JetId, type PilotJet, NO_TARGET, type RosterEntry, TEAM_NAMES, type Team, Terrain, type Vec3, add, addScaled, dist, dot, footing, len, lerp3, lookRotation, norm, qAxis, qMul, right, scale, sub, v3, groundIn, BASE_NAMES, GROUND_ATTACK, GROUND_BASES, GROUND_ID, GROUND_SITES, isGround,
 } from '@levelflight/shared';
 import { Contacts } from './contacts.ts';
 import { Controls, type Settings } from './controls.ts';
@@ -35,7 +35,7 @@ const mapPicked = (): MapId => (settings.mode === 'race' ? COURSES[settings.cour
 /** What a jet carries in a mode, leaving out what is still locked. */
 const loadout = (mode: GameMode = modeNow(), id = settings.jet as JetId) => allowedLoadout(profile.data, id, mode, cleanLoadout(id, settings.loadouts[`${id}:${mode}`], mode));
 const query = new URLSearchParams(location.search);
-const settings: Settings = { sensitivity: 1, invert: false, volume: 0.6, quality: 'medium', name: '', server: '', method: matchMedia('(pointer: coarse)').matches ? 'touch' : 'mouse', autoLevel: true, aimHelp: true, trained: false, takeoff: 'manual', loadouts: {}, ...saved, sides: saved.sides === 'against' ? 'against' : 'together', difficulty: DIFFICULTIES.includes(saved.difficulty!) ? saved.difficulty! : 'normal', mode: GAME_MODES.includes(saved.mode!) ? saved.mode! : 'dogfight', map: MAP_IDS.includes(saved.map!) ? saved.map! : 'isles', course: COURSE_IDS.includes(saved.course!) ? saved.course! : 'grand', sky: SKY_IDS.includes(saved.sky!) ? saved.sky! : 'day', jet: JET_IDS.includes(saved.jet as JetId) ? saved.jet! : 'raptor' };
+const settings: Settings = { sensitivity: 1, invert: false, volume: 0.6, quality: 'medium', name: '', server: '', method: matchMedia('(pointer: coarse)').matches ? 'touch' : 'mouse', autoLevel: true, aimHelp: true, trained: false, takeoff: 'manual', loadouts: {}, ...saved, sides: saved.sides === 'against' ? 'against' : 'together', difficulty: DIFFICULTIES.includes(saved.difficulty!) ? saved.difficulty! : 'normal', mode: GAME_MODES.includes(saved.mode!) ? saved.mode! : 'dogfight', map: MAP_IDS.includes(saved.map!) ? saved.map! : 'isles', course: COURSE_IDS.includes(saved.course!) ? saved.course! : 'grand', sky: SKY_IDS.includes(saved.sky!) ? saved.sky! : 'day', jet: JET_IDS.includes(saved.jet as PilotJet) ? saved.jet! : 'raptor' };
 if (['low', 'medium', 'high'].includes(query.get('quality') ?? '')) settings.quality = query.get('quality') as Settings['quality'];
 const save = () => { try { localStorage.setItem('levelflight', JSON.stringify(settings)); } catch { /* private browsing */ } };
 
@@ -227,7 +227,7 @@ function teach(t: Tutorial, s: Session, f: Frame, dt: number): void {
 function heard(f: Frame, mine: number): Surroundings {
   const e = stage.camera.position, q = stage.camera.rotationQuaternion!, side = right(q), own = f.me?.vel ?? v3(), at = (pos: Vec3, vel: Vec3): Heard => { const r = sub(pos, e), d = Math.max(1, len(r)); return { d, pan: dot(r, side) / d, closing: -dot(sub(vel, own), r) / d }; };
   const near = (l: Heard[]) => l.reduce<Heard | null>((a, b) => (!a || b.d < a.d ? b : a), null), jets = f.snap.jets.filter((j) => j.alive && j.id !== mine);
-  return { gun: !!f.me?.alive && f.me.firing, guns: near([...jets.filter((j) => j.firing).map((j) => at(j.pos, j.vel)), ...[...stage.ships.firing(), ...stage.bases.firing()].map((p) => at(p, v3()))]), jet: near(jets.filter((j) => j.engine > 0.3).map((j) => at(j.pos, j.vel))), missile: near(f.snap.missiles.map((m) => at(m.pos, scale(m.dir, 700)))) };
+  return { gun: !!f.me?.alive && f.me.firing, guns: near([...jets.filter((j) => j.firing).map((j) => at(j.pos, j.vel)), ...[...stage.ships.firing(), ...stage.bases.firing()].map((p) => at(p, v3()))]), jet: near(jets.filter((j) => j.engine > 0.3 && !j.turret).map((j) => at(j.pos, j.vel))), rotor: near(jets.filter((j) => j.turret).map((j) => at(j.pos, j.vel))), missile: near(f.snap.missiles.map((m) => at(m.pos, scale(m.dir, 700)))) };
 }
 
 let crew: RosterEntry[] | null = null;

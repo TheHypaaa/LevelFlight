@@ -4,7 +4,7 @@
  *   npm run balance -- [--mode dogfight,escort,carriers,ground] [--map isles,reef] [--sky day,sunset,night,storm] [--matches 24] [--seed 1]
  *   npm run balance -- --compare jets       A whole team in one jet, against a mix of all. Shows differences much sooner.
  *   npm run balance -- --compare loadouts   A whole team with one ready-made loadout, against the same jet with what bots usually carry.
- *   Add --jet eagle,flanker to compare only those.
+ *   Add --jet eagle,flanker to compare only those, and --no-helicopters to leave the helicopters out.
  *
  * Races have a tool of their own, laps.ts.
  *
@@ -12,7 +12,7 @@
  */
 import { availableParallelism } from 'node:os';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
-import { DT, GAME_MODES, type GameMode, JETS, JET_IDS, type JetId, MAP_IDS, type MapId, SHIP_ID, SKY_IDS, type SkyId, PRESET_NAMES, type PresetId, Terrain, World, defaultLoadout, preset } from '../src/index.ts';
+import { DT, GAME_MODES, type GameMode, HELI_TYPES, JETS, JET_IDS, isCrewed, type JetId, MAP_IDS, type MapId, SHIP_ID, SKY_IDS, type SkyId, PRESET_NAMES, type PresetId, Terrain, World, defaultLoadout, preset } from '../src/index.ts';
 import { isStriker } from '../src/pilots.ts';
 
 interface Job { mode: GameMode; map: MapId; sky: SkyId; seed: number; /** What the team under test flies, and which team that is. */ test?: { jet: JetId; arms?: PresetId; team: 0 | 1 } }
@@ -23,9 +23,9 @@ const terrains = new Map<MapId, Terrain>();
 
 function play({ mode, map, sky, seed, test }: Job): Result {
   let terrain = terrains.get(map); if (!terrain) terrains.set(map, (terrain = new Terrain(map)));
-  const w = new World(terrain, 5, seed, false, mode, sky, { aces: 0, skill: 0.6 }), jets: Result['jets'] = {}, of = (t: JetId) => (jets[t] ??= empty());
+  const w = new World(terrain, 5, seed, false, mode, sky, { aces: 0, skill: 0.6, noHelicopters: process.argv.includes('--no-helicopters') }), jets: Result['jets'] = {}, of = (t: JetId) => (jets[t] ??= empty());
   let score: [number, number] = [0, 0];
-  if (test) for (const j of w.jets.values()) if (!JETS[j.type].bomber && (j.team === test.team || test.arms)) w.setJet(j.id, test.jet, j.team === test.team && test.arms ? preset(test.jet, test.arms) : isStriker(w, j) ? defaultLoadout(test.jet, mode) : preset(test.jet, 'air'));
+  if (test) for (const j of w.jets.values()) if (isCrewed(j.type) && (j.team === test.team || test.arms)) w.setJet(j.id, test.jet, j.team === test.team && test.arms ? preset(test.jet, test.arms) : isStriker(w, j) ? defaultLoadout(test.jet, mode) : preset(test.jet, 'air'));
   while (w.phase === 'live' && w.time < 1500) {
     w.step(); score = [...w.score];
     for (const e of w.takeEvents()) {
@@ -35,7 +35,7 @@ function play({ mode, map, sky, seed, test }: Job): Result {
     }
   }
   const best = score[0] === score[1] ? -1 : score[0] > score[1] ? 0 : 1;
-  for (const t of [0, 1] as const) for (const j of w.team(t)) { const s = of(j.type); s.minutes += (w.tick * DT) / 60; s.played++; s.wins += best < 0 ? 0.5 : best === t ? 1 : 0; }
+  for (const t of [0, 1] as const) for (const j of w.jets.values()) if (j.team === t && !JETS[j.type].bomber) { const s = of(j.type); s.minutes += (w.tick * DT) / 60; s.played++; s.wins += best < 0 ? 0.5 : best === t ? 1 : 0; }
   return { test, mode, map, score, seconds: w.time, jets };
 }
 
@@ -61,7 +61,7 @@ if (!isMainThread) {
         return [`${t!.jet}${t!.arms ? ` ${t!.arms}` : ''}`, { matches: own.length, 'win %': Math.round((100 * lead.reduce((a, v) => a + (v > 0 ? 1 : v < 0 ? 0 : 0.5), 0)) / lead.length), 'mean lead': Number(avg.toFixed(1)), 'give or take': Number(off.toFixed(1)) }];
       }))); continue;
     }
-    console.table(Object.fromEntries(JET_IDS.map((id) => {
+    console.table(Object.fromEntries([...JET_IDS, ...Object.values(HELI_TYPES)].filter((id) => all.some((r) => r.jets[id])).map((id) => {
       const s = all.reduce((a, r) => { const t = r.jets[id]; if (t) for (const k of Object.keys(a) as (keyof Tally)[]) a[k] += t[k]; return a; }, empty()), per = (v: number) => Number((v / Math.max(0.01, s.minutes)).toFixed(2));
       return [id, { seats: s.played, 'kills/min': per(s.kills), 'deaths/min': per(s.deaths), 'crashes/min': per(s.crashes), ratio: Number((s.kills / Math.max(1, s.deaths)).toFixed(2)), 'damage/min': per(s.damage), 'objective/min': per(s.objective), 'win %': Math.round((100 * s.wins) / Math.max(1, s.played)) }];
     })));

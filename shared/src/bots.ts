@@ -93,6 +93,7 @@ export function botThink(w: World, j: Jet, random: () => number): void {
       }
       else if (raider) cost += t.input.target === j.id ? 0 : 1800; // Not worth turning back for, unless it is after this jet
       else if (battle) cost = cost * 0.6 + dist(t.flight.pos, homeAt) * 0.6 - (t.input.target >= SHIP_ID ? 1500 : 0);
+      if (t.rotor) cost += 1300; // Low, slow and hard to get at between the hills
       if (!raider || lead) cost = weigh(w, j, t, cost); if (cost < best) { best = cost; m.target = t.id; }
     }
     if (raider && ground) { const s = pickSite(w, j); if (s && s.cost < best) { best = s.cost; m.target = s.id; } }

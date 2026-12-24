@@ -6,8 +6,8 @@ import type { MissileSpec } from './combat.ts';
 import { type Course, type CourseId, COURSES, COURSE_IDS, type Place, beside, courseAt, courseOn, locate } from './courses.ts';
 import type { GameMode } from './escort.ts';
 import { DT, GRAVITY, MODE, newFlightState, steerToward } from './flight.ts';
-import type { JetId, JetSpec } from './jets.ts';
-import { type Loadout, type PilotJet, defaultLoadout, loadedSpec } from './loadouts.ts';
+import { type JetId, type JetSpec, type PilotJet, isCrewed } from './jets.ts';
+import { type Loadout, defaultLoadout, loadedSpec } from './loadouts.ts';
 import { clamp, dot, forward, len, lookRotation, norm, scale, sub, v3 } from './math.ts';
 import type { MapId, Terrain } from './terrain.ts';
 import { type Upgrades, upgradedSpec } from './upgrades.ts';
@@ -49,7 +49,7 @@ const TRIM: Record<PilotJet, { thrust: number; topSpeed: number; maxG: number }>
 };
 /** The jet as it flies in a mode. The match and the browser both ask this, so that they agree. */
 export function flownSpec(mode: GameMode, type: JetId, loadout: Loadout, upgrades?: Upgrades): JetSpec {
-  if (mode !== 'race' || type === 'raider') return loadedSpec(type, loadout, upgradedSpec(type, upgrades));
+  if (mode !== 'race' || !isCrewed(type)) return loadedSpec(type, loadout, upgradedSpec(type, upgrades));
   const s = loadedSpec(type, defaultLoadout(type, 'race')), t = TRIM[type]; return { ...s, dryThrust: s.dryThrust * t.thrust, burnerThrust: s.burnerThrust * t.thrust, topSpeed: s.topSpeed * t.topSpeed, maxG: s.maxG * t.maxG, flares: RACE.flares };
 }
 

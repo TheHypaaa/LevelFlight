@@ -1,5 +1,10 @@
 /** Per-jet tuning. Every number a designer would want to change lives here. */
-export type JetId = 'falcon' | 'eagle' | 'flanker' | 'raptor' | 'felon' | 'lightning' | 'raider';
+export type JetId = 'falcon' | 'eagle' | 'flanker' | 'raptor' | 'felon' | 'lightning' | SupportId;
+/** Aircraft that a match adds beside the pilots. They take no seat, and nobody can pick one. */
+export type SupportId = 'raider' | HeliId;
+export type HeliId = 'apache' | 'alligator';
+/** The jets a pilot can fly. */
+export type PilotJet = Exclude<JetId, SupportId>;
 
 export interface JetSpec {
   id: JetId;
@@ -32,6 +37,12 @@ export interface JetSpec {
   hovers?: boolean;
   /** Flown by the match itself along a fixed path, never by a pilot. */
   bomber?: boolean;
+  /** Flown by the match itself on rotors, see `helicopters.ts`. */
+  helicopter?: boolean;
+  /** How many of each weapon an aircraft without a loadout carries, by weapon number. Pilots choose theirs in `loadouts.ts`. */
+  arms?: number[];
+  /** Seconds until the next one after a loss, if not the usual wait. */
+  respawn?: number;
   /** Middles of the 8 m balls that gunfire can hit, in metres from the centre: x right, z forward. Without it there is one, at the centre. */
   hitPoints?: [number, number][];
 }
@@ -72,6 +83,19 @@ export const JETS: Record<JetId, JetSpec> = {
     stallSpeed: 60, maxG: 2, aoaMax: 12, dryThrust: 8, burnerThrust: 8, topSpeed: 280, inducedDrag: 100,
     rollRate: 30, health: 420, flares: 5, stealth: 0.45,
   },
+  // How the helicopters fly and what their guns can reach is in `helicopters.ts`. The wing numbers here are unused.
+  apache: {
+    id: 'apache', name: 'AH-64 Apache', role: 'Attack helicopter. Hides behind hills, and its gun looks wherever the gunner does.', helicopter: true, respawn: 25, arms: [2, 0, 0, 6, 0, 3],
+    stallSpeed: 0, maxG: 3, aoaMax: 10, dryThrust: 8, burnerThrust: 8, topSpeed: 82, inducedDrag: 0,
+    rollRate: 90, health: 150, flares: 6, stealth: 0.35,
+  },
+  alligator: {
+    id: 'alligator', name: 'Ka-52 Alligator', role: 'Attack helicopter. Two rotors on one mast turn it on the spot to bring a heavy gun to bear.', helicopter: true, respawn: 25, arms: [2, 0, 0, 6, 0, 3],
+    stallSpeed: 0, maxG: 3, aoaMax: 10, dryThrust: 8, burnerThrust: 8, topSpeed: 84, inducedDrag: 0,
+    rollRate: 90, health: 160, flares: 6, stealth: 0.35,
+  },
 };
 /** The jets a pilot can fly. */
-export const JET_IDS = (Object.keys(JETS) as JetId[]).filter((id) => !JETS[id].bomber);
+export const JET_IDS = (Object.keys(JETS) as JetId[]).filter(isCrewed);
+/** Whether people can fly this and it takes one of a team's seats. */
+export function isCrewed(id: JetId): id is PilotJet { return !JETS[id].bomber && !JETS[id].helicopter; }

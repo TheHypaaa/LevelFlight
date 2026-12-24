@@ -3,7 +3,7 @@ import { ACES, ANTISHIP, type Difficulty, type GameEvent, type GameMode, type Je
 
 const terrain = new Terrain();
 const match = (difficulty: Difficulty, mode: GameMode = 'dogfight', rules: MatchRules = {}) => { const w = new World(terrain, 5, 11, false, mode, 'day', { difficulty, ...rules }), me = w.addPlayer('Me', 'falcon', 0); return { w, me }; };
-const bots = (w: World, team: number) => [...w.jets.values()].filter((j) => j.bot && j.team === team);
+const bots = (w: World, team: number) => w.team(team as 0 | 1).filter((j) => j.bot);
 const place = (j: Jet, x: number, y: number, z: number, to = v3(0, 0, 1), speed = 230) => { j.flight = newFlightState(); j.flight.pos = v3(x, y, z); j.flight.rot = lookRotation(to); j.flight.vel = scale(norm(to), speed); j.flown = true; j.protectUntil = 0; };
 const run = (w: World, seconds: number, each?: () => void): GameEvent[] => { const all: GameEvent[] = []; for (let i = 0; i < seconds * 60; i++) { each?.(); w.step(); all.push(...w.takeEvents()); } return all; };
 

@@ -18,6 +18,7 @@ export * from './weather.ts';
 export * from './pilots.ts';
 export * from './groundwar.ts';
 export * from './race.ts';
+export * from './helicopters.ts';
 export * from './world.ts';
 export * from './online.ts';
 export * from './progress.ts';

@@ -1,7 +1,7 @@
 /** One online match and the people in it. The match server and a player's own browser both run this. */
 import { MATCH } from './combat.ts';
 import type { GameMode } from './escort.ts';
-import { JET_IDS, type JetId } from './jets.ts';
+import { JET_IDS, type JetId, type PilotJet } from './jets.ts';
 import { type Loadout, cleanLoadout } from './loadouts.ts';
 import { CLOSED, CODE_LENGTH, CODE_LETTERS, type MatchCard, type MatchSetup, ONLINE, type Sides } from './online.ts';
 import { MSG, SNAPSHOT_EVERY, decodeInputs, encodeSnapshot } from './protocol.ts';
@@ -14,7 +14,7 @@ import { type PlayerInput, World, neutralPlayerInput } from './world.ts';
 export interface PilotCard { name: string; jet: JetId; loadout: Loadout; fit: Fit }
 type Untrusted = Partial<Record<keyof PilotCard, unknown>> | null | undefined;
 const cleanName = (v: unknown): string => (typeof v === 'string' ? v.replace(/[^\p{L}\p{N} _.\-]/gu, '').trim().slice(0, 16) : '') || 'Pilot';
-const cleanJet = (v: unknown): JetId => (JET_IDS.includes(v as JetId) ? (v as JetId) : 'falcon');
+const cleanJet = (v: unknown): PilotJet => (JET_IDS.includes(v as PilotJet) ? (v as PilotJet) : 'falcon');
 const cleanPilot = (o: Untrusted, mode: GameMode): PilotCard => { const jet = cleanJet(o?.jet); return { name: cleanName(o?.name), jet, loadout: cleanLoadout(jet, o?.loadout, mode), fit: cleanFit(o?.fit) }; };
 
 /** How a match reaches its players. `key` is whatever the caller named them when they joined. */
