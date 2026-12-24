@@ -2,7 +2,7 @@
 import { JETS, JET_IDS, type JetId } from './jets.ts';
 import { type Loadout, type StoreId, defaultLoadout, stationsOf } from './loadouts.ts';
 import type { Team } from './map.ts';
-import { GROUND_ATTACK, GROUND_SITES, isGround } from './groundwar.ts';
+import { GROUND_ATTACK, GROUND_ID, GROUND_SITES, isGround } from './groundwar.ts';
 import { SHIPS, SHIP_ID } from './ships.ts';
 import { UPGRADE_IDS, UPGRADE_LEVELS, type Fit, type UpgradeId, type Upgrades } from './upgrades.ts';
 import type { GameEvent, RosterEntry } from './world.ts';
@@ -77,7 +77,7 @@ export class Tally {
       case 'hit': {
         if (e.by !== me) return [];
         if (e.victim < SHIP_ID) { this.hurt.set(e.victim, (this.hurt.get(e.victim) ?? 0) + e.damage); return []; }
-        if (isGround(e.victim)) { this.strafed += e.damage * AWARDS.groundDamage; const whole = Math.floor(this.strafed); this.strafed -= whole; return this.give('Ground damage', whole); }
+        if (isGround(e.victim)) { if (GROUND_SITES[e.victim - GROUND_ID].team === team) return []; this.strafed += e.damage * AWARDS.groundDamage; const whole = Math.floor(this.strafed); this.strafed -= whole; return this.give('Ground damage', whole); }
         if (SHIPS.find((s) => s.id === e.victim)?.team === team) return [];
         this.owed += e.damage * AWARDS.shipDamage; const whole = Math.floor(this.owed); this.owed -= whole; return this.give('Ship damage', whole);
       }

@@ -103,9 +103,11 @@ const WEAPON: Record<string, string> = { gun: 'gun', heat: 'heat seeker', radar:
 /** What wingmen say. */
 const RADIO = { cover: 'Covering you', saved: 'Got the one after you', home: 'Hit, going home for repairs' };
 const MISHAP: Record<Mishap, string> = { gear: 'The landing gear was not down', sink: 'You came down too fast', attitude: 'The wings or nose were not level' };
-/** Points as they come in. Ship damage arrives in crumbs, so it is only shown at the end. */
+/** Points that arrive in crumbs, so they are only shown at the end. */
+const CRUMBS = ['Ship damage', 'Ground damage'];
+/** Points as they come in. */
 function reward(list: Award[], say = true): number {
-  let n = 0; for (const a of list) { n += a.points; if (say && a.label !== 'Ship damage') hud.push([[a.label.replace(/s$/, ''), '#c9d6df'], [`+${a.points} points`, YELLOW]], clock); } profile.earn(n); return n;
+  let n = 0; for (const a of list) { n += a.points; if (say && !CRUMBS.includes(a.label)) hud.push([[a.label.replace(/s$/, ''), '#c9d6df'], [`+${a.points} points`, YELLOW]], clock); } profile.earn(n); return n;
 }
 function onEvent(e: GameEvent, s: Session, f: Frame): void {
   const won = lessons ? 0 : reward(tally.on(e, s.myId, s.roster), e.t !== 'kill' || e.killer !== s.myId);
@@ -156,7 +158,7 @@ function onEvent(e: GameEvent, s: Session, f: Frame): void {
       hud.push([[by?.name ?? '', col(by)], ['destroyed', '#c9d6df'], [t.name.toLowerCase(), ours ? FRIEND : RED]], clock); const base = GROUND_BASES[o.base], place = BASE_NAMES[base.kind].toLowerCase(), fell = groundIn(f.snap).every((s) => s.base !== o.base || s.health <= 0 || s.id === o.id);
       if (fell) hud.say(ours ? `Your ${place} is lost` : `Enemy ${place} destroyed`, '', clock + 4, ours ? RED : YELLOW);
       else if (o.kind === 'radar') hud.say(ours ? 'Your radar is down' : 'Enemy radar is down', ours ? 'Your launchers see only half as far' : 'Their launchers see only half as far', clock + 4, ours ? RED : YELLOW);
-      else if (e.by === s.myId) hud.say(`${t.name} destroyed`, `${t.points} points`, clock + 2.4, YELLOW);
+      else if (e.by === s.myId) hud.say(`${t.name} destroyed`, `${t.points} for your team's score`, clock + 2.4, YELLOW);
       if (e.by === s.myId) { hud.hit(clock, e.id, 0, true); sound.kill(); controls.rumble(0.6, 160); } break;
     }
     case 'shipGun': case 'shipLaunch': stage.ships.event(e, stage.effects); stage.bases.event(e, stage.effects); if (e.t === 'shipLaunch') sound.launch(away(e.pos)); break;
@@ -245,7 +247,7 @@ function play(s: Session, dt: number): void {
     if (f.snap.phase === 'live') { if (tally.closed) tally = new Tally(); if (live) tally.time += dt; } else if (!tally.closed) reward(tally.finish(f.snap.score, team), false);
   }
   const done = f.snap.phase === 'ended', [a, b] = [f.snap.score[team], f.snap.score[team ? 0 : 1]];
-  ui.board((done || controls.scoreboard) && !paused && !lessons, s.roster, s.myId, f.snap.score, done ? (a > b ? 'Your team wins' : a < b ? 'Your team loses' : 'Draw') : 'Scores', done && tally.total ? { total: tally.total, parts: [...tally.lines].map(([k, l]) => `${k}${l.count > 1 && k !== 'Ship damage' ? ` ×${l.count}` : ''}: ${l.points}`).join(', ') } : null, !!f.snap.ground);
+  ui.board((done || controls.scoreboard) && !paused && !lessons, s.roster, s.myId, f.snap.score, done ? (a > b ? 'Your team wins' : a < b ? 'Your team loses' : 'Draw') : 'Scores', done && tally.total ? { total: tally.total, parts: [...tally.lines].map(([k, l]) => `${k}${l.count > 1 && !CRUMBS.includes(k) ? ` ×${l.count}` : ''}: ${l.points}`).join(', ') } : null, !!f.snap.ground);
   const lockOn = f.self.lockTarget !== NO_TARGET && f.self.ammo[controls.weapon] > 0 && !done ? f.self.lock : 0;
   sound.around(live ? heard(f, s.myId) : null); sound.rain(live && st.sky === 'storm' && cam.position.y < SKIES.storm.deck![0]);
   sound.fly(me?.alive && live ? { engine: me.engine, speed: len(me.vel), g: me.g, lift: me.vtol } : null, me?.alive && live ? lockOn : 0, live ? nearestThreat(f) : null);
