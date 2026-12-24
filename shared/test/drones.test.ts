@@ -16,6 +16,36 @@ function trio(mode: GameMode = 'dogfight', foeAt = v3(0, 2500, 3500)) {
   place(me, 0, 2500, -2000); place(cca, 300, 2500, -2200); place(foe, foeAt.x, foeAt.y, foeAt.z); foe.bot!.drone = 60; w.takeEvents(); return { w, me, cca, foe, hold };
 }
 
+/** A pilot who flies level, a wingman with a pilot of their own, and one enemy that does nothing. */
+function pair(mode: GameMode = 'dogfight', foeAt = v3(0, 2500, 3500)) {
+  const w = new World(terrain, 5, 6, false, mode, 'day', { swarm: false, ccas: 0, noHelicopters: true }), me = w.addPlayer('Me', 'raptor', 0), wing = w.team(0).find((j) => j.bot?.lead === me.id)!, foe = w.team(1)[0];
+  for (const j of [...w.jets.values()]) if (![me, wing, foe].includes(j)) w.jets.delete(j.id);
+  const hold = () => { me.flight.pos.y = 2500; me.flight.vel = v3(0, 0, 230); foe.flight.pos = { ...foeAt }; foe.flight.vel = v3(0, 0, 60); foe.input.target = NO_TARGET; foe.input.missile = foe.input.gun = false; };
+  place(me, 0, 2500, -2000); place(wing, 300, 2500, -2200); place(foe, foeAt.x, foeAt.y, foeAt.z); foe.bot!.drone = 60; w.takeEvents(); return { w, me, wing, foe, hold };
+}
+describe('Wingmen with a pilot', () => {
+  it('attack what they are told to, on the ground and at sea too', () => {
+    const { w, me, wing, foe, hold } = pair('dogfight', v3(6000, 2500, 0)); wing.spec = { ...wing.spec, radarPower: 3 }; run(w, 2, hold); expect(wing.bot!.target).toBe(NO_TARGET); // Too far from their leader
+    me.input.order = ORDER.attack; me.input.orderTarget = foe.id; run(w, 0.1, hold); expect(wing.bot!.target).toBe(foe.id);
+    for (const mode of ['ground', 'carriers'] as const) {
+      const p = pair(mode); p.w.jets.delete(p.foe.id); const at = mode === 'ground' ? p.w.targets.find((s) => s.team === 1)!.id : p.w.ships.find((s) => s.team === 1)!.id; run(p.w, 2, p.hold); expect(p.wing.bot!.target).toBe(NO_TARGET);
+      p.me.input.order = ORDER.attack; p.me.input.orderTarget = at; run(p.w, 0.1, p.hold); expect(p.wing.bot!.target).toBe(at);
+    }
+  });
+  it('come back beside their leader and hold their fire', () => {
+    const { w, me, wing, foe, hold } = pair('dogfight', v3(0, 2500, 1200)); wing.spec = { ...wing.spec, radarPower: 3 }; run(w, 2, hold); expect(wing.bot!.target).toBe(foe.id);
+    place(me, 0, 2500, -6400); place(wing, 1800, 2500, -5400, v3(1, 0, 0)); me.input.order = ORDER.regroup; const log = run(w, 42, () => { hold(); expect(wing.input.missile || wing.input.gun).toBe(false); });
+    expect(wing.bot!.target).toBe(NO_TARGET); expect(dist(wing.flight.pos, me.flight.pos)).toBeLessThan(320); expect(log.some((e) => e.t === 'launch' && e.id === wing.id)).toBe(false);
+    me.input.order = ORDER.cover; foe.health = 1; run(w, 0.1, hold); expect(wing.bot!.order).toBe(ORDER.cover);
+  });
+  it('fight on when a leader who called them back is shot down', () => {
+    const { w, me, wing, hold } = pair(); wing.spec = { ...wing.spec, radarPower: 3 }; me.input.order = ORDER.regroup; run(w, 1, hold); expect(wing.bot!.order).toBe(ORDER.regroup); me.alive = false; me.respawnAt = 1e9; run(w, 0.1); expect(wing.bot!.order).toBe(ORDER.cover);
+  });
+  it('say so when they are too badly hit to follow an order', () => {
+    const { w, me, wing, foe, hold } = pair(); wing.health = wing.spec.health * 0.2; run(w, 3, hold); expect(wing.bot!.homing).toBe(true); me.input.order = ORDER.attack; me.input.orderTarget = foe.id; expect(run(w, 0.1, hold)).toContainEqual({ t: 'radio', from: wing.id, to: me.id, line: 'home' });
+  });
+});
+
 describe('CCAs', () => {
   it('are shared out evenly, to the people first', () => {
     const w = new World(terrain, 5, 3); expect([ccas(w, 0).length, ccas(w, 1).length]).toEqual([2, 2]);

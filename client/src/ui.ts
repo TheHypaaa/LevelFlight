@@ -2,7 +2,7 @@
 import { type CourseId, COURSES, COURSE_IDS, type MapId, type MatchSetup, type RaceSnap, standings, DIFFICULTIES, DIFFICULTY, type GameMode, type Loadout, type StoreId, loadoutStats, JETS, JET_IDS, type JetId, isCrewed, MAPS, MAP_IDS, type RosterEntry, SKIES, SKY_IDS, TEAM_NAMES, type Team } from '@levelflight/shared';
 import { METHODS, type Method, keyRows } from './bindings.ts';
 import { lapTime } from './racehud.ts';
-import { bestOn } from './records.ts';
+import { bestOn, ghostOn } from './records.ts';
 import type { Settings } from './controls.ts';
 import { loadoutScreen, summary } from './loadout.ts';
 import { MODEL_FILES } from './view/jets.ts';
@@ -16,7 +16,12 @@ export const MODES: Record<GameMode, { name: string; about: string }> = {
   escort: { name: 'Bomber escort', about: 'Bring a B-21 to the enemy air base, then swap sides and hunt theirs. The team whose bomber does better wins.' },
   carriers: { name: 'Carrier battle', about: 'Sink the enemy aircraft carrier before they sink yours. Anti-ship missiles hurt ships the most. Eight minutes.' },
   ground: { name: 'Ground attack', about: 'Level three enemy bases while your team guards its own. Launchers and flak guns defend them. Eight minutes.' },
-  race: { name: 'Canyon race', about: 'Ten jets race low through canyons and over water, without weapons. Stray too high or too wide, and missile batteries fire at you.' },
+  race: { name: 'Canyon race', about: 'Low through canyons and over water, without weapons. Stray too high or too wide, and missile batteries fire at you.' },
+};
+const GHOSTS = { shown: { name: 'Shown', about: 'Your best lap flies along, see-through.' }, hidden: { name: 'Hidden', about: 'No ghost to see, but the clock still compares you with it.' } };
+const RACES = {
+  race: { name: 'Ten jets', about: 'Race nine others to the finish.' },
+  trial: { name: 'Time trial', about: 'You alone, for as many laps as you like. Your best lap flies along as a ghost.' },
 };
 /** Where a match takes place, in words. */
 export const placeOf = (s: { mode: GameMode; map: MapId; course: CourseId }): string => (s.mode === 'race' ? COURSES[s.course].name : MAPS[s.map].name);
@@ -48,13 +53,13 @@ export class Ui {
     show(); box.append(el('span', { cls: 'cap' }, 'Controls'), row, about, el('details', { open }, el('summary', {}, 'What each control does'), keys)); return box;
   }
   private options(): HTMLElement {
-    const s = this.settings, ch = () => this.act.changed(), range = (label: string, min: number, max: number, key: 'sensitivity' | 'volume') => { const i = el('input', { type: 'range', min: String(min), max: String(max), step: '0.05', value: String(s[key]) }); const paint = () => i.style.setProperty('--at', `${((Number(i.value) - min) / (max - min)) * 100}%`); paint(); i.oninput = () => { s[key] = Number(i.value); paint(); ch(); }; return el('label', {}, label, i); };
+    const s = this.settings, ch = () => this.act.changed(), range = (label: string, min: number, max: number, key: 'sensitivity' | 'volume' | 'radio') => { const i = el('input', { type: 'range', min: String(min), max: String(max), step: '0.05', value: String(s[key]) }); const paint = () => i.style.setProperty('--at', `${((Number(i.value) - min) / (max - min)) * 100}%`); paint(); i.oninput = () => { s[key] = Number(i.value); paint(); ch(); }; return el('label', {}, label, i); };
     const inv = el('input', { type: 'checkbox', checked: s.invert }); inv.onchange = () => { s.invert = inv.checked; ch(); };
     const lev = el('input', { type: 'checkbox', checked: s.autoLevel }); lev.onchange = () => { s.autoLevel = lev.checked; ch(); };
     const aid = el('input', { type: 'checkbox', checked: s.aimHelp }); aid.onchange = () => { s.aimHelp = aid.checked; ch(); };
     const q = el('select', {}, ...(['low', 'medium', 'high'] as const).map((v) => el('option', { value: v, selected: v === s.quality }, v[0].toUpperCase() + v.slice(1)))); q.onchange = () => { s.quality = q.value as Settings['quality']; ch(); this.toast('Graphics quality changes the next time you load the page.'); };
     const off = el('select', {}, ...(['manual', 'automatic'] as const).map((v) => el('option', { value: v, selected: v === s.takeoff }, v[0].toUpperCase() + v.slice(1)))); off.onchange = () => { s.takeoff = off.value as Settings['takeoff']; ch(); };
-    return el('div', { cls: 'opts' }, el('label', {}, 'Takeoff', off), range('Aim speed', 0.3, 2.5, 'sensitivity'), range('Volume', 0, 1, 'volume'), el('label', {}, 'Flip up and down', inv), el('label', {}, 'Level out when I let go', lev), el('label', {}, 'Help aim the gun (not with a mouse)', aid), el('label', {}, 'Graphics', q));
+    return el('div', { cls: 'opts' }, el('label', {}, 'Takeoff', off), range('Aim speed', 0.3, 2.5, 'sensitivity'), range('Volume', 0, 1, 'volume'), range('Radio voices', 0, 1, 'radio'), el('label', {}, 'Flip up and down', inv), el('label', {}, 'Level out when I let go', lev), el('label', {}, 'Help aim the gun (not with a mouse)', aid), el('label', {}, 'Graphics', q));
   }
 
   /** A row that names what the jet carries and opens the loadout screen in place of the menu it is in. */
@@ -82,15 +87,19 @@ export class Ui {
     };
     const modes = choice(Object.keys(MODES) as GameMode[], MODES, 'modes', 'Game mode', () => s.mode, (m) => { s.mode = m; suit(); load.show(); for (const [id, e] of arms) e.textContent = this.armament(id); }), told = el('p', { role: 'status' });
     const list = <T extends string>(label: string, ids: readonly T[], info: Record<T, { name: string; about: string }>, now: T, set: (id: T) => void): HTMLElement => { const e = el('select', {}, ...ids.map((id) => el('option', { value: id, selected: id === now }, info[id].name))); e.onchange = () => { const id = e.value as T; set(id); told.textContent = info[id].about; this.act.changed(); }; return el('label', {}, label, e); };
-    const field = el('label'), courseInfo = Object.fromEntries(COURSE_IDS.map((id) => { const lap = bestOn(id).lap; return [id, { name: COURSES[id].name, about: `${COURSES[id].about}${lap ? ` Your best lap: ${lapTime(lap)}.` : ''}` }]; })) as Record<CourseId, { name: string; about: string }>;
+    const kinds = el('div', { cls: 'methods' }, ...choice(['race', 'trial'], RACES, 'two', 'Kind of race', () => (s.trial ? 'trial' : 'race'), (k) => { s.trial = k === 'trial'; suit(); })), rivals = el('label'), solo = el('button', { cls: 'primary', type: 'button' }, 'Fly against bots');
+    const field = el('label'), courseInfo = Object.fromEntries(COURSE_IDS.map((id) => { const lap = bestOn(id).lap, ghost = ghostOn(id); return [id, { name: COURSES[id].name, about: `${COURSES[id].about}${lap ? ` Your best lap: ${lapTime(lap, 2)}.` : ''}${ghost ? ` Your ghost flies the ${JETS[ghost.jet].name}${ghost.time - (lap ?? 0) > 0.005 ? ` in ${lapTime(ghost.time, 2)}` : ''}.` : ''}` }]; })) as Record<CourseId, { name: string; about: string }>;
     // A race is flown on a course instead of a map, and without weapons.
-    const suit = () => { const race = s.mode === 'race', now = race ? list('Course', COURSE_IDS, courseInfo, s.course, (c) => { s.course = c; }) : list('Map', MAP_IDS, MAPS, s.map, (m) => { s.map = m; }); field.replaceChildren(...now.childNodes); told.textContent = race ? courseInfo[s.course].about : ''; load.row.hidden = race; }; suit();
-    const where = [el('div', { cls: 'where' }, field, list('Sky', SKY_IDS, SKIES, s.sky, (k) => { s.sky = k; }), list('Bots', DIFFICULTIES, DIFFICULTY, s.difficulty, (d) => { s.difficulty = d; })), told];
+    const suit = () => { const race = s.mode === 'race', now = race ? list('Course', COURSE_IDS, courseInfo, s.course, (c) => { s.course = c; }) : list('Map', MAP_IDS, MAPS, s.map, (m) => { s.map = m; }); field.replaceChildren(...now.childNodes); told.textContent = race ? courseInfo[s.course].about : ''; load.row.hidden = race; kinds.hidden = !race;
+      // Nobody else flies in a time trial, so the choice of bots makes room for the ghost.
+      const alone = race && s.trial; rivals.replaceChildren(...(alone ? list('Ghost', ['shown', 'hidden'] as const, GHOSTS, s.ghost ? 'shown' : 'hidden', (g) => { s.ghost = g === 'shown'; }) : list('Bots', DIFFICULTIES, DIFFICULTY, s.difficulty, (d) => { s.difficulty = d; })).childNodes); solo.textContent = alone ? 'Start time trial' : 'Fly against bots';
+    };
+    const where = [el('div', { cls: 'where' }, field, list('Sky', SKY_IDS, SKIES, s.sky, (k) => { s.sky = k; }), rivals), told]; suit();
     const hangar = el('button', { cls: 'second open', type: 'button' }, 'Hangar', el('span', {}, `${this.act.points().toLocaleString('en-US')} points`)); hangar.onclick = () => this.act.hangar();
-    const solo = el('button', { cls: 'primary', type: 'button' }, 'Fly against bots'), net = el('button', { cls: 'second', type: 'button' }, 'Play with friends');
+    const net = el('button', { cls: 'second', type: 'button' }, 'Play with friends');
     const learn = el('button', { cls: 'second learn', type: 'button' }, s.trained ? 'Flying lessons' : 'New here? Learn to fly'); learn.onclick = () => this.act.learn(); solo.onclick = () => this.act.solo(); net.onclick = () => this.act.online();
     const credits = Object.values(MODEL_FILES).filter((m) => m).map((m) => `${m!.credit} (${m!.licence})`);
-    this.set('menu', el('div', { cls: 'menu glass' }, el('div', { cls: 'scroll' }, el('div', {}, el('h1', { cls: 'wordmark' }, 'Level', el('br'), 'Flight')), el('div', { cls: 'methods' }, ...modes, ...where),
+    this.set('menu', el('div', { cls: 'menu glass' }, el('div', { cls: 'scroll' }, el('div', {}, el('h1', { cls: 'wordmark' }, 'Level', el('br'), 'Flight')), el('div', { cls: 'methods' }, ...modes, kinds, ...where),
       el('label', { cls: 'field' }, el('span', {}, 'Callsign'), name), hangar, load.row, jets, this.controls(false),
       el('details', {}, el('summary', {}, 'Settings'), this.options()), ...(credits.length ? [el('p', { cls: 'credits' }, `Jet models: ${credits.join(', ')}`)] : [])), el('div', { cls: 'foot' }, el('div', { cls: 'go' }, solo, net, learn))));
   }
@@ -135,6 +144,14 @@ export class Ui {
   /** Forget held buttons, so one that was down while flying does not count as a press in the menu. */
   padReset(): void { this.padWas = []; }
 
+  /** The laps of a time trial, newest first. */
+  trialBoard(show: boolean, course: CourseId, laps: readonly { time: number; clean: boolean }[], best: number | undefined, earned: { total: number; parts: string } | null): void {
+    if (!show) { if (this.boardKey) { this.set('board', null); this.boardKey = ''; } return; }
+    const key = JSON.stringify([course, laps.length, best, earned?.total]); if (key === this.boardKey) return; this.boardKey = key; const quickest = Math.min(...laps.filter((l) => l.clean).map((l) => l.time));
+    const rows = laps.map((l, i) => el('tr', { cls: l.clean ? '' : 'void' }, el('td', {}, `Lap ${i + 1}`), el('td', { cls: l.clean && l.time === quickest ? 'quickest' : '' }, lapTime(l.time, 2)), el('td', {}, !l.clean ? 'Did not count' : best !== undefined && l.time <= best ? 'Best' : best !== undefined ? `+${(l.time - best).toFixed(2)}` : ''))).reverse().slice(0, 8);
+    this.set('board', el('div', { cls: 'board race glass' }, el('h2', {}, 'Time trial'), el('table', {}, el('thead', {}, el('tr', {}, el('th', {}, COURSES[course].name), el('th', {}, 'Time'), el('th', {}, best ? `Your best: ${lapTime(best, 2)}` : ''))), el('tbody', {}, ...(rows.length ? rows : [el('tr', {}, el('td', { colSpan: 3 }, 'No laps yet'))]))),
+      ...(earned ? [el('p', { cls: 'earned' }, el('strong', {}, `${earned.total.toLocaleString('en-US')} points earned `), el('span', {}, earned.parts))] : [])));
+  }
   /** Everybody in a race, from first to last. */
   raceBoard(show: boolean, roster: RosterEntry[], myId: number, q: RaceSnap, over: boolean, earned: { total: number; parts: string } | null): void {
     if (!show) { if (this.boardKey) { this.set('board', null); this.boardKey = ''; } return; }

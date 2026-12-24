@@ -48,7 +48,9 @@ Follow the arrows on the water. They turn yellow, then red, when you are too fas
 
 The course has walls and a ceiling. Thin lines mark their edges, and a red grid appears when you come close. Outside it you have two and a half seconds to turn back before **missile batteries** beyond the walls start to shoot, and they go on until you are inside. They are the red squares on the map. You carry four flares, which fool about half of the missiles. Stray much too far, miss a gate or crash, and you start again at the last gate.
 
-Once the winner is home, the others have 35 seconds to finish. Your best lap on each course is kept in the browser.
+Once the winner is home, the others have 35 seconds to finish. Your best lap on each course is kept in the browser. Only laps flown inside the limits all the way count.
+
+**Time trial**, under Canyon race in the menu, is the same course without anybody else and without an end. You start with a run-up, and the clock starts at the line. Your best lap comes back as a see-through **ghost** that flies beside you, and the number at the top says how many seconds you are ahead of it (green) or behind it (red). R starts the lap again, Y on a gamepad, and touch has a Restart button. Tab lists your laps. A lap that leaves the limits, or that you crash on, does not count. Clean laps in a race against bots can become your ghost too, but online only the time is kept.
 
 ### Jets
 
@@ -78,21 +80,28 @@ Pick how good the enemy is in the menu. Bots on your own team always fly at Norm
 - **Hard.** Sharp enemies and two aces.
 - **Elite.** Hardly any mistakes and three aces. In carrier battle and ground attack there are two at most.
 
-**Wingmen** fly beside you and go for whoever is after you. You have two in a dogfight, none in a race and one in the other modes, marked with a double arrow. **CCAs**, more below, fly with you too. **Aces** have their own jet and way of fighting: Reaper shoots from far away, Cobra wants a close gunfight, Comet dives from above, and Wraith sneaks up low from behind.
+**Wingmen** fly beside you and go for whoever is after you. You have two in a dogfight, none in a race and one in the other modes, marked with a double arrow. **CCAs**, more below, fly with you too, and all of them take [orders](#orders-and-radio). **Aces** have their own jet and way of fighting: Reaper shoots from far away, Cobra wants a close gunfight, Comet dives from above, and Wraith sneaks up low from behind.
 
 ### CCAs and attack drones
 
 **CCAs** (collaborative combat aircraft) are small jets without a pilot that fly beside you and fight with you. Alone you have two, and with friends the team shares up to five. American jets bring the YFQ-44A Fury, Russian jets the S-70 Okhotnik. The enemy team always gets as many. There are none in a race.
 
-Tell them what to do with Z:
-
-- **Cover me.** They stay close and go for whoever is after you. This is how they start.
-- **Attack my target.** Tap Z with a target picked. They come back when it is gone, or when you tap again.
-- **Attack freely.** Hold Z. They look for enemies themselves, ships and ground targets included.
-
 You see what your CCAs see, so they can find a stealth jet for you. A lost one is replaced after a while. Shooting one down earns points in the hangar but does not count for the team.
 
 **Attack drones** come in waves of four per team in carrier battle and ground attack, the first after 25 seconds. They are slow, fly low around the hills and blow up on a ship or a base. The game tells you when a wave comes, so shoot it down on the way. Guns are enough.
+
+### Orders and radio
+
+Wingmen and CCAs follow the same orders:
+
+- **Cover me.** They stay close and go for whoever is after you. This is how they start.
+- **Attack my target.** Tap Z with a target picked, a ship or a building too. They come back when it is gone, or when you tap again.
+- **Attack freely.** Hold Z. They look for enemies themselves, ships and ground targets included.
+- **Regroup.** Press J. They leave everything, come back beside you and hold their fire, but still dodge. Press J again to have them cover you.
+
+A wingman who is badly hit goes home for repairs first, and says so.
+
+You hear them on the **radio**, and read their words above the weapons. Wingmen answer orders, tell you which side a missile comes from, and report kills and losses. If none is in the air, a CCA does it. The carrier clears you for launch, talks you down when you lower the gear, waves you off when the last stretch looks bad, and warns of drones, aces and attacks on itself. The tower does the same for runways. **Radio voices** in the settings sets how loud they are, and at zero only the words are left.
 
 ## Play it
 
@@ -160,8 +169,10 @@ Pick a control method in the menu or the pause screen. Touch is picked for you o
 | Tail hook, for the carrier | H | H | D-pad left | Hook |
 | Hover on or off, F-35B only | B | B | D-pad left | Hover |
 | Fire the catapult, or go back to it | L | L | D-pad up | Launch |
-| Orders for your CCAs: tap to attack your target or come back, hold to attack freely | Z | Z | D-pad up, in the air | Wingmen |
+| Orders for your wingmen: tap to attack your target or cover you, hold to attack freely | Z | Z | D-pad up, in the air | Wingmen |
+| Call your wingmen back, again to have them cover you | J | J | D-pad right | Regroup |
 | Look around, while held | Right click or Left Alt, and move the mouse | Left Alt and the arrows | Left stick click and right stick | Drag on an empty spot on the right |
+| Start the lap again, in a time trial | R | R | Y | Restart |
 | Camera, look back | V, C or middle click | V, C | Right stick click, LB | View, Behind |
 | Scores, pause | Tab, Esc | Tab, Esc | View, Menu | Scores, Pause |
 
@@ -174,6 +185,8 @@ The camera button goes from behind the jet to the cockpit to the nose. Inside th
 Looking around works in every jet and every view. The jet keeps flying where it was going, and the view looks ahead again when you let go.
 
 With **Level out when I let go** on, the keyboard and gamepad bring the jet back to level flight, and the keyboard stops at a steep bank. Turn it off for full rolls.
+
+The game captures the mouse while you fly, and Escape gives it back. If the browser refuses, steering works the same, a click asks again, and pushing the mouse against the edge of the window keeps the jet turning. How a player's jet chases the circle is in `client/src/steer.ts`; bots use `steerToward` in `shared/src/flight.ts`.
 
 On touch, gamepad and keyboard the gun gets some aim help near the target. Turn it off in Settings. The target circle thickens when the nose is on.
 
@@ -251,8 +264,9 @@ The browser sends only stick and trigger input. It flies its own jet ahead with 
 - Paint schemes are in `client/src/view/paint.ts`. The pattern is computed in the shader, so a scheme works on every jet. `*_wear.webp` holds a jet's panel lines and dirt; make it again with `paint.py <jet> wear` when the jet's texture layout changes.
 - Ground attack is tuned in `GROUND_ATTACK` in `shared/src/groundwar.ts`: points, health, armour, flak and launchers. How bots fly it is in `shared/src/groundbots.ts`. The bases stand on `CLEARINGS` in `shared/src/terrain.ts`, and `client/src/view/bases.ts` draws them, from parts made in `basekit.ts`.
 - Courses are lists of bends in `shared/src/courses.ts`, and the rules of a race are the numbers in `RACE` in `shared/src/race.ts`. Red Canyon's land is in `shared/src/canyon.ts`. `client/src/view/course.ts` draws gates, arrows and walls, and `client/src/racehud.ts` the display. After changing a course or a jet, run `npm run laps`: bots race on every course, and it compares the jets' times. `TRIM` in `race.ts` evens them out.
+- A time trial is a race with the match rule `trial`. `shared/src/track.ts` records the path of one aircraft and plays it back, `shared/src/ghost.ts` turns a lap into a ghost and compares it with the pilot, `client/src/records.ts` stores it, and `client/src/view/phantom.ts` draws it. A saved ghost is dropped when the length of its course changes.
 - To change a jet's model, put a GLB in `client/public/models` and list it in `MODEL_FILES` in `client/src/view/jets.ts`. A jet without a file uses a simple shape made in code.
 
 ## Credits
 
-The F-15, F-16, Su-27, Su-57, F-22, F-35B, B-21, YFQ-44A, S-70, attack drone, AH-64, Ka-52, aircraft carrier and destroyer models are original work made for this project. Ground, rock, runway and building textures are photo scans from [Poly Haven](https://polyhaven.com), CC0. Sounds, the shape of the land, trees, sky and water are generated in code. Fonts: Inter, B612 Mono and Big Shoulders Stencil, all under the SIL Open Font License.
+The F-15, F-16, Su-27, Su-57, F-22, F-35B, B-21, YFQ-44A, S-70, attack drone, AH-64, Ka-52, aircraft carrier and destroyer models are original work made for this project. Ground, rock, runway and building textures are photo scans from [Poly Haven](https://polyhaven.com), CC0. The voices on the radio are computer speech made for this game with [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) (Apache License 2.0), see `assets/radio`. Other sounds, the shape of the land, trees, sky and water are generated in code. Fonts: Inter, B612 Mono and Big Shoulders Stencil, all under the SIL Open Font License.

@@ -25,10 +25,12 @@ export const CCA_ID = 40, DRONE_ID = 60;
 const DRONE_IDS = 40;
 
 // --- CCAs ---------------------------------------------------------------------
-/** What a leader wants from their wingmen: stay close and keep hunters away, go for one target, or fight wherever they like. */
-export const ORDER = { cover: 0, attack: 1, free: 2 } as const;
-export type Order = 0 | 1 | 2;
-export const ORDER_NAMES: Record<Order, string> = { 0: 'Cover me', 1: 'Attack my target', 2: 'Attack freely' };
+/**
+ * What a leader wants from their wingmen, with and without a pilot: stay close and keep hunters away, go for one target,
+ * fight wherever they like, or leave everything, come back beside the leader and hold their fire.
+ */
+export const ORDER = { cover: 0, attack: 1, free: 2, regroup: 3 } as const;
+export type Order = 0 | 1 | 2 | 3;
 
 export const CCA = {
   /** On each team, by how many people the fuller team has. Both teams always get the same number. */
@@ -81,10 +83,10 @@ export function ccaStart(w: World, j: Jet): { pos: Vec3; heading: number } {
   const p = LAUNCH_POINTS[j.team].find((l) => l.from === 'carrier' || w.carrier(j.team).sunkAt !== null)!, x = p.pos.x + Math.cos(p.heading) * (j.id % 2 ? 160 : -160), z = p.pos.z - Math.sin(p.heading) * (j.id % 2 ? 160 : -160) - j.bot!.slot * 120;
   return { pos: v3(x, Math.max(p.pos.y, w.terrain.cover(x, z)) + CCA.height, z), heading: p.heading };
 }
-/** What a CCA has been told to do. A leader who is not flying gives no orders but the one to fight freely. */
+/** What a wingman or CCA has been told to do. A leader who is not flying gives no orders but the one to fight freely. */
 export function orderFor(w: World, j: Jet): { order: Order; target: number } {
-  const lead = isCca(j) ? w.jets.get(j.bot!.lead) : undefined; if (!lead) return { order: ORDER.cover, target: NO_TARGET };
-  const { order, orderTarget } = lead.input; if (order !== ORDER.attack) return { order, target: NO_TARGET };
+  const lead = w.jets.get(j.bot!.lead); if (!lead) return { order: ORDER.cover, target: NO_TARGET };
+  const { order, orderTarget } = lead.input; if (order === ORDER.regroup && !(lead.alive && lead.flight.mode === MODE.air)) return { order: ORDER.cover, target: NO_TARGET }; if (order !== ORDER.attack) return { order, target: NO_TARGET };
   const t = lead.alive ? w.mark(orderTarget, j.flight.pos) : null, good = t && t.team !== j.team && (!t.jet || (t.jet.flight.mode === MODE.air && w.seen(j, t.jet)));
   return good ? { order, target: orderTarget } : { order: ORDER.cover, target: NO_TARGET };
 }

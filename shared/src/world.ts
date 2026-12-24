@@ -200,7 +200,7 @@ export class World {
   constructor(terrain: Terrain, teamSize: number = MATCH.teamSize, seed = 1, training = false, mode: GameMode = 'dogfight', sky: SkyId = 'day', rules: MatchRules = {}) {
     this.rules = rules; this.terrain = terrain; this.weather = new Weather(training ? null : terrain, sky); this.teamSize = teamSize; this.random = rng(seed); this.training = training; this.mode = mode;
     useMap(terrain.map); this.ships = newShips(); this.targets = newTargets(); this.timeLeft = this.fullTime;
-    if (mode === 'race') { this.race = new Race(terrain, rules.course, this.random); this.shipsFire = false; }
+    if (mode === 'race') { this.race = new Race(terrain, rules.course, this.random, rules.trial); this.shipsFire = false; }
     this.fillBots(); if (mode === 'escort') this.startRound(0); addHelicopters(this, this.random);
   }
 
@@ -337,7 +337,7 @@ export class World {
       if (this.siege || this.race ? this.timeLeft === 0 : this.timeLeft === 0 || Math.max(...this.score) >= MATCH.scoreLimit) {
         this.phase = 'ended'; this.endedFor = 0; this.events.push({ t: 'match', phase: 'ended' });
       }
-      if (this.race) { this.race.step(this); if (!this.race.started) this.timeLeft = this.fullTime; }
+      if (this.race) { this.race.step(this); if (!this.race.started || this.race.trial) this.timeLeft = this.fullTime; }
     } else { this.race?.follow(this); if ((this.endedFor += DT) >= MATCH.endPause) this.restart(); }
 
     stepSwarm(this, this.swarm, this.random);
