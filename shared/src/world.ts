@@ -49,6 +49,8 @@ export interface Jet {
   /** Until then a stealth jet shows on radar, because it has fired. */
   loudUntil: number;
   kills: number; deaths: number;
+  /** An online pilot who is not there right now. A bot flies for them until they are back. */
+  away: boolean;
   /** Ticks of view delay the server rewinds when judging this player's gun hits. */
   viewDelay: number;
   history: Vec3[];
@@ -163,13 +165,18 @@ export class World {
 
   // --- Players --------------------------------------------------------------
   addPlayer(name: string, type: JetId, team?: Team, loadout?: Loadout): Jet {
-    const humans = (t: Team) => this.team(t).filter((j) => !j.bot).length;
+    const humans = (t: Team) => this.team(t).filter((j) => !j.bot || j.away).length;
     const t: Team = team ?? (humans(0) <= humans(1) ? 0 : 1);
-    const bot = this.team(t).find((j) => j.bot);
+    const bot = this.team(t).find((j) => j.bot && !j.away);
     if (bot) this.jets.delete(bot.id);
     return this.addJet(name, type, t, null, loadout);
   }
   removePlayer(id: number): void { this.jets.delete(id); this.rosterDirty = true; this.fillBots(); }
+  /** Hand a player's jet to a bot, or give it back. */
+  setAway(id: number, away: boolean): void {
+    const j = this.jets.get(id); if (!j || j.away === away) return;
+    j.away = away; j.bot = away ? newBotMind(this.random) : null; j.input = { ...neutralPlayerInput(), throttle: j.input.throttle, gear: j.input.gear, hook: j.input.hook, hover: j.input.hover }; this.rosterDirty = true;
+  }
   /** Change a pilot's jet and what it carries, bots included. A jet that has not left the ground changes at once, any other on its next flight. */
   setJet(id: number, type: JetId, loadout: Loadout = defaultLoadout(type, this.mode)): void {
     const j = this.jets.get(id); if (!j) return; j.next = { type, loadout: cleanLoadout(type, loadout, this.mode) };
@@ -197,7 +204,7 @@ export class World {
       id, name, team, type, bot, loadout: cleanLoadout(type, loadout, this.mode), caps: [], spec: JETS[type], next: null, alive: false, flight: newFlightState(), input: neutralPlayerInput(), prev: { missile: false, flare: false },
       health: 0, firing: false, gunHeat: 0, jammed: false, ammo: [], reload: [], missileCooldown: 0, salvo: 0, salvoWait: 0,
       flares: 0, flareReload: 0, flareCooldown: 0, flareUntil: -1, flareSalvo: 0, lockTarget: NO_TARGET, lockWeapon: 0, lock: 0, losOk: true,
-      respawnAt: 0, protectUntil: 0, outFor: 0, flown: false, lastHitBy: NO_TARGET, lastHitAt: -99, loudUntil: -1, kills: 0, deaths: 0, viewDelay: 0, history: [],
+      respawnAt: 0, protectUntil: 0, outFor: 0, flown: false, lastHitBy: NO_TARGET, lastHitAt: -99, loudUntil: -1, kills: 0, deaths: 0, away: false, viewDelay: 0, history: [],
     };
     this.jets.set(id, j); this.rosterDirty = true;
     this.spawn(j);
