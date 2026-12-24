@@ -197,6 +197,8 @@ Looking around works in every jet and every view. The jet keeps flying where it 
 
 With **Level out when I let go** on, the keyboard and gamepad bring the jet back to level flight, and the keyboard stops at a steep bank. Turn it off for full rolls.
 
+The game captures the mouse while you fly, and Escape gives it back. If the browser refuses, steering works the same, a click asks again, and pushing the mouse against the edge of the window keeps the jet turning. How a player's jet chases the circle is in `client/src/steer.ts`; bots use `steerToward` in `shared/src/flight.ts`.
+
 On touch, gamepad and keyboard the gun gets some aim help near the target. Turn it off in Settings. The target circle thickens when the nose is on.
 
 If frames come too slowly, the game lowers its resolution and then the reflections in the sea by itself.
