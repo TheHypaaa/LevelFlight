@@ -11,7 +11,7 @@ import { CreateSphere } from '@babylonjs/core/Meshes/Builders/sphereBuilder';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Scene } from '@babylonjs/core/scene';
-import { AIRFIELDS, ANGLE, CARRIERS, DECK_HEIGHT, DECK_OUTLINE, RUNWAY_LENGTH, STRUCTURES, WIRES, fromAngle, rng, v3 } from '@levelflight/shared';
+import { AIRFIELDS, ANGLE, CARRIERS, DECK_HEIGHT, DECK_OUTLINE, RUNWAY_LENGTH, SHIP_ID, STRUCTURES, WIRES, fromAngle, rng, v3 } from '@levelflight/shared';
 import { type P3, loft, solid } from './geometry.ts';
 import { SHIPS, type Ship } from './fleet.ts';
 import { TEAM_COLOURS } from './palette.ts';
@@ -20,13 +20,15 @@ import { type Surface, type Surfaces, grain, surface } from './textures.ts';
 export class Structures {
   /** Meshes that should cast and receive shadows when the player is close. */
   readonly casters: Mesh[] = [];
+  /** The node that carries each ship, by ship id. */
+  readonly shipRoots = new Map<number, TransformNode>();
   private spinners: { node: TransformNode; speed: number }[] = [];
   private mats = new Map<string, PBRMaterial>();
   private tiles = new Map<PBRMaterial, number>(); private scene: Scene; private surfaces: Surfaces;
 
   constructor(scene: Scene, surfaces: Surfaces) {
     this.scene = scene; this.surfaces = surfaces;
-    for (const s of SHIPS) if (s.kind === 'carrier') this.carrier(s); else this.escort(s);
+    SHIPS.forEach((s, i) => this.shipRoots.set(SHIP_ID + i, s.kind === 'carrier' ? this.carrier(s) : this.escort(s)));
     for (const a of AIRFIELDS) this.airfield(a);
   }
   update(dt: number): void { for (const s of this.spinners) s.node.rotation.y += s.speed * dt; }
@@ -60,7 +62,7 @@ export class Structures {
     return m;
   }
 
-  private carrier({ x, z, heading, team }: Ship): void {
+  private carrier({ x, z, heading, team }: Ship): TransformNode {
     const s = this.scene, root = new TransformNode('carrier', s); root.position.set(x, 0, z); root.rotation.y = heading;
     const grey = this.mat('hull', [0.2, 0.225, 0.25], 0.6, 0.1, undefined, { name: 'plate', metres: 16 }), light = this.mat('super', [0.25, 0.275, 0.295], 0.6, 0.1, undefined, { name: 'plate', metres: 13 }), dark = this.mat('darkmetal', [0.04, 0.045, 0.05], 0.5, 0.4);
     const accent = this.mat(`team${team}`, TEAM_COLOURS[team], 0.6), glass = this.mat('glass', [0.01, 0.015, 0.02], 0.08, 0);
@@ -107,9 +109,10 @@ export class Structures {
     for (const [gx, gz] of [[-30, 98], [27, 118], [-33, -120], [31, -112]]) { this.box(7, 1.5, 9, grey, root, gx, Y - 4.4, gz); this.add(CreateCylinder('gun', { height: 3.4, diameter: 2.6, tessellation: 12 }, s), light, root, gx, Y - 1.4, gz); this.box(0.5, 0.5, 4, dark, root, gx, Y - 1, gz + 2.5); }
     // Tow tractors
     const yellow = this.mat('yellow', [0.75, 0.48, 0.03], 0.55); for (const [tx, tz, r] of [[17, -62, 0.4], [20, -70, 1.3], [24, 20, 2]]) { const t = this.box(2.2, 1.4, 4, yellow, root, tx, Y, tz); t.rotation.y = r; }
+    return root;
   }
 
-  private escort({ x, z, heading }: Ship): void {
+  private escort({ x, z, heading }: Ship): TransformNode {
     const s = this.scene, root = new TransformNode('escort', s); root.position.set(x, 0, z); root.rotation.y = heading;
     const grey = this.mat('hull', [0, 0, 0]), light = this.mat('super', [0, 0, 0]), dark = this.mat('darkmetal', [0, 0, 0]), glass = this.mat('glass', [0, 0, 0]);
     const rings: P3[][] = []; for (let i = 0; i <= 10; i++) { const t = i / 10, zz = -70 + t * 146, b = Math.max(0, (t - 0.55) / 0.45), w = 8.6 * (1 - b ** 2) + 0.2; rings.push([[w + b * 1.4, 7 + b * 4, zz + b * 5], [w * 0.85, 0, zz], [w * 0.6, -4, zz], [-w * 0.6, -4, zz], [-w * 0.85, 0, zz], [-w - b * 1.4, 7 + b * 4, zz + b * 5]]); }
@@ -117,6 +120,7 @@ export class Structures {
     this.box(13, 9, 26, light, root, 0, 7, 12); this.box(11, 4, 14, light, root, 0, 16, 14); this.box(11.3, 1.6, 14.3, glass, root, 0, 17.6, 14); this.box(12, 7, 22, light, root, 0, 7, -28);
     this.add(CreateCylinder('mast', { height: 18, diameterTop: 0.4, diameterBottom: 2, tessellation: 6 }, s), light, root, 0, 28, 8);
     for (const zz of [-3, -24]) this.box(5, 5, 7, dark, root, 0, 14, zz); this.box(4, 3, 5, light, root, 0, 8.5, 44); this.box(0.5, 0.5, 7, dark, root, 0, 10, 49);
+    return root;
   }
 
   /** Flight deck markings, painted once onto a texture. Canvas is 84 m wide by 336 m long, bow at the top. */

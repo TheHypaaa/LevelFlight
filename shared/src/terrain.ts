@@ -2,7 +2,7 @@
  * The map's ground, built from the same arithmetic in the browser and on the server so that
  * what players see is what they crash into.
  */
-import { clamp, smoothstep } from './math.ts';
+import { clamp, rng, smoothstep } from './math.ts';
 
 /** The map spans -HALF..HALF metres on X and Z. Sea level is Y = 0. */
 export const HALF = 8000;
@@ -37,8 +37,24 @@ function ridged(x: number, z: number, octaves: number, seed: number): number {
   return s / t;
 }
 
+export type MapId = 'isles' | 'reef';
+export const MAP_IDS: MapId[] = ['isles', 'reef'];
+let current: MapId = 'isles';
+const followers: (() => void)[] = [];
+/**
+ * Make a map the one that `AIRFIELDS`, `CARRIERS`, `STRUCTURES` and the like describe. A server runs matches on
+ * different maps side by side, so a match calls this each time it is its turn. Costs nothing when nothing changes.
+ */
+export function useMap(id: MapId): void { if (id === current) return; current = id; for (const f of followers) f(); }
+export const activeMap = (): MapId => current;
+/** Keeps an exported value in step with the map: `set` gets what `build` made for it, once per map. */
+export function perMap<T>(build: (id: MapId) => T, set: (value: T) => void): void {
+  const made = new Map<MapId, T>(), follow = () => { let v = made.get(current); if (v === undefined) made.set(current, (v = build(current))); set(v); };
+  followers.push(follow); follow();
+}
+
 interface Island { x: number; z: number; r: number; peak: number }
-/** The map is symmetrical in play: every island has a partner turned 180° about the centre. */
+/** Every map is symmetrical in play: each island has a partner turned 180° about the centre. */
 const HALF_ISLANDS: Island[] = [
   { x: -900, z: -2900, r: 2500, peak: 1650 },
   { x: -300, z: -600, r: 1900, peak: 1350 },
@@ -51,10 +67,12 @@ const ISLANDS: Island[] = HALF_ISLANDS.flatMap((i) => [i, { ...i, x: -i.x, z: -i
 
 export interface Airfield { x: number; z: number; team: 0 | 1; heading: number; elevation: number }
 /** Runways point at the middle of the map. Heading is radians about +Y, 0 = +Z. */
-export const AIRFIELDS: Airfield[] = [
-  { x: -5900, z: 1500, team: 0, heading: Math.PI / 2, elevation: 28 },
-  { x: 5900, z: -1500, team: 1, heading: -Math.PI / 2, elevation: 28 },
-];
+const FIELDS: Record<MapId, Airfield[]> = {
+  isles: [{ x: -5900, z: 1500, team: 0, heading: Math.PI / 2, elevation: 28 }, { x: 5900, z: -1500, team: 1, heading: -Math.PI / 2, elevation: 28 }],
+  reef: [{ x: -6000, z: 3300, team: 0, heading: Math.PI / 2, elevation: 16 }, { x: 6000, z: -3300, team: 1, heading: -Math.PI / 2, elevation: 16 }],
+};
+export let AIRFIELDS: Airfield[];
+perMap((id) => FIELDS[id], (v) => { AIRFIELDS = v; });
 export const RUNWAY_LENGTH = 1500;
 
 /** Flat-topped base islands: distance outside a rounded rectangle around the airfield. */
@@ -66,7 +84,7 @@ function airfieldDistance(a: Airfield, x: number, z: number): number {
 /** Centre line of the canyon that cuts east-west through the main island. */
 const canyonZ = (x: number): number => 620 * Math.sin(x / 1150) + 190 * Math.sin(x / 430);
 
-function rawHeight(x: number, z: number): number {
+function islesHeight(x: number, z: number): number {
   const wx = x + (fbm(x / 1300, z / 1300, 3, 5) - 0.5) * 1100, wz = z + (fbm(x / 1300 + 40, z / 1300 - 9, 3, 6) - 0.5) * 1100;
   let mask = 0, peak = 0;
   for (const i of ISLANDS) {
@@ -89,7 +107,11 @@ function rawHeight(x: number, z: number): number {
   }
   // Gullies and buttresses, stronger with height. The canyon floor and the shores stay clear.
   const steep = smoothstep(20, 380, h); if (steep > 0) h += (ridged((x * 0.9 + z * 0.44) / 330, (z * 0.9 - x * 0.44) / 330, 3, 131) - 0.42) * (45 + 120 * steep) * steep * (1 - 0.65 * smoothstep(650, 1150, h));
-  for (const a of AIRFIELDS) {
+  return flatten(FIELDS.isles, x, z, h);
+}
+/** Level ground for the air bases, with an uneven shore around it. */
+function flatten(fields: Airfield[], x: number, z: number, h: number): number {
+  for (const a of fields) {
     const d = Math.max(0, airfieldDistance(a, x, z) + (fbm(x / 520, z / 520, 4, 91) - 0.62) * 620);
     if (d < 420) {
       const plate = a.elevation - smoothstep(60, 420, d) * 95;
@@ -101,9 +123,67 @@ function rawHeight(x: number, z: number): number {
   return h;
 }
 
+/** Limestone reef: steep-sided rock towers standing in shallow lagoons, with open sea between them. */
+interface Tower { x: number; z: number; r: number; h: number; lean: number }
+/** Where towers crowd together. `lagoon` leaves the middle open, which makes a ring. */
+const HALF_CLUSTERS: { x: number; z: number; r: number; lagoon: number; towers: number; tall: number }[] = [
+  { x: -1500, z: 900, r: 1750, lagoon: 900, towers: 30, tall: 430 },
+  { x: -1300, z: -3300, r: 1250, lagoon: 0, towers: 17, tall: 340 },
+  { x: -3300, z: -5400, r: 900, lagoon: 480, towers: 11, tall: 250 },
+  { x: -3700, z: 5300, r: 1150, lagoon: 0, towers: 13, tall: 300 },
+  { x: -3900, z: -900, r: 620, lagoon: 0, towers: 6, tall: 210 },
+];
+const turned = <T extends { x: number; z: number }>(l: T[]): T[] => l.flatMap((i) => [i, { ...i, x: -i.x, z: -i.z }]);
+const CLUSTERS = turned(HALF_CLUSTERS);
+function raiseTowers(): Tower[] {
+  const r = rng(2026), out: Tower[] = [];
+  for (const c of HALF_CLUSTERS) for (let i = 0, tries = 0; i < c.towers && tries < 900; tries++) {
+    const a = r() * Math.PI * 2, d = c.lagoon + (c.r - c.lagoon) * Math.sqrt(r()), size = 105 + r() ** 1.6 * 190;
+    const t = { x: c.x + Math.cos(a) * d, z: c.z + Math.sin(a) * d, r: size, h: c.tall * (0.35 + r() * 0.65) * (0.62 + size / 640), lean: r() * Math.PI * 2 };
+    // Room to fly between most of them, and now and then two that have grown together.
+    if (out.some((o) => Math.hypot(o.x - t.x, o.z - t.z) < (o.r + t.r) * (r() < 0.18 ? 0.75 : 1.35))) continue;
+    out.push(t); i++;
+  }
+  return turned(out);
+}
+const BIN = 500;
+let bins: Map<number, Tower[]> | null = null;
+const binAt = (i: number, j: number) => i * 1000 + j;
+function towersNear(x: number, z: number): Tower[] {
+  if (!bins) {
+    bins = new Map();
+    for (const t of raiseTowers()) for (let i = Math.floor((t.x - 620) / BIN); i <= Math.floor((t.x + 620) / BIN); i++) for (let j = Math.floor((t.z - 620) / BIN); j <= Math.floor((t.z + 620) / BIN); j++) {
+      const k = binAt(i, j), b = bins.get(k); if (b) b.push(t); else bins.set(k, [t]);
+    }
+  }
+  return bins.get(binAt(Math.floor(x / BIN), Math.floor(z / BIN))) ?? [];
+}
+function reefHeight(x: number, z: number): number {
+  // Shelf: a pale, shallow floor around each cluster, with sandbars where the noise is high.
+  const wx = x + (fbm(x / 900, z / 900, 3, 305) - 0.5) * 900, wz = z + (fbm(x / 900 + 40, z / 900 - 9, 3, 306) - 0.5) * 900, roll = fbm(x / 380, z / 380, 4, 323);
+  let shelf = 0, rim = 0;
+  for (const c of CLUSTERS) {
+    const d = Math.sqrt((wx - c.x) ** 2 + (wz - c.z) ** 2) / c.r; if (d > 1.5) continue;
+    shelf = Math.max(shelf, smoothstep(1.42, 1.02, d)); rim = Math.max(rim, smoothstep(0.3, 0.1, Math.abs(d - 1.02)));
+  }
+  let h = -72 + shelf * (60 + roll * 9) + rim * Math.max(0, roll - 0.42) * 62 + (fbm(x / 210, z / 210, 3, 341) - 0.5) * 7;
+  // Towers: sheer walls, a rounded crown, and a skirt of fallen rock and beach.
+  const bend = (fbm(x / 150, z / 150, 3, 351) - 0.5) * 0.75, crag = ridged(x / 170, z / 170, 3, 361);
+  for (const t of towersNear(x, z)) {
+    const dx = x - t.x, dz = z - t.z, a = Math.atan2(dz, dx), d = Math.sqrt(dx * dx + dz * dz) / (t.r * (1 + 0.2 * Math.sin(a * 2 + t.lean) + 0.1 * Math.sin(a * 3 - t.lean * 2))) + bend * 0.5;
+    if (d > 1.9) continue;
+    const wall = smoothstep(1.02, 0.66, d), crown = 1 - 0.3 * clamp(d / 0.7, 0, 1) ** 2, skirt = smoothstep(1.85, 0.95, d);
+    h = Math.max(h, h * (1 - skirt) + skirt * 9 + wall * t.h * crown * (0.72 + crag * 0.5));
+  }
+  return flatten(FIELDS.reef, x, z, h);
+}
+const HEIGHT: Record<MapId, (x: number, z: number) => number> = { isles: islesHeight, reef: reefHeight };
+
 export class Terrain {
   readonly heights: Float32Array;
-  constructor() {
+  readonly map: MapId;
+  constructor(map: MapId = 'isles') {
+    this.map = map; const rawHeight = HEIGHT[map];
     this.heights = new Float32Array(GRID * GRID);
     for (let j = 0; j < GRID; j++) for (let i = 0; i < GRID; i++) {
       const x = -HALF + i * CELL, z = -HALF + j * CELL;

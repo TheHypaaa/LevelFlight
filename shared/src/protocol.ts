@@ -39,9 +39,10 @@ const STATES: RoundState[] = ['flying', 'struck', 'lost'];
 const VEL = 40, QUAT = 32767, DIR = 32767;
 
 export function encodeSnapshot(s: Snapshot, self: SelfState | null): Uint8Array {
-  const w = new Writer(256 + s.jets.length * 40 + s.missiles.length * 28);
+  const w = new Writer(256 + (s.ships?.length ?? 0) * 6 + s.jets.length * 40 + s.missiles.length * 28);
   w.u32(s.tick); w.f32(s.timeLeft); w.u8(s.phase === 'live' ? 0 : 1); w.u16(s.score[0]); w.u16(s.score[1]);
   const e = s.escort; w.u8(e ? 1 | (e.team << 1) | (e.round << 2) | (STATES.indexOf(e.state) << 3) | (e.route << 5) : 0); if (e) { w.u8(e.bomber); w.u16(e.progress * 65535); }
+  w.u8(s.ships?.length ?? 0); for (const h of s.ships ?? []) { w.u16(Math.ceil(clamp(h.health, 0, 1) * 65535)); w.f32(h.sunkFor); }
   w.u8(s.jets.length);
   for (const j of s.jets) {
     w.u8(j.id);
@@ -72,6 +73,7 @@ export function decodeSnapshot(b: Uint8Array): { snap: Snapshot; self: SelfState
   const r = new Reader(b);
   const snap: Snapshot = { tick: r.u32(), timeLeft: r.f32(), phase: r.u8() ? 'ended' : 'live', score: [r.u16(), r.u16()], jets: [], missiles: [] };
   const e = r.u8(); if (e) snap.escort = { team: ((e >> 1) & 1) as Team, round: (e >> 2) & 1, state: STATES[(e >> 3) & 3], route: e >> 5, bomber: r.u8(), progress: r.u16() / 65535 } satisfies EscortState;
+  const n = r.u8(); if (n) snap.ships = Array.from({ length: n }, () => ({ health: r.u16() / 65535, sunkFor: r.f32() }));
   for (let n = r.u8(); n > 0; n--) {
     const id = r.u8(), fl = r.u8();
     const j: JetSnap = {

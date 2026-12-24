@@ -17,13 +17,14 @@ import type { InstancedMesh } from '@babylonjs/core/Meshes/instancedMesh';
 import { RenderingGroup } from '@babylonjs/core/Rendering/renderingGroup';
 import { DefaultRenderingPipeline } from '@babylonjs/core/PostProcesses/RenderPipeline/Pipelines/defaultRenderingPipeline';
 import { Scene } from '@babylonjs/core/scene';
-import { MODE, type BombDrop, lerp3, lookRotation, qInv, qMul, v3, type JetId, type JetSnap, type MissileSnap, type Quat, type Snapshot, type Team, type Terrain, type Vec3 } from '@levelflight/shared';
+import { MODE, type BombDrop, type MapId, useMap, shipsIn, lerp3, lookRotation, qInv, qMul, v3, type JetId, type JetSnap, type MissileSnap, type Quat, type Snapshot, type Team, type Terrain, type Vec3 } from '@levelflight/shared';
 import { Cockpit, type Flight, SEATS } from './cockpit.ts';
 import { Effects } from './effects.ts';
 import { Environment, type Quality } from './environment.ts';
 import { JetLibrary, type JetModel, MODEL_FILES, type Motion, SHAPES } from './jets.ts';
 import { FlightDeck } from './flightdeck.ts';
 import { Glass } from './glass.ts';
+import { ShipFates } from './shipfate.ts';
 import { Structures } from './structures.ts';
 import { Wrecks } from './wrecks.ts';
 import { SUN_DIR } from './palette.ts';
@@ -43,7 +44,7 @@ export class Stage {
   readonly effects: Effects; readonly environment: Environment; readonly wrecks: Wrecks;
   /** The material behind the menus and the HUD. */
   readonly glass: Glass;
-  private jets = new Map<number, JetView>(); private library: JetLibrary; private structures: Structures; private deck: FlightDeck; private cockpits = new Map<JetId, Cockpit>();
+  private jets = new Map<number, JetView>(); private library: JetLibrary; private structures: Structures; private fates: ShipFates; private deck: FlightDeck; private cockpits = new Map<JetId, Cockpit>();
   private missileMaster: Mesh; private missiles = new Map<number, InstancedMesh>();
   private shadow: ShadowGenerator | null = null; private pipeline: DefaultRenderingPipeline;
   private pace = { last: 0, frames: 0, total: 0, before: 0, steps: 0, done: false };
@@ -51,14 +52,16 @@ export class Stage {
   private bombs: { mesh: InstancedMesh; drop: BombDrop; age: number; fall: number }[] = []; private bay = 0; private droppedAt = -99;
   time = 0;
 
-  constructor(canvas: HTMLCanvasElement, terrain: Terrain, quality: QualityName, surfaces: Surfaces) {
-    const q = QUALITY[quality];
-    this.engine = new Engine(canvas, false, { preserveDrawingBuffer: false, stencil: false, powerPreference: 'high-performance', audioEngine: false });
+  readonly map: MapId;
+  /** Pass the engine of the stage this one replaces, if there is one. A page gets a single engine. */
+  constructor(canvas: HTMLCanvasElement, terrain: Terrain, quality: QualityName, surfaces: Surfaces, engine?: Engine) {
+    const q = QUALITY[quality]; this.map = terrain.map; useMap(terrain.map);
+    this.engine = engine ?? new Engine(canvas, false, { preserveDrawingBuffer: false, stencil: false, powerPreference: 'high-performance', audioEngine: false });
     this.engine.setHardwareScalingLevel(q.scale / Math.min(window.devicePixelRatio || 1, 1.5));
     const s = (this.scene = new Scene(this.engine)); s.skipPointerMovePicking = true; s.skipPointerDownPicking = true; s.skipPointerUpPicking = true; s.autoClear = true;
     s.setRenderingOrder(0, RenderingGroup.frontToBackSortCompare); // Hidden ground is the costliest thing to draw
     const c = (this.camera = new FreeCamera('eye', new Vector3(0, 400, 0), s)); c.minZ = 2; c.maxZ = 60000; c.fov = 1.0; c.rotationQuaternion = Quaternion.Identity(); c.inputs.clear();
-    this.environment = new Environment(s, terrain, q, surfaces); this.structures = new Structures(s, surfaces); this.deck = new FlightDeck(s); this.library = new JetLibrary(s); this.effects = new Effects(s); this.wrecks = new Wrecks(s, terrain, this.effects);
+    this.environment = new Environment(s, terrain, q, surfaces); this.structures = new Structures(s, surfaces); this.deck = new FlightDeck(s); this.library = new JetLibrary(s); this.effects = new Effects(s); this.fates = new ShipFates(this.structures.shipRoots, this.effects); this.wrecks = new Wrecks(s, terrain, this.effects);
     this.missileMaster = this.buildMissile();
 
     if (q.shadows) {
@@ -73,7 +76,7 @@ export class Stage {
     p.imageProcessing.vignetteEnabled = true; p.imageProcessing.vignetteWeight = 1.6; p.imageProcessing.vignetteStretch = 0.4;
     this.glass = new Glass(s, c); // After the pipeline, so it works on the finished picture
     for (const t of s.textures) t.anisotropicFilteringLevel = Math.min(t.anisotropicFilteringLevel, q.sharp);
-    window.addEventListener('resize', () => this.engine.resize());
+    if (!engine) window.addEventListener('resize', () => this.engine.resize());
   }
   /** A hoop to fly through, facing along `dir`. Null hides it. */
   placeRing(at: Vec3 | null, dir: Vec3 = { x: 0, y: 0, z: 1 }, radius = 70): void {
@@ -128,6 +131,7 @@ export class Stage {
     }
     for (const id of [...this.jets.keys()]) if (!seen.has(id) && !this.wrecks.has(id) && !this.fell(id)) this.dropJet(id);
     this.wrecks.update(dt); this.moveBombs(dt);
+    this.fates.update(shipsIn(snap), dt);
     this.deck.update(snap.jets, dt, this.camera.position, this.effects);
     const live = new Set<number>();
     for (const m of snap.missiles) { live.add(m.id); this.placeMissile(m); }
@@ -155,8 +159,10 @@ export class Stage {
     }
     if (this.bombs.some((b) => b.age >= b.fall)) this.bombs = this.bombs.filter((b) => { if (b.age >= b.fall) b.mesh.dispose(); return b.age < b.fall; });
   }
+  /** Frees everything drawn, but keeps the engine for the next map. */
+  dispose(): void { this.clearJets(); this.scene.dispose(); }
   jetIds(): number[] { return [...this.jets.keys()]; }
-  clearJets(): void { this.placeRing(null); this.wrecks.clear(); for (const c of this.cockpits.values()) c.show(false); for (const id of this.jetIds()) this.dropJet(id); for (const n of this.missiles.values()) n.dispose(); this.missiles.clear(); for (const b of this.bombs) b.mesh.dispose(); this.bombs = []; this.bay = 0; this.effects.clear(); }
+  clearJets(): void { this.fates.update([], 0); this.placeRing(null); this.wrecks.clear(); for (const c of this.cockpits.values()) c.show(false); for (const id of this.jetIds()) this.dropJet(id); for (const n of this.missiles.values()) n.dispose(); this.missiles.clear(); for (const b of this.bombs) b.mesh.dispose(); this.bombs = []; this.bay = 0; this.effects.clear(); }
 
   /**
    * Draw one of everything that can turn up in a fight, far out over the sea. The browser prepares each

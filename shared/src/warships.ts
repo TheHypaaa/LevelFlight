@@ -1,30 +1,14 @@
 /**
- * What the ships are and how they fight: where the escorts sail, the boxes that stop bullets and
- * missiles, and the weapons that keep attackers away from the carrier.
+ * How the ships fight back: the guns and missiles that keep attackers away from the carrier, in every mode.
  *
  * Ship axes: metres, x to starboard, y up from the waterline, z toward the bow.
  */
 import { MODE, DT, leadPoint } from './flight.ts';
 import type { MissileSpec } from './combat.ts';
 import { JETS } from './jets.ts';
-import { CARRIERS, type Team } from './map.ts';
-import { type Vec3, dist, len, norm, qAxis, rotate, scale, sub, v3 } from './math.ts';
+import { type Vec3, dist, len, norm, scale, sub, v3 } from './math.ts';
+import { SHIP_ID, type ShipKind, onShip } from './ships.ts';
 import type { World } from './world.ts';
-
-export type ShipKind = 'carrier' | 'destroyer';
-/** Destroyers around each carrier, in the carrier's axes: one ahead to starboard, one astern to port, clear of the landing pattern. */
-export const ESCORT_OFFSETS: { x: number; z: number; turn: number }[] = [{ x: 700, z: 380, turn: 0 }, { x: -620, z: -300, turn: 0 }];
-
-/** x, y, z is the middle of the underside; w, h, l the full width, height and length. */
-export interface ShipBox { x: number; y: number; z: number; w: number; h: number; l: number }
-export const SHIP_BOXES: Record<ShipKind, ShipBox[]> = {
-  carrier: [
-    { x: 0, y: 0, z: 0, w: 41, h: 14, l: 318 },
-    { x: -2, y: 14, z: -40, w: 74, h: 6, l: 248 }, { x: -1, y: 14, z: 125, w: 32, h: 6, l: 82 },
-    { x: 23.5, y: 20, z: -90.5, w: 15, h: 24, l: 27 }, { x: 23.5, y: 44, z: -90.5, w: 7, h: 18, l: 7 },
-  ],
-  destroyer: [{ x: 0, y: 0, z: 0, w: 22, h: 9, l: 184 }, { x: 0, y: 9, z: -9, w: 16, h: 20, l: 58 }],
-};
 
 export interface ShipMount { x: number; y: number; z: number; /** Middle of its arc of fire, in radians from the bow to starboard. */ facing: number }
 export interface ShipArms {
@@ -49,12 +33,12 @@ export const SHIP_DEFENCE = {
     /** Damage of one hit, and how many tries a second to land one. */
     damage: 4, rate: 10,
     /** Chance of each try at point-blank range against a jet flying straight. */
-    aim: 0.42,
+    aim: 0.3,
     /** Chance for a burst to stop a missile that is heading for a ship. */
-    intercept: 0.34,
+    intercept: 0.1,
   },
   /** Rises from its hatch, tips over toward the target and chases it. Flares and hard turns beat it. */
-  missile: { name: 'Ship missile', short: 'SAM', lockCone: 180, lockRange: 3800, lockTime: 2.5, maxSpeed: 780, accel: 330, burnTime: 4, life: 9, turnRate: 0.55, damage: 40, fuse: 15, flareChance: 0.75, reload: 11, boost: 1.1 } satisfies MissileSpec,
+  missile: { name: 'Ship missile', short: 'SAM', lockCone: 180, lockRange: 3800, lockTime: 2.5, maxSpeed: 780, accel: 330, burnTime: 4, life: 9, turnRate: 0.55, damage: 36, fuse: 15, flareChance: 0.75, reload: 16, shipDamage: 0, boost: 1.1 } satisfies MissileSpec,
   /** Nearer than this the guns take over. */
   missileMin: 700,
   /** Metres from the carrier inside which destroyers fire at jets. */
@@ -67,29 +51,14 @@ export const newCrew = (kind: ShipKind, random: () => number): ShipCrew => ({
   guns: SHIP_ARMS[kind].guns.map(() => ({ left: 0, wait: random() * 2, target: 255, at: 0 })), reload: random() * SHIP_DEFENCE.missile.reload, lock: 0, target: 255, cell: 0,
 });
 
-export interface FleetShip { id: number; kind: ShipKind; team: Team; name: string; x: number; z: number; heading: number }
-/** Target ids from here up are ships. */
-export const SHIP_ID = 200;
-const NAMES = [['Resolute', 'Sentinel', 'Halberd'], ['Vanguard', 'Bulwark', 'Partisan']];
-/** Each carrier followed by its destroyers, in the order of their ids. */
-export function fleet(): FleetShip[] {
-  let id = SHIP_ID;
-  return CARRIERS.flatMap((c) => {
-    const spin = qAxis(v3(0, 1, 0), c.heading), base = { team: c.team }, own: FleetShip[] = [{ ...base, id: id++, kind: 'carrier', name: c.name, x: c.x, z: c.z, heading: c.heading }];
-    ESCORT_OFFSETS.forEach((o, i) => { const p = rotate(spin, v3(o.x, 0, o.z)); own.push({ ...base, id: id++, kind: 'destroyer', name: NAMES[c.team][i + 1], x: c.x + p.x, z: c.z + p.z, heading: c.heading + o.turn }); });
-    return own;
-  });
-}
-/** A point in a ship's axes, in the world. */
-export function onShip(s: { x: number; z: number; heading: number }, p: Vec3): Vec3 { const r = rotate(qAxis(v3(0, 1, 0), s.heading), p); return v3(s.x + r.x, r.y, s.z + r.z); }
-
 const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
 
 /** One tick of every ship's weapons. */
-export function stepShipGuns(w: World, ships: FleetShip[], crews: Map<number, ShipCrew>, random: () => number): void {
-  if (w.phase !== 'live' || w.training) return;
+export function stepShipGuns(w: World, crews: Map<number, ShipCrew>, random: () => number): void {
+  if (w.phase !== 'live' || w.training || !w.shipsFire) return;
   const D = SHIP_DEFENCE, G = D.gun, M = D.missile;
-  for (const s of ships) {
+  for (const s of w.ships) {
+    if (s.sunkAt !== null) continue;
     let crew = crews.get(s.id); if (!crew) crews.set(s.id, (crew = newCrew(s.kind, random)));
     const arms = SHIP_ARMS[s.kind], foes = [...w.jets.values()].filter((j) => j.alive && j.team !== s.team && j.flight.mode === MODE.air && w.time >= j.protectUntil && Math.hypot(j.flight.pos.x - s.x, j.flight.pos.z - s.z) < M.lockRange + 200);
     arms.guns.forEach((mount, i) => {
@@ -119,7 +88,7 @@ export function stepShipGuns(w: World, ships: FleetShip[], crews: Map<number, Sh
 
     if (!arms.cells.length) continue;
     crew.reload -= DT; if (w.tick % 6) continue;
-    const lead = ships.find((c) => c.kind === 'carrier' && c.team === s.team) ?? s, cell = onShip(s, arms.cells[crew.cell % arms.cells.length]);
+    const lead = w.ships.find((c) => c.kind === 'carrier' && c.team === s.team) ?? s, cell = onShip(s, arms.cells[crew.cell % arms.cells.length]);
     const good = foes.filter((j) => { const p = j.flight.pos, d = dist(p, cell); return d > D.missileMin && d < M.lockRange * (1 - JETS[j.type].stealth * 0.4) && p.y > 45 && Math.hypot(p.x - lead.x, p.z - lead.z) < D.umbrella; });
     // Whoever is closest to the carrier is the biggest threat.
     const near = (j: (typeof good)[number]) => Math.hypot(j.flight.pos.x - lead.x, j.flight.pos.z - lead.z);
