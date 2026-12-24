@@ -7,6 +7,7 @@ import './style.css';
 import {
   CARRIERS, CATAPULTS, GAME_MODES, MAPS, MAP_IDS, type MapId, SHIP_ID, SHIPS, onShip, useMap, GEAR_HEIGHT, MODE, type Mishap, MISSILES, cleanLoadout, preset, type GameEvent, JETS, JET_IDS, type JetId, NO_TARGET, type RosterEntry, TEAM_NAMES, type Team, Terrain, type Vec3, add, addScaled, dist, dot, footing, len, lerp3, lookRotation, norm, qAxis, qMul, right, scale, sub, v3,
 } from '@levelflight/shared';
+import { Contacts } from './contacts.ts';
 import { Controls, type Settings } from './controls.ts';
 import { Hud, nearestThreat } from './hud.ts';
 import { type Frame, LocalSession, NetSession, type Session } from './session.ts';
@@ -33,6 +34,7 @@ const soloOnly = import.meta.env.VITE_SOLO === '1' && !query.has('server');
 const canvas = document.getElementById('view') as HTMLCanvasElement;
 const sound = new Sound(); sound.setVolume(settings.volume);
 const controls = new Controls(canvas, settings), touchPad = new TouchPad(controls), calm = matchMedia('(prefers-reduced-motion: reduce)'); let lessons: Tutorial | null = null;
+const contacts = new Contacts();
 let session: Session | null = null, stage: Stage, hud: Hud, terrain: Terrain, surfaces: Surfaces, /** While another map is being built. */ building = false; const terrains = new Map<MapId, Terrain>();
 let paused = false, wasAlive = false, clock = 0, streak = 0, bomberBy = -1, briefedAt = -99, deathCam: { pos: Vec3; vel: Vec3; look: Vec3; away: Vec3; killer: number } | null = null, frame: Frame | null = null;
 
@@ -64,7 +66,7 @@ async function travel(map: MapId): Promise<void> {
 }
 function begin(s: Session): void {
   if (settings.method === 'touch') goFullscreen(); lessons = null; controls.lessons = false; hud.training = false; ui.graduate(false); ui.coach(null); controls.pressed.clear();
-  session = s; frame = null; streak = 0; briefedAt = -99; wasAlive = false; deathCam = null; paused = false; stage.clearJets(); hud.reset(); ui.menu(false); controls.active = true; controls.capture(); canvas.focus();
+  session = s; frame = null; streak = 0; briefedAt = -99; wasAlive = false; deathCam = null; paused = false; stage.clearJets(); contacts.clear(); hud.reset(); ui.menu(false); controls.active = true; controls.capture(); canvas.focus();
   setTimeout(() => { if (session === s && controls.captureFailed && controls.method === 'mouse') ui.toast('Mouse capture is blocked here. Move the cursor away from the middle to steer.', 7000); }, 800);
 }
 function leave(message = ''): void {
@@ -156,7 +158,8 @@ function heard(f: Frame, mine: number): Surroundings {
 function play(s: Session, dt: number): void {
   const f = s.update(dt, (st, alive) => controls.tick(st, alive && !paused)); if (s.lost) { leave(s.lost); return; } if (!f) { stage.render(dt, stage.camera.position); return; }
   frame = f; const team: Team = s.roster.find((r) => r.id === s.myId)?.team ?? 0; { const r = s.roster.find((o) => o.id === s.myId); if (r) controls.fit(r.type, r.loadout); } controls.cockpit = stage.hasCockpit(controls.jet); controls.teamOf = (id) => s.roster.find((r) => r.id === id)?.team ?? 0;
-  const me = f.me; if (me?.alive && !wasAlive) { controls.reset(me); deathCam = null; } controls.frame(dt, me, f.snap, team);
+  const me = f.me; if (me?.alive && !wasAlive) { controls.reset(me); deathCam = null; }
+  const roster = new Map(s.roster.map((r) => [r.id, r])), known = contacts.known(f, roster, team, clock); controls.frame(dt, me, known, team);
   if (me?.alive && controls.pressed.has('gear')) { if (me.mode === MODE.air) sound.gear(); else sound.denied(); } if (me?.alive && controls.pressed.has('vtol') && JETS[controls.jet].hovers) sound.gear();
   if (me?.alive && controls.active && controls.triedMissile && ((f.self.lock < 1 && MISSILES[controls.weapon].class !== 'rocket') || f.self.ammo[controls.weapon] === 0)) sound.denied(); if (lessons) teach(lessons, s, f, paused ? 0 : dt); controls.pressed.clear(); if (session !== s) return;
 
@@ -174,13 +177,13 @@ function play(s: Session, dt: number): void {
     const q = lookRotation(sub(c.look, c.pos)); cam.position.set(c.pos.x, c.pos.y, c.pos.z); cam.rotationQuaternion!.set(q.x, q.y, q.z, q.w);
   }
   wasAlive = !!me?.alive; const live = !(s instanceof LocalSession && s.paused);
-  const roster = new Map(s.roster.map((r) => [r.id, r])), flight = me?.alive && controls.view === 'cockpit' ? { me, self: f.self, snap: f.snap, roster, target: controls.target, weapon: controls.weapon, throttle: controls.throttle } : null;
+  const flight = me?.alive && controls.view === 'cockpit' ? { me, self: f.self, snap: known, roster, target: controls.target, weapon: controls.weapon, throttle: controls.throttle } : null;
   const events = s.takeEvents(); for (const e of events) if (e.t === 'kill' && e.weapon !== 'ground') st.shotDown(e.victim);
   st.sync(f.snap, roster, me?.alive && controls.view === 'nose' ? s.myId : -1, live ? dt : 0, flight, { id: s.myId, ammo: f.self.ammo });
   if (me?.alive && live && me.mode === MODE.air && !calm.matches) st.effects.rush(v3(cam.position.x, cam.position.y, cam.position.z), me.vel, len(me.vel), dt);
   for (const e of events) { onEvent(e, s, f); lessons?.onEvent(e); }
   st.render(live ? dt : 0, me?.alive ? me.pos : cam.position); hud.fps += (1 / Math.max(0.001, dt) - hud.fps) * 0.05;
-  if (ui.has('pause') || ui.has('graduate')) { hud.clear(); st.glass.overlay = []; } else hud.draw(f, s, st, controls, clock); touchPad.show(controls.active && controls.method === 'touch'); touchPad.update(f.self, controls);
+  if (ui.has('pause') || ui.has('graduate')) { hud.clear(); st.glass.overlay = []; } else { hud.spotted = contacts.spotted; hud.draw({ ...f, snap: known }, s, st, controls, clock); } touchPad.show(controls.active && controls.method === 'touch'); touchPad.update(f.self, controls);
   const done = f.snap.phase === 'ended', [a, b] = [f.snap.score[team], f.snap.score[team ? 0 : 1]];
   ui.board((done || controls.scoreboard) && !paused && !lessons, s.roster, s.myId, f.snap.score, done ? (a > b ? 'Your team wins' : a < b ? 'Your team loses' : 'Draw') : 'Scores');
   const lockOn = f.self.lockTarget !== NO_TARGET && f.self.ammo[controls.weapon] > 0 && !done ? f.self.lock : 0;

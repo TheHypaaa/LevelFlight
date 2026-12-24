@@ -15,6 +15,7 @@ import {
 } from './math.ts';
 import { HALF, type Terrain, useMap } from './terrain.ts';
 import { CARRIER_BATTLE, SHIP_ID, type ShipState, aimPoint, newShips, shipHit } from './ships.ts';
+import { SENSE, radarLockReach, senses } from './sensing.ts';
 import { SHIP_DEFENCE, type ShipCrew, stepShipGuns } from './warships.ts';
 
 export const NO_TARGET = 255;
@@ -45,6 +46,8 @@ export interface Jet {
   /** Has left the ground since it last spawned. Until then it cannot be hurt. */
   flown: boolean;
   lastHitBy: number; lastHitAt: number;
+  /** Until then a stealth jet shows on radar, because it has fired. */
+  loudUntil: number;
   kills: number; deaths: number;
   /** Ticks of view delay the server rewinds when judging this player's gun hits. */
   viewDelay: number;
@@ -85,7 +88,7 @@ export type GameEvent =
   | { t: 'roundOver'; team: Team; struck: boolean; points: number };
 
 /** Something that can be locked and aimed at. */
-export interface Mark { kind: TargetKind; pos: Vec3; vel: Vec3; team: Team; stealth: number; ship: ShipState | null }
+export interface Mark { kind: TargetKind; pos: Vec3; vel: Vec3; team: Team; stealth: number; ship: ShipState | null; jet: Jet | null }
 
 export type Phase = 'live' | 'ended';
 export interface JetSnap {
@@ -94,6 +97,8 @@ export interface JetSnap {
   mode: Mode; gear: number; hook: boolean; wire: number;
   /** Doors and nozzle for vertical flight, 0 to 1. */
   vtol: number;
+  /** What it has right now, 0 to 1. */
+  stealth: number;
 }
 export interface MissileSnap { id: number; type: MissileType; owner: number; target: number; pos: Vec3; dir: Vec3 }
 export interface Snapshot {
@@ -192,7 +197,7 @@ export class World {
       id, name, team, type, bot, loadout: cleanLoadout(type, loadout, this.mode), caps: [], spec: JETS[type], next: null, alive: false, flight: newFlightState(), input: neutralPlayerInput(), prev: { missile: false, flare: false },
       health: 0, firing: false, gunHeat: 0, jammed: false, ammo: [], reload: [], missileCooldown: 0, salvo: 0, salvoWait: 0,
       flares: 0, flareReload: 0, flareCooldown: 0, flareUntil: -1, flareSalvo: 0, lockTarget: NO_TARGET, lockWeapon: 0, lock: 0, losOk: true,
-      respawnAt: 0, protectUntil: 0, outFor: 0, flown: false, lastHitBy: NO_TARGET, lastHitAt: -99, kills: 0, deaths: 0, viewDelay: 0, history: [],
+      respawnAt: 0, protectUntil: 0, outFor: 0, flown: false, lastHitBy: NO_TARGET, lastHitAt: -99, loudUntil: -1, kills: 0, deaths: 0, viewDelay: 0, history: [],
     };
     this.jets.set(id, j); this.rosterDirty = true;
     this.spawn(j);
@@ -214,7 +219,7 @@ export class World {
     j.flight = f; j.alive = true; j.health = spec.health; j.gunHeat = 0; j.jammed = false; j.firing = false;
     j.ammo = [...j.caps]; j.reload = WEAPONS.map(() => 0); j.missileCooldown = 0; j.salvo = 0;
     j.flares = spec.flares; j.flareReload = 0; j.flareCooldown = 0; j.flareUntil = -1;
-    j.lock = 0; j.lockTarget = NO_TARGET; j.outFor = 0; j.flown = false; j.lastHitBy = NO_TARGET; j.history = [];
+    j.lock = 0; j.lockTarget = NO_TARGET; j.outFor = 0; j.flown = false; j.lastHitBy = NO_TARGET; j.loudUntil = -1; j.history = [];
     j.protectUntil = this.time + MATCH.protect;
     if (this.training && !j.bot) { this.airborne(j, TRAINING_START, 0, 210); return; }
     this.events.push({ t: 'spawn', id: j.id, from: p.from });
@@ -283,13 +288,19 @@ export class World {
     this.rosterDirty = true; this.events.push({ t: 'match', phase: 'live' });
   }
 
+  // --- Stealth --------------------------------------------------------------
+  /** How much of radar's reach a jet takes away right now. Firing and lowered wheels give most of it up. */
+  stealthOf(j: Jet): number { return j.spec.stealth * (this.time < j.loudUntil || j.flight.gear > 0 ? SENSE.loud : 1); }
+  /** Whether a pilot can see a jet, by radar or by eye. Everybody knows where the bomber of an escort is. */
+  seen(by: Jet, t: Jet): boolean { return !!JETS[t.type].bomber || by.team === t.team || senses(by.flight.pos, t.flight.pos, this.stealthOf(t), by.spec.radarPower); }
+
   // --- Ships ----------------------------------------------------------------
   carrier(team: Team): ShipState { return this.ships.find((s) => s.kind === 'carrier' && s.team === team)!; }
   /** What an id in `input.target` or `missile.target` stands for, while it can still be hit. `from` picks the part of a ship to aim at. */
   mark(id: number, from: Vec3): Mark | null {
-    if (id < SHIP_ID) { const j = this.jets.get(id); return j?.alive ? { kind: 'air', pos: j.flight.pos, vel: j.flight.vel, team: j.team, stealth: j.spec.stealth, ship: null } : null; }
+    if (id < SHIP_ID) { const j = this.jets.get(id); return j?.alive ? { kind: 'air', pos: j.flight.pos, vel: j.flight.vel, team: j.team, stealth: this.stealthOf(j), ship: null, jet: j } : null; }
     const s = this.mode === 'carriers' ? this.ships.find((o) => o.id === id && o.sunkAt === null) : undefined;
-    return s ? { kind: 'ship', pos: aimPoint(s, from), vel: v3(), team: s.team, stealth: 0, ship: s } : null;
+    return s ? { kind: 'ship', pos: aimPoint(s, from), vel: v3(), team: s.team, stealth: 0, ship: s, jet: null } : null;
   }
   /** Hurt a ship. Does nothing outside carrier battle, or once a carrier has gone down. */
   damageShip(s: ShipState, amount: number, by: number, weapon: WeaponName, at: Vec3): void {
@@ -415,7 +426,7 @@ export class World {
     j.firing = j.input.gun && !j.jammed && j.flight.mode === MODE.air;
     if (!j.firing) { j.gunHeat = Math.max(0, j.gunHeat - GUN.cool * DT); return; }
     if ((this.tick + j.id) % GUN.interval) return;
-    j.protectUntil = Math.min(j.protectUntil, this.time);
+    j.protectUntil = Math.min(j.protectUntil, this.time); j.loudUntil = this.time + SENSE.loudFor;
     j.gunHeat += GUN.heatPerShot; if (j.gunHeat >= 1) { j.gunHeat = 1; j.jammed = true; }
     const s = j.flight, f = forward(s.rot);
     const d = { ...f };
@@ -435,9 +446,9 @@ export class World {
   /** Whether the target is inside the seeker's cone and range with nothing in the way. */
   canLock(j: Jet, t: Mark, w: MissileType): boolean {
     const spec = MISSILES[w], rel = sub(t.pos, j.flight.pos), d = len(rel);
-    const range = w === 1 ? spec.lockRange * (1 - t.stealth * 0.55) : spec.lockRange;
-    if (!spec.targets.includes(t.kind) || spec.class === 'rocket' || d > range || (spec.glide && Math.hypot(rel.x, rel.z) > -rel.y * spec.glide)) return false;
-    if (dot(rel, forward(j.flight.rot)) < d * Math.cos(spec.lockCone * DEG)) return false;
+    const range = w === 1 ? radarLockReach(spec.lockRange, t.stealth, j.spec.radarPower) : spec.lockRange;
+    if (!spec.targets.includes(t.kind) || spec.class === 'rocket' || d > range || (t.jet && !this.seen(j, t.jet)) || (spec.glide && Math.hypot(rel.x, rel.z) > -rel.y * spec.glide)) return false;
+    if (dot(rel, forward(j.flight.rot)) < d * Math.cos((w === 0 ? j.spec.heatCone ?? spec.lockCone : spec.lockCone) * DEG)) return false;
     if (spec.skim) return true;
     if ((this.tick + j.id) % 6 === 0) {
       const a = j.flight.pos, b = t.pos;
@@ -450,7 +461,7 @@ export class World {
     const w = j.input.weapon, spec = MISSILES[w];
     if (spec.class === 'rocket') { if (j.ammo[w] > 0 && j.salvo <= 0 && j.flight.mode === MODE.air) { j.ammo[w]--; j.salvo = spec.salvo ?? 1; j.salvoWait = 0; j.protectUntil = Math.min(j.protectUntil, this.time); this.events.push({ t: 'launch', id: j.id, weapon: w, target: NO_TARGET }); } return; }
     if (j.lock < 1 || j.ammo[w] <= 0 || j.missileCooldown > 0 || j.flight.mode !== MODE.air) return;
-    j.ammo[w]--; j.missileCooldown = 0.7; j.protectUntil = Math.min(j.protectUntil, this.time);
+    j.ammo[w]--; j.missileCooldown = 0.7; j.protectUntil = Math.min(j.protectUntil, this.time); j.loudUntil = this.time + SENSE.loudFor;
     const s = j.flight, side = j.ammo[w] % 2 ? 1 : -1, pos = { ...s.pos };
     addScaled(pos, right(s.rot), side * 4); addScaled(pos, up(s.rot), -1.6);
     const at = this.jets.get(j.lockTarget);
@@ -618,7 +629,7 @@ export class World {
       jets: [...this.jets.values()].map((j) => ({
         id: j.id, alive: j.alive, pos: { ...j.flight.pos }, vel: { ...j.flight.vel }, rot: { ...j.flight.rot }, engine: j.flight.engine, g: j.flight.g,
         health: clamp(j.health / j.spec.health, 0, 1), firing: j.firing, protected: this.time < j.protectUntil,
-        mode: j.flight.mode, gear: j.flight.gear, hook: j.flight.hook, wire: j.flight.wire, vtol: j.flight.vtol,
+        mode: j.flight.mode, gear: j.flight.gear, hook: j.flight.hook, wire: j.flight.wire, vtol: j.flight.vtol, stealth: this.stealthOf(j),
       })),
       missiles: this.missiles.map((m) => ({ id: m.id, type: m.type, owner: m.owner, target: m.decoy || m.lost ? NO_TARGET : m.target, pos: { ...m.pos }, dir: { ...m.dir } })),
     };

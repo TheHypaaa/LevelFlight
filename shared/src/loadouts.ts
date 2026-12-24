@@ -46,14 +46,14 @@ export const STATIONS: Record<PilotJet, Station[]> = {
   eagle: [
     { name: 'Outer rails', fits: { heat: 2, radar: 2 } },
     { name: 'Inner rails', fits: { heat: 2, radar: 2 } },
-    { name: 'Front belly', fits: { radar: 2, bomb: 2, agm: 2 } },
-    { name: 'Rear belly', fits: { radar: 2, bomb: 2, agm: 2 } },
+    { name: 'Front belly', fits: { radar: 3, bomb: 2, agm: 2 } },
+    { name: 'Rear belly', fits: { radar: 3, bomb: 2, agm: 2 } },
     { name: 'Under the wings', fits: { antiship: 2, agm: 4, bomb: 2, rockets: 4 } },
     { name: 'Centre', fits: { antiship: 1, bomb: 1, flares: 2 } },
   ],
   flanker: [
     { name: 'Wingtips', fits: { heat: 2, flares: 2 } },
-    { name: 'Outer wings', fits: { heat: 2, radar: 2, rockets: 3 } },
+    { name: 'Outer wings', fits: { heat: 4, radar: 2, rockets: 3 } },
     { name: 'Inner wings', fits: { radar: 2, heat: 2, antiship: 2, agm: 2, bomb: 2, rockets: 4 } },
     { name: 'Under the intakes', fits: { radar: 2, agm: 2, bomb: 2 } },
     { name: 'Tunnel', fits: { radar: 1, antiship: 1, bomb: 2 } },
