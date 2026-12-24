@@ -92,10 +92,10 @@ function attack(w: World, j: Jet, m: BotMind, t: Jet, p: Plan): void {
     const best = corner(j); if (speed > best + 45) { p.burner = false; p.throttle = 0.35; if (speed > best + 90) inp.brake = true; } else if (speed < best) { p.burner = true; p.throttle = 1; }
   }
   if (style === 'sniper') {
-    // Shoots from as far as the lock allows, turns away to stay there, and fights close only when it has the shot already.
+    // Shoots from as far as the lock allows and turns away while the missile flies. Caught up close, it fights like anybody.
     if (j.ammo[RADAR] > 0) inp.weapon = RADAR;
-    if (m.breaking <= 0 && d < 2100 && aim > 0.5) m.breaking = 9;
-    if (m.breaking > 0) { m.breaking -= DT; if (d > 3900) m.breaking = 0; flee(p, pos, rel, 0.12); }
+    if (inp.missile && d > 2600) m.breaking = 5;
+    if (m.breaking > 0) { m.breaking -= DT; if (!inp.missile) flee(p, pos, rel, 0.05); if (d < 1500) m.breaking = 0; }
   } else if (style === 'brawler') {
     if (d < 2300 && j.ammo[HEAT] > 0) inp.weapon = HEAT;
     if (d < 1100 && aim < 0.09) inp.gun = true;
