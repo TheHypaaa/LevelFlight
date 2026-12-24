@@ -6,7 +6,7 @@ import {
 import { type Action, BINDINGS, type Method, liftKey } from './bindings.ts';
 import { SEATS, headTurn } from './view/cockpit.ts';
 
-export interface Settings { sensitivity: number; invert: boolean; volume: number; /** How loud wingmen and the carrier are on the radio. 0 leaves only their words on the screen. */ radio: number; quality: 'low' | 'medium' | 'high'; name: string; jet: string; server: string; mode: GameMode; map: MapId; /** For races, instead of the map. */ course: CourseId; sky: SkyId; difficulty: Difficulty; /** Where friends fly in a match you start. */ sides: Sides; method: Method; autoLevel: boolean; aimHelp: boolean; trained: boolean; takeoff: 'manual' | 'automatic'; /** What the pilot hung on each jet for each mode, under `jet:mode`. */ loadouts: Record<string, Loadout> }
+export interface Settings { sensitivity: number; invert: boolean; volume: number; /** How loud wingmen and the carrier are on the radio. 0 leaves only their words on the screen. */ radio: number; quality: 'low' | 'medium' | 'high'; name: string; jet: string; server: string; mode: GameMode; map: MapId; /** For races, instead of the map. */ course: CourseId; /** Race against the clock when flying alone, and whether the best lap flies along. */ trial: boolean; ghost: boolean; sky: SkyId; difficulty: Difficulty; /** Where friends fly in a match you start. */ sides: Sides; method: Method; autoLevel: boolean; aimHelp: boolean; trained: boolean; takeoff: 'manual' | 'automatic'; /** What the pilot hung on each jet for each mode, under `jet:mode`. */ loadouts: Record<string, Loadout> }
 /** What the on-screen controls are doing right now. */
 export interface TouchState { x: number; y: number; steering: boolean; /** Where the slider stands, 0 to 1. In the air its middle is the base speed, or holds a hovering jet's height. */ throttle: number; /** A thumb is on the slider. */ sliding: boolean; held: Set<Action> }
 
@@ -39,7 +39,7 @@ export class Controls {
   /** Flying lessons: the pilot does the takeoffs, whatever the setting says. */
   lessons = false;
   /** Racing: nothing to shoot with or at, and no wheels, hook or hover. Set every frame. */
-  racing = false;
+  racing = false; /** Racing against the clock. */ trial = false;
   /** Which jet is being flown, for automatic takeoff. */
   jet: JetId = 'falcon'; /** The same jet as it is loaded, how many of each weapon it takes, and the weapons it has at all. */ spec: JetSpec = JETS.falcon; caps: number[] = []; carried: MissileType[] = []; private fitted = ''; private autopilot = false; private grounded = false; private onSlope = false;
   view: 'chase' | 'cockpit' | 'nose' = 'chase';

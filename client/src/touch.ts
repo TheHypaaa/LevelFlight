@@ -18,7 +18,7 @@ export class TouchPad {
     const zone = el('div', { cls: 'zone' }); this.stick(zone); const slider = (this.slider = el('div', { cls: 'slider glass', ariaLabel: 'Speed' }, el('b'), this.fill)); this.throttle(slider);
     this.root.append(this.lookZone(), zone, this.base, slider, el('p', { cls: 'turn' }, 'Turn your phone sideways to see more'));
     const bar = el('div', { cls: 'tools glass' }); this.root.append(bar); for (const a of ['lookBack', 'scores', 'view', 'pause'] as const) this.button(a, 'tool', bar);
-    for (const a of ['gun', 'missile', 'flare', 'swap', 'target'] as const) this.button(a, 'fire glass');
+    for (const a of ['gun', 'missile', 'flare', 'swap', 'target', 'again'] as const) this.button(a, 'fire glass');
     for (const a of ['gear', 'hook', 'vtol', 'launch', 'order', 'regroup'] as const) this.button(a, 'small glass');
     // Before the menus, so they open on top.
     document.getElementById('ui')!.before(this.root);
@@ -33,6 +33,7 @@ export class TouchPad {
     this.buttons.get('missile')!.classList.toggle('ready', ready && self.ammo[w] > 0);
     this.put('gear', c.gear ? 'Down' : 'Up'); this.put('hook', c.hook ? 'Down' : 'Up'); this.put('vtol', c.hover ? 'On' : 'Off');
     for (const a of ['gun', 'missile', 'swap', 'target', 'gear'] as const) this.when(a, !c.racing); // A race has nothing to shoot with
+    this.when('again', c.trial);
     this.when('hook', !c.racing && m === MODE.air && c.gear && !spec.hovers); this.when('vtol', !!spec.hovers && !c.racing); this.buttons.get('vtol')!.classList.toggle('ready', c.hover); this.when('launch', m === MODE.catapult || m === MODE.trap || (m === MODE.roll && footing(self.flight.pos)?.kind === 'deck')); this.buttons.get('launch')!.classList.toggle('ready', m !== MODE.catapult || self.flight.engine >= 0.95);
     this.when('order', c.wingmen > 0 && m === MODE.air && !c.racing); this.put('order', ['Cover', 'Attack', 'Free', 'Regroup'][c.wingOrder]); this.buttons.get('order')!.classList.toggle('ready', c.wingOrder === ORDER.attack);
     this.when('regroup', c.wingmen > 0 && m === MODE.air && !c.racing && !c.lessons); this.buttons.get('regroup')!.classList.toggle('ready', c.wingOrder === ORDER.regroup);
