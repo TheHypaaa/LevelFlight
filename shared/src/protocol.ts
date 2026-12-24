@@ -41,7 +41,7 @@ const STATES: RoundState[] = ['flying', 'struck', 'lost'];
 const VEL = 40, QUAT = 32767, DIR = 32767;
 
 export function encodeSnapshot(s: Snapshot, self: SelfState | null): Uint8Array {
-  const w = new Writer(256 + (s.ships?.length ?? 0) * 6 + (s.ground?.length ?? 0) + (s.race?.racers.length ?? 0) * 20 + s.jets.length * 41 + s.missiles.length * 28);
+  const w = new Writer(256 + (s.ships?.length ?? 0) * 6 + (s.ground?.length ?? 0) + (s.race?.racers.length ?? 0) * 20 + s.jets.length * 43 + s.missiles.length * 28);
   w.u32(s.tick); w.f32(s.timeLeft); w.u8(s.phase === 'live' ? 0 : 1); w.u16(s.score[0]); w.u16(s.score[1]);
   const e = s.escort; w.u8(e ? 1 | (e.team << 1) | (e.round << 2) | (STATES.indexOf(e.state) << 3) | (e.route << 5) : 0); if (e) { w.u8(e.bomber); w.u16(e.progress * 65535); }
   w.u8(s.ships?.length ?? 0); for (const h of s.ships ?? []) { w.u16(Math.ceil(clamp(h.health, 0, 1) * 65535)); w.f32(h.sunkFor); }
@@ -51,11 +51,12 @@ export function encodeSnapshot(s: Snapshot, self: SelfState | null): Uint8Array 
   w.u8(s.jets.length);
   for (const j of s.jets) {
     w.u8(j.id);
-    w.u8((j.alive ? 1 : 0) | (j.firing ? 2 : 0) | (j.hook ? 4 : 0) | (j.protected ? 8 : 0));
+    w.u8((j.alive ? 1 : 0) | (j.firing ? 2 : 0) | (j.hook ? 4 : 0) | (j.protected ? 8 : 0) | (j.turret ? 16 : 0));
     w.f32(j.pos.x); w.f32(j.pos.y); w.f32(j.pos.z);
     w.i16(j.vel.x * VEL); w.i16(j.vel.y * VEL); w.i16(j.vel.z * VEL);
     w.i16(j.rot.x * QUAT); w.i16(j.rot.y * QUAT); w.i16(j.rot.z * QUAT); w.i16(j.rot.w * QUAT);
     w.unit(j.engine / 2); w.i16(j.g * 100); w.unit(j.health); w.u8(j.mode | (j.wire << 4)); w.unit(j.gear); w.unit(j.vtol); w.unit(j.stealth);
+    if (j.turret) { w.u8(Math.round((j.turret.yaw / Math.PI) * 127) + 128); w.u8(Math.round((j.turret.pitch / Math.PI) * 254) + 128); }
   }
   w.u8(Math.min(255, s.missiles.length));
   for (const m of s.missiles.slice(0, 255)) {
@@ -90,6 +91,7 @@ export function decodeSnapshot(b: Uint8Array): { snap: Snapshot; self: SelfState
       engine: r.unit() * 2, g: r.i16() / 100, health: r.unit(), mode: 0, wire: 0, gear: 0, vtol: 0, stealth: 0,
     };
     const m = r.u8(); j.mode = (m & 15) as Mode; j.wire = m >> 4; j.gear = r.unit(); j.vtol = r.unit(); j.stealth = r.unit();
+    if (fl & 16) j.turret = { yaw: ((r.u8() - 128) / 127) * Math.PI, pitch: ((r.u8() - 128) / 254) * Math.PI };
     snap.jets.push(j);
   }
   for (let n = r.u8(); n > 0; n--) {

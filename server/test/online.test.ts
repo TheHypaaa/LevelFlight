@@ -1,6 +1,6 @@
 import { Client, type Room } from '@colyseus/sdk';
 import { afterAll, beforeAll, expect, it } from 'vitest';
-import { type GameEvent, MSG, type MatchCard, ONLINE, ROOM, type RosterEntry, type ServerCard, type SelfState, type Snapshot, cleanSetup, isCrewed, decodeSnapshot, encodeInputs, neutralPlayerInput, readCode } from '@levelflight/shared';
+import { type GameEvent, MSG, type MatchCard, ONLINE, ROOM, type RosterEntry, type ServerCard, type SelfState, type Snapshot, cleanSetup, decodeSnapshot, encodeInputs, isCrewed, neutralPlayerInput, readCode } from '@levelflight/shared';
 import { buildId } from '../src/build.ts';
 import { MatchRoom } from '../src/room.ts';
 import { startServer } from '../src/server.ts';

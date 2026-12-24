@@ -1,7 +1,8 @@
 /** Per-jet tuning. Every number a designer would want to change lives here. */
 export type JetId = 'falcon' | 'eagle' | 'flanker' | 'raptor' | 'felon' | 'lightning' | SupportId;
 /** Aircraft that a match adds beside the pilots. They take no seat, and nobody can pick one. */
-export type SupportId = 'raider' | 'fury' | 'hunter' | 'shahed';
+export type SupportId = 'raider' | 'fury' | 'hunter' | 'shahed' | HeliId;
+export type HeliId = 'apache' | 'alligator';
 /** The jets a pilot can fly. */
 export type PilotJet = Exclude<JetId, SupportId>;
 
@@ -100,6 +101,17 @@ export const JETS: Record<JetId, JetSpec> = {
     id: 'shahed', name: 'Attack drone', role: 'Slow and cheap. Flies into its target and explodes.', uncrewed: 'drone', noGun: true,
     stallSpeed: 30, maxG: 3, aoaMax: 14, dryThrust: 4, burnerThrust: 4, topSpeed: 150, inducedDrag: 60,
     rollRate: 60, health: 20, flares: 0, stealth: 0.35,
+  },
+  // How the helicopters fly and what their guns can reach is in `helicopters.ts`. The wing numbers here are unused.
+  apache: {
+    id: 'apache', name: 'AH-64 Apache', role: 'Attack helicopter. Hides behind hills, and its gun looks wherever the gunner does.', helicopter: true, respawn: 25, arms: [2, 0, 0, 6, 0, 3],
+    stallSpeed: 0, maxG: 3, aoaMax: 10, dryThrust: 8, burnerThrust: 8, topSpeed: 82, inducedDrag: 0,
+    rollRate: 90, health: 150, flares: 6, stealth: 0.35,
+  },
+  alligator: {
+    id: 'alligator', name: 'Ka-52 Alligator', role: 'Attack helicopter. Two rotors on one mast turn it on the spot to bring a heavy gun to bear.', helicopter: true, respawn: 25, arms: [2, 0, 0, 6, 0, 3],
+    stallSpeed: 0, maxG: 3, aoaMax: 10, dryThrust: 8, burnerThrust: 8, topSpeed: 84, inducedDrag: 0,
+    rollRate: 90, health: 160, flares: 6, stealth: 0.35,
   },
 };
 /** The jets a pilot can fly. */

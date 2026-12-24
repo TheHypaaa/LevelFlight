@@ -20,6 +20,7 @@ import { type Fit, type Tuning, type Upgrades, cleanFit, tuning } from './upgrad
 import { CARRIER_BATTLE, SHIP_ID, type ShipState, aimPoint, newShips, shipHit } from './ships.ts';
 import { type AceId, type MatchRules, castBot, pairUp } from './pilots.ts';
 import { SENSE, radarLockReach, senses } from './sensing.ts';
+import { HELI_GUN, type Rotor, type Turret, addHelicopters, barrel, gunPunch, muzzle, newRotor, rocketAim, startHelicopter, stepHelicopter } from './helicopters.ts';
 import { SHIP_DEFENCE, type ShipCrew, stepShipGuns } from './warships.ts';
 import { HIDDEN, type SkyId, Weather } from './weather.ts';
 import { type Crew, GROUND_ATTACK, GROUND_ID, type GroundSite, type GroundTarget, blastSites, groundHit, groundMark, newTargets, stepGroundDefence, strikeGround } from './groundwar.ts';
@@ -66,6 +67,8 @@ export interface Jet {
   /** Ticks of view delay the server rewinds when judging this player's gun hits. */
   viewDelay: number;
   history: Vec3[];
+  /** Only for a helicopter: its gun turret, and what its crew is up to. */
+  rotor?: Rotor;
 }
 export interface Missile {
   id: number; type: MissileType; owner: number; team: Team; target: number;
@@ -74,7 +77,7 @@ export interface Missile {
   /** Numbers of its own, for a missile that no jet carries. */
   spec?: MissileSpec;
 }
-interface Bullet { owner: number; team: Team; pos: Vec3; vel: Vec3; age: number; rewind: number }
+interface Bullet { owner: number; team: Team; pos: Vec3; vel: Vec3; age: number; rewind: number; damage: number }
 
 export interface BombDrop { from: Vec3; to: Vec3; /** Seconds until it is let go. */ wait: number }
 
@@ -125,6 +128,8 @@ export interface JetSnap {
   vtol: number;
   /** What it has right now, 0 to 1. */
   stealth: number;
+  /** Where a helicopter's gun points. */
+  turret?: Turret;
 }
 export interface MissileSnap { id: number; type: MissileType; owner: number; target: number; pos: Vec3; dir: Vec3 }
 export interface Snapshot {
@@ -196,7 +201,7 @@ export class World {
     this.rules = rules; this.terrain = terrain; this.weather = new Weather(training ? null : terrain, sky); this.teamSize = teamSize; this.random = rng(seed); this.training = training; this.mode = mode;
     useMap(terrain.map); this.ships = newShips(); this.targets = newTargets(); this.timeLeft = this.fullTime;
     if (mode === 'race') { this.race = new Race(terrain, rules.course, this.random); this.shipsFire = false; }
-    this.fillBots(); if (mode === 'escort') this.startRound(0);
+    this.fillBots(); if (mode === 'escort') this.startRound(0); addHelicopters(this, this.random);
   }
 
   /** Seconds on the clock when a match starts. */
@@ -252,7 +257,7 @@ export class World {
       id, name, team, type, bot, loadout: cleanLoadout(type, loadout, this.mode), caps: [], spec: JETS[type], fit, tune: tuning(), next: null, alive: false, flight: newFlightState(), input: neutralPlayerInput(), prev: { missile: false, flare: false },
       health: 0, firing: false, gunHeat: 0, jammed: false, ammo: [], reload: [], missileCooldown: 0, salvo: 0, salvoWait: 0,
       flares: 0, flareReload: 0, flareCooldown: 0, flareUntil: -1, flareSalvo: 0, lockTarget: NO_TARGET, lockWeapon: 0, lock: 0, losOk: true,
-      respawnAt: 0, protectUntil: 0, outFor: 0, flown: false, lastHitBy: NO_TARGET, lastHitAt: -99, loudUntil: -1, kills: 0, deaths: 0, razed: 0, away: false, viewDelay: 0, history: [],
+      respawnAt: 0, protectUntil: 0, outFor: 0, flown: false, lastHitBy: NO_TARGET, lastHitAt: -99, loudUntil: -1, kills: 0, deaths: 0, razed: 0, away: false, viewDelay: 0, history: [], ...(JETS[type].helicopter ? { rotor: newRotor(this.random) } : {}),
     };
     this.jets.set(id, j); this.rosterDirty = true;
     this.spawn(j);
@@ -278,6 +283,7 @@ export class World {
     j.flares = spec.flares; j.flareReload = 0; j.flareCooldown = 0; j.flareUntil = -1;
     j.lock = 0; j.lockTarget = NO_TARGET; j.outFor = 0; j.flown = false; j.lastHitBy = NO_TARGET; j.loudUntil = -1; j.history = [];
     j.protectUntil = this.time + MATCH.protect;
+    if (j.rotor) { startHelicopter(this, j, j.rotor); j.flown = true; this.events.push({ t: 'spawn', id: j.id, from: 'airfield' }); return; }
     if (this.race) { this.race.place(this, j); j.flown = j.flight.mode === MODE.air; this.events.push({ t: 'spawn', id: j.id, from: 'gate' }); return; }
     if (isCca(j)) { const at = ccaStart(this, j); this.airborne(j, at.pos, at.heading, CCA.speed); j.flown = true; return; }
     if (isAttackDrone(j)) return; // Placed by whoever launched it
@@ -341,7 +347,7 @@ export class World {
       if (!j.alive && this.time >= j.respawnAt && (isAttackDrone(j) || isSpare(this, j))) { this.removeJet(j.id); continue; }
       if (!j.alive) { if (this.phase === 'live' && this.time >= j.respawnAt) this.spawn(j); continue; }
       if (isAttackDrone(j)) { stepDrone(this, j); continue; }
-      if (j.bot) botThink(this, j, this.random);
+      if (j.bot && !j.rotor) botThink(this, j, this.random);
       this.stepJet(j);
     }
     stepShipGuns(this, this.crews, this.random); stepGroundDefence(this, this.groundCrews, this.random);
@@ -439,7 +445,7 @@ export class World {
 
   private stepJet(j: Jet): void {
     const spec = j.spec, s = j.flight, inp = j.input;
-    const was = s.mode, sink = -s.vel.y, mishap = stepFlight(s, inp, spec, DT);
+    const was = s.mode, sink = -s.vel.y, mishap = j.rotor ? stepHelicopter(this, j, j.rotor, this.random) : stepFlight(s, inp, spec, DT);
     if (s.mode === MODE.air) j.flown = true; else if (!j.flown) j.protectUntil = this.time + MATCH.protect;
     if (was === MODE.air && s.mode !== MODE.air) this.events.push({ t: 'touch', id: j.id, sink, deck: footing(s.pos)?.kind === 'deck' });
     if (was !== MODE.trap && s.mode === MODE.trap) this.events.push({ t: 'trap', id: j.id, wire: s.wire });
@@ -500,14 +506,14 @@ export class World {
     if (j.jammed && j.gunHeat < GUN.resume) j.jammed = false;
     j.firing = j.input.gun && !j.spec.noGun && !j.jammed && j.flight.mode === MODE.air;
     if (!j.firing) { j.gunHeat = Math.max(0, j.gunHeat - GUN.cool * DT); return; }
-    if ((this.tick + j.id) % GUN.interval) return;
+    if ((this.tick + j.id) % (j.rotor ? HELI_GUN.interval : GUN.interval)) return;
     j.protectUntil = Math.min(j.protectUntil, this.time); j.loudUntil = this.time + SENSE.loudFor;
     j.gunHeat += GUN.heatPerShot * j.tune.gunHeat; if (j.gunHeat >= 1) { j.gunHeat = 1; j.jammed = true; }
-    const s = j.flight, f = forward(s.rot);
+    const s = j.flight, f = j.rotor ? barrel(s, j.rotor.turret) : forward(s.rot), spread = j.rotor ? HELI_GUN.spread : GUN.spread;
     const d = { ...f };
-    addScaled(d, right(s.rot), (this.random() - 0.5) * 2 * GUN.spread); addScaled(d, up(s.rot), (this.random() - 0.5) * 2 * GUN.spread);
+    addScaled(d, right(s.rot), (this.random() - 0.5) * 2 * spread); addScaled(d, up(s.rot), (this.random() - 0.5) * 2 * spread);
     const vel = add(scale(norm(d), GUN.speed), s.vel);
-    this.bullets.push({ owner: j.id, team: j.team, pos: addScaled({ ...s.pos }, f, 8), vel, age: 0, rewind: clamp(Math.round(j.viewDelay), 0, HISTORY - 2) });
+    this.bullets.push({ owner: j.id, team: j.team, pos: j.rotor ? muzzle(j.type, s, j.rotor.turret) : addScaled({ ...s.pos }, f, 8), vel, age: 0, rewind: clamp(Math.round(j.viewDelay), 0, HISTORY - 2), damage: GUN.damage * (j.rotor ? gunPunch(j.type) : 1) });
   }
 
   private stepLock(j: Jet): void {
@@ -538,7 +544,7 @@ export class World {
     if (j.lock < 1 || j.ammo[w] <= 0 || j.missileCooldown > 0 || j.flight.mode !== MODE.air) return;
     j.ammo[w]--; j.missileCooldown = 0.7; j.protectUntil = Math.min(j.protectUntil, this.time); j.loudUntil = this.time + SENSE.loudFor;
     const s = j.flight, side = j.ammo[w] % 2 ? 1 : -1, pos = { ...s.pos };
-    addScaled(pos, right(s.rot), side * 4); addScaled(pos, up(s.rot), -1.6);
+    addScaled(pos, right(s.rot), side * (j.rotor ? 2.3 : 4)); addScaled(pos, up(s.rot), j.rotor ? -0.7 : -1.6);
     const at = this.jets.get(j.lockTarget);
     this.missiles.push({
       id: this.nextMissile, type: w, owner: j.id, team: j.team, target: j.lockTarget, pos, dir: spec.class === 'bomb' ? norm(s.vel) : forward(s.rot), speed: len(s.vel) + (spec.class === 'bomb' ? 0 : 20),
@@ -550,7 +556,7 @@ export class World {
 
   private fireRocket(j: Jet): void {
     const w: MissileType = 5, spec = MISSILES[w], s = j.flight, side = j.salvo % 2 ? 1 : -1, pos = { ...s.pos }; j.salvo--; j.salvoWait += spec.interval ?? 0.1;
-    addScaled(pos, right(s.rot), side * 3); addScaled(pos, up(s.rot), -1); const dir = { ...forward(s.rot) }; addScaled(dir, right(s.rot), (this.random() - 0.5) * 0.012 - side * 0.002); addScaled(dir, up(s.rot), (this.random() - 0.5) * 0.012);
+    addScaled(pos, right(s.rot), side * (j.rotor ? 2 : 3)); addScaled(pos, up(s.rot), j.rotor ? -0.7 : -1); const dir = j.rotor ? rocketAim(this, j) : forward(s.rot); addScaled(dir, right(s.rot), (this.random() - 0.5) * 0.012 - side * 0.002); addScaled(dir, up(s.rot), (this.random() - 0.5) * 0.012);
     this.missiles.push({ id: this.nextMissile, type: w, owner: j.id, team: j.team, target: NO_TARGET, pos, dir: norm(dir), speed: len(s.vel) + 40, age: 0, decoy: null, lastSalvo: 0, lost: true, blind: 0 });
     this.nextMissile = (this.nextMissile % 65000) + 1;
   }
@@ -659,7 +665,7 @@ export class World {
         const near = JETS[t.type].hitPoints?.map(([x, z]) => segmentDistance(add(seen, rotate(t.flight.rot, v3(x, 0, z))), from, b.pos).d) ?? [segmentDistance(seen, from, b.pos).d];
         if (Math.min(...near) < GUN.radius + b.age * 2.5) {
           this.events.push({ t: 'boom', kind: 'bullet', pos: { ...t.flight.pos } });
-          this.damage(t, GUN.damage, b.owner, 'gun'); return false;
+          this.damage(t, b.damage, b.owner, 'gun'); return false;
         }
       }
       return true;
@@ -717,7 +723,7 @@ export class World {
       jets: [...this.jets.values()].map((j) => ({
         id: j.id, alive: j.alive, pos: { ...j.flight.pos }, vel: { ...j.flight.vel }, rot: { ...j.flight.rot }, engine: j.flight.engine, g: j.flight.g,
         health: clamp(j.health / j.spec.health, 0, 1), firing: j.firing, protected: this.time < j.protectUntil,
-        mode: j.flight.mode, gear: j.flight.gear, hook: j.flight.hook, wire: j.flight.wire, vtol: j.flight.vtol, stealth: this.stealthOf(j),
+        mode: j.flight.mode, gear: j.flight.gear, hook: j.flight.hook, wire: j.flight.wire, vtol: j.flight.vtol, stealth: this.stealthOf(j), ...(j.rotor ? { turret: { ...j.rotor.turret } } : {}),
       })),
       missiles: this.missiles.map((m) => ({ id: m.id, type: m.type, owner: m.owner, target: m.decoy || m.lost ? NO_TARGET : m.target, pos: { ...m.pos }, dir: { ...m.dir } })),
     };

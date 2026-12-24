@@ -15,6 +15,7 @@ const LAYOUT: Record<JetId, Layout> = {
   flanker: { nose: 5.4, main: [2.0, -1.6], top: -0.5, hook: [-0.22, -5.6] }, raptor: { nose: 5.4, main: [1.6, -1.2], top: -0.7, hook: [-0.3, -7.1] },
   lightning: { nose: 4.6, main: [1.86, -0.3], top: -0.4, hook: [-0.5, -3] },
   felon: { nose: 5.3, main: [1.9, -1], top: -0.6, hook: [-0.2, -6.3] },
+  apache: { nose: 3, main: [1, 1], top: -1, hook: [-0.5, -4] }, alligator: { nose: 3, main: [1.2, -1], top: -1, hook: [-0.5, -4] },
   raider: { nose: 5.6, main: [3.4, -0.6], top: -0.5, hook: [-0.5, -4] },
   // These never land
   fury: { nose: 2, main: [0.6, -0.8], top: -0.3, hook: [0, -2] }, hunter: { nose: 3, main: [1.6, -1], top: -0.4, hook: [0, -3] }, shahed: { nose: 1, main: [0.4, -1], top: 0, hook: [0, -1] },

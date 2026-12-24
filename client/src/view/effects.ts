@@ -54,7 +54,7 @@ export class Effects {
   }
 
   /** Per-frame effects for one flying jet. `thrustAngle` is how far the nozzles push the exhaust down, in radians; `atExit` when the positions already allow for that. */
-  jet(j: JetSnap, engines: { x: number; y: number; z: number; r: number }[], span: number, dt: number, time: number, thrustAngle = 0, atExit = false): void {
+  jet(j: JetSnap, engines: { x: number; y: number; z: number; r: number }[], span: number, dt: number, time: number, thrustAngle = 0, atExit = false, /** A gun that aims on its own. */ gun?: { at: Vec3; dir: Vec3 }): void {
     const f = forward(j.rot), hinge = atExit ? 0 : NOZZLE_LENGTH, burn = Math.max(0, j.engine - 1), sin = Math.sin(thrustAngle), cos = Math.cos(thrustAngle), thrust = rotate(j.rot, v3(0, sin, cos));
     for (const e of engines) {
       // The flaps turn about a hinge ahead of the exhaust, so its exit moves as well.
@@ -88,9 +88,9 @@ export class Effects {
     }
     // Guns
     if (j.firing) {
-      const n = (this.gunTick.get(j.id) ?? 0) + dt * 20; let left = n;
+      const n = (this.gunTick.get(j.id) ?? 0) + dt * (gun ? 10 : 20), f = gun?.dir ?? forward(j.rot); let left = n;
       while (left >= 1) {
-        left--; const muzzle = add(j.pos, add(scale(f, 6), scale(right(j.rot), 0.9))), v = add(scale(f, GUN.speed), j.vel);
+        left--; const muzzle = gun?.at ?? add(j.pos, add(scale(f, 6), scale(right(j.rot), 0.9))), v = add(scale(f, GUN.speed), j.vel);
         v.x += rnd(4); v.y += rnd(4); v.z += rnd(4); this.tracers.push({ pos: addScaled(muzzle, v, Math.random() * 0.02), vel: v, age: 0 });
         this.fire.add({ ...muzzle, vx: j.vel.x, vy: j.vel.y, vz: j.vel.z, size: 1.6 + rnd(0.5), sx: f.x * 1.2, sy: f.y * 1.2, sz: f.z * 1.2, life: 0.05, r: 6, g: 3.4, b: 1.3 });
         this.smoke.add({ ...muzzle, vx: j.vel.x * 0.9, vy: j.vel.y * 0.9, vz: j.vel.z * 0.9, drag: 1.5, size: 0.4, grow: 2.4, life: 0.4, r: 0.8, g: 0.8, b: 0.8, a: 0.25, ragged: 0.6 });
@@ -99,9 +99,9 @@ export class Effects {
     }
   }
 
-  /** Air from a hovering jet hitting the ground: dust on land, spray at sea, running outward in a ring. */
+  /** Air from a hovering jet or a helicopter hitting the ground: dust on land, spray at sea, running outward in a ring. */
   downwash(j: JetSnap, ground: number, sea: boolean, dt: number): void {
-    const high = j.pos.y - GEAR_HEIGHT - ground, near = clamp(1 - high / 32, 0, 1) * j.vtol * clamp(j.engine * 1.3, 0, 1); if (near <= 0.02) return;
+    const high = j.pos.y - GEAR_HEIGHT - ground, near = clamp(1 - high / (j.turret ? 48 : 32), 0, 1) * (j.turret ? clamp(1.25 - len(j.vel) / 45, 0, 1) : j.vtol) * clamp(j.engine * 1.3, 0, 1); if (near <= 0.02) return;
     this.blown += dt * (sea ? 95 : 55) * near; const c = sea ? { r: 0.92, g: 0.96, b: 1, a: 0.34 } : { r: 0.74, g: 0.71, b: 0.66, a: 0.3 };
     while (this.blown >= 1) {
       this.blown--; const a = Math.random() * Math.PI * 2, x = Math.sin(a), z = Math.cos(a), r = 3 + high * 0.35 + Math.random() * 4, v = (14 + Math.random() * 12) * (0.5 + near);

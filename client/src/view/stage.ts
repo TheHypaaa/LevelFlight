@@ -15,7 +15,7 @@ import type { InstancedMesh } from '@babylonjs/core/Meshes/instancedMesh';
 import { RenderingGroup } from '@babylonjs/core/Rendering/renderingGroup';
 import { DefaultRenderingPipeline } from '@babylonjs/core/PostProcesses/RenderPipeline/Pipelines/defaultRenderingPipeline';
 import { Scene } from '@babylonjs/core/scene';
-import { type CourseId, COURSES, COURSE_IDS, courseOn, MODE, WEAPONS, type Loadout, preset, footing, type BombDrop, type MapId, type SkyId, SHIPS, useMap, groundIn, shipsIn, lerp3, lookRotation, qInv, qMul, v3, type JetId, isCrewed, type JetSnap, type MissileSnap, type Quat, type Snapshot, type Team, type Terrain, type Vec3 } from '@levelflight/shared';
+import { type CourseId, COURSES, COURSE_IDS, courseOn, MODE, WEAPONS, type Loadout, preset, footing, type BombDrop, type MapId, type SkyId, SHIPS, useMap, groundIn, shipsIn, lerp3, lookRotation, qInv, qMul, v3, type JetId, isCrewed, type JetSnap, barrel, muzzle, type Turret, type MissileSnap, type Quat, type Snapshot, type Team, type Terrain, type Vec3 } from '@levelflight/shared';
 import { Bases } from './bases.ts';
 import { CourseView } from './course.ts';
 import { Cockpit, type Flight, SEATS } from './cockpit.ts';
@@ -115,15 +115,15 @@ export class Stage {
   private unload(v: JetView): void { if (this.shadow && v.rack) for (const m of v.rack.meshes) this.shadow.removeShadowCaster(m, false); v.rack?.dispose(); v.rack = null; }
 
   /** Add, move or replace one jet. */
-  placeJet(id: number, type: JetId, team: Team, pos: Vec3, rot: Quat, visible: boolean, engine = 0, gear = 0, dt = 0, hook = false, vtol = 0, coat = ''): void {
+  placeJet(id: number, type: JetId, team: Team, pos: Vec3, rot: Quat, visible: boolean, engine = 0, gear = 0, dt = 0, hook = false, vtol = 0, coat = '', turret?: Turret): void {
     let v = this.jets.get(id); const paint = this.library.painted(type, coat) ? coat : '';
     if (v && (v.type !== type || v.team !== team || v.paint !== paint)) { this.dropJet(id); v = undefined; }
-    if (!v) { v = { type, team, paint, model: this.library.create(type, team, false, paint), last: null, motion: { pitch: 0, roll: 0, yaw: 0, engine: 0, gear: 0, hook: false, vtol: 0, bay: 0 }, seen: null, doomed: false, rack: null, hung: '' }; this.jets.set(id, v); if (this.shadow) for (const m of v.model.meshes) this.shadow.addShadowCaster(m, false); }
+    if (!v) { v = { type, team, paint, model: this.library.create(type, team, false, paint), last: null, motion: { pitch: 0, roll: 0, yaw: 0, engine: 0, gear: 0, hook: false, vtol: 0, bay: 0 }, seen: null, doomed: false, rack: null, hung: '' }; this.jets.set(id, v); if (this.shadow) for (const m of v.model.meshes) if (!m.material?.name.startsWith('RotorBlur')) this.shadow.addShadowCaster(m, false); }
     const { root } = v.model; root.setEnabled(visible); root.position.set(pos.x, pos.y, pos.z); root.rotationQuaternion!.set(rot.x, rot.y, rot.z, rot.w); if (!visible) { v.last = null; return; }
     if (v.last && dt > 0) { // Turn rates, from how far the jet rotated since the last frame.
       const d = qMul(qInv(v.last), rot), k = (d.w < 0 ? -2 : 2) / dt; v.motion.pitch = -d.x * k; v.motion.yaw = d.y * k; v.motion.roll = -d.z * k;
     }
-    v.last = { ...rot }; v.motion.engine = engine; v.motion.gear = gear; v.motion.hook = hook; v.motion.vtol = vtol; const e = this.camera.position; v.model.update(Math.hypot(pos.x - e.x, pos.y - e.y, pos.z - e.z), v.motion);
+    v.last = { ...rot }; v.motion.engine = engine; v.motion.gear = gear; v.motion.hook = hook; v.motion.vtol = vtol; v.motion.turret = turret; v.motion.clock = (v.motion.clock ?? id * 0.37) + dt; const e = this.camera.position; v.model.update(Math.hypot(pos.x - e.x, pos.y - e.y, pos.z - e.z), v.motion);
   }
   private dropJet(id: number): void { const v = this.jets.get(id); if (!v) return; this.unload(v); if (this.shadow) for (const m of v.model.meshes) this.shadow.removeShadowCaster(m, false); v.model.dispose(); this.jets.delete(id); }
 
@@ -137,11 +137,11 @@ export class Stage {
       if (this.wrecks.has(j.id)) { if (!j.alive) { seen.add(j.id); continue; } this.wrecks.stop(j.id); }
       if (!j.alive && this.fell(j.id)) { seen.add(j.id); continue; }
       const i = info.get(j.id); if (!i) continue; seen.add(j.id);
-      this.placeJet(j.id, i.type, i.team, j.pos, j.rot, j.alive && j.id !== hideId, j.engine, j.gear, dt, j.hook, j.vtol, i.paint);
+      this.placeJet(j.id, i.type, i.team, j.pos, j.rot, j.alive && j.id !== hideId, j.engine, j.gear, dt, j.hook, j.vtol, i.paint, j.turret);
       const eye = this.camera.position; this.arm(j.id, i.type, i.loadout, Math.hypot(j.pos.x - eye.x, j.pos.y - eye.y, j.pos.z - eye.z), j.id === own?.id ? own.ammo : undefined);
       const v = this.jets.get(j.id)!; v.motion.bay = j.id === run?.bomber ? this.bay : 0; if (j.alive) v.seen = j; const inside = j.id === flight?.me.id; if (inside) { v.model.root.setEnabled(false); this.cockpits.get(i.type)?.update(this.camera.position, j.rot, flight!, v.motion, this.library, this.armoury); }
-      if (j.alive && j.id !== hideId) this.effects.jet(j, inside ? [] : v.model.exhaust ?? this.library.engines(i.type), SHAPES[i.type].wing.span, dt, this.time, v.model.thrustAngle, !!v.model.exhaust);
-      if (j.alive && j.vtol > 0.5 && dt > 0) { const on = footing(j.pos), hill = this.terrain.height(j.pos.x, j.pos.z); this.effects.downwash(j, on?.height ?? Math.max(0, hill), !on && hill <= 0, dt); }
+      if (j.alive && j.id !== hideId) this.effects.jet(j, inside ? [] : v.model.exhaust ?? this.library.engines(i.type), SHAPES[i.type].wing.span, dt, this.time, v.model.thrustAngle, !!v.model.exhaust, j.turret && { at: muzzle(i.type, j, j.turret), dir: barrel(j, j.turret) });
+      if (j.alive && (j.vtol > 0.5 || j.turret) && dt > 0) { const on = footing(j.pos), hill = this.terrain.height(j.pos.x, j.pos.z); this.effects.downwash(j, on?.height ?? Math.max(0, hill), !on && hill <= 0, dt); }
     }
     for (const id of [...this.jets.keys()]) if (!seen.has(id) && !this.wrecks.has(id) && !this.fell(id)) this.dropJet(id);
     this.wrecks.update(dt); this.moveBombs(dt);

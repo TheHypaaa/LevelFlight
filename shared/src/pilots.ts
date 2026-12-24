@@ -39,6 +39,8 @@ export interface MatchRules {
   ccas?: number;
   /** Whether waves of attack drones fly in modes that have them. */
   swarm?: boolean;
+  /** Leave out the helicopters. For tests, and for tuning jets without them. */
+  noHelicopters?: boolean;
   /** Which course to race on, in a race. */
   course?: CourseId;
 }
