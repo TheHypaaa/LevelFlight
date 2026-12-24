@@ -1,12 +1,14 @@
 /** What a pilot needs to know in a race: place, lap, time, who is close, the next gate, and how to get back inside the limits. */
-import { type Course, RACE, type RaceSnap, type RacerSnap, type RosterEntry, type Vec3, beside, courseAt, dist, dot, gateAt, gatesIn, lapOf, len, locate, standings, v3 } from '@levelflight/shared';
+import { type Course, type GhostRun, RACE, type RaceSnap, type RacerSnap, type RosterEntry, type Vec3, beside, courseAt, dist, dot, gateAt, gatesLeft, lapOf, len, locate, standings, v3 } from '@levelflight/shared';
 import type { Hud } from './hud.ts';
-import { DIM, FONT, GREEN, INK, NUM, RED, YELLOW } from './look.ts';
+import { DIM, FONT, GHOST, GREEN, INK, NUM, RED, YELLOW } from './look.ts';
 import type { Frame } from './session.ts';
 import type { Stage } from './view/stage.ts';
 
-/** 83.42 becomes 1:23.4 */
-export const lapTime = (t: number): string => { const n = Math.floor(t * 10 + 1e-6) / 10; return `${Math.floor(n / 60)}:${(n % 60).toFixed(1).padStart(4, '0')}`; };
+/** 83.42 becomes 1:23.4, or 1:23.42 with two digits. */
+export const lapTime = (t: number, digits = 1): string => { const k = 10 ** digits, n = Math.floor(t * k + 1e-6), s = (n % (60 * k)) / k; return `${Math.floor(n / (60 * k))}:${s.toFixed(digits).padStart(digits + 3, '0')}`; };
+/** 0.42 becomes +0.42, and -0.42 a real minus sign. */
+export const gapTime = (t: number): string => `${t < 0 ? '−' : '+'}${Math.abs(t).toFixed(2)}`;
 export const nth = (n: number): string => `${n}${['th', 'st', 'nd', 'rd'][n % 100 > 10 && n % 100 < 14 ? 0 : n % 10 < 4 ? n % 10 : 0]}`;
 
 /** The strip along the top, clear of anything from `edge` on. */
@@ -24,13 +26,28 @@ export function raceTop(h: Hud, f: Frame, course: Course, myId: number, roster: 
   if (f.snap.timeLeft < RACE.chase && !mine.finish) h.text(`Race ends in ${Math.ceil(f.snap.timeLeft)}`, m, y2 + 22 * u, 14 * u, f.snap.timeLeft < 12 ? RED : YELLOW, 'center', FONT, 650);
 }
 
+/** The same strip in a time trial: ahead of or behind the ghost, this lap, and the lap to beat. */
+export function trialTop(h: Hud, f: Frame, run: GhostRun | null, best: number | undefined, myId: number, again: string, edge: number, W: number, u: number): void {
+  const q = f.snap.race!, mine = q.racers.find((r) => r.id === myId); if (!mine) return;
+  const w = 388 * u, hh = 40 * u, y = 12 * u, m = Math.min(W / 2, edge - w / 2 - 8), x = m - w / 2, mid = y + hh / 2 + 1, on = mine.passed > 0, gap = run?.delta ?? null, last = run?.laps.at(-1), c = h.c; h.glass(x, y, w, hh);
+  const pw = 100 * u; h.pill(x + 4 * u, y + 4 * u, pw, hh - 8 * u, gap === null ? 'rgba(255,255,255,0.2)' : gap <= 0 ? GREEN : RED); c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = gap === null ? INK : '#10161a'; c.font = `700 ${(gap === null ? 15 : 17) * u}px ${gap === null ? FONT : NUM}`; c.fillText(gap === null ? (on ? `Lap ${(run?.laps.length ?? 0) + 1}` : 'Get ready') : gapTime(gap), x + 4 * u + pw / 2, mid);
+  h.text(lapTime(on ? Math.max(0, q.clock - mine.lapFrom) : 0, 2), m + 8 * u, mid, 21 * u, INK, 'center', NUM, 700); h.text(best ? `Best ${lapTime(best, 2)}` : 'No best yet', x + w - 16 * u, mid, 14 * u, INK, 'right', FONT, 650);
+  const y2 = y + hh + 14 * u; if (on && !mine.clean) h.text(`This lap does not count. ${again} starts a new one`, m, y2, 14 * u, YELLOW, 'center', FONT, 650);
+  else if (last) h.text(`Last lap ${lapTime(last.time, 2)}${last.clean ? '' : ', did not count'}`, m, y2, 14 * u, DIM, 'center', FONT, 550);
+}
+/** Where the ghost is, once it is too far away to see its shape. */
+export function ghostMark(h: Hud, run: GhostRun, me: Vec3, stage: Stage, u: number, W: number, H: number): void {
+  const g = run.pose; if (!g) return; const d = dist(g.pos, me), p = stage.project({ x: g.pos.x, y: g.pos.y + 9, z: g.pos.z }); if (d < 45 || !p.front || p.x < 0 || p.x > W || p.y < 0 || p.y > H) return;
+  const y = p.y - 12 * u, s = 5 * u; h.line([[p.x - s, y - s], [p.x, y], [p.x + s, y - s]], GHOST, 2); h.text('Your best lap', p.x, y - 15 * u, 12 * u, GHOST, 'center', FONT, 600);
+}
+
 /** Marks in the view. Returns the warning to show, if there is one. */
 export function raceMarks(h: Hud, f: Frame, course: Course, stage: Stage, u: number, W: number, H: number): string {
   const q = f.snap.race!, me = f.me!, mine = q.racers.find((r) => r.id === me.id); if (!mine) return '';
-  if (q.clock < 0) { countdown(h, q, u, W, H); return ''; } if (mine.finish || mine.passed >= gatesIn(course)) return '';
-  const at = locate(course, me.pos, mine.s), next = gateAt(course, mine.passed), g = courseAt(course, next), mark = beside(course, next, 0, Math.min(g.low + 75, g.top - 25)), d = next - at.s, p = stage.project(mark), last = mine.passed === gatesIn(course) - 1;
+  if (q.clock < 0) { if (!q.trial) countdown(h, q, u, W, H); return ''; } if (mine.finish || gatesLeft(course, q, mine) <= 0) return '';
+  const at = locate(course, me.pos, mine.s), next = gateAt(course, mine.passed), g = courseAt(course, next), mark = beside(course, next, 0, Math.min(g.low + 75, g.top - 25)), d = next - at.s, p = stage.project(mark), line = q.trial ? (mine.passed ? mine.passed % course.gates.length === 0 : true) : gatesLeft(course, q, mine) === 1, name = mine.passed ? 'Finish' : 'Start';
   if (d > 60) {
-    if (p.front && p.x > 30 && p.x < W - 30 && p.y > 30 && p.y < H - 30) { const k = 7 * u; h.line([[p.x, p.y - k], [p.x + k, p.y], [p.x, p.y + k], [p.x - k, p.y]], YELLOW, 2.4, true); h.text(last ? 'Finish' : `${Math.round(d / 10) * 10} m`, p.x, p.y - 18 * u, 13 * u, YELLOW, 'center', last ? FONT : NUM, 650); }
+    if (p.front && p.x > 30 && p.x < W - 30 && p.y > 30 && p.y < H - 30) { const k = 7 * u; h.line([[p.x, p.y - k], [p.x + k, p.y], [p.x, p.y + k], [p.x - k, p.y]], YELLOW, 2.4, true); h.text(line ? name : `${Math.round(d / 10) * 10} m`, p.x, p.y - 18 * u, 13 * u, YELLOW, 'center', line ? FONT : NUM, 650); }
     else h.arrow(stage, me.pos, mark, W, H, Math.min(W, H) * 0.3, YELLOW, 15 * u);
   }
   const over = Math.max(at.wide, at.high) > 0; if (over) {
@@ -46,9 +63,10 @@ function countdown(h: Hud, q: RaceSnap, u: number, W: number, H: number): void {
   const n = Math.ceil(-q.clock); if (n > 3) return; const t = 1 - (-q.clock - (n - 1)); h.text(String(n), W / 2, H * 0.36, (74 - 22 * t) * u, n === 1 ? YELLOW : INK, 'center', NUM, 750);
 }
 /** Where the course runs on the round map, with its launchers. `to` turns a place into canvas units. */
-export function raceMap(h: Hud, course: Course, q: RaceSnap, myId: number, to: (p: { x: number; z: number }) => [number, number], u: number): void {
+export function raceMap(h: Hud, course: Course, q: RaceSnap, myId: number, to: (p: { x: number; z: number }) => [number, number], u: number, ghost?: Vec3): void {
   const c = h.c, line = () => { c.beginPath(); course.points.forEach((p, i) => { if (i % 4) return; const [x, y] = to(p); if (i) c.lineTo(x, y); else c.moveTo(x, y); }); c.closePath(); }; c.lineJoin = 'round'; line(); c.strokeStyle = 'rgba(8,14,20,0.6)'; c.lineWidth = 6 * u; c.stroke(); line(); c.strokeStyle = 'rgba(255,255,255,0.85)'; c.lineWidth = 2.6 * u; c.stroke();
   for (const b of course.batteries) { const [x, y] = to(b.pos); c.fillStyle = RED; c.fillRect(x - 2.2 * u, y - 2.2 * u, 4.4 * u, 4.4 * u); }
+  if (ghost) { const [x, y] = to(ghost); c.beginPath(); c.arc(x, y, 4 * u, 0, 7); c.fillStyle = GHOST; c.fill(); c.strokeStyle = 'rgba(8,14,20,0.7)'; c.lineWidth = 1.5; c.stroke(); }
   const mine = q.racers.find((r) => r.id === myId); if (mine && !mine.finish) { const [x, y] = to(courseAt(course, gateAt(course, mine.passed))); c.beginPath(); c.arc(x, y, 4.2 * u, 0, 7); c.fillStyle = YELLOW; c.fill(); }
 }
 /** Name and place over the other jets. */
