@@ -68,7 +68,7 @@ export function botThink(w: World, j: Jet, random: () => number): void {
     const run = w.escort, bomber = run ? w.jets.get(run.bomber) : undefined, guarding = !leadOf(w, m) && !!bomber?.alive && run?.state === 'flying' && run.team === j.team;
     // In carrier battle three go for the enemy's ships and the others stay near their own carrier.
     // Aces hunt jets, and wingmen do as their leader does.
-    const battle = w.mode === 'carriers', lead = leadOf(w, m), raider = battle && !m.ace && (lead ? lead.input.target >= SHIP_ID : w.team(j.team).filter((o) => !o.bot?.ace).indexOf(j) < 3), home = w.carrier(j.team), homeAt = v3(home.x, 700, home.z);
+    const battle = w.mode === 'carriers', lead = leadOf(w, m), raider = battle && !m.ace && (lead ? lead.input.target >= SHIP_ID : w.team(j.team).filter((o) => o.bot && !o.bot.ace && !leadOf(w, o.bot)).indexOf(j) < 3), home = w.carrier(j.team), homeAt = v3(home.x, 700, home.z);
     if (!m.drone) for (const t of w.jets.values()) {
       if (t === bomber && run?.state !== 'flying') continue;
       if (!t.alive || t.team === j.team || t.flight.mode !== MODE.air) continue;
