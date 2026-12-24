@@ -89,7 +89,7 @@ export class Hud {
       let astray = ''; if (race) { raceNames(this, f, stage, roster, u, W, H); if (race.trial && this.ghost && this.showGhost) ghostMark(this, this.ghost, me.pos, stage, u, W, H); astray = raceMarks(this, f, course!, stage, u, W, H); }
       else {
         this.taken = []; const x = readoutEdge(W, u), y = H * 0.5, block = (x0: number, y0: number, x1: number, y1: number) => { this.taken.push({ x0, y0: y + y0 * u, x1, y1: y + y1 * u }); };
-        if (flying) block(x - 122 * u, -104, x - 86 * u, 88); if (ctl.view !== 'cockpit' || this.training) { block(x - 78 * u, -57, x + 46 * u, 40); block(W - x - 6 * u, -20, W - x + 126 * u, 40); } // The turning meter, speed and height
+        if (flying) block(x - 122 * u, -104, x - 86 * u, 88); if (ctl.view !== 'cockpit' || this.training) { block(x - 78 * u, -57, x + 46 * u, 58); block(W - x - 6 * u, -20, W - x + 126 * u, 40); } // The turning meter, speed and height
         this.target(f, me, stage, roster, ctl, u, W, H); this.others(f, me, stage, roster, team, ctl, u, W, H); this.mission(f, me, stage, team, ctl, u, W, H, now); this.fleet(f, me, stage, team, ctl, u, W, H, now); this.sites(f, me, stage, team, ctl, u, W, H, now);
       }
       if (this.marker) { const p = stage.project(this.marker), d = dist(this.marker, me.pos); if (this.on(p, W, H, 10)) this.text(this.range(d), p.x, p.y, 14 * u, YELLOW, 'center', NUM, 700); else this.arrow(stage, me.pos, this.marker, W, H, Math.min(W, H) * 0.3, YELLOW, 15 * u); }
