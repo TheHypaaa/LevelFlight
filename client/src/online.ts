@@ -1,7 +1,8 @@
 /** The sheets for playing online: starting a match for friends, joining one, and the invite itself. */
 import { DIFFICULTY, JETS, JET_IDS, MAPS, SKIES, type RosterEntry, type Sides, readCode } from '@levelflight/shared';
 import type { Settings } from './controls.ts';
-import { Refused, REASONS, findMatch, inviteLink, linkIsLocal, reach } from './net.ts';
+import { direct, exchange, inviteLink, linkIsLocal } from './net.ts';
+import { type Door, REASONS, Refused, wait } from './wire.ts';
 import type { Ticket } from './session.ts';
 import { MODES, type Ui, el } from './ui.ts';
 
@@ -9,19 +10,18 @@ const SIDES: Record<Sides, { name: string; about: string }> = {
   together: { name: 'On my team', about: 'Up to five of you against bots.' },
   against: { name: 'On both teams', about: 'Up to ten of you, spread evenly over the two teams.' },
 };
-const WAKING = 'The match server is waking up. This can take a minute or two.';
 export interface OnlineActions { join(ticket: Ticket, status: (text: string) => void, signal: AbortSignal): Promise<void>; back(): void; changed(): void }
 
 const button = (cls: string, text: string, onclick: () => void) => el('button', { cls, type: 'button', onclick }, text);
 const listed = (names: string[]) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`);
 
 export class OnlineUi {
-  private ui: Ui; private settings: Settings; private act: OnlineActions; private stop = new AbortController(); private known: Map<number, string> | null = null;
+  private ui: Ui; private settings: Settings; private act: OnlineActions; private stop = new AbortController(); private known: Map<number, string> | null = null; private door: Door | null = null;
   constructor(ui: Ui, settings: Settings, act: OnlineActions) { this.ui = ui; this.settings = settings; this.act = act; }
 
-  close(): void { this.stop.abort(); this.ui.set('online', null); }
+  close(): void { this.stop.abort(); this.door?.close(); this.door = null; this.ui.set('online', null); }
   private show(title: string, back: string, ...kids: HTMLElement[]): void {
-    this.stop.abort(); this.stop = new AbortController(); this.ui.menu(false);
+    this.close(); this.stop = new AbortController(); this.ui.menu(false);
     const quit = button('second', back, () => { this.close(); this.act.back(); }); quit.dataset.back = '1'; // The gamepad's B button looks for this
     this.ui.set('online', el('div', { cls: 'sheet' }, el('div', { cls: 'glass' }, el('div', { cls: 'scroll online' }, el('h2', {}, title), ...kids, quit))));
   }
@@ -50,22 +50,33 @@ export class OnlineUi {
       el('div', { cls: 'methods' }, el('span', { cls: 'cap' }, 'Friends fly'), sides, about),
       button('primary', 'Start a match and invite friends', () => void this.go({ friends: s.sides, setup }, status)),
       el('div', { cls: 'field code' }, el('span', {}, 'Have a code?'), code, button('join', 'Join', enter)),
-      button('second', 'Join a public match', () => void this.go({ open: setup }, status)), status);
-    // Find out early, so that a sleeping server is up by the time a button is pressed.
+      ...(direct ? [] : [button('second', 'Join a public match', () => void this.go({ open: setup }, status))]), status);
+    // Find out early, so that a sleeping match server is up by the time a button is pressed.
     const signal = this.stop.signal, say = (text: string, bad = false) => { if (!signal.aborted && !document.querySelector('.online button:disabled')) { status.textContent = text; status.classList.toggle('error', bad); } };
-    reach(() => say(WAKING), signal).then((r) => say(r.players > 0 ? `Match server ready. ${r.players} flying now.` : 'Match server ready.'), (e: unknown) => say(e instanceof Refused ? e.message : '', true));
+    exchange().then((x) => x.greet(say, signal)).then((text) => say(text), (e: unknown) => say(e instanceof Refused ? e.message : '', true));
+  }
+
+  /** The host reloaded the page, which stopped the match. Friends come back by themselves once it runs again. */
+  reopen(code: string): void {
+    const s = this.settings, status = el('p', { cls: 'status', role: 'status' });
+    this.show('You were hosting a match', 'Go to the menu', el('p', {}, 'It stopped when this page closed. Open it again under the same link, and friends who are still waiting come back by themselves. The score starts over.'),
+      button('primary', 'Open the match again', () => void this.go({ friends: s.sides, setup: { mode: s.mode, map: s.map, sky: s.sky, difficulty: s.difficulty }, code }, status)), status);
   }
 
   /** Someone followed an invite link, or `lost` the match they were in and may go back. */
-  invited(code: string, lost = ''): void {
+  invited(code: string, lost = '', early?: Promise<Door>): void {
     const s = this.settings, about = el('p', { role: 'status' }, 'Looking for the match'), status = el('p', { cls: 'status', role: 'status' });
     const jet = el('select', {}, ...JET_IDS.map((id) => el('option', { value: id, selected: id === s.jet }, JETS[id].name))); jet.onchange = () => { s.jet = jet.value; this.act.changed(); };
-    const join = button('primary', lost ? 'Go back in' : 'Join the match', () => void this.go({ code }, status)); join.disabled = true;
+    let signal: AbortSignal; const join = button('primary', lost ? 'Go back in' : 'Join the match', () => { const door = this.door; if (door) void this.go({ door }, status).then(() => { if (!signal.aborted) this.invited(code, lost || status.textContent!); }); }); join.disabled = true;
     const again = button('second', 'Try again', () => this.invited(code, lost)); again.hidden = true;
     this.show(lost ? 'You are out of the match' : 'You are invited to a match', 'Go to the menu', ...(lost ? [el('p', {}, lost)] : []), about, this.callsign(), el('div', { cls: 'opts' }, el('label', {}, 'Jet', jet)), join, again, status);
-    const signal = this.stop.signal, fail = (e: unknown) => { if (signal.aborted) return; about.textContent = e instanceof Refused ? e.message : REASONS.failed; join.hidden = true; again.hidden = false; };
+    signal = this.stop.signal; const fail = (e: unknown) => { if (signal.aborted) return; about.textContent = e instanceof Refused ? e.message : REASONS.failed; join.hidden = true; again.hidden = false; };
     void (async () => {
-      await reach(() => { if (!signal.aborted) about.textContent = WAKING; }, signal); const m = await findMatch(code, signal); if (signal.aborted) return;
+      const say = (text: string) => { if (!signal.aborted) about.textContent = text; }, x = await exchange(); let door: Door | null = null;
+      while (!door) { // The host may just have the game in the background, to send the link
+        try { door = await (early ?? x.knock(code, say, signal)); } catch (e) { if (signal.aborted || !(e instanceof Refused) || !e.again) throw e; say(`${e.message} Still trying.`); await wait(3000); if (signal.aborted) return; } early = undefined;
+      }
+      if (signal.aborted) { door.close(); return; } this.door = door; const m = door.card;
       const who = m.pilots.length ? ` ${listed(m.pilots)} ${m.pilots.length > 1 ? 'are' : 'is'} flying.` : ''; if (!m.seats) throw new Refused(REASONS.seats);
       about.textContent = `${MODES[m.mode].name} on ${MAPS[m.map].name}${m.sides === 'together' ? ', on the same team' : ''}.${who}`; join.disabled = false; join.focus();
     })().catch(fail);

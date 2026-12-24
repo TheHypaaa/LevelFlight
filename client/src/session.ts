@@ -1,9 +1,9 @@
 /** Where the match comes from: a simulation in this tab, or a server. The rest of the game cannot tell. */
-import { Client, type Room } from '@colyseus/sdk';
-import { REASONS, Refused, findMatch, reach, serverUrl } from './net.ts';
+import { exchange } from './net.ts';
+import { type Door, REASONS, Refused, type Say, type Wire, stopped, within } from './wire.ts';
 import {
-  CLOSED, DT, type GameMode, type MapId, type MatchRules, type MatchSetup, type Sides, type FlightState, type GameEvent, Interpolator, type JetId, type JetSnap, MSG, type PlayerInput, Predictor, ROOM, type RosterEntry,
-  type Fit, type Loadout, type SelfState, type SkyId, type Snapshot, type Terrain, Weather, World, add, blend, copyFlight, decodeSnapshot, encodeInputs, lerp3, loadedSpec, newFlightState, slerp, upgradedSpec,
+  DT, type GameMode, type MapId, type MatchRules, type MatchSetup, type Sides, type FlightState, type GameEvent, Interpolator, type JetId, type JetSnap, MSG, type PlayerInput, Predictor, type RosterEntry,
+  type Fit, type Loadout, type PilotCard, type Welcome, type SelfState, type SkyId, type Snapshot, type Terrain, Weather, World, add, blend, copyFlight, decodeSnapshot, encodeInputs, lerp3, loadedSpec, newFlightState, slerp, upgradedSpec,
 } from '@levelflight/shared';
 
 export interface Frame { snap: Snapshot; self: SelfState; me: JetSnap | undefined }
@@ -57,66 +57,66 @@ export class LocalSession implements Session {
   leave(): void { /* nothing to close */ }
 }
 
-/** What to join: a match someone shared, a new one for friends, or any open one. */
-export type Ticket = { code: string } | { friends: Sides; setup: MatchSetup } | { open: MatchSetup };
-const LOST: Record<number, string> = {
-  1000: 'You left the match.', 4000: 'You left the match.', 4001: 'The match server is restarting. Try again in a minute.', [CLOSED.idle]: 'You were away for a while, so a bot has your seat now.',
-};
-/** Silence from the server after which the connection counts as broken, in seconds. */
+/** What to join: a match that was found, one with a code, a new one for friends, or any open one. */
+export type Ticket = { door: Door } | { code: string } | { friends: Sides; setup: MatchSetup; code?: string } | { open: MatchSetup };
+/** Silence after which the connection counts as broken, in seconds. */
 const SILENCE = 5;
+/** Ticks of input repeated in every message where some get lost. */
+const REPEAT = 8;
 
-/** A match on a server. */
+/** A match with other people, on a server or on a player's device. */
 export class NetSession implements Session {
-  readonly online = true; myId = -1; roster: RosterEntry[] = []; ping: number | null = null; lost: string | null = null; reconnecting = false; /** Seconds in a row without word from the server. */ private quiet = 0;
-  private room: Room; private events: GameEvent[] = []; private predictor = new Predictor(); private view = new Interpolator();
+  readonly online = true; myId = -1; roster: RosterEntry[] = []; ping: number | null = null; lost: string | null = null; /** Whether the match may still be there after `lost`. */ canReturn = true; reconnecting = false; /** Seconds in a row without word from the server. */ private quiet = 0;
+  private wire: Wire; private events: GameEvent[] = []; private predictor = new Predictor(); private view = new Interpolator();
   private self: SelfState | null = null; private owed = 0; private before = newFlightState();
   map: MapId = 'isles'; mode: GameMode = 'dogfight'; sky: SkyId = 'day'; weather = new Weather(null); private welcomed!: () => void; private readonly welcome = new Promise<void>((r) => { this.welcomed = r; });
-  private outbox: { seq: number; input: PlayerInput }[] = []; private pingTimer: number;
+  private outbox: { seq: number; input: PlayerInput }[] = []; private sent: { seq: number; input: PlayerInput }[] = []; private failed!: (e: Error) => void; private readonly failure = new Promise<never>((_, no) => { this.failed = no; }); private pingTimer: number;
 
-  private constructor(room: Room) {
-    this.room = room;
-    room.onMessage(MSG.welcome, (m: { id: number; map: MapId; mode: GameMode; sky: SkyId }) => { this.myId = m.id; this.map = m.map; this.mode = m.mode; this.sky = m.sky; this.welcomed(); });
-    room.onMessage(MSG.roster, (r: RosterEntry[]) => { this.roster = r; const me = r.find((x) => x.id === this.myId); if (me) this.predictor.spec = loadedSpec(me.type, me.loadout, upgradedSpec(me.type, me.upgrades)); });
-    room.onMessage(MSG.events, (e: GameEvent[]) => { if (!document.hidden) this.events.push(...e); });
-    room.onMessage(MSG.ping, (t: number) => { const rtt = performance.now() - t; this.ping = this.ping === null ? rtt : this.ping * 0.7 + rtt * 0.3; });
-    room.onMessage(MSG.snapshot, (b: Uint8Array) => {
-      this.quiet = 0; const { snap, self } = decodeSnapshot(b); this.view.push(snap, performance.now());
-      if (self) { this.self = self; this.predictor.reconcile(self); }
+  private constructor(wire: Wire) {
+    this.wire = wire; let match = '';
+    wire.on(MSG.welcome, (m: Welcome) => {
+      if (match && m.match !== match) { // The host reloaded, and runs a new match under the same code
+        if (m.map !== this.map || m.sky !== this.sky || m.mode !== this.mode) { this.end('The host has started a different match.', true); return; }
+        this.view = new Interpolator(); this.predictor = new Predictor(); this.self = null; this.outbox = []; this.sent = [];
+      }
+      match = m.match; this.myId = m.id; this.map = m.map; this.mode = m.mode; this.sky = m.sky; this.welcomed();
     });
-    room.onDrop(() => { this.reconnecting = true; this.outbox = []; });
-    room.onReconnect(() => { this.reconnecting = false; this.quiet = 0; });
-    room.onLeave((code: number) => { this.reconnecting = false; this.lost ??= LOST[code] ?? 'The connection to the match was lost.'; });
+    wire.on(MSG.roster, (r: RosterEntry[]) => { this.roster = r; const me = r.find((x) => x.id === this.myId); if (me) this.predictor.spec = loadedSpec(me.type, me.loadout, upgradedSpec(me.type, me.upgrades)); });
+    wire.on(MSG.events, (e: GameEvent[]) => { if (!document.hidden) this.events.push(...e); });
+    wire.on(MSG.ping, (t: number) => { const rtt = performance.now() - t; this.ping = this.ping === null ? rtt : this.ping * 0.7 + rtt * 0.3; });
+    wire.on(MSG.snapshot, (b: Uint8Array) => {
+      this.quiet = 0; const { snap, self } = decodeSnapshot(b); if (snap.tick <= (this.view.latest?.tick ?? -1)) return; // Overtaken on the way
+      this.view.push(snap, performance.now()); if (self) { this.self = self; this.predictor.reconcile(self); }
+    });
+    wire.onDrop = () => { this.reconnecting = true; this.outbox = []; };
+    wire.onBack = () => { this.reconnecting = false; this.quiet = 0; };
+    wire.onEnd = (why, again) => this.end(why, again);
     this.pingTimer = window.setInterval(() => {
       if (this.lost || this.reconnecting) return;
-      room.send(MSG.ping, performance.now());
+      wire.send(MSG.ping, performance.now());
       // A phone that changes networks can leave a connection that looks open but carries nothing.
-      if (++this.quiet > SILENCE && !document.hidden) { this.quiet = 0; void room.leave(false); }
+      if (++this.quiet > SILENCE && !document.hidden) { this.quiet = 0; wire.renew(); }
     }, 1000);
-    // Closing the page gives the seat up at once. Otherwise it would be kept for a while.
-    addEventListener('pagehide', this.closing);
+    addEventListener('pagehide', this.closing); wire.start();
   }
-  private closing = (e: PageTransitionEvent): void => { if (!e.persisted) this.leave(); };
+  private closing = (e: PageTransitionEvent): void => { if (!e.persisted) this.wire.vanish(); };
+  private end(why: string, again: boolean): void { this.reconnecting = false; if (this.lost) return; this.canReturn = again; this.lost = why; this.failed(new Refused(why)); }
 
-  /** Fails with a `Refused` that says why. `slow` is called if the server has to wake up first. */
-  static async join(name: string, jet: JetId, loadout: (mode: GameMode) => Loadout, fit: Fit, ticket: Ticket, slow?: () => void, signal?: AbortSignal): Promise<NetSession> {
-    const server = await reach(slow, signal), client = new Client(serverUrl), pilot = (mode: GameMode) => ({ name, jet, loadout: loadout(mode), fit }); let joining: Promise<Room>;
-    if ('code' in ticket) {
-      const match = await findMatch(ticket.code, signal); if (!match.seats) throw new Refused(REASONS.seats);
-      joining = client.joinById(ticket.code, pilot(match.mode));
-    } else if ('friends' in ticket) {
-      if (server.full) throw new Refused(REASONS.full);
-      joining = client.create(ROOM, { ...pilot(ticket.setup.mode), ...ticket.setup, invite: true, sides: ticket.friends });
-    } else joining = client.joinOrCreate(ROOM, { ...pilot(ticket.open.mode), ...ticket.open });
-    let late = false; const timeout = new Promise<never>((_, no) => { setTimeout(() => { late = true; no(new Refused(REASONS.failed)); }, 15000); });
-    joining.then((r) => { if (late || signal?.aborted) void r.leave(); }, () => {});
-    const room = await Promise.race([joining, timeout]).catch((e: unknown) => {
-      if (e instanceof Refused) throw e; console.warn(e); const m = e instanceof Error ? e.message : '';
-      throw new Refused(/server full/.test(m) ? REASONS.full : /locked|already full/.test(m) ? REASONS.seats : /not found|disposed/.test(m) ? REASONS.gone : REASONS.failed);
-    });
-    if (signal?.aborted) throw new DOMException('Stopped', 'AbortError');
-    const s = new NetSession(room); await Promise.race([s.welcome, timeout]).catch((e) => { s.leave(); throw e; }); return s; // A match code can lead to any map
+  /** Fails with a `Refused` that says why. */
+  static async join(name: string, jet: JetId, loadout: (mode: GameMode) => Loadout, fit: Fit, ticket: Ticket, say: Say, signal: AbortSignal): Promise<NetSession> {
+    const by = await exchange(), pilot = (mode: GameMode): PilotCard => ({ name, jet, loadout: loadout(mode), fit }); let wire: Wire;
+    if ('friends' in ticket) wire = await by.open({ setup: ticket.setup, sides: ticket.friends, pilot: pilot(ticket.setup.mode), code: ticket.code }, say, signal);
+    else if ('open' in ticket) wire = await by.anyone!(ticket.open, pilot(ticket.open.mode), say, signal);
+    else {
+      const door = 'door' in ticket ? ticket.door : await by.knock(ticket.code, say, signal); if (!door.card.seats) { door.close(); throw new Refused(REASONS.seats); }
+      wire = await door.enter(pilot(door.card.mode));
+    }
+    const s = new NetSession(wire);
+    try { stopped(signal); await within(15_000, Promise.race([s.welcome, s.failure]), () => new Refused(REASONS.failed)); return s; } catch (e) { s.leave(); throw e; } // A match code can lead to any map
   }
-  get code(): string { return this.room.roomId; }
+  get code(): string { return this.wire.code; }
+  get hosting(): boolean { return this.wire.hosting; }
+  get downText(): string { return this.wire.downText; }
 
   update(dt: number, pilot: Pilot): Frame | null {
     this.owed = Math.min(this.owed + dt / DT, 8);
@@ -127,7 +127,9 @@ export class NetSession implements Session {
     if (this.reconnecting) this.outbox = [];
     if (this.outbox.length >= 2 && !this.lost) {
       const latest = this.view.latest?.tick ?? 0, delay = latest - this.view.viewTick + ((this.ping ?? 0) / 1000) * 60 + 2;
-      this.room.sendBytes(MSG.input, encodeInputs(this.outbox[0].seq, delay, this.outbox.map((o) => o.input))); this.outbox = [];
+      // Where messages can get lost, each one repeats the last few ticks. What arrives twice is ignored.
+      const now = this.wire.lossy ? [...this.sent, ...this.outbox].slice(-REPEAT) : this.outbox; this.sent = now; this.outbox = [];
+      this.wire.sendInput(encodeInputs(now[0].seq, delay, now.map((o) => o.input)));
     }
     const snap = this.view.sample(dt), self = this.self; if (!snap || !self) return null;
     // Everyone else is seen slightly in the past; your own jet is seen now.
@@ -140,6 +142,6 @@ export class NetSession implements Session {
     return { snap, self: { ...self, flight: b }, me };
   }
   takeEvents(): GameEvent[] { const e = this.events; this.events = []; return e; }
-  setJet(jet: JetId, loadout: Loadout, fit: Fit): void { this.room.send(MSG.type, { jet, loadout, fit }); }
-  leave(): void { clearInterval(this.pingTimer); removeEventListener('pagehide', this.closing); this.lost ??= 'You left the match.'; void this.room.leave(); }
+  setJet(jet: JetId, loadout: Loadout, fit: Fit): void { this.wire.send(MSG.type, { jet, loadout, fit }); }
+  leave(): void { clearInterval(this.pingTimer); removeEventListener('pagehide', this.closing); this.lost ??= 'You left the match.'; this.wire.leave(); }
 }
