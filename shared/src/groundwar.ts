@@ -33,7 +33,9 @@ export const GROUND_ATTACK = {
     truck: { name: 'Truck', points: 2, health: 60, armour: { gun: 1, missile: 1, rocket: 1, bomb: 1 } },
   } satisfies Record<SiteKind, { name: string; points: number; health: number; armour: Record<Punch, number> }>,
   /** Damage of one round from a jet's gun. Other weapons have `groundDamage` in `combat.ts`. */
-  gun: 4,
+  gunDamage: 4,
+  /** How much harder ground targets are to pick out for a radar missile than a jet, 0 to 1. Shortens its lock range. */
+  clutter: 0.75,
   /** Fuel and ammunition go up with a bang that hurts what stands next to them. */
   chain: { fuel: { radius: 48, damage: 70 }, depot: { radius: 60, damage: 90 } } as Partial<Record<SiteKind, { radius: number; damage: number }>>,
   flak: {
@@ -90,7 +92,7 @@ export const siteCentre = (s: GroundSite): Vec3 => v3(s.pos.x, s.pos.y + TARGET_
 /** A ground target as something to lock on to, or null once it is destroyed. */
 export function groundMark(w: World, id: number): Mark | null {
   const s = w.mode === 'ground' ? w.targets[id - GROUND_ID] : undefined;
-  return s && s.health > 0 ? { kind: 'ground', pos: siteCentre(s), vel: v3(), team: s.team, stealth: 0, ship: null } : null;
+  return s && s.health > 0 ? { kind: 'ground', pos: siteCentre(s), vel: v3(), team: s.team, stealth: G.clutter, ship: null, jet: null } : null;
 }
 
 const near = (p: Vec3, q: Vec3, reach: number): boolean => Math.abs(p.x - q.x) < reach && Math.abs(p.z - q.z) < reach;
@@ -130,7 +132,7 @@ export function blastSites(w: World, at: Vec3, radius: number, amount: number, b
 /** Whether something fired by `team` runs into an enemy target between two points. Sets off the hit if so. */
 export function strikeGround(w: World, from: Vec3, to: Vec3, team: Team, by: number, weapon: WeaponName, boom: MissileSpec['boom']): boolean {
   const spec = Object.values(MISSILES).find((m) => m.key === weapon), hit = groundHit(w.targets, from, to, spec ? 3 : 1.5, (s) => s.team !== team && s.health > 0); if (!hit) return false;
-  if (!spec) { damageSite(w, hit.site, G.gun, by, weapon, hit.at, 'gun'); return true; }
+  if (!spec) { damageSite(w, hit.site, G.gunDamage, by, weapon, hit.at, 'gun'); return true; }
   w.events.push({ t: 'boom', kind: boom, pos: hit.at }); damageSite(w, hit.site, spec.groundDamage, by, weapon, hit.at, spec.class);
   if (spec.blast) blastSites(w, hit.at, spec.blast, spec.groundDamage, by, weapon, team, spec.class, hit.site); return true;
 }
@@ -152,7 +154,7 @@ export function stepGroundDefence(w: World, crews: Map<number, Crew>, random: ()
     const foes = () => [...w.jets.values()].filter((j) => j.alive && j.team !== s.team && j.flight.mode === MODE.air && w.time >= j.protectUntil).map((j) => ({ j, d: dist(j.flight.pos, from) })).filter(({ d }) => d < reach).sort((a, b) => a.d - b.d);
 
     if (s.kind === 'sam') {
-      const t = foes().find(({ j, d }) => d > G.samMin && d < reach * (1 - j.spec.stealth * 0.4) && j.flight.pos.y > s.pos.y + G.samFloor && !w.missiles.some((m) => m.target === j.id && isGround(m.owner)) && sees(j.flight.pos))?.j;
+      const t = foes().find(({ j, d }) => d > G.samMin && d < reach * (1 - w.stealthOf(j) * 0.4) && j.flight.pos.y > s.pos.y + G.samFloor && !w.missiles.some((m) => m.target === j.id && isGround(m.owner)) && sees(j.flight.pos))?.j;
       if (!t) { c.lock = 0; c.target = 255; continue; } if (c.target !== t.id) { c.target = t.id; c.lock = 0; }
       if ((c.lock += DT * 6) < M.lockTime * (up ? 1 : G.blind.lock) || c.wait > 0) continue;
       c.lock = 0; c.wait = M.reload; w.launchFromGround(s, from, t, M); continue;

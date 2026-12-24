@@ -41,7 +41,7 @@ perMap(() => CARRIERS.flatMap((c, t): ShipSite[] => {
 export const CARRIER_BATTLE = {
   /** Seconds in a match. When they run out, the carrier in better shape wins. */
   length: 480,
-  health: { carrier: 2350, destroyer: 600 } satisfies Record<ShipKind, number>,
+  health: { carrier: 5200, destroyer: 600 } satisfies Record<ShipKind, number>,
   /** Seconds from the sinking to the final scores. */
   linger: 9,
 };

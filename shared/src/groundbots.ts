@@ -5,9 +5,6 @@ import { GROUND_ATTACK, GROUND_BASES, type GroundTarget, type SiteKind, isGround
 import { type Vec3, add, angleBetween, clamp, dist, forward, len, norm, scale, sub, v3 } from './math.ts';
 import type { Jet, World } from './world.ts';
 
-/** Three of five attack. The other two hunt whoever is after their own bases. */
-export const isAttacker = (j: { id: number }): boolean => j.id % 5 < 3;
-
 /** Metres of detour each kind is worth. What shoots back goes first, then what brings most points. */
 const WORTH: Record<SiteKind, number> = { sam: 1500, radar: 1300, flak: 500, bunker: 1100, depot: 700, fuel: 1000, truck: 0 };
 
