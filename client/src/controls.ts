@@ -1,12 +1,12 @@
 /** Mouse, keyboard, touch and gamepad, turned into stick input and a camera direction. */
 import {
-  type FlightState, type GameMode, type MapId, SHIP_ID, aimPoint, shipsIn, JETS, type JetId, type JetSnap, MODE, type MissileType, NO_TARGET, type PlayerInput, type Quat, type Snapshot, type Team, type Vec3, add, angleBetween,
+  type FlightState, type GameMode, type MapId, SHIP_ID, aimPoint, shipsIn, JETS, type JetId, type JetSnap, type JetSpec, type Loadout, MISSILES, MODE, type MissileType, type TargetKind, WEAPONS, loadedSpec, loadoutStats, NO_TARGET, type PlayerInput, type Quat, type Snapshot, type Team, type Vec3, add, angleBetween,
   CONVERT_SPEED, clamp, climbingAway, dist, dot, forward, len, lerp3, lookRotation, leadPoint, GUN, hoverToward, neutralPlayerInput, norm, qAxis, qMul, right, rotate, scale, steerToward, sub, takeoffInput, turnToward, unrotate, up, v3,
 } from '@levelflight/shared';
 import { type Action, BINDINGS, type Method } from './bindings.ts';
 import { SEATS, headTurn } from './view/cockpit.ts';
 
-export interface Settings { sensitivity: number; invert: boolean; volume: number; quality: 'low' | 'medium' | 'high'; name: string; jet: string; server: string; mode: GameMode; map: MapId; method: Method; autoLevel: boolean; aimHelp: boolean; trained: boolean; takeoff: 'manual' | 'automatic' }
+export interface Settings { sensitivity: number; invert: boolean; volume: number; quality: 'low' | 'medium' | 'high'; name: string; jet: string; server: string; mode: GameMode; map: MapId; method: Method; autoLevel: boolean; aimHelp: boolean; trained: boolean; takeoff: 'manual' | 'automatic'; /** What the pilot hung on each jet for each mode, under `jet:mode`. */ loadouts: Record<string, Loadout> }
 /** What the on-screen controls are doing right now. */
 export interface TouchState { x: number; y: number; steering: boolean; throttle: number; burner: boolean; brake: boolean; /** A thumb is on the slider. */ sliding: boolean; held: Set<Action> }
 
@@ -24,7 +24,7 @@ export class Controls {
   /** Flying lessons: the pilot does the takeoffs, whatever the setting says. */
   lessons = false;
   /** Which jet is being flown, for automatic takeoff. */
-  jet: JetId = 'falcon'; private autopilot = false; private grounded = false; private onSlope = false;
+  jet: JetId = 'falcon'; /** The same jet as it is loaded, how many of each weapon it takes, and the weapons it has at all. */ spec: JetSpec = JETS.falcon; caps: number[] = []; carried: MissileType[] = []; private fitted = ''; private autopilot = false; private grounded = false; private onSlope = false;
   view: 'chase' | 'cockpit' | 'nose' = 'chase';
   /** Whether the current jet has a cockpit to sit in. */
   cockpit = false; private head: Quat | null = null;
@@ -93,6 +93,13 @@ export class Controls {
     const q = this.head ?? this.cameraRotation(), iy = this.settings.invert ? -y : y; // In the cockpit the picture rolls with the jet, so the mouse does too
     this.aim = norm(rotate(qAxis(up(q), x), this.aim)); this.aim = norm(rotate(qAxis(right(q), iy), this.aim));
   }
+  /** Which jet is flown, and what hangs on it. */
+  fit(jet: JetId, loadout: Loadout): void {
+    const key = `${jet} ${loadout}`; if (key === this.fitted) return; this.fitted = key; this.jet = jet;
+    this.spec = loadedSpec(jet, loadout); this.caps = loadoutStats(jet, loadout).caps; this.carried = WEAPONS.filter((w) => this.caps[w] > 0); if (!this.caps[this.weapon]) this.weapon = this.carried[0] ?? 0;
+  }
+  /** Whether the chosen weapon can lock on to this kind of target. */
+  suits(kind: TargetKind): boolean { return MISSILES[this.weapon].targets.includes(kind); }
   /** Point the view along the jet, for spawns. */
   reset(s: Pick<JetSnap, 'mode' | 'rot'>): void {
     const down = s.mode !== MODE.air; this.aim = forward(s.rot); this.camUp = v3(0, 1, 0); this.throttle = this.touch.throttle = down ? 0 : 1; this.touch.burner = this.touch.brake = false; this.target = NO_TARGET;
@@ -120,7 +127,7 @@ export class Controls {
     this.camUp = norm(sub(this.camUp, scale(this.aim, dot(this.camUp, this.aim))));
 
     const p = this.pressed;
-    if (p.has('swap')) this.weapon = this.weapon ? 0 : 1; if (p.has('heat')) this.weapon = 0; if (p.has('radar')) this.weapon = 1;
+    const had = this.weapon, arms = this.carried; if (p.has('swap') && arms.length) this.weapon = arms[(arms.indexOf(this.weapon) + 1) % arms.length]; arms.forEach((w, i) => { if (p.has(`arm${i + 1}` as Action)) this.weapon = w; });
     if (p.has('view')) this.view = this.view === 'chase' ? (this.cockpit ? 'cockpit' : 'nose') : this.view === 'cockpit' ? 'nose' : 'chase';
     if (this.view === 'cockpit' && !this.cockpit) this.view = 'nose';
     this.triedMissile = p.has('missile'); this.scoreboard = this.held('scores'); this.lookBack = this.held('lookBack');
@@ -132,14 +139,15 @@ export class Controls {
     else if (p.has('vtol')) this.setHover(!this.hover, me.mode === MODE.air); else if (this.hover && p.has('launch') && me.mode !== MODE.air) this.setHover(false, false);
     if (me.mode === MODE.tow || me.mode === MODE.catapult) { this.hook = false; if (this.automatic) this.autopilot = true; }
     const run = snap.escort, enemies = snap.jets.filter((j) => j.alive && this.teamOf(j.id) !== team && !(j.id === run?.bomber && run.state !== 'flying'));
-    const ships = shipsIn(snap).filter((s) => s.team !== team && s.sunkFor < 0).map((s) => ({ id: s.id, pos: aimPoint(s, me.pos) })), all = [...enemies, ...ships];
-    const now = all.find((j) => j.id === this.target);
+    const ships = shipsIn(snap).filter((s) => s.team !== team && s.sunkFor < 0).map((s) => ({ id: s.id, kind: 'ship' as TargetKind, pos: aimPoint(s, me.pos) })), all = [...enemies.map((j) => ({ id: j.id, kind: 'air' as TargetKind, pos: j.pos })), ...ships];
+    // Changing to a weapon that cannot hit the target looks for one that it can, if there is any.
+    const now = all.find((j) => j.id === this.target && (this.weapon === had || this.suits(j.kind) || !all.some((o) => this.suits(o.kind))));
     if (p.has('target')) {
-      const ranked = all.map((j) => ({ j, a: angleBetween(this.aim, sub(j.pos, me.pos)) + dist(j.pos, me.pos) / 14000 })).sort((a, b) => a.a - b.a);
+      const ranked = all.map((j) => ({ j, a: angleBetween(this.aim, sub(j.pos, me.pos)) + dist(j.pos, me.pos) / 14000 + (this.suits(j.kind) ? 0 : 4) })).sort((a, b) => a.a - b.a);
       const next = ranked[0]?.j.id === this.target ? ranked[1] ?? ranked[0] : ranked[0]; if (next) this.target = next.j.id;
     } else if (!now) {
       let best = Infinity; this.target = NO_TARGET;
-      for (const j of all) { const c = dist(j.pos, me.pos) * (1 + angleBetween(this.aim, sub(j.pos, me.pos))) * (j.id === run?.bomber ? 0.3 : j.id >= SHIP_ID ? 1.4 : 1); if (c < best) { best = c; this.target = j.id; } }
+      for (const j of all) { const c = dist(j.pos, me.pos) * (1 + angleBetween(this.aim, sub(j.pos, me.pos))) * (j.id === run?.bomber ? 0.3 : j.id >= SHIP_ID && this.weapon < 2 ? 1.4 : 1) * (this.suits(j.kind) ? 1 : 6); if (c < best) { best = c; this.target = j.id; } }
     }
     this.lead = this.findLead(me, snap);
     // Thumbs are less exact than a mouse, so near the mark the circle is drawn onto it. A full push always wins.
@@ -234,7 +242,7 @@ export class Controls {
       if (Math.abs(ks.roll) > 0.01) { i.roll = ks.roll; i.pitch = clamp(i.pitch, -0.2, 1); } if (Math.abs(ks.yaw) > 0.01) i.yaw = ks.yaw;
     }
     if (this.autopilot) {
-      if (climbingAway(s)) { this.autopilot = false; this.gear = false; this.throttle = 1; } else Object.assign(i, takeoffInput(s, JETS[this.jet]));
+      if (climbingAway(s)) { this.autopilot = false; this.gear = false; this.throttle = 1; } else Object.assign(i, takeoffInput(s, this.spec));
     }
     return this.triggers(i, alive);
   }

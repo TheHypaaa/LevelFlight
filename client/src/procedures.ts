@@ -43,7 +43,7 @@ export class Procedures {
     if (me.gear > 0 && speed > 165) return { text: 'Slow down for the gear', sub: `Raise it again with ${K.gear}`, colour: YELLOW };
     if (spec.hovers && me.gear > 0 && way?.approach.kind === 'carrier' && way.guide.left < 1500) return { text: `Press ${name('vtol')} to hover, then set down on the deck`, colour: YELLOW };
     if (!spec.hovers && me.gear > 0 && way?.approach.kind === 'carrier' && !me.hook && way.guide.left > 0) return { text: `Lower the hook with ${K.hook}`, colour: YELLOW };
-    if (me.gear === 0 && way && way.guide.left > 600 && way.guide.left < 5500 && way.guide.high < 500 && (me.health < 0.5 || self.ammo[0] + self.ammo[1] === 0)) return { text: `Land to repair and rearm. Lower the gear with ${K.gear}` };
+    if (me.gear === 0 && way && way.guide.left > 600 && way.guide.left < 5500 && way.guide.high < 500 && (me.health < 0.5 || self.ammo.every((n) => n === 0))) return { text: `Land to repair and rearm. Lower the gear with ${K.gear}` };
     return null;
   }
 

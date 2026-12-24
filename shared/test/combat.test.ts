@@ -15,9 +15,9 @@ describe('missiles', () => {
   beforeEach(() => { ({ w, me, foe } = duel()); me.input.target = foe.id; });
 
   it('need a lock before they fire', () => {
-    me.input.missile = true; steps(w, 0.3); expect(w.missiles.length).toBe(0); expect(me.ammo[0]).toBe(JETS.falcon.heatMissiles);
+    me.input.missile = true; steps(w, 0.3); expect(w.missiles.length).toBe(0); expect(me.ammo[0]).toBe(me.caps[0]); expect(me.caps[0]).toBeGreaterThan(1);
     me.input.missile = false; steps(w, MISSILES[0].lockTime); expect(me.lock).toBe(1);
-    me.input.missile = true; w.step(); expect(w.missiles.length).toBe(1); expect(me.ammo[0]).toBe(JETS.falcon.heatMissiles - 1);
+    me.input.missile = true; w.step(); expect(w.missiles.length).toBe(1); expect(me.ammo[0]).toBe(me.caps[0] - 1);
   });
   it('fire once per press', () => {
     steps(w, 1.2); me.input.missile = true; steps(w, 2); expect(w.takeEvents().filter((e) => e.t === 'launch').length).toBe(1);
