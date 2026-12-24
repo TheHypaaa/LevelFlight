@@ -12,6 +12,7 @@
 html, body { margin: 0; height: 100%; overflow: hidden; background: #16202a; }
 canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; outline: none; }
 #hud { pointer-events: none; }
+.flying, .flying * { cursor: none !important; }
 #ui { position: fixed; inset: 0; pointer-events: none; font-size: 15px; line-height: 1.4; }
 #ui > * { pointer-events: auto; }
 button, input, select { font: inherit; color: inherit; }

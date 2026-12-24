@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest';
-import { APPROACHES, MODE, baseSpeed, approachSpeed, climbingAway, glidePoint, guide, norm, clamp, JETS, DT, type JetId, NO_TARGET, Terrain, World, angleBetween, forward, len, sub, up, right } from '@levelflight/shared';
+import { describe, expect, it, vi } from 'vitest';
+import { APPROACHES, MODE, baseSpeed, approachSpeed, climbingAway, glidePoint, guide, norm, clamp, JETS, DT, type JetId, NO_TARGET, Terrain, World, angleBetween, forward, len, sub, up, right, neutralInput, newFlightState, stepFlight } from '@levelflight/shared';
 import { Controls, type Settings } from '../src/controls.ts';
+import { chase } from '../src/steer.ts';
 import type { Method } from '../src/bindings.ts';
 import { Tutorial } from '../src/tutorial.ts';
 
@@ -123,6 +124,37 @@ describe('speed', () => {
   });
   it('F-35B: flies off to the base speed after a hover, also with the wheels down', () => {
     const r = rig('mouse', true, 'lightning'), press = (k: string) => { r.hold(k, true); r.run(0.1); r.hold(k, false); }; press('KeyB'); r.run(25); expect(len(r.me.flight.vel)).toBeLessThan(5); press('KeyG'); r.run(4); press('KeyB'); r.run(25); expect(r.me.deaths).toBe(0); expect(r.me.flight.vtol).toBe(0); expect(len(r.me.flight.vel)).toBeGreaterThan(150);
+  });
+});
+
+describe('mouse', () => {
+  const doc = document as unknown as { pointerLockElement: unknown; exitPointerLock: () => void }, lockable = canvas as unknown as { requestPointerLock?: () => Promise<void> };
+  const lock = (on: boolean) => { doc.pointerLockElement = on ? canvas : null; emit('pointerlockchange', {}); }; doc.exitPointerLock = () => lock(false);
+  it('keeps asking for the mouse when the browser refuses just after Escape', async () => {
+    vi.useFakeTimers(); const r = rig('mouse'); let asked = 0, paused = 0, refused = 0; r.c.onEscape = () => { paused++; }; r.c.onRefused = () => { refused++; };
+    lockable.requestPointerLock = () => { if (++asked < 4) return Promise.reject(new Error('too soon')); lock(true); return Promise.resolve(); };
+    r.c.capture(); await vi.advanceTimersByTimeAsync(2000); expect(asked).toBe(4); expect(r.c.locked).toBe(true); expect([paused, refused]).toEqual([0, 0]);
+    lock(false); expect(paused).toBe(1); vi.useRealTimers();
+  });
+  it('fires for a click that is over before the next frame', () => {
+    const r = rig('mouse'); r.run(0.05); emit('mousedown', { button: 0 }); emit('mouseup', { button: 0 }); r.run(0.1); expect(r.w.bullets.length).toBeGreaterThan(0); r.run(0.1); expect(r.me.input.gun).toBe(false); lock(false);
+  });
+  it('says so when it is refused for good, asks again at a click, and lets go when granted too late', async () => {
+    vi.useFakeTimers(); const r = rig('mouse'); let asked = 0, refused = 0; r.c.onRefused = () => { refused++; }; lockable.requestPointerLock = () => { asked++; return Promise.reject(new Error('no')); };
+    r.c.capture(); await vi.advanceTimersByTimeAsync(9000); expect(refused).toBe(1); const before = asked; emit('mousedown', { button: 0 }); expect(asked).toBe(before + 1); await vi.advanceTimersByTimeAsync(9000);
+    lockable.requestPointerLock = () => Promise.resolve(); r.c.capture(); r.c.release(); lock(true); expect(r.c.locked).toBe(false); vi.useRealTimers();
+  });
+  it('steers the same with and without capture, and keeps turning at the edge of the window', () => {
+    const turned = (captured: boolean) => { const r = rig('mouse'); r.run(0.1); const a = { ...r.c.aim }; doc.pointerLockElement = captured ? canvas : null; emit('mousemove', { movementX: 90, movementY: 0, clientX: 700, clientY: 360 }); r.run(0.1); doc.pointerLockElement = null; return angleBetween(a, r.c.aim); };
+    expect(turned(true)).toBeGreaterThan(0.15); expect(turned(false)).toBeCloseTo(turned(true), 5);
+    const r = rig('mouse'), a = { ...r.c.aim }; emit('mousemove', { movementX: 0, movementY: 0, clientX: 1279, clientY: 360 }); r.run(0.5); expect(angleBetween(a, r.c.aim)).toBeGreaterThan(0.7);
+  });
+  it.each(['falcon', 'raptor', 'flanker', 'eagle', 'felon', 'lightning'] as JetId[])('%s: gets onto a small correction within a second and a half, without rocking', (jet) => {
+    for (const speed of [140, 240, 330]) for (const turn of [0.05, 0.17]) {
+      const s = newFlightState(); s.pos.y = 2000; s.vel.z = speed; const aim = norm({ x: Math.sin(turn), y: 0, z: Math.cos(turn) }); let late = 0, swings = 0, side = 0;
+      for (let t = 0; t < 5; t += DT) { stepFlight(s, { ...neutralInput(), throttle: 0.7, ...chase(s, aim, JETS[jet]) }, JETS[jet], DT); if (angleBetween(forward(s.rot), aim) > turn * 0.15) late = t; const now = Math.abs(s.rates.z) > 0.15 ? Math.sign(s.rates.z) : 0; if (now && now !== side) { swings++; side = now; } }
+      expect(late).toBeLessThan(1.5); expect(swings).toBeLessThan(4);
+    }
   });
 });
 
