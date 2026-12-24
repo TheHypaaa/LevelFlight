@@ -12,6 +12,8 @@ export * from './loadouts.ts';
 export * from './escort.ts';
 export * from './warships.ts';
 export * from './weather.ts';
+export * from './pilots.ts';
+export * from './groundwar.ts';
 export * from './world.ts';
 export * from './online.ts';
 export * from './protocol.ts';

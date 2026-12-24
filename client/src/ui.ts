@@ -12,6 +12,7 @@ export const MODES: Record<GameMode, { name: string; about: string }> = {
   dogfight: { name: 'Dogfight', about: 'Five against five. Six minutes. First to 25 kills.' },
   escort: { name: 'Bomber escort', about: 'Bring a B-21 to the enemy air base, then swap sides and hunt theirs. The team whose bomber does better wins.' },
   carriers: { name: 'Carrier battle', about: 'Sink the enemy aircraft carrier before they sink yours. Radar missiles hurt ships the most. Eight minutes.' },
+  ground: { name: 'Ground attack', about: 'Destroy the enemy bases before they destroy yours. Eight minutes.' },
 };
 const keyList = (m: Method) => el('dl', { cls: 'keys' }, ...keyRows(m).flatMap(([k, v]) => [el('dt', {}, k), el('dd', {}, v)]));
 

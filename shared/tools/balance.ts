@@ -17,9 +17,7 @@ const terrains = new Map<MapId, Terrain>();
 
 function play({ mode, map, sky, seed }: Job): Result {
   let terrain = terrains.get(map); if (!terrain) terrains.set(map, (terrain = new Terrain(map)));
-  const w = new World(terrain, 5, seed, false, mode, sky), jets: Result['jets'] = {}, of = (t: JetId) => (jets[t] ??= empty());
-  // Everyone equally good, so that the jet makes the difference.
-  for (const j of w.jets.values()) if (j.bot) j.bot.skill = 0.6;
+  const w = new World(terrain, 5, seed, false, mode, sky, { aces: 0, skill: 0.6 }), jets: Result['jets'] = {}, of = (t: JetId) => (jets[t] ??= empty());
   let score: [number, number] = [0, 0];
   while (w.phase === 'live' && w.time < 1500) {
     w.step(); score = [...w.score];
