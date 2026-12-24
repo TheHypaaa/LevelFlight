@@ -320,7 +320,7 @@ export class World {
   removeJet(id: number): void { this.jets.delete(id); this.rosterDirty = true; }
   /** Fire a heat seeker at a jet from behind, for practising flares. */
   practiceMissile(target: Jet, range: number): Missile {
-    const s = target.flight, back = norm(v3(-s.vel.x, 0, -s.vel.z)), pos = addScaled({ ...s.pos }, back, range); pos.y = Math.max(pos.y + 120, this.terrain.surface(pos.x, pos.z) + 200);
+    const s = target.flight, back = norm(v3(-s.vel.x, 0, -s.vel.z)), pos = addScaled({ ...s.pos }, back, range); pos.y = Math.max(pos.y + 120, this.terrain.cover(pos.x, pos.z) + 200);
     const m: Missile = { id: this.nextMissile, type: 0, owner: NO_TARGET, team: target.team === 0 ? 1 : 0, target: target.id, pos, dir: norm(sub(s.pos, pos)), speed: 500, age: 0, decoy: null, lastSalvo: target.flareSalvo, lost: false, blind: 0 };
     this.nextMissile = (this.nextMissile % 65000) + 1; this.missiles.push(m); return m;
   }
@@ -456,6 +456,7 @@ export class World {
     if (mishap) { this.crash(j, false, mishap); return; }
     const ground = this.terrain.height(s.pos.x, s.pos.z);
     if (s.mode === MODE.air && s.pos.y < Math.max(0, ground) + 1.6) { this.crash(j, ground < 0, footing(s.pos) && s.gear < 1 ? 'gear' : undefined); return; }
+    if (this.terrain.skyline?.hits(s.pos, 3)) { this.crash(j, false); return; }
     if (s.mode === MODE.air && s.pos.y < DECK_HEIGHT + 1) for (const c of CARRIERS) {
       if (Math.abs(s.pos.x - c.x) > 200 || Math.abs(s.pos.z - c.z) > 200) continue;
       const l = toShip(c, s.pos); if (overDeck(l, 2)) { this.crash(j, false, s.gear < 1 && l.y > -2 ? 'gear' : undefined); return; }
@@ -610,6 +611,7 @@ export class World {
       addScaled(m.pos, m.dir, m.speed * DT);
 
       if (this.strike(from, m.pos, m.team, spec.shipDamage, m.owner, spec.key, spec.boom)) return false;
+      if (this.terrain.skyline?.hits(m.pos)) { this.events.push({ t: 'boom', kind: spec.boom, pos: { ...m.pos } }); this.explode(m, spec); return false; }
       if (this.terrain.surface(m.pos.x, m.pos.z) > m.pos.y) {
         m.pos.y = this.terrain.surface(m.pos.x, m.pos.z); this.events.push({ t: 'boom', kind: this.terrain.height(m.pos.x, m.pos.z) < 0 ? 'splash' : spec.boom, pos: { ...m.pos } }); this.explode(m, spec); return false;
       }
@@ -640,8 +642,8 @@ export class World {
   private skimming(m: Missile, goal: Vec3, height: number): Vec3 {
     const x = goal.x - m.pos.x, z = goal.z - m.pos.z, d = Math.hypot(x, z); if (d < 650) return goal;
     // The steepest climb that anything ahead asks for. Cliffs are sheer, so it looks well ahead.
-    const over = this.terrain.surface(m.pos.x, m.pos.z); let slope = (over + height - m.pos.y) / 220;
-    for (let k = 40; k < Math.min(d, 1700); k += 35) { const top = this.terrain.surface(m.pos.x + (x / d) * k, m.pos.z + (z / d) * k); if (top > 1) slope = Math.max(slope, (top + height * 3 - m.pos.y) / Math.max(40, k - 130)); }
+    const over = this.terrain.cover(m.pos.x, m.pos.z); let slope = (over + height - m.pos.y) / 220;
+    for (let k = 40; k < Math.min(d, 1700); k += 35) { const top = this.terrain.cover(m.pos.x + (x / d) * k, m.pos.z + (z / d) * k); if (top > 1) slope = Math.max(slope, (top + height * 3 - m.pos.y) / Math.max(40, k - 130)); }
     return v3(m.pos.x + (x / d) * 300, m.pos.y + clamp(slope, -0.45, 1.8) * 300, m.pos.z + (z / d) * 300);
   }
   /** What an explosion on the ground or in the water does to the things around it. */
@@ -656,7 +658,7 @@ export class World {
       const from = { ...b.pos };
       b.vel.y -= 9.81 * DT; addScaled(b.pos, b.vel, DT);
       if (this.strike(from, b.pos, b.team, GUN.shipDamage, b.owner, 'gun')) return false;
-      if (b.pos.y < 0 || this.terrain.height(b.pos.x, b.pos.z) > b.pos.y) return false;
+      if (b.pos.y < 0 || this.terrain.height(b.pos.x, b.pos.z) > b.pos.y || this.terrain.skyline?.hits(b.pos)) return false;
       for (const t of this.jets.values()) {
         if (!t.alive || t.team === b.team) continue;
         // Judge the hit against where the shooter saw the target.

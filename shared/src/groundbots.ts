@@ -38,7 +38,7 @@ export function guardPost(w: World, j: Jet): Vec3 {
 /** How steeply to climb toward a point, as height over distance, to pass every hill in the next four kilometres with room to spare. */
 function climbOver(w: World, from: Vec3, to: Vec3): number {
   const d = Math.max(1, Math.hypot(to.x - from.x, to.z - from.z)), end = Math.min(d, 4000); let slope = -1;
-  for (let i = 1; i <= 14; i++) { const m = (i / 14) * end, y = w.terrain.surface(from.x + ((to.x - from.x) * m) / d, from.z + ((to.z - from.z) * m) / d); slope = Math.max(slope, (y + 260 - from.y) / m); }
+  for (let i = 1; i <= 14; i++) { const m = (i / 14) * end, y = w.terrain.cover(from.x + ((to.x - from.x) * m) / d, from.z + ((to.z - from.z) * m) / d); slope = Math.max(slope, (y + 260 - from.y) / m); }
   return slope;
 }
 

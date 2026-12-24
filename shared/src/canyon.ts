@@ -1,6 +1,6 @@
 /** The land of Red Canyon: a desert plateau in the sea, cut by rivers. Two race courses follow those rivers. */
 import { clamp, smoothstep } from './math.ts';
-import { HALF, fbm, noise } from './terrain.ts';
+import { HALF, fbm, noise } from './noise.ts';
 
 /** Bends of the rivers that courses follow, as closed loops. `courses.ts` races along the same points. */
 export const RIVERS: Record<'grand' | 'narrows', [x: number, z: number][]> = {
@@ -23,25 +23,26 @@ export function closedCurve(points: readonly (readonly number[])[], n: number): 
   return out;
 }
 
-/** Distances to the nearest river and valley on a coarse grid, which is far quicker than measuring for every point. */
+/** Distances to the nearest line on a coarse grid, which is far quicker than measuring for every point. */
 const STEP = 40, W = 401, FAR = 1400;
-let near: { river: Float32Array; valley: Float32Array } | null = null;
-function measure(): { river: Float32Array; valley: Float32Array } {
-  const river = new Float32Array(W * W).fill(FAR), valley = new Float32Array(W * W).fill(FAR);
-  const line = (f: Float32Array, a: readonly number[], b: readonly number[]) => {
+export type Distances = Float32Array;
+/** Metres to the nearest of some lines, up to 1,400. A closed one ends where it starts. */
+export function distancesTo(lines: readonly (readonly number[])[][]): Distances {
+  const f = new Float32Array(W * W).fill(FAR), part = (a: readonly number[], b: readonly number[]) => {
     const dx = b[0] - a[0], dz = b[1] - a[1], l2 = dx * dx + dz * dz, lo = (p: number, q: number) => Math.max(0, Math.floor((Math.min(p, q) - FAR + HALF) / STEP)), hi = (p: number, q: number) => Math.min(W - 1, Math.ceil((Math.max(p, q) + FAR + HALF) / STEP));
     for (let j = lo(a[1], b[1]); j <= hi(a[1], b[1]); j++) for (let i = lo(a[0], b[0]); i <= hi(a[0], b[0]); i++) {
       const x = i * STEP - HALF - a[0], z = j * STEP - HALF - a[1], t = clamp((x * dx + z * dz) / l2, 0, 1), d = Math.sqrt((x - dx * t) ** 2 + (z - dz * t) ** 2), k = j * W + i; if (d < f[k]) f[k] = d;
     }
   };
-  for (const r of Object.values(RIVERS)) { const c = closedCurve(r, 12); c.forEach((p, i) => line(river, p, c[(i + 1) % c.length])); }
-  for (const v of VALLEYS) for (let i = 1; i < v.length; i++) line(valley, v[i - 1], v[i]);
-  return { river, valley };
+  for (const l of lines) for (let i = 1; i < l.length; i++) part(l[i - 1], l[i]);
+  return f;
 }
-function sample(f: Float32Array, x: number, z: number): number {
+export function distanceAt(f: Distances, x: number, z: number): number {
   const gx = clamp((x + HALF) / STEP, 0, W - 1.001), gz = clamp((z + HALF) / STEP, 0, W - 1.001), i = Math.floor(gx), j = Math.floor(gz), u = gx - i, v = gz - j, k = j * W + i;
   return (f[k] * (1 - u) + f[k + 1] * u) * (1 - v) + (f[k + W] * (1 - u) + f[k + W + 1] * u) * v;
 }
+let near: { river: Distances; valley: Distances } | null = null;
+const measure = () => ({ river: distancesTo(Object.values(RIVERS).map((r) => { const c = closedCurve(r, 12); return [...c, c[0]]; })), valley: distancesTo(VALLEYS) });
 
 /** Metres from the middle of a river to where its walls may begin. */
 export const RIVER_HALF = 118;
@@ -57,7 +58,7 @@ export function canyonHeight(x: number, z: number): number {
   let h = -75 + land * (90 + smoothstep(0.05, 0.75, land) * (250 + roll * 170)) + table * smoothstep(0.75, 1, land);
   // Rivers and valleys. Their walls bulge and recede, but never into the river itself.
   const wall = (d: number, half: number, floor: number, lean: number) => floor + Math.max(0, d - half - Math.max(0, roll - 0.36) * 330 - Math.max(0, rough - 0.4) * 110) * lean;
-  const river = sample(near.river, x, z), valley = sample(near.valley, x, z);
+  const river = distanceAt(near.river, x, z), valley = distanceAt(near.valley, x, z);
   h = Math.min(h, wall(river, RIVER_HALF, -26 + smoothstep(40, RIVER_HALF + 40, river) * 34, 1.75), wall(valley, 30, 34, 1.5));
   // Layers: every so often the slope becomes a cliff with a ledge on top.
   if (h > 12) {

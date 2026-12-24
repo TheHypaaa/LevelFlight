@@ -109,7 +109,7 @@ export function startHelicopter(w: World, j: Jet, r: Rotor): void {
 // --- The ground below -------------------------------------------------------
 /** Top of whatever stands at a place: ground, sea, buildings and ships, with room for the rotor around them. */
 export function topAt(w: World, x: number, z: number): number {
-  let y = w.terrain.surface(x, z); const pad = 22;
+  let y = w.terrain.cover(x, z); const pad = 22;
   for (const b of STRUCTURES) { const reach = Math.max(b.size.x, b.size.z) / 2 + pad; if (Math.abs(b.pos.x - x) < reach * 1.5 && Math.abs(b.pos.z - z) < reach * 1.5) { const l = unrotate(qAxis(v3(0, 1, 0), b.heading), v3(x - b.pos.x, 0, z - b.pos.z)); if (Math.abs(l.x) < b.size.x / 2 + pad && Math.abs(l.z) < b.size.z / 2 + pad) y = Math.max(y, b.pos.y + b.size.y); } }
   for (const s of w.ships) { if (Math.abs(s.x - x) > 200 || Math.abs(s.z - z) > 200) continue; const l = unrotate(qAxis(v3(0, 1, 0), s.heading), v3(x - s.x, 0, z - s.z)); for (const b of SHIP_BOXES[s.kind]) if (Math.abs(l.x - b.x) < b.w / 2 + pad && Math.abs(l.z - b.z) < b.l / 2 + pad) y = Math.max(y, b.y + b.h); }
   if (w.mode === 'ground') for (const s of w.targets) { const k = TARGET_SIZE[s.kind]; if (Math.abs(s.pos.x - x) < k.l / 2 + pad && Math.abs(s.pos.z - z) < k.l / 2 + pad) y = Math.max(y, s.pos.y + k.h); }
@@ -120,7 +120,7 @@ function findWay(w: World, from: Vec3, to: Vec3, now: number): number {
   const want = Math.atan2(to.x - from.x, to.z - from.z), far = Math.hypot(to.x - from.x, to.z - from.z), end = Math.min(2200, far); let best = Infinity, pick = want;
   for (const off of [0, 0.3, -0.3, 0.6, -0.6, 0.95, -0.95, 1.35, -1.35]) {
     const h = want + off, x = Math.sin(h), z = Math.cos(h); let climb = 0, high = 0, n = 0;
-    for (let d = 60; d <= end; d += 90) { const y = w.terrain.surface(from.x + x * d, from.z + z * d); climb = Math.max(climb, y - from.y + 20); high += y; n++; if (Math.max(Math.abs(from.x + x * d), Math.abs(from.z + z * d)) > HALF - 500) climb += 60; }
+    for (let d = 60; d <= end; d += 90) { const y = w.terrain.cover(from.x + x * d, from.z + z * d); climb = Math.max(climb, y - from.y + 20); high += y; n++; if (Math.max(Math.abs(from.x + x * d), Math.abs(from.z + z * d)) > HALF - 500) climb += 60; }
     const cost = climb / 170 + high / Math.max(1, n) / 420 + Math.abs(off) * 0.9 + Math.abs(wrap(h - now)) * 0.25; if (cost < best) { best = cost; pick = h; }
   }
   return pick;
@@ -135,7 +135,7 @@ function station(w: World, j: Jet, r: Rotor, random: () => number): Vec3 {
   // Elsewhere it prowls the middle of the map, from one low place to the next.
   if (Math.hypot(r.post.x - j.flight.pos.x, r.post.z - j.flight.pos.z) > 300 && Math.hypot(r.post.x, r.post.z) < 3400) return r.post;
   let least = Infinity; for (let i = 0; i < 14; i++) {
-    const p = v3((random() - 0.5) * 4800, 0, (random() - 0.5) * 4800), cost = w.terrain.surface(p.x, p.z) - dist(p, v3(j.flight.pos.x, 0, j.flight.pos.z)) * 0.05; if (cost < least) { least = cost; r.post = p; }
+    const p = v3((random() - 0.5) * 4800, 0, (random() - 0.5) * 4800), cost = w.terrain.cover(p.x, p.z) - dist(p, v3(j.flight.pos.x, 0, j.flight.pos.z)) * 0.05; if (cost < least) { least = cost; r.post = p; }
   }
   return r.post;
 }
