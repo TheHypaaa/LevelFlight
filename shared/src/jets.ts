@@ -60,7 +60,7 @@ export const JETS: Record<JetId, JetSpec> = {
     rollRate: 235, health: 95, heatMissiles: 2, radarMissiles: 4, flares: 3, stealth: 0.35,
   },
   lightning: {
-    id: 'lightning', name: 'F-35B Lightning', role: 'Stealth. Hovers, takes off and lands straight up and down.', hovers: true,
+    id: 'lightning', name: 'F-35B Lightning', role: 'Stealth. Hovers, takes off and lands vertically.', hovers: true,
     stallSpeed: 69, maxG: 8, aoaMax: 28, dryThrust: 13, burnerThrust: 23.5, topSpeed: 395, inducedDrag: 126,
     rollRate: 225, health: 100, heatMissiles: 2, radarMissiles: 4, flares: 4, stealth: 0.45,
   },

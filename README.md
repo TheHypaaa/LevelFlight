@@ -61,6 +61,7 @@ Pick a control method in the menu or the pause screen. Touch is picked for you o
 | Next target | T or R | R or T | Y | Target |
 | Landing gear | G | G | D-pad down | Gear |
 | Tail hook, for the carrier | H | H | D-pad left | Hook |
+| Hover on or off, F-35B only | B | B | D-pad left | Hover |
 | Fire the catapult, or go back to it | L | L | D-pad up | Launch |
 | Camera, look back | V, C | V, C | Right stick click, LB | View, Behind |
 | Scores, pause | Tab, Esc | Tab, Esc | View, Menu | Scores, Pause |
@@ -84,6 +85,22 @@ The game shows each step as you go. **Settings > Takeoff** can fly the takeoff f
 - **Landing.** Lower the gear with G at least a kilometre out, and the hook with H for the carrier. Hold about 270 km/h and fly through the green frames. With the gear down, the jet goes where the circle points, and a stick or the arrow keys move that circle. On the runway, hold S to brake. On the carrier, a wire stops you; if you miss them all, go to full throttle and climb.
 - **After a carrier landing.** Press L and the crew moves you back to the catapult.
 
+### Hovering in the F-35B
+
+Press B (D-pad left, or the Hover button) at any speed. The jet slows down by itself, opens its lift doors below 470 km/h and swings the nozzle down. In a hover it holds its height and place whenever you let go.
+
+| In a hover | Mouse | Keyboard only | Gamepad | Touch |
+|---|---|---|---|---|
+| Up and down | W / S | W / S | RT / LT | Slider, which springs back |
+| Move | Aim lower to go forward, level to stop. A / D to slide | Arrows | Left stick | Drag on the left half |
+| Turn | Mouse | A / D | Right stick | Drag on the left half |
+
+- **Vertical takeoff.** On the ground, press B, wait for the doors, then hold W.
+- **Vertical landing.** Stop over the deck or runway with the gear down and hold S. The ring shows where you will touch down, and the jet slows its fall near the ground.
+- **Flying away.** Press B again. The nozzle swings back and the jet speeds up until the wings carry it.
+
+The F-35B can still use the catapult. It has no tail hook, so it lands on the carrier only straight down.
+
 Coming down with the gear up, too fast or tilted wrecks the jet.
 
 ## How it is put together
@@ -98,7 +115,7 @@ The browser sends only stick and trigger input. It flies its own jet ahead with 
 
 - Add or change a control in `client/src/bindings.ts`. Key hints, the controls list, touch buttons and lessons read from it.
 - To give a panel the Liquid Glass look, add the class `glass` to its element. `client/src/view/glass.ts` draws the material as the last step of the 3D picture. Keep panel backgrounds see-through and don't put glass on glass.
-- Runways, decks, catapults, wires and glide paths are in `shared/src/deck.ts`. The rolling, launch and arrest physics are in `shared/src/flight.ts`.
+- Runways, decks, catapults, wires and glide paths are in `shared/src/deck.ts`. The rolling, launch and arrest physics are in `shared/src/flight.ts`. Hovering is in `shared/src/vtol.ts`, and any jet with `hovers` set can do it.
 - Bomber routes, speed, bombs and points are in `shared/src/escort.ts`. The bomber's health and flares are in `shared/src/jets.ts` with the other jets.
 - Maps are in `shared/src/terrain.ts` (land and air bases) and `shared/src/map.ts` (names and carriers), with bomber routes in `escort.ts`. `useMap` picks the one that lists such as `CARRIERS` and `STRUCTURES` describe, so read those when you need them and don't keep a copy.
 - Ship health, hit boxes and the length of a carrier battle are in `shared/src/ships.ts`. What a weapon does to a ship is `shipDamage` in `shared/src/combat.ts`.
