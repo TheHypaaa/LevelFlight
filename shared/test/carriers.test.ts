@@ -70,7 +70,7 @@ describe('carrier battle', () => {
   });
   it('gives no points for kills', () => { const { w, me } = quiet(), foe = w.addPlayer('Foe', 'falcon', 1); Object.assign(foe, { protectUntil: 0 }); w.damage(foe, 9999, me.id, 'gun'); expect(foe.alive).toBe(false); expect(me.kills).toBe(1); expect(w.score).toEqual([0, 0]); });
   it('survives the trip over the network', () => {
-    const { w } = quiet(); w.damageShip(w.carrier(1), 650, 0, 'radar', v3()); sink(w, 0); run(w, 2); const got = shipsIn(decodeSnapshot(encodeSnapshot(w.snapshot(), null)).snap);
+    const { w } = quiet(); w.damageShip(w.carrier(1), w.carrier(1).max / 4, 0, 'radar', v3()); sink(w, 0); run(w, 2); const got = shipsIn(decodeSnapshot(encodeSnapshot(w.snapshot(), null)).snap);
     expect(got.length).toBe(6); expect(got.find((s) => s.id === w.carrier(1).id)!.health).toBeCloseTo(0.75, 3); expect(got.find((s) => s.id === w.carrier(0).id)!.sunkFor).toBeCloseTo(2, 1); expect(dist(v3(got[0].x), v3(w.ships[0].x))).toBe(0);
   });
   it.each(MAP_IDS)('bots on the %s map wear both carriers down and do not fly into things', (id) => {
