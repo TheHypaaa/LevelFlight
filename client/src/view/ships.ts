@@ -128,7 +128,7 @@ export class Ships {
     for (const d of this.drawn) {
       const far = Math.hypot(d.site.x - eye.x, d.site.z - eye.z, eye.y) - (d.site.kind === 'carrier' ? 160 : 90); for (const p of d.parts) if (p.range < Infinity && p.mesh.isEnabled(false) !== far < p.range) p.mesh.setEnabled(far < p.range);
       for (const r of d.radar) r.rotation.y += dt * 1.6;
-      d.parked.forEach((j) => { const on = far < 3000; if (j.root.isEnabled(false) !== on) j.root.setEnabled(on); if (on) j.update(Math.max(90, far), { pitch: 0, roll: 0, yaw: 0, engine: 0, gear: 1, hook: false }); });
+      d.parked.forEach((j) => { const on = far < 3000; if (j.root.isEnabled(false) !== on) j.root.setEnabled(on); if (on) j.update(Math.max(90, far), { pitch: 0, roll: 0, yaw: 0, engine: 0, gear: 1, hook: false, vtol: 0 }); });
     }
     for (const b of this.bursts) {
       const d = this.drawn.find((o) => o.site.id === b.ship), mount = d && SHIP_ARMS[d.site.kind].guns[b.gun]; b.left -= dt; if (!d || !mount || !d.root.isEnabled()) { b.left = 0; continue; }

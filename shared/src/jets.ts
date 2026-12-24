@@ -1,5 +1,5 @@
 /** Per-jet tuning. Every number a designer would want to change lives here. */
-export type JetId = 'falcon' | 'eagle' | 'flanker' | 'raptor' | 'lightning' | 'raider';
+export type JetId = 'falcon' | 'eagle' | 'flanker' | 'raptor' | 'felon' | 'lightning' | 'raider';
 
 export interface JetSpec {
   id: JetId;
@@ -53,6 +53,11 @@ export const JETS: Record<JetId, JetSpec> = {
     id: 'raptor', name: 'F-22 Raptor', role: 'Stealth. Hard to lock with radar, carries fewer missiles.',
     stallSpeed: 66, maxG: 9.5, aoaMax: 30, dryThrust: 16, burnerThrust: 27, topSpeed: 440, inducedDrag: 124,
     rollRate: 240, health: 90, heatMissiles: 2, radarMissiles: 3, flares: 3, stealth: 0.55,
+  },
+  felon: {
+    id: 'felon', name: 'Su-57 Felon', role: 'Stealthy brawler. Turns tight and hides a little from radar, but bleeds speed.',
+    stallSpeed: 65, maxG: 9.2, aoaMax: 34, dryThrust: 15, burnerThrust: 26.5, topSpeed: 435, inducedDrag: 138,
+    rollRate: 235, health: 95, heatMissiles: 2, radarMissiles: 4, flares: 3, stealth: 0.35,
   },
   lightning: {
     id: 'lightning', name: 'F-35B Lightning', role: 'Stealth. Hovers, takes off and lands straight up and down.', hovers: true,

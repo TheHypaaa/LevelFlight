@@ -29,6 +29,7 @@ export const SEATS: Partial<Record<JetId, Seat>> = {
   falcon: { file: 'f16_cockpit.glb', eye: v3(0, 1.02, 4.62), glass: { y0: -0.215, z0: 0.98, y1: 0.088, z1: 0.765, half: 0.138 } },
   flanker: { file: 'su27_cockpit.glb', eye: v3(0, 1.56, 6.98), glass: { y0: -0.215, z0: 0.78, y1: 0.08, z1: 0.6, half: 0.118 } },
   lightning: { file: 'f35b_cockpit.glb', eye: v3(0, 0.9, 5.12), glass: { y0: -0.2, z0: 0.78, y1: 0.1, z1: 0.56, half: 0.17 } }, // No glass in the real jet: the helmet shows the symbols, drawn here on a plane without a frame
+  felon: { file: 'su57_cockpit.glb', eye: v3(0, 1.24, 6.68), glass: { y0: -0.215, z0: 0.86, y1: 0.085, z1: 0.66, half: 0.165 } },
 };
 /**
  * The camera clips everything closer than 2 m, to keep the far coastline steady. In the cockpit view the jet is drawn this
@@ -46,6 +47,7 @@ const GREEN = '#5dff9b', WHITE = '#dfeef2', CYAN = '#58c8ff', RED = '#ff5546', A
 const MONO = '"B612 Mono", monospace';
 type Pen = CanvasRenderingContext2D;
 interface Screen { pen: Pen; texture: DynamicTexture; w: number; h: number; draw: (c: Pen, f: Flight, w: number, h: number) => void }
+type Pane = [draw: Screen['draw'], w: number, h: number];
 
 export class Cockpit {
   private root: TransformNode; private scene: Scene; private map: HTMLCanvasElement;
@@ -79,12 +81,28 @@ export class Cockpit {
       return screen;
     };
     const g = this.seat.glass, dials = new Dials(this.type === 'flanker' ? 'east' : 'west');
-    this.screens = [
+    if (this.type === 'felon') this.screens = [ // Two wide displays, each a picture with smaller ones beside it
+      on('ScreenLeft', 672, 527, this.panes([this.attack, 512, 512], [[this.standby, 342, 256], [this.engines, 342, 256], [this.data, 448, 200]])),
+      on('ScreenRight', 672, 527, this.panes([this.situation, 512, 512], [[this.defence, 512, 512]])),
+      on('ScreenLow', 512, 512, this.stores), on('ScreenData', 448, 200, this.data),
+    ].filter((s) => s !== null);
+    else this.screens = [
       on('ScreenMain', 512, 512, this.situation), on('ScreenLeft', 512, 512, this.attack), this.type === 'raptor' || this.type === 'lightning' ? on('ScreenRight', 512, 512, this.defence) : on('ScreenRight', 512, this.type === 'flanker' ? 416 : 512, this.situation),
       on('ScreenLow', 512, 512, this.stores), on('ScreenUpLeft', 342, 256, this.engines), on('ScreenUpRight', 342, 256, this.standby),
       on('ScreenData', 448, 200, this.data), on('ScreenTop', 1024, 64, this.strip), on('ScreenLift', 1024, 80, this.lift), on('Dials', SHEET.w, SHEET.h, (c, f) => dials.draw(c, f)),
     ].filter((s) => s !== null);
     this.hud = on('HudGlass', 512, Math.round((256 * Math.hypot(g.y1 - g.y0, g.z1 - g.z0)) / g.half), this.headUp);
+  }
+
+  /** One wide picture made of a large square one and a column of small ones. Each is given as its drawing and the size it is laid out for. */
+  private panes(main: Pane, side: Pane[]): Screen['draw'] {
+    return (c, f, w, h) => {
+      c.fillStyle = BACK; c.fillRect(0, 0, w, h); const gap = 8, column = w - h - gap;
+      const put = ([draw, pw, ph]: Pane, x: number, y: number, k: number) => { c.save(); c.translate(x, y); c.scale(k, k); c.beginPath(); c.rect(0, 0, pw, ph); c.clip(); draw(c, f, pw, ph); c.restore(); };
+      put(main, 0, 0, h / main[2]); c.fillStyle = DIM; c.fillRect(h + 2, 0, 3, h);
+      const heights = side.map(([, pw, ph]) => (ph * column) / pw), space = (h - heights.reduce((a, b) => a + b, 0)) / (side.length + 1); let y = space;
+      side.forEach((p, i) => { put(p, h + gap, y, column / p[1]); y += heights[i] + space; });
+    };
   }
 
   show(on: boolean): void { this.root.setEnabled(on); this.shell?.root.setEnabled(on); }
@@ -166,7 +184,7 @@ export class Cockpit {
   /** Between the knees: the jet from above with what is left in each bay. */
   private stores = (c: Pen, f: Flight, w: number, h: number): void => {
     this.clear(c, w, h, ''); const type = f.roster.get(f.me.id)?.type ?? 'raptor', spec = JETS[type], cx = w / 2, own = type === 'lightning', s = own ? 26.5 : 22.5, y = (z: number) => 44 + z * s;
-    const half: [number, number][] = own ? [[0, 0], [0.9, 3.5], [1.45, 4.4], [1.7, 6.8], [5.33, 9.2], [5.33, 10.8], [1.7, 11.6], [1.4, 12.4], [3.33, 13.7], [3.33, 15.2], [1.9, 15.6], [1.4, 14.5], [0.5, 14.4], [0, 14.5]] : [[0, 0], [1, 2.6], [1.1, 4.6], [2.05, 7], [2.2, 8.3], [6.78, 13.4], [6.78, 14.4], [2.6, 14.9], [4.4, 17], [4.4, 17.6], [2.6, 18.9], [1.9, 18], [1.6, 17.6], [0, 17.8]];
+    const half: [number, number][] = own ? [[0, 0], [0.9, 3.5], [1.45, 4.4], [1.7, 6.8], [5.33, 9.2], [5.33, 10.8], [1.7, 11.6], [1.4, 12.4], [3.33, 13.7], [3.33, 15.2], [1.9, 15.6], [1.4, 14.5], [0.5, 14.4], [0, 14.5]] : type === 'felon' ? [[0, 0], [0.7, 2.3], [1, 4.6], [1.05, 5.7], [2.08, 7.4], [2.45, 8.4], [7.05, 13.9], [7.05, 14.5], [2.6, 15.8], [5.1, 18.8], [5.1, 19.4], [2.6, 19.8], [2.1, 18.8], [0.6, 18.4], [0, 20.1]] : [[0, 0], [1, 2.6], [1.1, 4.6], [2.05, 7], [2.2, 8.3], [6.78, 13.4], [6.78, 14.4], [2.6, 14.9], [4.4, 17], [4.4, 17.6], [2.6, 18.9], [1.9, 18], [1.6, 17.6], [0, 17.8]];
     this.path(c, [...half.map(([a, b]): [number, number] => [cx + a * s, y(b)]), ...half.slice().reverse().map(([a, b]): [number, number] => [cx - a * s, y(b)])], '#7f969c', 3);
     const missile = (x: number, z: number, l: number, full: boolean, sel: boolean) => { const col = full ? (sel ? AMBER : GREEN) : '#24423a', X = cx + x * s; this.path(c, [[X, y(z)], [X + 5, y(z + 0.5)], [X + 5, y(z + l)], [X - 5, y(z + l)], [X - 5, y(z + 0.5)]], col, 2.5, full); if (!full) this.path(c, [[X - 6, y(z + l / 2) - 6], [X + 6, y(z + l / 2) + 6]], '#5a2a26', 3); };
     for (let i = 0; i < spec.heatMissiles; i++) missile((i % 2 ? 1 : -1) * (1.55 + (i >> 1) * 0.5), 8, 2.9, i < f.self.ammo[0], f.weapon === 0);

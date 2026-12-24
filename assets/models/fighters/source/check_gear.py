@@ -1,4 +1,4 @@
-"""Fails if any gear part touches a door or the airframe during the Gear clip: python check_gear.py file.blend. Works for the F-16, Su-27 and F-35B"""
+"""Fails if any gear part touches a door or the airframe during the Gear clip: python check_gear.py file.blend. Works for the F-16, Su-27, Su-57 and F-35B"""
 import sys
 import bpy
 import numpy as np
@@ -24,7 +24,7 @@ end = int(max(s.frame_end for o in bpy.data.objects if o.animation_data for t in
 MOVING = {'main leg L': ['Gear_Main_L', 'Wheel_Main_L'], 'other wheel': ['Wheel_Main_R'], 'main brace L': ['Gear_Main_L_BraceUpper', 'Gear_Main_L_BraceLower'],
           'nose leg': ['Gear_Nose', 'Wheel_Nose'], 'nose brace': ['Gear_Nose_BraceUpper', 'Gear_Nose_BraceLower']}
 DOORS = ['GearDoor_Main_L', 'GearDoor_Nose_L', 'GearDoor_Nose_R']
-FIXED = [n for n in ('Hull', 'Wing_L', 'Engine', 'Engine_L', 'LiftFanCase', 'GunPod', 'Cockpit', 'Pilot', 'Missiles', 'Ventral_L') if n in bpy.data.objects]
+FIXED = [n for n in ('Hull', 'Wing_L', 'WeaponDoor_Front_L', 'WeaponDoor_Rear_L', 'Engine', 'Engine_L', 'LiftFanCase', 'GunPod', 'Cockpit', 'Pilot', 'Missiles', 'Ventral_L') if n in bpy.data.objects]
 bad = 0
 for f in range(0, end + 1, 2):
     sc.frame_set(f)
