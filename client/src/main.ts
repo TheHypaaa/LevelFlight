@@ -104,11 +104,11 @@ async function travel(map: MapId, sky: SkyId): Promise<void> {
   if (building) return; if (stage?.map === map && stage.sky === sky) { useMap(map); return; }
   building = true; ui.loading(`Heading for ${MAPS[map].name}${{ day: '', sunset: ' at sunset', night: ' by night', storm: ' in a storm' }[sky]}`); await new Promise((r) => setTimeout(r, 40));
   terrain = terrains.get(map) ?? new Terrain(map); terrains.set(map, terrain); const old = stage as Stage | undefined; old?.dispose();
-  stage = new Stage(canvas, terrain, settings.quality, surfaces, old?.engine, sky); await stage.loadModels(settings.jet as JetId, profile.fit(settings.jet as JetId).paint); await stage.warmUp();
+  stage = new Stage(canvas, terrain, settings.quality, surfaces, old?.engine, sky); await stage.loadModels(settings.jet as JetId, profile.fit(settings.jet as JetId).paint); await stage.warmUp(settings.jet as JetId, () => ui.loading('Preparing the graphics. This takes longer the first time'));
   const st = stage; st.wrecks.onImpact = (kind, at) => { st.effects.boom(kind, at, st.camera.position); if (!st.hushed) sound.boom(dist(at, st.camera.position), kind === 'ground'); };
   st.environment.onStrike = (path) => { st.effects.bolt(path); if (session && !paused) sound.thunder(Math.hypot(path[0].x - st.camera.position.x, path[0].z - st.camera.position.z)); };
   const net = hud?.showNet ?? (query.has('net') || import.meta.env.DEV); hud = new Hud(document.getElementById('hud') as HTMLCanvasElement, stage.environment.mapImage, terrain); hud.showNet = net;
-  menuShot(); await Promise.race([stage.scene.whenReadyAsync(true), new Promise((r) => setTimeout(r, 12000))]); menuShot(); building = false; ui.loading(null);
+  menuShot(); await Promise.race([stage.scene.whenReadyAsync(true), new Promise((r) => setTimeout(r, 3000))]); menuShot(); building = false; ui.loading(null);
 }
 function begin(s: Session): void {
   if (settings.method === 'touch') goFullscreen(); lessons = null; controls.lessons = false; hud.training = false; ui.graduate(false); ui.coach(null); controls.pressed.clear();
