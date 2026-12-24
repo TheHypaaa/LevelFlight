@@ -227,7 +227,7 @@ function teach(t: Tutorial, s: Session, f: Frame, dt: number): void {
 function heard(f: Frame, mine: number): Surroundings {
   const e = stage.camera.position, q = stage.camera.rotationQuaternion!, side = right(q), own = f.me?.vel ?? v3(), at = (pos: Vec3, vel: Vec3): Heard => { const r = sub(pos, e), d = Math.max(1, len(r)); return { d, pan: dot(r, side) / d, closing: -dot(sub(vel, own), r) / d }; };
   const near = (l: Heard[]) => l.reduce<Heard | null>((a, b) => (!a || b.d < a.d ? b : a), null), jets = f.snap.jets.filter((j) => j.alive && j.id !== mine);
-  return { gun: !!f.me?.alive && f.me.firing, guns: near([...jets.filter((j) => j.firing).map((j) => at(j.pos, j.vel)), ...[...stage.ships.firing(), ...stage.bases.firing()].map((p) => at(p, v3()))]), jet: near(jets.filter((j) => j.engine > 0.3).map((j) => at(j.pos, j.vel))), missile: near(f.snap.missiles.map((m) => at(m.pos, scale(m.dir, 700)))) };
+  return { gun: !!f.me?.alive && f.me.firing, guns: near([...jets.filter((j) => j.firing).map((j) => at(j.pos, j.vel)), ...[...stage.ships.firing(), ...stage.bases.firing()].map((p) => at(p, v3()))]), jet: near(jets.filter((j) => j.engine > 0.3 && !j.turret).map((j) => at(j.pos, j.vel))), rotor: near(jets.filter((j) => j.turret).map((j) => at(j.pos, j.vel))), missile: near(f.snap.missiles.map((m) => at(m.pos, scale(m.dir, 700)))) };
 }
 
 let crew: RosterEntry[] | null = null;

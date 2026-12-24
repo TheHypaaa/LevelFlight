@@ -1,14 +1,14 @@
 /** Something heard from the camera: how far, which side from -1 to 1, and how fast it is coming closer in m/s. */
 export interface Heard { d: number; pan: number; closing: number }
 /** `gun` is your own; the rest is the nearest of each kind. */
-export interface Surroundings { gun: boolean; guns: Heard | null; jet: Heard | null; missile: Heard | null }
+export interface Surroundings { gun: boolean; guns: Heard | null; jet: Heard | null; /** A helicopter. */ rotor: Heard | null; missile: Heard | null }
 interface Voice { gain: GainNode; filter: BiquadFilterNode; pan: StereoPannerNode }
 
 /** Every sound is synthesised, so there are no audio files to license or download. */
 export class Sound {
   private ctx: AudioContext | null = null; private master!: GainNode; private noise!: AudioBuffer; private volume = 0.6;
   private engine: { roar: GainNode; roarF: BiquadFilterNode; whine: GainNode; osc: OscillatorNode; burn: GainNode; wind: GainNode } | null = null;
-  private tone: { osc: OscillatorNode; gain: GainNode } | null = null; private voices: { gun: Voice; guns: Voice; jet: Voice; missile: Voice; rain: Voice } | null = null; private wasFiring = false; private lastBeep = 0;
+  private tone: { osc: OscillatorNode; gain: GainNode } | null = null; private voices: { gun: Voice; guns: Voice; jet: Voice; rotor: Voice; missile: Voice; rain: Voice } | null = null; private wasFiring = false; private lastBeep = 0;
 
   /** Browsers only allow sound after a click. */
   start(): void {
@@ -23,12 +23,12 @@ export class Sound {
     const to = c.createOscillator(), tg = c.createGain(); to.type = 'square'; tg.gain.value = 0; const tf = c.createBiquadFilter(); tf.type = 'lowpass'; tf.frequency.value = 2200; to.connect(tf); tf.connect(tg); tg.connect(this.master); to.start(); this.tone = { osc: to, gain: tg };
     const voice = (type: BiquadFilterType, freq: number, q: number): Voice => { const filter = c.createBiquadFilter(), gain = c.createGain(), pan = c.createStereoPanner(); filter.type = type; filter.frequency.value = freq; filter.Q.value = q; gain.gain.value = 0; filter.connect(gain); gain.connect(pan); pan.connect(this.master); return { filter, gain, pan }; };
     const hiss = (into: AudioNode) => { const s = c.createBufferSource(); s.buffer = this.noise; s.loop = true; s.connect(into); s.start(0, Math.random()); };
-    // A rotary cannon is a buzz: noise chopped 62 times a second over a low growl of the same pitch.
-    const cannon = (freq: number): Voice => {
-      const v = voice('lowpass', freq, 0.8), chop = c.createGain(), depth = c.createGain(), o = c.createOscillator(), growl = c.createGain(); chop.gain.value = 0.55; depth.gain.value = 0.55; growl.gain.value = 0.32; o.type = 'sawtooth'; o.frequency.value = 62;
+    // A rotary cannon is a buzz: noise chopped 62 times a second over a low growl of the same pitch. Rotor blades are the same, only slower.
+    const chopped = (freq: number, rate: number, hum: number): Voice => {
+      const v = voice('lowpass', freq, 0.8), chop = c.createGain(), depth = c.createGain(), o = c.createOscillator(), growl = c.createGain(); chop.gain.value = 0.55; depth.gain.value = 0.55; growl.gain.value = hum; o.type = 'sawtooth'; o.frequency.value = rate;
       o.connect(depth); depth.connect(chop.gain); hiss(chop); chop.connect(v.filter); o.connect(growl); growl.connect(v.filter); o.start(); return v;
     };
-    const jet = voice('lowpass', 600, 0.5), missile = voice('bandpass', 2200, 0.7); hiss(jet.filter); hiss(missile.filter); const rain = voice('highpass', 2600, 0.4); hiss(rain.filter); this.voices = { gun: cannon(2600), guns: cannon(1300), jet, missile, rain };
+    const jet = voice('lowpass', 600, 0.5), missile = voice('bandpass', 2200, 0.7); hiss(jet.filter); hiss(missile.filter); const rain = voice('highpass', 2600, 0.4); hiss(rain.filter); this.voices = { gun: chopped(2600, 62, 0.32), guns: chopped(1300, 62, 0.32), rotor: chopped(520, 19, 0.6), jet, missile, rain };
     addEventListener('pointerdown', () => this.wake());
   }
   /** Phones silence the game for calls and other apps, and only start it again when asked. */
@@ -51,7 +51,7 @@ export class Sound {
     const c = this.ctx, v = this.voices; if (!c || !v) return; const t = c.currentTime, set = (p: AudioParam, x: number, k = 0.06) => p.setTargetAtTime(x, t, k), firing = !!s?.gun;
     set(v.gun.gain.gain, firing ? 0.85 : 0, firing ? 0.006 : 0.02); if (this.wasFiring && !firing) this.burst(0.35, 900, 0.45, { to: 120 }); this.wasFiring = firing;
     const place = (x: Voice, h: Heard | null | undefined, loud: number, freq: number) => { set(x.gain.gain, h ? loud * this.near(h.d) : 0, h ? 0.05 : 0.12); if (!h) return; set(x.pan.pan, Math.max(-0.85, Math.min(0.85, h.pan))); set(x.filter.frequency, freq * Math.max(0.5, Math.min(1.9, 340 / Math.max(120, 340 - h.closing * 0.55)))); };
-    place(v.guns, s?.guns, 0.7, 1300); place(v.jet, s?.jet, 0.95, 620); place(v.missile, s?.missile, 1.1, 2200);
+    place(v.guns, s?.guns, 0.7, 1300); place(v.jet, s?.jet, 0.95, 620); place(v.rotor, s?.rotor, 1.25, 520); place(v.missile, s?.missile, 1.1, 2200);
   }
   private burst(dur: number, freq: number, gain: number, opts: { to?: number; type?: BiquadFilterType; q?: number; attack?: number } = {}): void {
     const c = this.ctx; if (!c || gain < 0.004) return; const t = c.currentTime, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(); s.buffer = this.noise; s.loop = true; f.type = opts.type ?? 'lowpass'; f.Q.value = opts.q ?? 0.7;

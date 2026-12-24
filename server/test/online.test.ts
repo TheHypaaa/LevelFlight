@@ -1,6 +1,6 @@
 import { Client, type Room } from '@colyseus/sdk';
 import { afterAll, beforeAll, expect, it } from 'vitest';
-import { type GameEvent, MSG, type MatchCard, ONLINE, ROOM, type RosterEntry, type ServerCard, type SelfState, type Snapshot, cleanSetup, decodeSnapshot, encodeInputs, neutralPlayerInput, readCode } from '@levelflight/shared';
+import { type GameEvent, MSG, type MatchCard, ONLINE, ROOM, type RosterEntry, type ServerCard, type SelfState, type Snapshot, cleanSetup, decodeSnapshot, encodeInputs, isCrewed, neutralPlayerInput, readCode } from '@levelflight/shared';
 import { buildId } from '../src/build.ts';
 import { MatchRoom } from '../src/room.ts';
 import { startServer } from '../src/server.ts';
@@ -43,10 +43,10 @@ it('says how it is doing, also to another site', async () => {
 it('brings two friends into the same match, on one team, seeing each other', async () => {
   const a = await Tester.host('Mia', { sides: 'together', mode: 'carriers', map: 'reef', sky: 'night', difficulty: 'elite' }), code = a.room.roomId; expect(readCode(code)).toBe(code);
   const b = await Tester.join(code, 'Noah'); await ready(a, b);
-  expect(b.map).toBe('reef'); expect(a.me!.team).toBe(b.me!.team); expect(b.snap!.ships).toBeDefined(); await until('the roster to agree', () => a.roster.filter((r) => !r.bot).length === 2); expect(a.roster.length).toBe(10);
+  expect(b.map).toBe('reef'); expect(a.me!.team).toBe(b.me!.team); expect(b.snap!.ships).toBeDefined(); await until('the roster to agree', () => a.roster.filter((r) => !r.bot).length === 2); expect(a.roster.filter((r) => isCrewed(r.type)).length).toBe(10);
   expect((await card(code)).body).toEqual({ code, mode: 'carriers', map: 'reef', sky: 'night', difficulty: 'elite', course: 'grand', sides: 'together', pilots: ['Mia', 'Noah'], seats: 3 });
   const at = (t: Tester) => t.snap!.jets.find((j) => j.id === b.id)!.pos; await until('both to see the same jet in the same place', () => Math.hypot(at(a).x - at(b).x, at(a).z - at(b).z) < 5);
-  await a.room.leave(); await until('the match to go on without the host', () => b.roster.filter((r) => !r.bot).length === 1 && b.roster.length === 10); await b.room.leave();
+  await a.room.leave(); await until('the match to go on without the host', () => b.roster.filter((r) => !r.bot).length === 1 && b.roster.filter((r) => isCrewed(r.type)).length === 10); await b.room.leave();
   expect((await card(code)).body.pilots).toEqual([]); // Still open for whoever has the link
 });
 it('spreads friends over both teams, and keeps invited matches out of public ones', async () => {

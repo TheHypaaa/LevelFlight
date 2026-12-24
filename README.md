@@ -61,6 +61,12 @@ Once the winner is home, the others have 35 seconds to finish. Your best lap on 
 
 A stealth jet that radar cannot find is missing from your map, your markers and your missile locks until it comes close. Firing, lowering the wheels or hanging weapons outside gives it away. Cloud and darkness hide any jet from eyes and heat seekers, but never from radar. Each pilot sees only what their own jet finds. A line on the screen says whether enemies see you.
 
+### Helicopters
+
+Attack helicopters fly in three modes beside the jets: the AH-64 Apache for Blue and the Ka-52 Alligator for Red. The computer flies them, and they take nobody's seat.
+
+They stay low, follow valleys and hide behind hills, rise to look over the top, fire and duck away again. Their gun sits in a turret and aims on its own. In a dogfight each team has one that prowls the middle of the map. In ground attack two per team go for the enemy's bases, starting with whatever shoots at jets. In a carrier battle one guards the carrier and the other hunts destroyers. Shooting one down counts like any kill, and the next one comes after 25 seconds. Watch out below 1.2 km, where their guns reach, and for the two heat seekers each one carries.
+
 ### Bots
 
 Pick how good the enemy is in the menu. Bots on your own team always fly at Normal, and online the person who opens the match decides.
@@ -213,6 +219,7 @@ The browser sends only stick and trigger input. It flies its own jet ahead with 
 - To give a panel the Liquid Glass look, add the class `glass` to its element. `client/src/view/glass.ts` draws the material as the last step of the 3D picture. Keep panel backgrounds see-through and don't put glass on glass.
 - Runways, decks, catapults, wires and glide paths are in `shared/src/deck.ts`. The rolling, launch and arrest physics are in `shared/src/flight.ts`. Hovering is in `shared/src/vtol.ts`, and any jet with `hovers` set can do it.
 - Bomber routes, speed, bombs and points are in `shared/src/escort.ts`. The bomber's health and flares are in `shared/src/jets.ts` with the other jets.
+- Helicopters are in `shared/src/helicopters.ts`: how they lean and climb, how the turret aims, how many each mode has and what their crews do. Health, weapon counts and the wait for the next one are in `jets.ts`. `client/src/view/rotors.ts` turns the rotors and the gun. Set `noHelicopters` in the match rules, or pass `--no-helicopters` to `npm run balance`, to leave them out. Their models and how to rebuild them are in `assets/models/helicopters`.
 - Maps are in `shared/src/terrain.ts` (land and air bases) and `shared/src/map.ts` (names and carriers), with bomber routes in `escort.ts`. `useMap` picks the one that lists such as `CARRIERS` and `STRUCTURES` describe, so read those when you need them and don't keep a copy.
 - Skies and clouds are in `shared/src/weather.ts`: how many clouds, how high, and what they hide. The browser draws exactly those clouds. How each sky looks is `LOOKS` in `client/src/view/palette.ts`, and every shader reads the light from there.
 - Ship health, hit boxes and the length of a carrier battle are in `shared/src/ships.ts`. What a weapon does to a ship is `shipDamage` in `shared/src/combat.ts`.
@@ -228,4 +235,4 @@ The browser sends only stick and trigger input. It flies its own jet ahead with 
 
 ## Credits
 
-The F-15, F-16, Su-27, Su-57, F-22, F-35B, B-21, aircraft carrier and destroyer models are original work made for this project. Ground, rock, runway and building textures are photo scans from [Poly Haven](https://polyhaven.com), CC0. Sounds, the shape of the land, trees, sky and water are generated in code. Fonts: Inter, B612 Mono and Big Shoulders Stencil, all under the SIL Open Font License.
+The F-15, F-16, Su-27, Su-57, F-22, F-35B, B-21, AH-64, Ka-52, aircraft carrier and destroyer models are original work made for this project. Ground, rock, runway and building textures are photo scans from [Poly Haven](https://polyhaven.com), CC0. Sounds, the shape of the land, trees, sky and water are generated in code. Fonts: Inter, B612 Mono and Big Shoulders Stencil, all under the SIL Open Font License.

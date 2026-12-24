@@ -66,7 +66,7 @@ export const HELI_GUN = {
 /** What sets the two apart: how quickly they turn, how far the gun swings, and where the gun sits. Positions are in metres from the centre and match the models. */
 export const HELI_KIT: Record<HeliId, { turn: number; yaw: number; up: number; down: number; mount: Vec3; pivot: Vec3; barrel: number; /** Damage of a round, compared with a jet's. */ punch: number }> = {
   apache: { turn: 1.05, yaw: 1.9, up: 0.25, down: 1, mount: v3(0, -0.92, 3.4), pivot: v3(0, -0.33, 0.02), barrel: 1.63, punch: 1 },
-  alligator: { turn: 1.5, yaw: 0.6, up: 0.35, down: 0.65, mount: v3(1.02, -0.42, 1), pivot: v3(0.04, -0.08, 0.2), barrel: 2.45, punch: 1.7 },
+  alligator: { turn: 1.8, yaw: 1.1, up: 0.35, down: 0.65, mount: v3(1.02, -0.42, 1), pivot: v3(0.04, -0.08, 0.2), barrel: 2.45, punch: 1.7 },
 };
 const kit = (t: JetId) => HELI_KIT[t as HeliId];
 export const gunPunch = (t: JetId): number => kit(t).punch;
@@ -209,7 +209,7 @@ export function stepHelicopter(w: World, j: Jet, r: Rotor, random: () => number)
   fly(s, want, clamp((height - pos.y) * 0.8, -HELI.sink, HELI.climb), face, k.turn);
 
   // Trigger.
-  aimGun(w, j, r, t && flying ? add(leadPoint(muzzle(j.type, s, r.turret), s.vel, t.pos, t.vel, GUN.speed), prey ? scale(r.aimError, clamp(d / 700, 0.4, 1.6)) : v3()) : null);
+  aimGun(w, j, r, t && flying && d < HELI_GUN.range * 1.7 ? add(leadPoint(muzzle(j.type, s, r.turret), s.vel, t.pos, t.vel, GUN.speed), prey ? scale(r.aimError, clamp(d / 700, 0.4, 1.6)) : v3()) : null);
   if (flying && t && sees) {
     const spec = MISSILES[best], off = angleBetween(forward(s.rot), rel);
     if (spec.class === 'rocket') { if (d < 1500 && off < 0.2 && j.ammo[ROCKETS] > 0 && r.wait <= 0) { inp.missile = true; r.wait = 3.5 + random() * 2; } }
