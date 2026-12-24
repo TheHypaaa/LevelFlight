@@ -1,9 +1,11 @@
 /** Who the computer pilots are: how good each difficulty makes them, the named aces, and who flies as whose wingman. */
 import type { BotMind } from './bots.ts';
 import type { JetId } from './jets.ts';
-import { defaultLoadout, preset } from './loadouts.ts';
+import { ANTISHIP } from './combat.ts';
+import { type Loadout, defaultLoadout, preset } from './loadouts.ts';
 import type { Team } from './map.ts';
 import { MODE } from './flight.ts';
+import { SHIP_ID } from './ships.ts';
 import { type Jet, NO_TARGET, type World } from './world.ts';
 
 export type Difficulty = 'easy' | 'normal' | 'hard' | 'elite';
@@ -58,22 +60,40 @@ export function levelOf(w: World, t: Team): DifficultySpec {
   const beside = people(w, t).length > 0, against = people(w, t === 0 ? 1 : 0).length > 0;
   return DIFFICULTY[beside && !against ? 'normal' : w.rules.difficulty ?? 'normal'];
 }
+/** Modes won by wrecking things, where part of the team has to attack them. */
+const siege = (w: World): boolean => w.mode === 'carriers' || w.mode === 'ground';
+/** Whether a bot attacks ships or ground targets. Three do in modes that ask for it, and the others hunt jets. Aces are always hunters, and a wingman does as its leader. */
+export function isStriker(w: World, j: Jet): boolean {
+  const m = j.bot; if (!siege(w) || !m || m.ace) return false;
+  if (m.lead !== NO_TARGET) { const l = leadOf(w, m); return l ? l.input.target >= SHIP_ID && l.input.target < NO_TARGET : canStrike(j); }
+  return w.team(j.team).filter((o) => o.bot && !o.bot.ace && o.bot.lead === NO_TARGET).indexOf(j) < 3;
+}
+/** Whether a jet carries anything made for ships or ground targets. */
+const canStrike = (j: Jet): boolean => j.caps.some((n, i) => i >= ANTISHIP && n > 0);
+/** What a bot carries: the mode's own weapons for those who attack, air combat for the rest. */
+function botLoadout(w: World, j: Jet, type: JetId): Loadout {
+  const l = j.bot!.lead !== NO_TARGET ? w.jets.get(j.bot!.lead) : undefined;
+  return (l ? siege(w) && canStrike(l) : isStriker(w, j)) ? defaultLoadout(type, w.mode) : preset(type, 'air');
+}
+
 /** Aces fly only against people, or for both sides when nobody is watching. */
 function acesFor(w: World, t: Team): number {
   if (people(w, t).length > 0) return 0;
-  return w.rules.aces ?? levelOf(w, t).aces;
+  return w.rules.aces ?? Math.min(levelOf(w, t).aces, siege(w) ? 2 : 3);
 }
 
-/** Decides, as a bot gets a new jet, whether it is an ace this time and how good it is. */
+/** Decides, as a bot gets a new jet, whether it is an ace this time, how good it is and what it carries. */
 export function castBot(w: World, j: Jet, random: () => number): void {
   if (!isPilot(w, j)) return;
   const m = j.bot!, level = levelOf(w, j.team), others = [...w.jets.values()].filter((o) => o !== j && o.bot?.ace);
   const wanted = acesFor(w, j.team), have = others.filter((o) => o.team === j.team).length;
-  if (m.ace && have >= wanted) { j.name = m.name; j.next = { type: m.jet, loadout: defaultLoadout(m.jet, w.mode) }; m.ace = null; m.style = 'steady'; w.rosterDirty = true; }
-  else if (!m.ace && have < wanted) {
+  let type = j.next?.type ?? j.type;
+  if (m.ace && (m.assigned || have >= wanted)) { j.name = m.name; type = m.jet; m.ace = null; m.style = 'steady'; w.rosterDirty = true; }
+  else if (!m.ace && !m.assigned && have < wanted) {
     const free = ACE_IDS.filter((a) => !others.some((o) => o.bot!.ace === a && o.team === j.team)), pick = free[Math.floor(random() * free.length)];
-    if (pick) { m.name = j.name; m.jet = j.type; m.ace = pick; m.style = ACES[pick].style; j.name = ACES[pick].name; j.next = { type: ACES[pick].jet, loadout: preset(ACES[pick].jet, 'air') }; w.rosterDirty = true; }
+    if (pick) { m.name = j.name; m.jet = type; m.ace = pick; m.style = ACES[pick].style; j.name = ACES[pick].name; type = ACES[pick].jet; w.rosterDirty = true; }
   }
+  if (!m.assigned) { const loadout = botLoadout(w, j, type); if (type !== j.type || loadout.join() !== j.loadout.join()) j.next = { type, loadout }; }
   m.skill = w.rules.skill ?? (m.ace ? level.aceSkill : level.skill[0] + (level.skill[1] - level.skill[0]) * m.talent);
   if (m.lead !== NO_TARGET && w.rules.skill === undefined) m.skill = Math.max(m.skill, WINGMAN_SKILL);
 }

@@ -1,12 +1,12 @@
 /** Computer pilots. They fly with the same inputs and limits as a person. */
-import { GUN, MISSILES } from './combat.ts';
+import { AGM, ANTISHIP, BOMB, GUN, HEAT, MISSILES, type MissileType, RADAR } from './combat.ts';
 import { bomberPath } from './escort.ts';
 import { flyAttack, guardPost, pickSite } from './groundbots.ts';
 import { GROUND_ID } from './groundwar.ts';
 import { DT, MODE, climbingAway, leadPoint, steerToward, takeoffInput } from './flight.ts';
 import { type JetId } from './jets.ts';
 import { DEG, type Vec3, add, angleBetween, clamp, dist, forward, len, norm, scale, sub, v3 } from './math.ts';
-import { type AceId, type Style, leadOf } from './pilots.ts';
+import { type AceId, type Style, isStriker, leadOf } from './pilots.ts';
 import { SHIP_ID } from './ships.ts';
 import { alertRange, fly, shotPause, shotRange, takeStock, weigh } from './tactics.ts';
 import { HALF } from './terrain.ts';
@@ -20,6 +20,8 @@ export interface BotMind {
   style: Style;
   /** Set while flying as an ace. `name` and `jet` are what the bot goes back to afterwards. */
   ace: AceId | null; name: string; jet: JetId;
+  /** Its jet and loadout were chosen with `setJet`, so it keeps them and is never an ace. */
+  assigned: boolean;
   /** Id of the person this bot flies as wingman for, or NO_TARGET. */
   lead: number;
   /** Id of the enemy seen close behind, or NO_TARGET. */
@@ -43,7 +45,7 @@ export interface BotMind {
   diving: boolean;
 }
 export const newBotMind = (random: () => number): BotMind => ({
-  skill: 0.5, talent: random(), style: 'steady', ace: null, name: '', jet: 'falcon', lead: NO_TARGET, tail: NO_TARGET, homing: false, breaking: 0, told: NO_TARGET, target: NO_TARGET, rethink: random(), fireWait: 2 + random() * 3, flareWait: -1, dodgeSide: 1,
+  skill: 0.5, talent: random(), style: 'steady', ace: null, name: '', jet: 'falcon', assigned: false, lead: NO_TARGET, tail: NO_TARGET, homing: false, breaking: 0, told: NO_TARGET, target: NO_TARGET, rethink: random(), fireWait: 2 + random() * 3, flareWait: -1, dodgeSide: 1,
   wander: v3((random() - 0.5) * 6000, 900 + random() * 900, (random() - 0.5) * 6000), aimError: v3(), departing: false, leaving: false, diving: false, drone: 0,
 });
 
@@ -72,10 +74,10 @@ export function botThink(w: World, j: Jet, random: () => number): void {
     const run = w.escort, bomber = run ? w.jets.get(run.bomber) : undefined, guarding = !leadOf(w, m) && !!bomber?.alive && run?.state === 'flying' && run.team === j.team;
     // In carrier battle three go for the enemy's ships and the others stay near their own carrier.
     // In ground attack it is the same with bases. Aces hunt jets, and wingmen do as their leader does.
-    const ground = w.mode === 'ground', battle = w.mode === 'carriers' || ground, lead = leadOf(w, m), raider = battle && !m.ace && (lead ? lead.input.target >= SHIP_ID : w.team(j.team).filter((o) => o.bot && !o.bot.ace && !leadOf(w, o.bot)).indexOf(j) < 3), home = w.carrier(j.team), homeAt = ground ? guardPost(w, j) : v3(home.x, 700, home.z);
+    const ground = w.mode === 'ground', battle = w.mode === 'carriers' || ground, lead = leadOf(w, m), raider = isStriker(w, j), home = w.carrier(j.team), homeAt = ground ? guardPost(w, j) : v3(home.x, 700, home.z);
     if (!m.drone) for (const t of w.jets.values()) {
       if (t === bomber && run?.state !== 'flying') continue;
-      if (!t.alive || t.team === j.team || t.flight.mode !== MODE.air) continue;
+      if (!t.alive || t.team === j.team || t.flight.mode !== MODE.air || !w.seen(j, t)) continue;
       const rel = sub(t.flight.pos, pos), d = len(rel);
       const crowd = [...w.jets.values()].filter((o) => o !== j && o.team === j.team && o.bot?.target === t.id).length;
       let cost = d * (1 + angleBetween(f, rel) * 0.45) + crowd * 1500;
@@ -118,7 +120,8 @@ export function botThink(w: World, j: Jet, random: () => number): void {
     // Do not overshoot a slower target.
     if (d < 500 && speed > len(t.flight.vel) + 25 && off < 0.6) { throttle = 0.2; burner = false; inp.brake = true; }
     if (d < 1000 && off < 0.035 + 7 / d) inp.gun = random() < 0.35 + m.skill || inp.gun;
-    inp.weapon = d > 2300 && j.ammo[1] > 0 ? 1 : j.ammo[0] > 0 ? 0 : 1;
+    // Changing weapon starts the lock again, so the switch between the two comes later the second time.
+    inp.weapon = d > (inp.weapon === RADAR ? 1900 : 2500) && j.ammo[RADAR] > 0 ? RADAR : j.ammo[HEAT] > 0 ? HEAT : RADAR;
     if (j.lock >= 1 && j.lockTarget === t.id && m.fireWait <= 0 && d > 350 && d < shotRange(j)) {
       inp.missile = true; m.fireWait = shotPause(m, random);
     }
@@ -128,15 +131,17 @@ export function botThink(w: World, j: Jet, random: () => number): void {
   if (ship?.ship) {
     // Come in level, let the missiles go, use the gun on the way past, then get well clear, back over the map, before the next run.
     const at = ship.ship, d = dist(ship.pos, pos), off = angleBetween(forward(s.rot), sub(ship.pos, pos));
-    if (d < 750) m.leaving = true; else if (d > 4300 || (d > 2600 && j.ammo[1] > 0 && off < 0.9)) m.leaving = false;
+    if (d < 750) m.leaving = true; else if (d > 4300 || (d > 2600 && j.ammo[RADAR] > 0 && off < 0.9)) m.leaving = false;
+    // Anti-ship missiles go from outside the reach of the ships' guns, bombs from high up, everything else on the way in.
+    const high = pos.y - ship.pos.y, best = ([ANTISHIP, BOMB, AGM, RADAR] as MissileType[]).find((k) => j.ammo[k] > 0 && (k !== BOMB || high > 500)) ?? HEAT;
     if (m.leaving) {
       const side = m.dodgeSide * 0.5, out = norm(v3((pos.x - at.x) * 0.4 - Math.sign(at.x) * 900, 0, pos.z - at.z)), f = forward(s.rot), way = d < 1100 ? v3(f.x, 0, f.z) : out;
       goal = norm(v3(way.x + way.z * side, clamp((450 - pos.y) / 900, -0.3, 0.4), way.z - way.x * side)); burner = true; throttle = 1;
     } else {
-      goal = norm(d < 1500 ? sub(ship.pos, pos) : sub(v3(ship.pos.x, 230 + m.skill * 260 + (j.id % 3) * 90, ship.pos.z), pos)); burner = speed < 260;
+      goal = norm(d < 1500 ? sub(ship.pos, pos) : sub(v3(ship.pos.x, (j.ammo[BOMB] > 0 ? 1100 : 230) + m.skill * 260 + (j.id % 3) * 90, ship.pos.z), pos)); burner = speed < 260;
       if (d < 1200 && off < 0.05) inp.gun = true;
-      inp.weapon = j.ammo[1] > 0 ? 1 : 0;
-      if (j.lock >= 1 && j.lockTarget === m.target && m.fireWait <= 0 && d < MISSILES[inp.weapon].lockRange * 0.8) { inp.missile = true; m.fireWait = 1 + (1 - m.skill) * 3.2 + random(); }
+      inp.weapon = best;
+      if (j.lock >= 1 && j.lockTarget === m.target && m.fireWait <= 0 && d < MISSILES[inp.weapon].lockRange * 0.8) { inp.missile = true; m.fireWait = 1 + (1 - m.skill) * 3.2 + random(); if (best === ANTISHIP && j.ammo[best] === 1) { m.leaving = true; m.dodgeSide = -m.dodgeSide; } }
     }
   }
 

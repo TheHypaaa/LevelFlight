@@ -1,12 +1,12 @@
 /** How computer pilots fight: whom they pick, how each style attacks, how wingmen cover their leader and when to break off. */
 import type { BotMind } from './bots.ts';
-import { MISSILES } from './combat.ts';
+import { HEAT, MISSILES, RADAR } from './combat.ts';
 import { DT } from './flight.ts';
 import { JETS } from './jets.ts';
 import { AIRFIELDS } from './terrain.ts';
 import { SERVICE_CEILING } from './map.ts';
 import { type Vec3, add, angleBetween, clamp, dist, dot, forward, len, norm, right, scale, sub, v3 } from './math.ts';
-import { leadOf, levelOf } from './pilots.ts';
+import { type Style, leadOf, levelOf } from './pilots.ts';
 import { SHIP_ID } from './ships.ts';
 import { type Jet, NO_TARGET, type World } from './world.ts';
 
@@ -17,6 +17,9 @@ export interface Plan { goal: Vec3; throttle: number; burner: boolean; aggressio
 const LEASH = 3800;
 /** Share of health at which a careful pilot goes home, and at which it comes back. */
 const HURT = 0.35, MENDED = 0.8;
+
+/** The pilot's own style, or what suits a jet full of radar missiles. */
+const styleOf = (j: Jet): Style => (j.bot!.style === 'steady' && j.caps[RADAR] >= 5 && j.bot!.skill > 0.35 ? 'sniper' : j.bot!.style);
 
 /** Angle between where a jet points and somewhere else, in radians. */
 const off = (j: Jet, at: Vec3): number => angleBetween(forward(j.flight.rot), sub(at, j.flight.pos));
@@ -38,10 +41,11 @@ export function weigh(w: World, j: Jet, t: Jet, cost: number): number {
     cost = cost * 0.5 + near * 0.7 - (hunting ? 1800 + (onTail(t, lead, 2200) ? 1500 : 0) : 0);
     if (lead.input.target === t.id && !hunting) cost += JETS[t.type].bomber ? -1500 : 1100;
   }
-  if (m.style === 'sniper') cost += d < 1800 ? 1200 : 0;
-  else if (m.style === 'stalker') cost += off(t, j.flight.pos) < 1.2 ? 1300 : 0; // Prefers somebody looking the other way
-  else if (m.style === 'diver') cost += clamp(t.flight.pos.y - j.flight.pos.y, 0, 1200) * 0.8;
-  else if (m.style === 'brawler') cost += d * 0.3;
+  const style = styleOf(j);
+  if (style === 'sniper') cost += d < 1800 ? 1200 : 0;
+  else if (style === 'stalker') cost += off(t, j.flight.pos) < 1.2 ? 1300 : 0; // Prefers somebody looking the other way
+  else if (style === 'diver') cost += clamp(t.flight.pos.y - j.flight.pos.y, 0, 1200) * 0.8;
+  else if (style === 'brawler') cost += d * 0.3;
   return cost;
 }
 
@@ -82,26 +86,27 @@ function formUp(j: Jet, lead: Jet, p: Plan): void {
 /** Flies the pilot's own kind of attack on a jet. `p` starts as a plain pursuit. */
 function attack(w: World, j: Jet, m: BotMind, t: Jet, p: Plan): void {
   const s = j.flight, pos = s.pos, rel = sub(t.flight.pos, pos), d = len(rel), speed = len(s.vel), inp = j.input, aim = off(j, t.flight.pos), f = forward(s.rot);
+  const style = styleOf(j);
   // Turning hard: fly at the speed that turns tightest.
   if (m.skill > 0.45 && d < 2200 && aim > 0.5) {
     const best = corner(j); if (speed > best + 45) { p.burner = false; p.throttle = 0.35; if (speed > best + 90) inp.brake = true; } else if (speed < best) { p.burner = true; p.throttle = 1; }
   }
-  if (m.style === 'sniper') {
+  if (style === 'sniper') {
     // Shoots from as far as the lock allows, turns away to stay there, and fights close only when it has the shot already.
-    if (j.ammo[1] > 0) inp.weapon = 1;
+    if (j.ammo[RADAR] > 0) inp.weapon = RADAR;
     if (m.breaking <= 0 && d < 2100 && aim > 0.5) m.breaking = 9;
     if (m.breaking > 0) { m.breaking -= DT; if (d > 3900) m.breaking = 0; flee(p, pos, rel, 0.12); }
-  } else if (m.style === 'brawler') {
-    if (d < 2300 && j.ammo[0] > 0) inp.weapon = 0;
+  } else if (style === 'brawler') {
+    if (d < 2300 && j.ammo[HEAT] > 0) inp.weapon = HEAT;
     if (d < 1100 && aim < 0.09) inp.gun = true;
     if (d > 1300) { p.burner = true; p.throttle = 1; } p.aggression = 1.25;
-  } else if (m.style === 'diver') {
+  } else if (style === 'diver') {
     // Climbs above the target, comes down fast, and keeps going.
     if (m.breaking > 0) { m.breaking -= DT; const flat = norm(v3(f.x, 0, f.z)); if (d > 2600) m.breaking = 0; p.goal = norm(v3(flat.x, m.breaking < 2.5 && pos.y < 2700 ? 0.35 : -0.04, flat.z)); p.burner = true; p.throttle = 1; }
     else if (d < 1300 && aim > 1.5) m.breaking = 5;
     else if (d > 2800 && pos.y < Math.min(2700, t.flight.pos.y + 600)) { p.goal = norm(v3(rel.x / d, 0.35, rel.z / d)); p.burner = true; p.throttle = 1; }
     else { p.burner = true; p.throttle = 1; inp.brake = false; }
-  } else if (m.style === 'stalker') {
+  } else if (style === 'stalker') {
     // Goes around behind, close to the ground, until near enough to strike.
     if (m.breaking > 0) { m.breaking -= DT; flee(p, pos, rel, 0); p.goal.y = clamp((w.terrain.surface(pos.x, pos.z) + 260 - pos.y) / 700, -0.35, 0.3); }
     else if (d < 1500 && aim > 2.2 && onTail(t, j)) m.breaking = 5;
@@ -141,6 +146,6 @@ export function fly(w: World, j: Jet, p: Plan): void {
 /** Seconds until the next missile shot. */
 export const shotPause = (m: BotMind, random: () => number): number => (6.6 - m.skill * 4.2 + random() * 4) * (m.style === 'sniper' ? 0.65 : 1);
 /** How far out a pilot fires, as a share of the lock range. */
-export const shotRange = (j: Jet): number => MISSILES[j.input.weapon].lockRange * (j.bot!.style === 'sniper' ? 0.97 : 0.85);
+export const shotRange = (j: Jet): number => MISSILES[j.input.weapon].lockRange * (styleOf(j) === 'sniper' ? 0.97 : 0.85);
 /** How far away a missile gets noticed, in metres. */
 export const alertRange = (m: BotMind): number => 1700 + m.skill * 1600;
