@@ -5,7 +5,7 @@ import '@fontsource/big-shoulders-stencil/700.css';
 import '@fontsource/big-shoulders-stencil/800.css';
 import './style.css';
 import {
-  AWARDS, type Award, Tally, allowedLoadout, CARRIERS, CATAPULTS, GAME_MODES, MAPS, MAP_IDS, type GameMode, type MapId, SKIES, SKY_IDS, type SkyId, SHIP_ID, SHIPS, onShip, useMap, GEAR_HEIGHT, MODE, type Mishap, MISSILES, cleanLoadout, preset, type GameEvent, JETS, JET_IDS, type JetId, NO_TARGET, type RosterEntry, TEAM_NAMES, type Team, Terrain, type Vec3, add, addScaled, dist, dot, footing, len, lerp3, lookRotation, norm, qAxis, qMul, right, scale, sub, v3,
+  AWARDS, type Award, Tally, allowedLoadout, CARRIERS, CATAPULTS, ACES, DIFFICULTIES, GAME_MODES, MAPS, MAP_IDS, type GameMode, type MapId, SKIES, SKY_IDS, type SkyId, SHIP_ID, SHIPS, onShip, useMap, GEAR_HEIGHT, MODE, type Mishap, MISSILES, cleanLoadout, preset, type GameEvent, JETS, JET_IDS, type JetId, NO_TARGET, type RosterEntry, TEAM_NAMES, type Team, Terrain, type Vec3, add, addScaled, dist, dot, footing, len, lerp3, lookRotation, norm, qAxis, qMul, right, scale, sub, v3,
 } from '@levelflight/shared';
 import { Contacts } from './contacts.ts';
 import { Controls, type Settings } from './controls.ts';
@@ -28,7 +28,7 @@ const saved = (() => { try { return JSON.parse(localStorage.getItem('levelflight
 /** What the pilot hung on the chosen jet for a mode: the one being flown, or the one picked in the menu. */
 const loadout = (mode: GameMode = session?.mode ?? settings.mode) => allowedLoadout(profile.data, settings.jet as JetId, mode, cleanLoadout(settings.jet as JetId, settings.loadouts[`${settings.jet}:${mode}`], mode));
 const query = new URLSearchParams(location.search);
-const settings: Settings = { sensitivity: 1, invert: false, volume: 0.6, quality: 'medium', name: '', server: '', method: matchMedia('(pointer: coarse)').matches ? 'touch' : 'mouse', autoLevel: true, aimHelp: true, trained: false, takeoff: 'manual', loadouts: {}, ...saved, sides: saved.sides === 'against' ? 'against' : 'together', mode: GAME_MODES.includes(saved.mode!) ? saved.mode! : 'dogfight', map: MAP_IDS.includes(saved.map!) ? saved.map! : 'isles', sky: SKY_IDS.includes(saved.sky!) ? saved.sky! : 'day', jet: JET_IDS.includes(saved.jet as JetId) ? saved.jet! : 'raptor' };
+const settings: Settings = { sensitivity: 1, invert: false, volume: 0.6, quality: 'medium', name: '', server: '', method: matchMedia('(pointer: coarse)').matches ? 'touch' : 'mouse', autoLevel: true, aimHelp: true, trained: false, takeoff: 'manual', loadouts: {}, ...saved, sides: saved.sides === 'against' ? 'against' : 'together', difficulty: DIFFICULTIES.includes(saved.difficulty!) ? saved.difficulty! : 'normal', mode: GAME_MODES.includes(saved.mode!) ? saved.mode! : 'dogfight', map: MAP_IDS.includes(saved.map!) ? saved.map! : 'isles', sky: SKY_IDS.includes(saved.sky!) ? saved.sky! : 'day', jet: JET_IDS.includes(saved.jet as JetId) ? saved.jet! : 'raptor' };
 if (['low', 'medium', 'high'].includes(query.get('quality') ?? '')) settings.quality = query.get('quality') as Settings['quality'];
 const save = () => { try { localStorage.setItem('levelflight', JSON.stringify(settings)); } catch { /* private browsing */ } };
 
@@ -37,13 +37,15 @@ const canvas = document.getElementById('view') as HTMLCanvasElement;
 const sound = new Sound(); sound.setVolume(settings.volume);
 const controls = new Controls(canvas, settings), touchPad = new TouchPad(controls), calm = matchMedia('(prefers-reduced-motion: reduce)'); let lessons: Tutorial | null = null;
 const contacts = new Contacts();
+/** Aces that have introduced themselves in this match. */
+const met = new Set<string>();
 let session: Session | null = null, stage: Stage, hud: Hud, terrain: Terrain, surfaces: Surfaces, /** While another map is being built. */ building = false; const terrains = new Map<MapId, Terrain>();
 let paused = false, wasAlive = false, clock = 0, streak = 0, bomberBy = -1, briefedAt = -99, deathCam: { pos: Vec3; vel: Vec3; look: Vec3; away: Vec3; killer: number } | null = null, frame: Frame | null = null;
 
 const ui = new Ui(settings, {
   learn: () => { sound.start(); controls.capture(); void travel('isles', 'day').then(() => { const s = new LocalSession(terrain, settings.name.trim() || 'You', settings.jet as JetId, 0, true, 'dogfight', 'day', undefined, profile.fit(settings.jet as JetId)); begin(s); lessons = new Tutorial(s.world, s.myId, controls, terrain); hud.training = controls.lessons = true; }).catch(stuck); },
   skip: () => controls.pressed.add('skip'), padName: () => controls.padName,
-  solo: () => { sound.start(); controls.capture(); void travel(settings.map, settings.sky).then(() => begin(new LocalSession(terrain, settings.name.trim() || 'You', settings.jet as JetId, 5, false, settings.mode, settings.sky, loadout(), profile.fit(settings.jet as JetId)))).catch(stuck); },
+  solo: () => { sound.start(); controls.capture(); void travel(settings.map, settings.sky).then(() => begin(new LocalSession(terrain, settings.name.trim() || 'You', settings.jet as JetId, 5, false, settings.mode, settings.sky, loadout(), profile.fit(settings.jet as JetId), { difficulty: settings.difficulty }))).catch(stuck); },
   online: () => { sound.start(); online.open(); },
   jet: (id) => { if (!session) return; if (lessons) { session.setJet(id, preset(id, 'air'), profile.fit(id)); return; } const waiting = !frame?.me?.alive || frame.me.mode !== MODE.air; session.setJet(id, loadout(), profile.fit(id)); if (!waiting) ui.toast(`Next flight: ${JETS[id].name}, with your loadout for it.`); },
   changed: () => { sound.setVolume(settings.volume); save(); },
@@ -82,7 +84,7 @@ async function travel(map: MapId, sky: SkyId): Promise<void> {
 }
 function begin(s: Session): void {
   if (settings.method === 'touch') goFullscreen(); lessons = null; controls.lessons = false; hud.training = false; ui.graduate(false); ui.coach(null); controls.pressed.clear();
-  session = s; tally = new Tally(); frame = null; streak = 0; briefedAt = -99; wasAlive = false; deathCam = null; paused = false; stage.clearJets(); contacts.clear(); hud.reset(); ui.menu(false); controls.active = true; controls.capture(); canvas.focus();
+  session = s; tally = new Tally(); frame = null; streak = 0; briefedAt = -99; met.clear(); wasAlive = false; deathCam = null; paused = false; stage.clearJets(); contacts.clear(); hud.reset(); ui.menu(false); controls.active = true; controls.capture(); canvas.focus();
   setTimeout(() => { if (session === s && controls.captureFailed && controls.method === 'mouse') ui.toast('Mouse capture is blocked here. Move the cursor away from the middle to steer.', 7000); }, 800);
 }
 function leave(message = '', /** Keep the way back to this match open. */ rejoin = false): void {
@@ -95,6 +97,8 @@ function setPaused(on: boolean, fresh = false): void {
 controls.onEscape = () => setPaused(true);
 
 const WEAPON: Record<string, string> = { gun: 'gun', heat: 'heat seeker', radar: 'radar missile', antiship: 'anti-ship missile', agm: 'ground-attack missile', bomb: 'guided bomb', rockets: 'rockets', ground: 'forced down', bounds: 'chased out' };
+/** What wingmen say. */
+const RADIO = { cover: 'Covering you', saved: 'Got the one after you', home: 'Hit, going home for repairs' };
 const MISHAP: Record<Mishap, string> = { gear: 'The landing gear was not down', sink: 'You came down too fast', attitude: 'The wings or nose were not level' };
 /** Points as they come in. Ship damage arrives in crumbs, so it is only shown at the end. */
 function reward(list: Award[], say = true): number {
@@ -119,17 +123,21 @@ function onEvent(e: GameEvent, s: Session, f: Frame): void {
       const v = who(e.victim), k = who(e.killer), by = SHIPS.find((o) => o.id === e.killer);
       hud.push(k ? [[k.name, col(k)], [WEAPON[e.weapon] ?? '', '#c9d6df'], [v?.name ?? '', col(v)]] : by ? [[by.name, by.team === myTeam ? FRIEND : RED], ['ship weapons', '#c9d6df'], [v?.name ?? '', col(v)]] : [[v?.name ?? '', col(v)], [e.weapon === 'bounds' ? 'left the combat area' : 'crashed', '#c9d6df']], clock);
       if (e.victim === f.snap.escort?.bomber) { bomberBy = e.killer; const b = jet(e.victim); if (b) for (const x of [-13, -5, 6, 14]) stage.effects.boom('jet', add(b.pos, scale(right(b.rot), x)), eye); }
-      if (e.killer === s.myId) { streak++; hud.hit(clock, e.victim, 0, true); hud.say(`${v?.name ?? 'Target'} is down`, [...(streak > 1 ? [`${streak} in a row`] : []), ...(won ? [`+${won} points`] : [])].join(', '), clock + 2.4, YELLOW); sound.kill(); controls.rumble(0.6, 160); }
+      if (e.killer === s.myId) { streak++; hud.hit(clock, e.victim, 0, true); hud.say(v?.ace ? `You shot down the ace ${v.name}` : `${v?.name ?? 'Target'} is down`, [...(streak > 1 ? [`${streak} in a row`] : []), ...(won ? [`+${won} points`] : [])].join(', '), clock + 2.4, YELLOW); sound.kill(); controls.rumble(0.6, 160); }
       if (e.victim === s.myId) { streak = 0; if (deathCam) deathCam.killer = k ? k.id : -1; }
-      if (e.victim === s.myId) hud.say(k ? `Shot down by ${k.name}` : by ? `Shot down by ${by.kind === 'carrier' ? `the ${by.name}` : 'a destroyer'}` : e.weapon === 'bounds' ? 'You left the combat area' : 'You crashed', k ? JETS[k.type].name : e.why ? MISHAP[e.why] : '', clock + 3.6, RED);
+      if (e.victim === s.myId) hud.say(k ? `Shot down by ${k.name}` : by ? `Shot down by ${by.kind === 'carrier' ? `the ${by.name}` : 'a destroyer'}` : e.weapon === 'bounds' ? 'You left the combat area' : 'You crashed', k ? (k.ace ? `Enemy ace in the ${JETS[k.type].name}` : JETS[k.type].name) : e.why ? MISHAP[e.why] : '', clock + 3.6, RED);
       break;
+    }
+    case 'radio': { const from = who(e.from); if (e.to === s.myId && from) hud.push([[from.name, FRIEND], [RADIO[e.line], '#ffffff']], clock); break; }
+    case 'ace': { // The first time an ace comes for you, and only once
+      const a = who(e.id), ace = a?.ace && ACES[a.ace]; if (e.target === s.myId && ace && !met.has(a.name)) { met.add(a.name); hud.say(`Enemy ace ${a.name} is after you`, ace.warning, clock + 4, RED); } break;
     }
     case 'spawn': if (e.id === s.myId) wasAlive = false; // A new round moves jets that are still flying, so set the controls up again
       if (e.id === s.myId && !lessons) { if (f.snap.ships && briefedAt < 0) { briefedAt = clock; battleOrders(); } else if (clock - briefedAt > 6) hud.say(e.from === 'carrier' ? 'On the catapult' : 'On the runway', JETS[who(e.id)?.type ?? 'falcon'].name, clock + 2.2); } break;
     case 'catapult': { const j = jet(e.id); if (j) sound.catapult(away(j.pos)); break; }
     case 'touch': { const j = jet(e.id); if (j) { stage.effects.touchdown(j); sound.touchdown(away(j.pos)); } break; }
     case 'trap': { const j = jet(e.id); if (j) sound.trap(away(j.pos)); break; }
-    case 'match': if (e.phase === 'live' && f.snap.ships) battleOrders(); else if (e.phase === 'live' && !f.snap.escort) hud.say('New match', 'First team to 25 kills wins', clock + 3); break;
+    case 'match': met.clear(); if (e.phase === 'live' && f.snap.ships) battleOrders(); else if (e.phase === 'live' && !f.snap.escort) hud.say('New match', 'First team to 25 kills wins', clock + 3); break;
     case 'round': {
       const ours = e.team === myTeam, n = `Round ${e.round + 1} of 2: `; bomberBy = -1;
       hud.say(n + (ours ? 'escort the B-21' : 'shoot down the B-21'), ours ? `Keep hunters off it until it bombs ${TEAM_NAMES[myTeam ? 0 : 1]}'s air base` : 'Stop it before it reaches your air base', clock + 6, YELLOW); break;

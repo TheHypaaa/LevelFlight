@@ -20,6 +20,17 @@ And four skies, which work on both maps:
 
 Heat seekers cannot see through clouds. Fly into one, or put it between you and the enemy, and they cannot lock you, and one already chasing you loses you after half a second. Radar missiles see through clouds. The rule is the same for players and bots.
 
+### Bots
+
+Pick how good the enemy is in the menu. Bots on your own team always fly at Normal, and online the person who opens the match decides.
+
+- **Easy.** Enemies react slowly, miss often and never gang up on you.
+- **Normal.** An even fight, with one ace against you.
+- **Hard.** Sharp enemies and two aces.
+- **Elite.** Hardly any mistakes and three aces. In carrier battle and ground attack there are two at most.
+
+**Wingmen** fly beside you and go for whoever is after you. You have two in a dogfight and one in the other modes, marked with a double arrow. **Aces** have their own jet and way of fighting: Reaper shoots from far away, Cobra wants a close gunfight, Comet dives from above, and Wraith sneaks up low from behind.
+
 ## Play it
 
 https://thehypaaa.github.io/LevelFlight/ plays against bots, straight in the browser. It is published from `main` by `.github/workflows/pages.yml`.
@@ -149,6 +160,7 @@ The browser sends only stick and trigger input. It flies its own jet ahead with 
 - Maps are in `shared/src/terrain.ts` (land and air bases) and `shared/src/map.ts` (names and carriers), with bomber routes in `escort.ts`. `useMap` picks the one that lists such as `CARRIERS` and `STRUCTURES` describe, so read those when you need them and don't keep a copy.
 - Skies and clouds are in `shared/src/weather.ts`: how many clouds, how high, and what they hide. The browser draws exactly those clouds. How each sky looks is `LOOKS` in `client/src/view/palette.ts`, and every shader reads the light from there.
 - Ship health, hit boxes and the length of a carrier battle are in `shared/src/ships.ts`. What a weapon does to a ship is `shipDamage` in `shared/src/combat.ts`.
+- Difficulty, aces and wingmen are in `shared/src/pilots.ts`, how bots fight is in `shared/src/tactics.ts`, and how they fly is in `shared/src/bots.ts`. `new World(..., { difficulty, aces, skill })` sets them for a match.
 - Tune a jet in `shared/src/jets.ts` and weapons in `shared/src/combat.ts`.
 - How ships defend themselves is `SHIP_DEFENCE` in `shared/src/warships.ts`. Their models and how to rebuild them are in `assets/models/ships`.
 - What earns points and what things cost is in `shared/src/progress.ts`. What upgrades do is `UPGRADES` in `shared/src/upgrades.ts`.

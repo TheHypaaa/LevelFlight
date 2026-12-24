@@ -33,13 +33,13 @@ export class MatchRoom extends Room {
   private owed = 0;
   private emptyFor = 0;
 
-  onCreate(options: { invite?: unknown; sides?: unknown; mode?: unknown; map?: unknown; sky?: unknown }): void {
+  onCreate(options: { invite?: unknown; sides?: unknown; mode?: unknown; map?: unknown; sky?: unknown; difficulty?: unknown }): void {
     if (MatchRoom.open.size >= MatchRoom.most) throw new ServerError(503, 'server full');
     let code = ''; do code = Array.from({ length: CODE_LENGTH }, () => CODE_LETTERS[randomInt(CODE_LETTERS.length)]).join(''); while (MatchRoom.open.has(code));
     this.roomId = code; MatchRoom.open.set(code, this);
     this.setup = cleanSetup(options); this.invited = options?.invite === true; this.sides = this.invited && options.sides === 'together' ? 'together' : 'against';
     if (this.invited) { void this.setPrivate(); this.autoDispose = false; }
-    this.world = new World(terrains[this.setup.map], MATCH.teamSize, (Math.random() * 2 ** 31) | 0, false, this.setup.mode, this.setup.sky);
+    this.world = new World(terrains[this.setup.map], MATCH.teamSize, (Math.random() * 2 ** 31) | 0, false, this.setup.mode, this.setup.sky, { difficulty: this.setup.difficulty });
     this.maxClients = this.world.teamSize * (this.sides === 'together' ? 1 : 2);
 
     this.onMessageBytes(MSG.input, (client: Client, bytes: Uint8Array) => {

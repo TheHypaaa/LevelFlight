@@ -2,7 +2,7 @@
 import { Client, type Room } from '@colyseus/sdk';
 import { REASONS, Refused, findMatch, reach, serverUrl } from './net.ts';
 import {
-  CLOSED, DT, type GameMode, type MapId, type MatchSetup, type Sides, type FlightState, type GameEvent, Interpolator, type JetId, type JetSnap, MSG, type PlayerInput, Predictor, ROOM, type RosterEntry,
+  CLOSED, DT, type GameMode, type MapId, type MatchRules, type MatchSetup, type Sides, type FlightState, type GameEvent, Interpolator, type JetId, type JetSnap, MSG, type PlayerInput, Predictor, ROOM, type RosterEntry,
   type Fit, type Loadout, type SelfState, type SkyId, type Snapshot, type Terrain, Weather, World, add, blend, copyFlight, decodeSnapshot, encodeInputs, lerp3, loadedSpec, newFlightState, slerp, upgradedSpec,
 } from '@levelflight/shared';
 
@@ -38,8 +38,8 @@ export class LocalSession implements Session {
   readonly online = false; readonly ping = null; readonly lost = null; readonly reconnecting = false; readonly myId: number;
   roster: RosterEntry[]; paused = false;
   readonly map: MapId; readonly mode: GameMode; readonly sky: SkyId; readonly weather: Weather; readonly world: World; private owed = 0; private prev: Snapshot; private cur: Snapshot; private events: GameEvent[] = [];
-  constructor(terrain: Terrain, name: string, jet: JetId, teamSize: number, training = false, mode: GameMode = 'dogfight', sky: SkyId = 'day', loadout?: Loadout, fit?: Fit) {
-    this.map = terrain.map; this.mode = mode; this.sky = sky; this.world = new World(terrain, teamSize, (Math.random() * 2 ** 31) | 0, training, mode, sky); this.weather = this.world.weather; this.myId = this.world.addPlayer(name, jet, 0, loadout, fit).id;
+  constructor(terrain: Terrain, name: string, jet: JetId, teamSize: number, training = false, mode: GameMode = 'dogfight', sky: SkyId = 'day', loadout?: Loadout, fit?: Fit, rules: MatchRules = {}) {
+    this.map = terrain.map; this.mode = mode; this.sky = sky; this.world = new World(terrain, teamSize, (Math.random() * 2 ** 31) | 0, training, mode, sky, rules); this.weather = this.world.weather; this.myId = this.world.addPlayer(name, jet, 0, loadout, fit).id;
     this.roster = this.world.roster(); this.prev = this.cur = this.world.snapshot(); this.events = this.world.takeEvents();
   }
   update(dt: number, pilot: Pilot): Frame {
