@@ -2,11 +2,12 @@
 
 Arcade jet combat in the browser. Two teams of five fight over a chain of mountain islands, launching from aircraft carriers and air bases, with guns, heat seekers, radar missiles and flares. Bots fill every empty seat.
 
-There are three modes, picked in the menu:
+There are four modes, picked in the menu:
 
 - **Dogfight.** Six minutes, first team to 25 kills.
 - **Bomber escort.** Blue brings a B-21 to Red's air base while Red hunts it, then the teams swap. A bomber that is shot down scores how far it got, from 0 to 99. One that drops its bombs scores 100 plus the health it has left, in percent. The higher score wins.
 - **Carrier battle.** Sink the enemy aircraft carrier before they sink yours. The score is how much of the enemy carrier is gone, in percent, and 100 is sunk. After eight minutes the higher score wins. Target a ship like a jet: anti-ship missiles hurt it most, then guided bombs, then ground-attack missiles. Destroyers guard the carriers and can be sunk too. Stay more than 1.2 km from enemy ships unless you attack: their guns reach that far, and destroyers also fire missiles.
+- **Ground attack.** Destroy the enemy's three bases while your team guards its own. All the targets of a team are worth 100 points together, and the match ends after eight minutes or when one side has nothing left. Missile launchers and flak guns defend the bases. Take out the radar station first, and the launchers of that team see only about half as far. Bombs work best on the command bunker and the depots, air-to-ground missiles and rockets on launchers, guns and trucks. Fuel tanks and ammunition depots blow up and hurt what stands next to them. Kills give no points.
 
 Each jet carries what you hang on it. **Loadout** in the menu, or in the pause sheet for the next flight, sets the weapon on every station, with four ready-made sets. The choice is kept for each jet and mode. Heavy loads cost climb, speed and turning, and anything hung outside a stealth jet makes it easier to see.
 
@@ -176,6 +177,7 @@ The browser sends only stick and trigger input. It flies its own jet ahead with 
 - How ships defend themselves is `SHIP_DEFENCE` in `shared/src/warships.ts`. Their models and how to rebuild them are in `assets/models/ships`.
 - What earns points and what things cost is in `shared/src/progress.ts`. What upgrades do is `UPGRADES` in `shared/src/upgrades.ts`.
 - Paint schemes are in `client/src/view/paint.ts`. The pattern is computed in the shader, so a scheme works on every jet. `*_wear.webp` holds a jet's panel lines and dirt; make it again with `paint.py <jet> wear` when the jet's texture layout changes.
+- Ground attack is tuned in `GROUND_ATTACK` in `shared/src/groundwar.ts`: points, health, armour, flak and launchers. How bots fly it is in `shared/src/groundbots.ts`. The bases stand on `CLEARINGS` in `shared/src/terrain.ts`, and `client/src/view/bases.ts` draws them, from parts made in `basekit.ts`.
 - To change a jet's model, put a GLB in `client/public/models` and list it in `MODEL_FILES` in `client/src/view/jets.ts`. A jet without a file uses a simple shape made in code.
 
 ## Credits
