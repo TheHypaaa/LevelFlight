@@ -103,6 +103,18 @@ A wingman who is badly hit goes home for repairs first, and says so.
 
 You hear them on the **radio**, and read their words above the weapons. Wingmen answer orders, tell you which side a missile comes from, and report kills and losses. If none is in the air, a CCA does it. The carrier clears you for launch, talks you down when you lower the gear, waves you off when the last stretch looks bad, and warns of drones, aces and attacks on itself. The tower does the same for runways. **Radio voices** in the settings sets how loud they are, and at zero only the words are left.
 
+### Kill cam and replays
+
+When someone shoots you down, the **kill cam** shows it from their side: who fired, the way of the missile, and the hit in slow motion. It may run on for a moment while your next jet waits on deck. Skip it with the missile button, or turn it off in the settings.
+
+**Replays** in the menu and the pause screen show your best moments: kills, sinkings, ground targets, carrier landings and races finished in the first three. Kills in quick succession become one clip. After a match, P opens them too.
+
+- **Follow** goes along with your jet, the target or the missile. Drag to look from any side, and scroll or pinch to zoom.
+- **Fly-by** waits beside the flight path.
+- **Free** flies anywhere with W, A, S, D, E and Q.
+
+Slow it down to a tenth, or drag the slider to any moment. The red dots mark the hits. A match keeps its eight best moments, and the browser the sixteen best of all matches. They stay on your device. The last time you were shot down can be watched until the match ends.
+
 ## Play it
 
 https://thehypaaa.github.io/LevelFlight/ runs straight in the browser, against bots or with friends. It is published from `main` by `.github/workflows/pages.yml`.
@@ -175,6 +187,7 @@ Pick a control method in the menu or the pause screen. Touch is picked for you o
 | Start the lap again, in a time trial | R | R | Y | Restart |
 | Camera, look back | V, C or middle click | V, C | Right stick click, LB | View, Behind |
 | Scores, pause | Tab, Esc | Tab, Esc | View, Menu | Scores, Pause |
+| Replays | P | P | Menu, then Replays | Pause, then Replays |
 
 Every jet has a base speed and returns to it by itself. Hold the faster or slower control to leave it, and let go to come back. With the gear down on the way in, the base speed is the landing speed. On the ground the same controls set the throttle, which stays where you leave it with keys and the slider.
 

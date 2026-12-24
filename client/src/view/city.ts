@@ -13,6 +13,10 @@ import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import type { Scene } from '@babylonjs/core/scene';
 import { BRIDGE, BRIDGES, type Block, type BlockKind, HALF, PLAN, PLOT, STREETS, type Terrain, fromStreets, plotAt, rng, roadHeight } from '@levelflight/shared';
+import { ShaderStore } from '@babylonjs/core/Engines/shaderStore';
+import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial';
+import { AIR_GLSL, AIR_UNIFORMS } from './palette.ts';
+import { StandIn } from './standin.ts';
 import { AIR_BLOCK, HAZE_GLSL, bindAir } from './terrainMaterial.ts';
 
 /** Numbers of the fronts in the shader. */
@@ -86,11 +90,24 @@ class Sheet {
   }
 }
 
+ShaderStore.ShadersStore.plaincityVertexShader = `
+precision highp float; attribute vec3 position; attribute vec3 normal; attribute vec2 look; uniform mat4 viewProjection; varying vec3 vP; varying vec3 vN; varying vec2 vL;
+void main() { vP = position; vN = normal; vL = look; gl_Position = viewProjection * vec4(position, 1.0); }`;
+ShaderStore.ShadersStore.plaincityFragmentShader = `
+precision highp float; varying vec3 vP; varying vec3 vN; varying vec2 vL; ${AIR_GLSL} uniform vec3 eye;
+void main() {
+  float s = floor(vL.x + 0.5); vec3 c = s < 0.5 ? vec3(0.33, 0.38, 0.41) : s < 2.5 ? mix(vec3(0.47, 0.42, 0.38), vec3(0.58, 0.56, 0.52), vL.y) : s < 4.5 ? vec3(0.46) : s < 5.5 ? vec3(0.47, 0.11, 0.05) : s < 6.5 ? vec3(0.12) : vec3(0.40); vec3 N = normalize(vN), D = vP - eye;
+  vec3 col = pow(c, vec3(2.0)) * 0.5 * (aAmbient * mix(1.5, 1.05, max(N.y, 0.0)) + aSun * 0.4 * max(dot(N, aDir), 0.0) + flashFrom(vP.xz) * 0.4);
+  gl_FragColor = vec4(mix(hazeAt(normalize(D)), col, clearTo(length(D))), 1.0);
+}`;
+/** Towers and bridges without windows. Its shader is tiny, so they show at once: a jet must never hit a tower that isn't drawn. */
+function plainCity(scene: Scene): ShaderMaterial { const m = new ShaderMaterial('plaincity', scene, 'plaincity', { attributes: ['position', 'normal', 'look'], uniforms: ['viewProjection', 'eye', ...AIR_UNIFORMS] }); m.backFaceCulling = false; return m; }
+
 /** Metres of map in one mesh of towers, and in one of houses. */
 const TILE = 2000, HOUSE_TILE = 1600;
 
-export function buildTowers(scene: Scene, terrain: Terrain, houses: number, sunAt: (x: number, z: number) => number): void {
-  const sky = terrain.skyline; if (!sky) return;
+export function buildTowers(scene: Scene, terrain: Terrain, houses: number, sunAt: (x: number, z: number) => number): StandIn | null {
+  const sky = terrain.skyline; if (!sky) return null; const solid: Mesh[] = [];
   const mat = new PBRMaterial('city', scene); mat.metallic = 0; mat.roughness = 0.9; mat.albedoColor = Color3.White(); mat.backFaceCulling = false; mat.environmentIntensity = 0.95; new FacadePlugin(mat);
   const tiles = new Map<string, Sheet>(), sheet = (x: number, z: number): Sheet => { const k = `${Math.floor((x + HALF) / TILE)}_${Math.floor((z + HALF) / TILE)}`; let s = tiles.get(k); if (!s) tiles.set(k, (s = new Sheet())); return s; };
   const crown = (b: Block, s: Sheet) => { // Plant rooms and aerials on top
@@ -121,10 +138,11 @@ export function buildTowers(scene: Scene, terrain: Terrain, houses: number, sunA
       s.panel([at(a, ya - r, z), at(c, yc - r, z), at(c, yc + r, z), at(a, ya + r, z)], side(0, 1), red, 0, [1, 1], flat); s.panel([at(a, ya, z - r), at(c, yc, z - r), at(c, yc, z + r), at(a, ya, z + r)], [0, 1, 0], red, 0, [1, 1], flat);
       const road = roadHeight(b, a), h = 0.22; if (ya > road + 4 && Math.abs(Math.abs(a) - P.at) > 8) { s.panel([at(a - h, road, z), at(a + h, road, z), at(a + h, ya, z), at(a - h, ya, z)], side(0, 1), red, 0, [1, 1], flat); s.panel([at(a, road, z - h), at(a, road, z + h), at(a, ya, z + h), at(a, ya, z - h)], side(1, 0), red, 0, [1, 1], flat); }
     }
-    s.mesh(`bridge${i}`, scene, mat);
+    solid.push(s.mesh(`bridge${i}`, scene, mat));
   });
-  for (const [k, s] of tiles) s.mesh(`towers${k}`, scene, mat);
+  for (const [k, s] of tiles) solid.push(s.mesh(`towers${k}`, scene, mat));
   if (houses) plantHouses(scene, terrain, houses, sunAt);
+  return new StandIn(mat, plainCity(scene), solid);
 }
 
 /** Small houses along the streets of the suburbs. */

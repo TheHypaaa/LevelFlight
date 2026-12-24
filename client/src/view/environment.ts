@@ -24,7 +24,8 @@ import { plantForest } from './forest.ts';
 import { Ocean } from './ocean.ts';
 import { Rain } from './rain.ts';
 import { buildTowers } from './city.ts';
-import { LAMPS, type Land, groundMaterial } from './terrainMaterial.ts';
+import { LAMPS, type Land, groundMaterial, plainLand } from './terrainMaterial.ts';
+import { StandIn } from './standin.ts';
 import { type Surfaces, groundArray } from './textures.ts';
 
 ShaderStore.ShadersStore.skyVertexShader = `
@@ -106,7 +107,7 @@ export class Environment {
     if (LAMPS[sky]) this.lamps = new Lamps(scene, LAMPS[sky], (terrain.skyline?.blocks ?? []).filter((b) => b.kind === 'pylon' || (b.top > 175 && terrain.skyline!.roof(b.x, b.z) <= b.top)).slice(0, 150).map((b) => v3(b.x, b.top + 3, b.z)), terrain.skyline ? BRIDGES.flatMap((b) => Array.from({ length: 58 }, (_, i) => { const along = (Math.floor(i / 2) - 14) * 48, [x, z] = fromStreets(b.u + along, b.v + (i % 2 ? 11 : -11)); return v3(x, roadHeight(b, along) + 8, z); })) : []);
   }
 
-  private terrain: Terrain; private lit = '';
+  private terrain: Terrain; private lit = ''; private standIns: StandIn[] = [];
   private buildLand(scene: Scene, terrain: Terrain, q: Quality, surfaces: Surfaces): void {
     const h = terrain.heights, N = GRID, normals = new Float32Array(N * N * 3);
     const H = (i: number, j: number) => h[clamp(j, 0, N - 1) * N + clamp(i, 0, N - 1)];
@@ -132,9 +133,9 @@ export class Environment {
     const mat = groundMaterial(scene, { colour: groundArray(scene, surfaces.colour, surfaces.size), normal: groundArray(scene, surfaces.normal, surfaces.size), shape: map(shape, N), light: map(shade, W), land, plan: sky ? this.planTexture(scene, sky.plan) : undefined });
     const half = new Uint16Array(N * N); for (let o = 0; o < N * N; o++) half[o] = ToHalfFloat(tall[o]);
     const heights = RawTexture.CreateRTexture(half, N, N, scene, false, false, Texture.BILINEAR_SAMPLINGMODE, Constants.TEXTURETYPE_HALF_FLOAT); heights.wrapU = heights.wrapV = Texture.CLAMP_ADDRESSMODE;
-    this.ocean = new Ocean(scene, heights, map(this.paintMap(terrain, normals, light), 1024), q.mirror, snowy);
+    const picture = map(this.paintMap(terrain, normals, light), 1024); this.ocean = new Ocean(scene, heights, picture, q.mirror, snowy); const ground: Mesh[] = [];
     const sunAt = (x: number, z: number) => light.sun[clamp(Math.round((z / HALF + 1) / 2 * (W - 1)), 0, W - 1) * W + clamp(Math.round((x / HALF + 1) / 2 * (W - 1)), 0, W - 1)];
-    if (q.trees && !desert) plantForest(scene, terrain, q.trees, wood, sunAt, snowy); buildTowers(scene, terrain, q.houses, sunAt);
+    if (q.trees && !desert) plantForest(scene, terrain, q.trees, wood, sunAt, snowy); const towers = buildTowers(scene, terrain, q.houses, sunAt);
 
     // Chunks with four levels of detail. Skirts hide the seams between levels.
     const C = 64, per = (N - 1) / C;
@@ -156,10 +157,11 @@ export class Environment {
         for (let k = 0; k < E; k++) { const a = edge[k][1] * w + edge[k][0], b = edge[(k + 1) % E][1] * w + edge[(k + 1) % E][0], c = base + k, d = base + ((k + 1) % E); idx.push(a, c, b, b, c, d); }
         const m = new Mesh(`ground${ci}_${cj}_${step}`, scene), vd = new VertexData();
         vd.positions = pos; vd.normals = nor; vd.uvs = uv; vd.indices = idx; vd.applyToMesh(m);
-        m.material = mat; m.isPickable = false; m.applyFog = false; m.freezeWorldMatrix(); m.doNotSyncBoundingInfo = true; return m;
+        m.isPickable = false; m.applyFog = false; m.freezeWorldMatrix(); m.doNotSyncBoundingInfo = true; ground.push(m); return m;
       };
       const m = build(1); m.addLODLevel(1900, build(2)); m.addLODLevel(4200, build(4)); m.addLODLevel(8000, build(8));
     }
+    this.standIns = [new StandIn(mat, plainLand(scene, picture), ground), ...(towers ? [towers] : [])];
   }
 
   /** What the block of streets at a place is used for, as in `PLOT`. */
@@ -232,7 +234,7 @@ export class Environment {
   }
 
   update(dt: number, eye: Vector3): void {
-    this.time += dt; this.air(dt, eye); this.sky.setEnabled(!this.clouds.covers(eye.y)); light(this.skyMat); this.skyMat.setFloat('time', this.time);
+    this.time += dt; this.air(dt, eye); for (const s of this.standIns) s.update(eye); this.sky.setEnabled(!this.clouds.covers(eye.y)); light(this.skyMat); this.skyMat.setFloat('time', this.time);
     this.ocean.update(dt, eye); this.clouds.update(dt, eye); this.lamps?.update();
     const deck = this.weather.deck; if (this.rain && deck) this.rain.update(dt, eye, smoothstep(deck[0] + 60, deck[0] - 350, eye.y));
   }
