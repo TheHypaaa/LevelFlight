@@ -58,9 +58,10 @@ export const newBotMind = (random: () => number): BotMind => ({
 
 /** 0 = clear, 1 or more = hits the ground soon along this direction. */
 function blocked(w: World, pos: Vec3, dir: Vec3, speed: number, ahead = 6): number {
-  let worst = 0;
+  // A turn gets wider with the square of the speed, so a fast jet has to look further ahead than the same few seconds.
+  let worst = 0; const reach = speed * clamp(speed / 230, 1, 1.6);
   for (const look of [0.6, 1.3, 2.1, 3, 4, 5.2]) {
-    if (look > ahead) break; const p = add(pos, scale(dir, speed * look));
+    if (look > ahead) break; const p = add(pos, scale(dir, reach * look));
     worst = Math.max(worst, clamp((110 - (p.y - w.terrain.surface(p.x, p.z))) / 130, 0, 1) * (1.35 - look * 0.14));
   }
   return worst;
@@ -194,7 +195,7 @@ export function botThink(w: World, j: Jet, random: () => number): void {
       if (cost < best) { best = cost; pick = c; }
     }
     goal = norm(pick); inp.gun = false; aggression = 1.4;
-    if (speed > 240) { burner = false; throttle = 0.7; }
+    if (speed > 240) { burner = false; throttle = 0.7; if (speed > 280) inp.brake = true; }
   }
 
   const st = steerToward(s, goal, aggression);
