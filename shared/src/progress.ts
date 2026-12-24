@@ -9,6 +9,8 @@ import type { GameEvent, RosterEntry } from './world.ts';
 
 export const AWARDS = {
   kill: 100, assist: 40, bomber: 300,
+  /** Uncrewed aircraft: a CCA, an attack drone, and a pilot shot down by one of your own CCAs. */
+  cca: 40, drone: 25, wingKill: 50,
   /** For everyone, when their bomber gets through or the enemy's does not. */
   round: 100, destroyer: 150, carrier: 250,
   /** For each point of damage to a ship. */
@@ -86,6 +88,8 @@ export class Tally {
       case 'spawn': this.hurt.delete(e.id); return [];
       case 'kill': {
         const dealt = this.hurt.get(e.victim) ?? 0, v = who(e.victim); this.hurt.delete(e.victim); if (!v || v.team === team) return [];
+        const kind = JETS[v.type].uncrewed; if (kind) return e.killer !== me ? [] : kind === 'cca' ? this.give('CCAs shot down', AWARDS.cca) : this.give('Attack drones shot down', AWARDS.drone);
+        const by = who(e.killer); if (by?.wing === me && JETS[by.type].uncrewed) return this.give('Kills by your CCAs', AWARDS.wingKill);
         const bomber = !!JETS[v.type].bomber;
         if (e.killer === me) return bomber ? this.give('Bomber shot down', AWARDS.bomber) : this.give('Kills', AWARDS.kill);
         return dealt >= ASSIST_DAMAGE ? this.give('Assists', AWARDS.assist) : [];

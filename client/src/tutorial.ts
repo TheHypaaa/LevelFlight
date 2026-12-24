@@ -1,5 +1,5 @@
 /** Flying lessons. Each step watches the training world and finishes when the pilot has done the thing. */
-import { APPROACHES, type Approach, type GameEvent, HALF, MODE, approachSpeed, climbingAway, footing, guide, rotateSpeed, JETS, type Jet, type Missile, type Terrain, type Vec3, type World, add, addScaled, clamp, dist, dot, forward, len, norm, scale, sub, v3 } from '@levelflight/shared';
+import { ORDER, APPROACHES, type Approach, type GameEvent, HALF, MODE, approachSpeed, climbingAway, footing, guide, rotateSpeed, JETS, type Jet, type Missile, type Terrain, type Vec3, type World, add, addScaled, clamp, dist, dot, forward, len, norm, scale, sub, v3 } from '@levelflight/shared';
 import { type Action, type Method, label, liftKey, say } from './bindings.ts';
 import type { Controls } from './controls.ts';
 import type { Lesson } from './ui.ts';
@@ -18,7 +18,7 @@ export class Tutorial {
   finished = false;
   private world: World; private me: Jet; private ctl: Controls; private terrain: Terrain;
   private at = 0; private progress = 0; private doneFor = -1; private steps: Step[];
-  private passed = 0; private before = 0; private drone: Jet | null = null; private downed = false; private missile: Missile | null = null; private wait = 0; private note = ''; private deaths = 0; private alive = 0;
+  private passed = 0; private before = 0; private drone: Jet | null = null; private wing: Jet | null = null; private downed = false; private missile: Missile | null = null; private wait = 0; private note = ''; private deaths = 0; private alive = 0;
 
   constructor(world: World, myId: number, ctl: Controls, terrain: Terrain) {
     this.world = world; this.me = world.jets.get(myId)!; this.ctl = ctl; this.terrain = terrain;
@@ -37,6 +37,7 @@ export class Tutorial {
       { title: 'Radar missile', begin: () => this.target(4300, 190, 40), tick: () => this.hunt(4300, 190, 40, 1), text: () => (ctl.weapon === 0 ? `This target is too far for a heat seeker. Press ${k('swap')} to swap to radar missiles.` : `Radar missiles reach 6 km but take longer to lock. Point at the target, wait for Locked, and fire with ${k('missile')}.`) },
       { title: 'Gun', begin: () => { this.ctl.weapon = 0; this.target(750, 160, 28); }, tick: () => this.hunt(750, 160, 28, -1), text: () => `Get within 1 km. Put the nose on the small yellow circle ahead of the target and hold ${k('gun')}. Slow down so you stay behind it.` },
       { title: 'Flares', begin: () => { this.missile = null; this.wait = 4; this.note = ''; }, tick: (dt) => this.dodge(dt), text: () => `${this.note || `A missile will come from behind.`} When the warning says it is close, drop flares with ${k('flare')}. Turning hard helps too.` },
+      { title: 'Your CCA', begin: () => { this.wing = this.world.addWingman(this.me); this.target(2600, 180, 30); }, tick: () => this.command(), text: () => `A CCA flies beside you, a jet without a pilot that fights for you. ${this.wing?.bot?.order === ORDER.attack ? 'It is on the attack. Keep flying and let it work. The same button calls it back.' : `Press ${k('order')} to send it after the red target. Holding it down lets a CCA attack whatever it likes.`}` },
       { title: 'Carrier takeoff', restart: true, begin: () => this.place('catapult'), tick: () => this.departure(), text: () => this.departureText() },
       { title: 'Carrier landing', restart: true, begin: () => this.place(CARRIER), tick: () => this.arrival(CARRIER), text: () => this.note + this.arrivalText(CARRIER) },
       ...(this.spec.hovers ? this.hoverSteps() : []),
@@ -60,18 +61,18 @@ export class Tutorial {
     this.progress = clamp(this.steps[this.at].tick(dt), 0, 1); if (this.progress >= 1) { this.doneFor = 0; this.ring = null; }
   }
   private advance(): void {
-    this.ring = null; if (this.drone) { this.world.removeJet(this.drone.id); this.drone = null; }
+    this.ring = null; if (this.wing) { this.world.removeJet(this.wing.id); this.wing = null; } if (this.drone) { this.world.removeJet(this.drone.id); this.drone = null; }
     this.world.missiles = this.world.missiles.filter((m) => m.target !== this.me.id); this.missile = null;
     if (++this.at >= this.steps.length) { this.finished = true; return; } this.start();
   }
-  onEvent(e: GameEvent): void { if (e.t === 'kill' && this.drone && e.victim === this.drone.id && e.killer === this.me.id) this.downed = true; }
+  onEvent(e: GameEvent): void { if (e.t === 'kill' && this.drone && e.victim === this.drone.id && e.killer === (this.wing ?? this.me).id) this.downed = true; }
   lesson(): Lesson | null {
     if (this.finished) return null; const s = this.steps[this.at], m = this.ctl.method;
     return { title: s.title, text: s.text(), step: this.at + 1, steps: this.steps.length, progress: this.progress, done: this.doneFor >= 0, skip: label('skip', m), tap: m === 'touch' };
   }
   tips(): string[] {
     const k = (a: Action) => { const n = this.name(a); return n[0].toUpperCase() + n.slice(1); };
-    return [`${k('target')} picks the next target. Go for the ones a teammate is already fighting.`, 'Hills block missiles. Put one between you and the missile when you run out of flares.', 'Fly low past your own carrier or runway to repair and rearm.', `${k('pause')} pauses and lists every control.`];
+    return [`In a match you lead two or more CCAs. ${k('order')} sends them after your target or calls them back.`, `${k('target')} picks the next target. Go for the ones a teammate is already fighting.`, 'Hills block missiles. Put one between you and the missile when you run out of flares.', 'Fly low past your own carrier or runway to repair and rearm.', `${k('pause')} pauses and lists every control.`];
   }
 
   // --- Rings ------------------------------------------------------------------
@@ -108,6 +109,13 @@ export class Tutorial {
     if (weapon < 0) return 0.9 * (1 - this.drone.health / health);
     if (this.me.ammo[weapon] === 0 && !this.world.missiles.some((m) => m.owner === this.me.id)) this.world.refill(this.me);
     return this.me.lockTarget === this.drone.id ? this.me.lock * 0.7 : 0;
+  }
+
+  /** Done once the CCA, not the pilot, has shot the target down. */
+  private command(): number {
+    if (this.downed) { this.drone = null; return 1; } const w = this.wing!; if (!w.alive) return 0;
+    if (!this.drone?.alive || dist(this.drone.flight.pos, this.me.flight.pos) > 6000) { this.target(2600, 180, 30); return 0; }
+    if (w.ammo.every((n) => n === 0) && !this.world.missiles.some((m) => m.owner === w.id)) this.world.refill(w); return w.bot!.order === ORDER.attack ? 0.3 + w.lock * 0.4 : 0;
   }
 
   // --- Flares -----------------------------------------------------------------

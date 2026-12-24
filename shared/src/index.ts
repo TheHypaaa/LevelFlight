@@ -16,6 +16,7 @@ export * from './escort.ts';
 export * from './warships.ts';
 export * from './weather.ts';
 export * from './pilots.ts';
+export * from './drones.ts';
 export * from './groundwar.ts';
 export * from './race.ts';
 export * from './helicopters.ts';

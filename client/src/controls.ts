@@ -1,6 +1,6 @@
 /** Mouse, keyboard, touch and gamepad, turned into stick input and a camera direction. */
 import {
-  type CourseId, type FlightState, type Difficulty, type GameMode, type MapId, type SkyId, SHIP_ID, aimPoint, shipsIn, JETS, type JetId, type JetSnap, type JetSpec, type Loadout, MISSILES, MODE, type MissileType, type TargetKind, type Upgrades, WEAPONS, flownSpec, loadoutStats, NO_TARGET, type PlayerInput, type Quat, type Sides, type Snapshot, type Team, type Vec3, add, angleBetween, groundIn, isGround, siteCentre,
+  type CourseId, CCA_ID, DRONE_ID, type FlightState, type Difficulty, type GameMode, type MapId, type SkyId, SHIP_ID, aimPoint, shipsIn, JETS, type JetId, type JetSnap, type JetSpec, type Loadout, MISSILES, MODE, type MissileType, type TargetKind, type Upgrades, WEAPONS, flownSpec, loadoutStats, NO_TARGET, ORDER, type Order, type PlayerInput, type Quat, type Sides, type Snapshot, type Team, type Vec3, add, angleBetween, groundIn, isGround, siteCentre,
   CONVERT_SPEED, DT, FULL, TIP, baseSpeed, holdSpeed, clamp, climbingAway, dist, dot, forward, len, lerp3, lookRotation, leadPoint, GUN, hoverToward, neutralPlayerInput, norm, qAxis, qMul, right, rotate, roomBelow, scale, smoothstep, steerToward, sub, takeoffInput, turnToward, unrotate, up, v3,
 } from '@levelflight/shared';
 import { type Action, BINDINGS, type Method, liftKey } from './bindings.ts';
@@ -12,6 +12,8 @@ export interface TouchState { x: number; y: number; steering: boolean; /** Where
 
 /** On the ground the slider's top part is afterburner and its bottom part the brakes. In the air the same parts give full boost and the air brake. */
 export const SLIDER = { burner: 0.86, brake: 0.08 };
+/** Seconds to hold the order button to let the wingmen loose. */
+const HOLD = 0.4;
 /** What the slider asks for in the air: 0 is the base speed, 1 as fast as it goes, -1 as slow as it goes. */
 const slideOrder = (v: number): number => (v > SLIDER.burner ? 1 : v < SLIDER.brake ? -1 : v > 0.5 ? ((v - 0.5) / (SLIDER.burner - 0.5)) * FULL : (v - 0.5) / (0.5 - SLIDER.brake));
 
@@ -24,6 +26,10 @@ export class Controls {
   /** Lessons: a base speed for the time until the pilot touches the speed or the gear. */
   pace: number | null = null; /** Just took off, so the wheels being down does not mean that the jet is about to land. */ private departing = false; private wheels = false;
   weapon: MissileType = 0; target = NO_TARGET;
+  /** What the wingmen should do, and at whom. */
+  wingOrder: Order = ORDER.cover; orderTarget = NO_TARGET;
+  /** How many CCAs fly with this pilot. Set every frame. */
+  wingmen = 0; /** The pilot has just given an order. True for one frame. */ ordered = false; /** Seconds the order button has been down, or -1. */ private orderHeld = -1;
   /** Lever positions, true for down. */
   gear = true; hook = false;
   /** Vertical flight, for a jet that can hover. */
@@ -128,7 +134,7 @@ export class Controls {
   /** Point the view along the jet, for spawns. */
   reset(s: Pick<JetSnap, 'mode' | 'rot'>): void {
     const down = s.mode !== MODE.air && s.mode !== MODE.grid; this.aim = forward(s.rot); if (s.mode === MODE.grid) this.aim = norm(v3(this.aim.x, 0.045, this.aim.z)); /* Holds the height, so close to the water */ this.camUp = v3(0, 1, 0); this.throttle = down ? 0 : 0.8; this.touch.throttle = down ? 0 : 0.5; this.order = 0; this.pace = null; this.departing = false; this.wheels = down; this.base = baseSpeed(this.spec); this.target = NO_TARGET;
-    this.gear = down; this.hook = this.hover = this.converted = false; this.above = 0; this.gaze = { yaw: 0, pitch: 0 }; this.grounded = down; this.autopilot = down && this.automatic; if (this.settings.method === 'gamepad' && this.pad()) this.usingPad = true;
+    this.gear = down; this.hook = this.hover = this.converted = false; this.above = 0; this.orderHeld = -1; if (this.wingOrder === ORDER.attack) this.wingOrder = ORDER.cover; this.orderTarget = NO_TARGET; this.gaze = { yaw: 0, pitch: 0 }; this.grounded = down; this.autopilot = down && this.automatic; if (this.settings.method === 'gamepad' && this.pad()) this.usingPad = true;
   }
   private get automatic(): boolean { return this.settings.takeoff === 'automatic' && !this.lessons; }
   /** Open the doors and turn the nozzle down, or go back to flying on the wings. */
@@ -155,7 +161,7 @@ export class Controls {
     const had = this.weapon, arms = this.carried; if (p.has('swap') && arms.length) this.weapon = arms[(arms.indexOf(this.weapon) + 1) % arms.length]; arms.forEach((w, i) => { if (p.has(`arm${i + 1}` as Action)) this.weapon = w; });
     if (p.has('view')) this.view = this.view === 'chase' ? (this.cockpit ? 'cockpit' : 'nose') : this.view === 'cockpit' ? 'nose' : 'chase';
     if (this.view === 'cockpit' && !this.cockpit) this.view = 'nose';
-    this.triedMissile = p.has('missile'); this.scoreboard = this.held('scores'); this.lookBack = this.held('lookBack');
+    this.ordered = false; this.triedMissile = p.has('missile'); this.scoreboard = this.held('scores'); this.lookBack = this.held('lookBack');
 
     this.above += ((me && this.hovering ? nearGround(me) : 0) - this.above) * (1 - Math.exp(-dt * 1.2));
     this.lead = null; if (!me?.alive) return;
@@ -173,14 +179,24 @@ export class Controls {
       const next = ranked[0]?.j.id === this.target ? ranked[1] ?? ranked[0] : ranked[0]; if (next) this.target = next.j.id;
     } else if (!now) {
       let best = Infinity; this.target = NO_TARGET;
-      for (const j of all) { const c = dist(j.pos, me.pos) * (1 + angleBetween(this.aim, sub(j.pos, me.pos))) * (j.id === run?.bomber ? 0.3 : j.id >= SHIP_ID && this.weapon < 2 ? 1.4 : 1) * (this.suits(j.kind) ? 1 : 6); if (c < best) { best = c; this.target = j.id; } }
+      for (const j of all) { const c = dist(j.pos, me.pos) * (1 + angleBetween(this.aim, sub(j.pos, me.pos))) * (j.id === run?.bomber ? 0.3 : j.id >= DRONE_ID && j.id < SHIP_ID ? 2.2 : j.id >= CCA_ID && j.id < SHIP_ID ? 1.25 : j.id >= SHIP_ID && this.weapon < 2 ? 1.4 : 1) * (this.suits(j.kind) ? 1 : 6); if (c < best) { best = c; this.target = j.id; } }
     }
+    this.command(dt, me, all.some((j) => j.id === this.orderTarget));
     this.lead = this.findLead(me, snap);
     // Thumbs are less exact than a mouse, so near the mark the circle is drawn onto it. A full push always wins.
     if (this.lead && this.settings.aimHelp && this.active && this.method === 'touch' && me.gear === 0 && !this.hover) {
       const push = Math.min(1, Math.hypot(this.touch.x, this.touch.y)), gun = this.held('gun');
       if ((gun || push > 0.05) && angleBetween(this.aim, this.lead) < 0.17) this.aim = turnToward(this.aim, this.lead, dt * (gun ? 0.6 : 0.3) * (1 - push * push * 0.85));
     }
+  }
+  /** Orders to wingmen: a tap sends them after the target or calls them back, holding the button lets them loose. */
+  private command(dt: number, me: JetSnap, there: boolean): void {
+    if (this.wingOrder === ORDER.attack && !there) { this.wingOrder = ORDER.cover; this.orderTarget = NO_TARGET; }
+    if (!this.wingmen || me.mode !== MODE.air) { this.orderHeld = -1; return; }
+    const give = (o: Order) => { this.wingOrder = o; this.orderTarget = o === ORDER.attack ? this.target : NO_TARGET; this.ordered = true; };
+    if (this.pressed.has('order')) this.orderHeld = 0; if (this.orderHeld < 0) return;
+    if (this.held('order')) { if ((this.orderHeld += dt) >= HOLD) { this.orderHeld = -1; give(ORDER.free); } return; }
+    this.orderHeld = -1; give(this.target !== NO_TARGET && (this.wingOrder === ORDER.cover || (this.wingOrder === ORDER.attack && this.orderTarget !== this.target)) ? ORDER.attack : ORDER.cover);
   }
   teamOf: (id: number) => Team = () => 0;
   /** Direction to point the gun to hit the target, or null when there is nothing in reach. */
@@ -216,7 +232,7 @@ export class Controls {
   /** Once per simulation tick. */
   tick(s: FlightState, alive: boolean): PlayerInput {
     const i = neutralPlayerInput(), dt = 1 / 60, touch = this.touch;
-    i.weapon = this.weapon; i.target = this.target; i.throttle = this.throttle; i.gear = this.gear; i.hook = this.hook; i.hover = this.hover; this.converted = s.vtol > 0.5;
+    i.weapon = this.weapon; i.target = this.target; i.order = this.wingOrder; i.orderTarget = this.orderTarget; i.throttle = this.throttle; i.gear = this.gear; i.hook = this.hook; i.hover = this.hover; this.converted = s.vtol > 0.5;
     const g = this.active ? this.readPad() : null;
     if (!this.active) { if (!this.hover && !(s.vtol > 0)) this.power(i, s, 0, null); Object.assign(i, steerToward(s, v3(this.aim.x, 0.02, this.aim.z))); return i; }
     const dz = (v = 0) => (Math.abs(v) < 0.12 ? 0 : Math.sign(v) * ((Math.abs(v) - 0.12) / 0.88) ** 1.5), looking = this.held('look');

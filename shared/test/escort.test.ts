@@ -43,7 +43,7 @@ describe('bomber escort', () => {
   it('does not count the bomber as a pilot', () => {
     const w = new World(terrain, 5, 9, false, 'escort'); expect([w.team(0).length, w.team(1).length]).toEqual([5, 5]);
     const me = w.addPlayer('Me', 'falcon', 0); expect([w.team(0).length, w.team(1).length]).toEqual([5, 5]); expect(bomber(w)).toBeDefined();
-    w.removePlayer(me.id); expect(w.team(0).length).toBe(5); expect(w.jets.size).toBe(11);
+    w.removePlayer(me.id); expect(w.team(0).length).toBe(5); expect([...w.jets.values()].filter((j) => !JETS[j.type].uncrewed).length).toBe(11);
   });
   it('can be hit in the wing, not only in the middle', () => {
     const w = quiet(), foe = w.addPlayer('Foe', 'falcon', 1); for (let i = 0; i < 60; i++) w.step(); const b = bomber(w), full = b.health;

@@ -1,5 +1,6 @@
 /** Computer pilots. They fly with the same inputs and limits as a person. */
 import { AGM, ANTISHIP, BOMB, GUN, HEAT, MISSILES, type MissileType, RADAR } from './combat.ts';
+import { CCA, ORDER, type Order, isAttackDrone, isCca, orderFor } from './drones.ts';
 import { bomberPath } from './escort.ts';
 import { flyAttack, guardPost, pickSite } from './groundbots.ts';
 import { GROUND_ID } from './groundwar.ts';
@@ -24,8 +25,10 @@ export interface BotMind {
   ace: AceId | null; name: string; jet: JetId;
   /** Its jet and loadout were chosen with `setJet`, so it keeps them and is never an ace. */
   assigned: boolean;
-  /** Id of the person this bot flies as wingman for, or NO_TARGET. */
+  /** Id of the pilot this bot flies as wingman for, or NO_TARGET. */
   lead: number;
+  /** What its leader wants from it, and its place among those with the same leader. Only CCAs take orders so far. */
+  order: Order; slot: number;
   /** Id of the enemy seen close behind, or NO_TARGET. */
   tail: number;
   /** Going home for repairs. */
@@ -49,7 +52,7 @@ export interface BotMind {
   diving: boolean;
 }
 export const newBotMind = (random: () => number): BotMind => ({
-  skill: 0.5, talent: random(), style: 'steady', ace: null, name: '', jet: 'falcon', assigned: false, lead: NO_TARGET, tail: NO_TARGET, homing: false, breaking: 0, told: NO_TARGET, target: NO_TARGET, rethink: random(), fireWait: 2 + random() * 3, flareWait: -1, dodgeSide: 1,
+  skill: 0.5, talent: random(), style: 'steady', ace: null, name: '', jet: 'falcon', assigned: false, lead: NO_TARGET, order: ORDER.cover, slot: 0, tail: NO_TARGET, homing: false, breaking: 0, told: NO_TARGET, target: NO_TARGET, rethink: random(), fireWait: 2 + random() * 3, flareWait: -1, dodgeSide: 1,
   wander: v3((random() - 0.5) * 6000, 900 + random() * 900, (random() - 0.5) * 6000), aimError: v3(), hazy: false, departing: false, leaving: false, diving: false, drone: 0,
 });
 
@@ -71,6 +74,8 @@ export function botThink(w: World, j: Jet, random: () => number): void {
   if (m.departing) { Object.assign(inp, takeoffInput(s, j.spec)); return; }
   inp.gear = inp.hook = inp.launch = false;
 
+  // A new order is followed at once. Without a leader in the air a CCA waits near home.
+  const told = orderFor(w, j); if (told.order !== m.order || (told.order === ORDER.attack && told.target !== m.target)) { m.order = told.order; m.rethink = 0; }
   m.rethink -= DT; m.fireWait -= DT;
   if (m.rethink <= 0) {
     m.rethink = 0.8 + random() * 0.8;
@@ -79,11 +84,11 @@ export function botThink(w: World, j: Jet, random: () => number): void {
     const run = w.escort, bomber = run ? w.jets.get(run.bomber) : undefined, guarding = !leadOf(w, m) && !!bomber?.alive && run?.state === 'flying' && run.team === j.team;
     // In carrier battle three go for the enemy's ships and the others stay near their own carrier.
     // In ground attack it is the same with bases. Aces hunt jets, and wingmen do as their leader does.
-    const ground = w.mode === 'ground', battle = w.mode === 'carriers' || ground, lead = leadOf(w, m), raider = isStriker(w, j), home = w.carrier(j.team), homeAt = ground ? guardPost(w, j) : v3(home.x, 700, home.z);
+    const ground = w.mode === 'ground', battle = w.mode === 'carriers' || ground, lead = leadOf(w, m), raider = isStriker(w, j), home = w.carrier(j.team), homeAt = ground ? guardPost(w, j) : v3(home.x, 700, home.z), waiting = isCca(j) && !lead && m.order !== ORDER.free;
     if (!m.drone) for (const t of w.jets.values()) {
       if (t === bomber && run?.state !== 'flying') continue;
       if (!t.alive || t.team === j.team || t.flight.mode !== MODE.air || !w.seen(j, t)) continue;
-      const rel = sub(t.flight.pos, pos), d = len(rel);
+      const rel = sub(t.flight.pos, pos), d = len(rel); if (waiting && d > CCA.guard) continue;
       const crowd = [...w.jets.values()].filter((o) => o !== j && o.team === j.team && o.bot?.target === t.id).length;
       let cost = d * (1 + angleBetween(f, rel) * 0.45) + crowd * 1500;
       if (t === bomber) cost = j.id % 5 < 3 ? cost * 0.3 - crowd * 450 : cost * 1.3;
@@ -93,6 +98,7 @@ export function botThink(w: World, j: Jet, random: () => number): void {
       }
       else if (raider) cost += t.input.target === j.id ? 0 : 1800; // Not worth turning back for, unless it is after this jet
       else if (battle) cost = cost * 0.6 + dist(t.flight.pos, homeAt) * 0.6 - (t.input.target >= SHIP_ID ? 1500 : 0);
+      if (isAttackDrone(t)) cost += 1200; else if (isCca(t)) cost += 500; // Pilots come first
       if (t.rotor) cost += 1300; // Low, slow and hard to get at between the hills
       if (!raider || lead) cost = weigh(w, j, t, cost); if (cost < best) { best = cost; m.target = t.id; }
     }
@@ -102,6 +108,7 @@ export function botThink(w: World, j: Jet, random: () => number): void {
       // One of them clears the destroyers out of the way first.
       const d = dist(pos, v3(s.x, 0, s.z)), cost = 2300 + d * 0.12 + (s.kind === 'carrier' ? 0 : j.id % 5 === 0 ? -400 : 900); if (cost < best) { best = cost; m.target = s.id; }
     }
+    if (told.target !== NO_TARGET) m.target = told.target;
     if (!m.drone) takeStock(w, j);
     const aim = m.target < SHIP_ID ? w.jets.get(m.target)?.flight.pos : undefined; m.hazy = !!aim && w.weather.clear(pos, aim) <= HIDDEN;
     const e = (1 - m.skill) * 30;
@@ -109,7 +116,7 @@ export function botThink(w: World, j: Jet, random: () => number): void {
     if (random() < 0.3) m.dodgeSide = -m.dodgeSide;
     if (guarding) { // Nobody to fight: stay a little ahead of the bomber.
       const at = bomberPath(run.route, run.team).at(run.progress * bomberPath(run.route, run.team).length + 900), side = (j.id % 5 - 2) * 260; m.wander = v3(at.pos.x + at.dir.z * side, at.pos.y + 120 + (j.id % 3) * 90, at.pos.z - at.dir.x * side);
-    } else if (battle && !raider) { if (dist(pos, m.wander) < 900 || dist(m.wander, homeAt) > 3600) m.wander = add(homeAt, v3((random() - 0.5) * 5000, random() * 500, (random() - 0.5) * 5000)); }
+    } else if ((battle || waiting) && !raider) { if (dist(pos, m.wander) < 900 || dist(m.wander, homeAt) > 3600) m.wander = add(homeAt, v3((random() - 0.5) * 5000, random() * 500, (random() - 0.5) * 5000)); }
     else if (dist(pos, m.wander) < 1200) m.wander = v3((random() - 0.5) * 9000, 700 + random() * 1200, (random() - 0.5) * 9000);
   }
 

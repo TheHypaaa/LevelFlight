@@ -1,6 +1,7 @@
 /** How computer pilots fight: whom they pick, how each style attacks, how wingmen cover their leader and when to break off. */
 import type { BotMind } from './bots.ts';
 import { HEAT, MISSILES, RADAR } from './combat.ts';
+import { isCca } from './drones.ts';
 import { DT } from './flight.ts';
 import { JETS } from './jets.ts';
 import { AIRFIELDS } from './terrain.ts';
@@ -57,6 +58,7 @@ export function takeStock(w: World, j: Jet): void {
   if (t && lead && t.input.target === lead.id && m.told !== t.id) { m.told = t.id; w.events.push({ t: 'radio', from: j.id, to: lead.id, line: 'cover' }); }
   if (t && m.ace && !t.bot && m.told !== t.id && dist(t.flight.pos, j.flight.pos) < 5000) { m.told = t.id; w.events.push({ t: 'ace', id: j.id, target: t.id }); }
 
+  if (isCca(j)) return; // Cheap enough to lose
   // Badly hit and with home still there to go to. Beginners fight on, and an attack on a ship is worth more risk.
   const health = j.health / j.spec.health;
   if (m.homing ? health > MENDED : health < (m.target >= SHIP_ID ? HURT * 0.6 : HURT) && m.skill > 0.4) {
@@ -73,10 +75,12 @@ function haven(w: World, j: Jet): Vec3 | null {
 /** Speed for the tightest turn, m/s. */
 const corner = (j: Jet): number => j.spec.stallSpeed * Math.sqrt(j.spec.maxG) * 1.05;
 
-/** Fly beside and a little behind the leader. */
+/** Fly beside the leader. */
 function formUp(j: Jet, lead: Jet, p: Plan): void {
-  const s = lead.flight, d = dist(s.pos, j.flight.pos), f = forward(s.rot), r = right(s.rot), flat = norm(v3(r.x, 0, r.z)), side = j.id % 2 ? 1 : -1;
-  const slot = add(add(s.pos, scale(f, -90)), v3(flat.x * side * 110, 25, flat.z * side * 110)), gap = sub(slot, j.flight.pos);
+  const s = lead.flight, d = dist(s.pos, j.flight.pos), f = forward(s.rot), r = right(s.rot), flat = norm(v3(r.x, 0, r.z)), side = j.id % 2 ? 1 : -1, cca = isCca(j);
+  // CCAs keep close and a little ahead, where their leader sees them. Each pair flies further out and back than the one before.
+  const row = cca ? j.bot!.slot >> 1 : 0;
+  const wide = side * (cca ? 42 + row * 34 : 110), slot = add(add(s.pos, scale(f, cca ? 62 - row * 45 : -90)), v3(flat.x * wide, cca ? 3 : 25, flat.z * wide)), gap = sub(slot, j.flight.pos);
   p.goal = norm(add(gap, scale(s.vel, clamp(d / 260, 1.5, 4))));
   // Behind the slot: catch up. Ahead of it: ease off.
   const behind = dot(gap, norm(s.vel)), want = len(s.vel) + clamp(behind * 0.12, -45, 140), speed = len(j.flight.vel);

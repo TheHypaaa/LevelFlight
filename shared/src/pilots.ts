@@ -2,6 +2,7 @@
 import type { BotMind } from './bots.ts';
 import type { JetId } from './jets.ts';
 import { ANTISHIP } from './combat.ts';
+import { ORDER, dealCcas, isCca } from './drones.ts';
 import { type Loadout, defaultLoadout, preset } from './loadouts.ts';
 import type { CourseId } from './courses.ts';
 import type { Team } from './map.ts';
@@ -34,6 +35,10 @@ export interface MatchRules {
   aces?: number;
   /** The same skill for every bot, 0..1. For tuning jets and modes. */
   skill?: number;
+  /** CCAs on each team, instead of the number that goes with the people in the match. */
+  ccas?: number;
+  /** Whether waves of attack drones fly in modes that have them. */
+  swarm?: boolean;
   /** Leave out the helicopters. For tests, and for tuning jets without them. */
   noHelicopters?: boolean;
   /** Which course to race on, in a race. */
@@ -55,7 +60,7 @@ export const ACE_IDS = Object.keys(ACES) as AceId[];
 /** Bots that fly with each person. Where a team has a job to do, more of them are left to do it. */
 const wingmenEach = (w: World, people: number): number => (w.mode === 'race' ? 0 : w.mode === 'dogfight' && people === 1 ? 2 : 1);
 /** Wingmen are at least this good, so that they are some help. */
-const WINGMAN_SKILL = 0.6;
+export const WINGMAN_SKILL = 0.6;
 
 const people = (w: World, t: Team): Jet[] => w.team(t).filter((j) => !j.bot);
 const isPilot = (w: World, j: Jet): boolean => !!j.bot && !j.bot.drone && w.team(j.team).includes(j);
@@ -71,6 +76,7 @@ const siege = (w: World): boolean => w.mode === 'carriers' || w.mode === 'ground
 /** Whether a bot attacks ships or ground targets. Three do in modes that ask for it, and the others hunt jets. Aces are always hunters, and a wingman does as its leader. */
 export function isStriker(w: World, j: Jet): boolean {
   const m = j.bot; if (!siege(w) || !m || m.ace) return false;
+  if (isCca(j)) return m.order === ORDER.free && canStrike(j); // Covering its leader is about jets. Ordered at a target, it goes there anyway
   if (m.lead !== NO_TARGET) { const l = leadOf(w, m); return l ? l.input.target >= SHIP_ID && l.input.target < NO_TARGET : canStrike(j); }
   return w.team(j.team).filter((o) => o.bot && !o.bot.ace && o.bot.lead === NO_TARGET).indexOf(j) < 3;
 }
@@ -107,14 +113,14 @@ export function castBot(w: World, j: Jet, random: () => number): void {
 }
 
 /** Gives every person their wingmen. Called whenever somebody joins or leaves. */
-export function pairUp(w: World): void {
+export function pairUp(w: World, random: () => number): void {
   for (const t of [0, 1] as Team[]) {
     const leads = people(w, t), bots = w.team(t).filter((j) => isPilot(w, j)).sort((a, b) => a.id - b.id), each = wingmenEach(w, leads.length);
     bots.forEach((b, i) => { b.bot!.lead = i < leads.length * each ? leads[i % leads.length].id : NO_TARGET; });
   }
-  w.rosterDirty = true;
+  dealCcas(w, random); w.rosterDirty = true;
 }
-/** The person a bot covers, while they are in the air. */
+/** Whom a wingman covers, while they are in the air and have not sent it off on its own. */
 export function leadOf(w: World, m: BotMind): Jet | null {
-  const l = w.jets.get(m.lead); return l?.alive && l.flight.mode === MODE.air ? l : null;
+  const l = w.jets.get(m.lead); return l?.alive && l.flight.mode === MODE.air && m.order !== ORDER.free ? l : null;
 }

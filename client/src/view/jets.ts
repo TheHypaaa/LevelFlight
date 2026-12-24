@@ -95,6 +95,27 @@ export const SHAPES: Record<JetId, Shape> = {
     wing: { root: [9, -7], tip: [-5.7, -8.6], span: 22, y: 0, x: 0.5 }, tail: { root: [-1, -2], tip: [-1, -2], span: 1, y: 0, x: 0.5 }, fins: [],
     intakes: [], engines: both({ x: 3.75, y: 0.4, z: -4.5, r: 0.5 }),
   },
+  fury: {
+    length: 6.4, grey: [0.5, 0.52, 0.54], accentGrey: [0.2, 0.21, 0.22],
+    body: [[3.3, 0.03, 0.03, 0, 2], [2.4, 0.3, 0.26, 0, 2], [1, 0.42, 0.42, 0, 2.4], [-1.4, 0.42, 0.42, 0, 2.4], [-2.9, 0.26, 0.26, 0, 2]],
+    canopy: { z: 1.4, y: 0.25, l: 0.5, w: 0.2, h: 0.2 },
+    wing: { root: [0.7, -1.1], tip: [-1.2, -1.8], span: 2.7, y: 0, x: 0.35 }, tail: { root: [-1.9, -2.8], tip: [-2.6, -3], span: 1.35, y: 0.05, x: 0.25 }, fins: [{ x: 0, root: [-1.6, -2.8], tip: [-2.6, -3], h: 1.25, cant: 0, y: 0.25 }],
+    intakes: [{ x: 0, y: -0.4, z: [1.3, -1], w: 0.26, h: 0.18 }], engines: [{ x: 0, y: 0, z: -3, r: 0.24 }],
+  },
+  hunter: {
+    length: 13.2, grey: [0.3, 0.33, 0.36], accentGrey: [0.2, 0.22, 0.24],
+    body: [[6.2, 0.1, 0.05, 0, 2], [4, 1.4, 0.6, 0.1, 2], [0, 2.3, 0.95, 0.15, 2], [-4, 1.6, 0.6, 0.1, 2], [-6, 0.6, 0.3, 0.1, 2]],
+    canopy: { z: 2.6, y: 0.8, l: 2, w: 1.3, h: 0.5 },
+    wing: { root: [6, -5], tip: [-3.6, -5.6], span: 9.6, y: 0, x: 0.5 }, tail: { root: [-1, -2], tip: [-1, -2], span: 1, y: 0, x: 0.5 }, fins: [],
+    intakes: [], engines: [{ x: 0, y: 0.15, z: -5.9, r: 0.46 }],
+  },
+  shahed: {
+    length: 5, grey: [0.52, 0.5, 0.45], accentGrey: [0.1, 0.1, 0.1],
+    body: [[2.5, 0.05, 0.05, 0, 2], [1.7, 0.34, 0.34, 0, 2], [-1.6, 0.34, 0.34, 0, 2], [-2.2, 0.2, 0.2, 0, 2]],
+    canopy: { z: 1.4, y: 0.2, l: 0.3, w: 0.2, h: 0.2 },
+    wing: { root: [1.6, -2], tip: [-1.4, -2.1], span: 2.2, y: 0, x: 0.2 }, tail: { root: [-1, -1.2], tip: [-1, -1.2], span: 0.4, y: 0, x: 0.2 }, fins: both({ x: 2.2, root: [-1.2, -2.1], tip: [-1.6, -2.2], h: 0.6, cant: 0, y: -0.3 }),
+    intakes: [], engines: [{ x: 0, y: 0, z: -2.3, r: 0.1 }],
+  },
   apache: {
     length: 15.5, grey: [0.13, 0.14, 0.1], accentGrey: [0.08, 0.085, 0.07],
     body: [[5.7, 0.2, 0.3, -0.5, 2], [4, 0.6, 0.8, -0.2, 2.4], [1, 0.75, 1.2, 0.1, 2.6], [-2, 0.6, 0.9, 0.2, 2.4], [-5, 0.3, 0.4, 0.2, 2], [-9, 0.15, 0.4, 0.4, 2]],
@@ -150,6 +171,9 @@ export const MODEL_FILES: Partial<Record<JetId, ModelFile>> = {
     wear: 'su57_wear.webp', far: [{ file: 'su57_lod1.glb', beyond: 78 }, { file: 'su57_lod2.glb', beyond: 330 }],
   },
   raider: { file: 'b21.glb', credit: 'B-21 Raider, made for LevelFlight', licence: 'original work', source: 'assets/models/b21', exact: true },
+  fury: { file: 'fury.glb', credit: 'YFQ-44A Fury, made for LevelFlight', licence: 'original work', source: 'assets/models/drones', exact: true },
+  hunter: { file: 'okhotnik.glb', credit: 'S-70 Okhotnik, made for LevelFlight', licence: 'original work', source: 'assets/models/drones', exact: true },
+  shahed: { file: 'shahed.glb', credit: 'Attack drone, made for LevelFlight', licence: 'original work', source: 'assets/models/drones', exact: true },
   apache: {
     file: 'apache.glb', credit: 'AH-64D Apache, made for LevelFlight', licence: 'original work', source: 'assets/models/helicopters', exact: true,
     far: [{ file: 'apache_lod1.glb', beyond: 65 }, { file: 'apache_lod2.glb', beyond: 280 }],
@@ -272,7 +296,7 @@ export class JetLibrary {
       const found = [...levels[0].nodes].filter(([n]) => n.startsWith('Exhaust')).map(([, n]) => { n.computeWorldMatrix(true); const p = n.getAbsolutePosition(); return { x: p.x, y: p.y, z: p.z, r: SHAPES[id].engines[0].r }; });
       this.exhausts.set(id, spec.engines ?? (found.length ? found : SHAPES[id].engines));
     }
-    const clip = levels[0].gear, under = own ? null : this.kit.fit(id, root, !clip && isCrewed(id)); let shown = -1, gear = -1; const turn = new Quaternion();
+    const propeller = levels[0].nodes.get('Propeller'), clip = levels[0].gear, under = own ? null : this.kit.fit(id, root, !clip && isCrewed(id)); let shown = -1, gear = -1; const turn = new Quaternion();
     const show = (i: number) => { if (i !== shown) { shown = i; levels.forEach((l, k) => l.holder.setEnabled(k === i)); } }; show(0);
     const vectoring = ['Nozzle_Upper_L', 'Nozzle_L'].some((n) => levels[0].nodes.has(n)), swivel = levels[0].nodes.has('Swivel_A'), fan = levels[0].nodes.get('LiftFan'), fanRest = fan?.rotationQuaternion?.clone() ?? Quaternion.Identity(); let spin = 0;
     const doors = [levels[0].nodes.get('BayDoor_L'), levels[0].nodes.get('BayDoor_R')]; let open = -1;
@@ -286,6 +310,7 @@ export class JetLibrary {
         }
         let i = levels.length - 1; while (i > 0 && distance < levels[i].beyond) i--; show(i); const l = levels[i];
         for (const p of l.moving) { p.at += (p.by(m) - p.at) * 0.22; const a = (p.at * Math.PI) / 360; turn.set(Math.sin(a), 0, 0, Math.cos(a)); p.rest.multiplyToRef(turn, (p.n.rotationQuaternion ??= new Quaternion())); }
+        if (propeller) { spin += 1.9; propeller.rotationQuaternion ??= new Quaternion(); propeller.rotationQuaternion.set(0, 0, Math.sin(spin / 2), Math.cos(spin / 2)); }
         under?.update(m.gear, m.hook); l.rotor?.(m.clock ?? 0, m.turret ?? AHEAD);
         if (doors[0] && (m.bay ?? 0) !== open) { open = m.bay ?? 0; const a = open * 0.84; doors.forEach((d, k) => (d!.rotationQuaternion ??= new Quaternion()).set(0, 0, Math.sin(k ? -a : a), Math.cos(a))); }
         // Hold the clip wherever the simulation says the gear is.
