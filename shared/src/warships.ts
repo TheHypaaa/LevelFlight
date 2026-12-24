@@ -17,11 +17,12 @@ export interface ShipArms {
   /** Hatches that missiles rise from. Empty for a ship without them. */
   cells: Vec3[];
 }
+/** Matches the Gun_ nodes and hatches of the ship models. */
 export const SHIP_ARMS: Record<ShipKind, ShipArms> = {
-  carrier: { guns: [{ x: 23, y: 18, z: 99, facing: 0.9 }, { x: -26, y: 18, z: -152, facing: -2.2 }, { x: 29, y: 18, z: -160, facing: 2.4 }], cells: [] },
+  carrier: { guns: [{ x: 24.5, y: 18.5, z: 101, facing: 0.9 }, { x: -28, y: 17.5, z: -153, facing: -2.2 }, { x: 40, y: 19.3, z: -110, facing: 1.6 }], cells: [] },
   destroyer: {
-    guns: [{ x: 5, y: 18, z: -44, facing: 2.2 }, { x: -5, y: 18, z: -44, facing: -2.2 }],
-    cells: [v3(8.6, 9.6, 48), v3(-8.6, 9.6, 48), v3(8.8, 9.6, 30), v3(-8.8, 9.6, 30), v3(8.4, 9.6, -52), v3(-8.4, 9.6, -52)],
+    guns: [{ x: 4.9, y: 18.5, z: -44, facing: 2.2 }, { x: -4.9, y: 18.5, z: -44, facing: -2.2 }],
+    cells: [v3(3.1, 9.8, 58), v3(-3.1, 9.8, 58), v3(4.7, 9.8, 48.8), v3(-4.7, 9.8, 48.8), v3(5.8, 9.8, 39.6), v3(-5.8, 9.8, 39.6), v3(6.4, 8.6, -64.6), v3(-6.4, 8.6, -64.6)],
   },
 };
 

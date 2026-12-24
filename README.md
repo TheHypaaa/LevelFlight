@@ -6,7 +6,7 @@ There are three modes, picked in the menu:
 
 - **Dogfight.** Six minutes, first team to 25 kills.
 - **Bomber escort.** Blue brings a B-21 to Red's air base while Red hunts it, then the teams swap. A bomber that is shot down scores how far it got, from 0 to 99. One that drops its bombs scores 100 plus the health it has left, in percent. The higher score wins.
-- **Carrier battle.** Sink the enemy aircraft carrier before they sink yours. The score is how much of the enemy carrier is gone, in percent, and 100 is sunk. After eight minutes the higher score wins. Target a ship like a jet: radar missiles hurt it most, then heat seekers, then the gun. Destroyers guard the carriers and can be sunk too.
+- **Carrier battle.** Sink the enemy aircraft carrier before they sink yours. The score is how much of the enemy carrier is gone, in percent, and 100 is sunk. After eight minutes the higher score wins. Target a ship like a jet: radar missiles hurt it most, then heat seekers, then the gun. Destroyers guard the carriers and can be sunk too. Stay more than 1.2 km from enemy ships unless you attack: their guns reach that far, and destroyers also fire missiles.
 
 And two maps, which work with every mode:
 
@@ -103,8 +103,9 @@ The browser sends only stick and trigger input. It flies its own jet ahead with 
 - Maps are in `shared/src/terrain.ts` (land and air bases) and `shared/src/map.ts` (names and carriers), with bomber routes in `escort.ts`. `useMap` picks the one that lists such as `CARRIERS` and `STRUCTURES` describe, so read those when you need them and don't keep a copy.
 - Ship health, hit boxes and the length of a carrier battle are in `shared/src/ships.ts`. What a weapon does to a ship is `shipDamage` in `shared/src/combat.ts`.
 - Tune a jet in `shared/src/jets.ts` and weapons in `shared/src/combat.ts`.
+- How ships defend themselves is `SHIP_DEFENCE` in `shared/src/warships.ts`. Their models and how to rebuild them are in `assets/models/ships`.
 - To change a jet's model, put a GLB in `client/public/models` and list it in `MODEL_FILES` in `client/src/view/jets.ts`. A jet without a file uses a simple shape made in code.
 
 ## Credits
 
-The F-16, Su-27, F-22 and B-21 models are original work made for this project. The F-15 is by [MNDV.ecb on OpenGameArt](https://opengameart.org/content/f-15), used under [OGA-BY 3.0](https://static.opengameart.org/OGA-BY-3.0.txt), recoloured and converted to GLB. Ground, rock, runway and building textures are photo scans from [Poly Haven](https://polyhaven.com), CC0. Sounds, the shape of the land, trees, sky and water are generated in code. Fonts: Inter, B612 Mono and Big Shoulders Stencil, all under the SIL Open Font License.
+The F-16, Su-27, F-22, B-21, aircraft carrier and destroyer models are original work made for this project. The F-15 is by [MNDV.ecb on OpenGameArt](https://opengameart.org/content/f-15), used under [OGA-BY 3.0](https://static.opengameart.org/OGA-BY-3.0.txt), recoloured and converted to GLB. Ground, rock, runway and building textures are photo scans from [Poly Haven](https://polyhaven.com), CC0. Sounds, the shape of the land, trees, sky and water are generated in code. Fonts: Inter, B612 Mono and Big Shoulders Stencil, all under the SIL Open Font License.
