@@ -80,6 +80,9 @@ describe('takeoff and landing', () => {
     const r = rig(method); r.w.stage(r.me, 'catapult'); r.c.reset(r.me.flight); r.hold('KeyW', true); r.run(1.5); expect(r.me.flight.mode).toBe(MODE.catapult); r.hold('KeyL', true); r.run(0.2); r.hold('KeyL', false); expect(r.me.flight.mode).toBe(MODE.stroke);
     r.run(4); expect(r.me.flight.mode).toBe(MODE.air); r.hold('KeyG', true); r.run(0.1); r.hold('KeyG', false); r.run(6); expect(r.me.alive).toBe(true); expect(climbingAway(r.me.flight)).toBe(true); expect(r.me.flight.pos.y).toBeGreaterThan(40);
   });
+  it('automatic takeoff fires the catapult', () => {
+    const { c, me, settings } = rig('mouse'); settings.takeoff = 'automatic'; me.flight.mode = MODE.catapult; c.reset(me.flight); expect(c.tick(me.flight, true).launch).toBe(true);
+  });
   it('keyboard: off the runway', () => {
     const r = rig('keyboard'); r.w.stage(r.me, 'runway'); r.c.reset(r.me.flight); r.hold('KeyW', true); r.run(25, () => { r.hold('ArrowDown', r.me.flight.mode === MODE.roll && len(r.me.flight.vel) > 70); }); expect(r.me.alive).toBe(true); expect(r.me.flight.mode).toBe(MODE.air); expect(r.me.flight.pos.y).toBeGreaterThan(60);
   });
