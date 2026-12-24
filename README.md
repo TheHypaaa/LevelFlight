@@ -78,13 +78,15 @@ Pick how good the enemy is in the menu. Bots on your own team always fly at Norm
 - **Hard.** Sharp enemies and two aces.
 - **Elite.** Hardly any mistakes and three aces. In carrier battle and ground attack there are two at most.
 
-**Wingmen** fly beside you and go for whoever is after you. You have two in a dogfight, none in a race and one in the other modes, marked with a double arrow. **CCAs**, more below, fly with you too, and all of them take [orders](#orders-and-radio). **Aces** have their own jet and way of fighting: Reaper shoots from far away, Cobra wants a close gunfight, Comet dives from above, and Wraith sneaks up low from behind.
+**Wingmen** fly beside you and go for whoever is after you. You have two in a dogfight, none in a race and one in the other modes, marked with a double arrow. A good streak brings **CCAs** as well, more below, and all of them take [orders](#orders-and-radio). **Aces** have their own jet and way of fighting: Reaper shoots from far away, Cobra wants a close gunfight, Comet dives from above, and Wraith sneaks up low from behind.
 
 ### CCAs and attack drones
 
-**CCAs** (collaborative combat aircraft) are small jets without a pilot that fly beside you and fight with you. Alone you have two, and with friends the team shares up to five. American jets bring the YFQ-44A Fury, Russian jets the S-70 Okhotnik. The enemy team always gets as many. There are none in a race.
+**CCAs** (collaborative combat aircraft) are small jets without a pilot that fly beside you and fight with you. You earn them with a **scorestreak**: 300 points in one life call in two. That is three kills, or a mix of kills, assists, ships and ground targets, worth the same points as in the hangar. The panel at the bottom left shows how far you are, and crashing or being shot down starts it over. Another 300 points replace the ones you lost and repair the others. American jets bring the YFQ-44A Fury, Russian jets the S-70 Okhotnik.
 
-You see what your CCAs see, so they can find a stealth jet for you. A lost one is replaced after a while. Shooting one down earns points in the hangar but does not count for the team.
+Everyone can earn them, the enemy and bots included. Kills by your CCAs earn hangar points but do not count for the streak. There are none in a race.
+
+You see what your CCAs see, so they can find a stealth jet for you. They stay until they are shot down, even if you are. Shooting one down earns points in the hangar but does not count for the team.
 
 **Attack drones** come in waves of four per team in carrier battle and ground attack, the first after 25 seconds. They are slow, fly low around the hills and blow up on a ship or a base. The game tells you when a wave comes, so shoot it down on the way. Guns are enough.
 
@@ -119,7 +121,7 @@ There is no match server to rent. The browser of whoever starts the match runs i
 - Some networks, mostly mobile data and company networks, do not allow direct connections, and there is no relay to go around them. Being on Wi-Fi or letting someone else start the match can help.
 - Players in a match can see each other's internet address.
 
-With ten players the host sends roughly 250 KB a second in a dogfight, and up to about 350 in ground attack, where the drones fly too.
+With ten players the host sends about 150 to 350 KB a second, depending on how many CCAs and drones are flying.
 
 You can still use a match server instead: run `npm start` on any computer that can be reached from outside, set the repository variable `MATCH_SERVER` to its `wss://` address, and run the **Publish game** workflow. The game and the server must come from the same commit of `shared`. `MAX_MATCHES` limits how many matches run at once (8 unless set).
 
@@ -253,7 +255,7 @@ The browser sends only stick and trigger input. It flies its own jet ahead with 
 - Ship health, hit boxes and the length of a carrier battle are in `shared/src/ships.ts`. What a weapon does to a ship is `shipDamage` in `shared/src/combat.ts`.
 - What radar and eyes can find is in `shared/src/sensing.ts`, and how each jet flies is in `shared/src/jets.ts`. After changing jets, weapons or loadouts, run `npm run balance`: bots play a few hundred matches on all processor cores and it prints how each jet did. `npm run balance -- --compare loadouts --mode ground` compares the ready-made loadouts. All options are at the top of `shared/tools/balance.ts`.
 - Difficulty, aces and wingmen are in `shared/src/pilots.ts`, how bots fight is in `shared/src/tactics.ts`, and how they fly is in `shared/src/bots.ts`. `new World(..., { difficulty, aces, skill })` sets them for a match.
-- CCAs, their orders and the waves of attack drones are in `shared/src/drones.ts`. How many CCAs there are is `CCA.each`, and the waves are `SWARM`. The match rules `ccas` and `swarm` switch them off for tests. The models are built by the scripts in `assets/models/drones`.
+- CCAs, their orders and the waves of attack drones are in `shared/src/drones.ts`. What calls CCAs in is `STREAK` in `shared/src/streak.ts`, and the waves are `SWARM`. The match rules `ccas` and `swarm` switch them off for tests. The models are built by the scripts in `assets/models/drones`.
 - Tune a jet in `shared/src/jets.ts` and weapons in `shared/src/combat.ts`. What fits on each station, the ready-made sets and the cost of weight are in `shared/src/loadouts.ts`, and where each weapon hangs on a model is `POINTS` in `client/src/view/stores.ts`.
 - How ships defend themselves is `SHIP_DEFENCE` in `shared/src/warships.ts`. Their models and how to rebuild them are in `assets/models/ships`.
 - What earns points and what things cost is in `shared/src/progress.ts`. What upgrades do is `UPGRADES` in `shared/src/upgrades.ts`.

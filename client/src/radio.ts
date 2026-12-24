@@ -3,7 +3,7 @@
  * The words are recordings made by assets/radio/build.py, and every line is also written on the screen.
  */
 import {
-  AGM, ANTISHIP, BOMB, type Approach, CARRIERS, type GameEvent, type Guide, HEAT, JETS, type JetSnap, MODE, NO_TARGET, ORDER, type Order, RADAR, type RosterEntry, SHIPS, type Team, type Vec3, angleBetween, approachSpeed, dot, footing, forward, right, sub,
+  AGM, ANTISHIP, BOMB, type Approach, CARRIERS, type GameEvent, type Guide, HEAT, JETS, type JetSnap, MODE, SHIP_ID, ORDER, type Order, RADAR, type RosterEntry, SHIPS, type Team, type Vec3, angleBetween, approachSpeed, dot, footing, forward, right, sub,
 } from '@levelflight/shared';
 import clips from './radioClips.json';
 import { approachAdvice } from './procedures.ts';
@@ -112,8 +112,9 @@ export class Radio {
         if (of(e.killer)) by(e.killer, 'kill'); else if (e.killer === me && JETS[v.type].uncrewed !== 'drone') { const w = wing().find((o) => o.who !== 'cca'); if (w) this.channel.say(w.who, w.name, 'praise', now); } break;
       }
       case 'radio': if (e.to === me) by(e.from, ({ cover: 'chasing', saved: 'saved', home: 'home' } as const)[e.line]); break;
+      case 'ccas': { const w = e.lead === me && wing().find((o) => o.who === 'cca'); if (w) this.channel.say(w.who, w.name, 'cover', now); break; }
       case 'ace': if (e.target === me) this.channel.say('base', this.base(team, 'carrier'), 'ace', now); break;
-      case 'swarm': if (e.targets[team ? 0 : 1] !== NO_TARGET) this.channel.say('base', this.base(team, 'carrier'), 'drones', now); break;
+      case 'called': if (e.what === 'swarm' && e.target >= SHIP_ID && roster.find((r) => r.id === e.id)?.team !== team) this.channel.say('base', this.base(team, 'carrier'), 'drones', now); break;
       case 'hit': { const s = SHIPS.find((o) => o.id === e.victim); if (s?.kind === 'carrier' && s.team === team && e.weapon !== 'gun') this.channel.say('base', s.name, 'raid', now); break; }
       case 'trap': if (e.id === me) { this.channel.say('base', this.base(team, 'carrier'), 'trap', now); this.approached = false; } break;
       case 'touch': if (e.id === me && !e.deck && this.approached) { this.channel.say('base', 'Tower', e.sink > HARD ? 'hard' : 'landed', now); this.approached = false; } break;

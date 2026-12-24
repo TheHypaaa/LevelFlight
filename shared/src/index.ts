@@ -23,6 +23,8 @@ export * from './helicopters.ts';
 export * from './world.ts';
 export * from './online.ts';
 export * from './progress.ts';
+export * from './streak.ts';
+export * from './strike.ts';
 export * from './protocol.ts';
 export * from './match.ts';
 export * from './netcode.ts';
