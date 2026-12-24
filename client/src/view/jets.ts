@@ -158,6 +158,9 @@ export const MODEL_FILES: Partial<Record<JetId, ModelFile>> = {
     wear: 'su57_wear.webp', far: [{ file: 'su57_lod1.glb', beyond: 78 }, { file: 'su57_lod2.glb', beyond: 330 }],
   },
   raider: { file: 'b21.glb', credit: 'B-21 Raider, made for LevelFlight', licence: 'original work', source: 'assets/models/b21', exact: true },
+  fury: { file: 'fury.glb', credit: 'YFQ-44A Fury, made for LevelFlight', licence: 'original work', source: 'assets/models/drones', exact: true },
+  hunter: { file: 'okhotnik.glb', credit: 'S-70 Okhotnik, made for LevelFlight', licence: 'original work', source: 'assets/models/drones', exact: true },
+  shahed: { file: 'shahed.glb', credit: 'Attack drone, made for LevelFlight', licence: 'original work', source: 'assets/models/drones', exact: true },
 };
 
 /** What the moving parts follow. Rates are in rad/s: nose up, right wing down, nose right. */
@@ -271,7 +274,7 @@ export class JetLibrary {
       const found = [...levels[0].nodes].filter(([n]) => n.startsWith('Exhaust')).map(([, n]) => { n.computeWorldMatrix(true); const p = n.getAbsolutePosition(); return { x: p.x, y: p.y, z: p.z, r: SHAPES[id].engines[0].r }; });
       this.exhausts.set(id, spec.engines ?? (found.length ? found : SHAPES[id].engines));
     }
-    const clip = levels[0].gear, under = own ? null : this.kit.fit(id, root, !clip && isCrewed(id)); let shown = -1, gear = -1; const turn = new Quaternion();
+    const propeller = levels[0].nodes.get('Propeller'), clip = levels[0].gear, under = own ? null : this.kit.fit(id, root, !clip && isCrewed(id)); let shown = -1, gear = -1; const turn = new Quaternion();
     const show = (i: number) => { if (i !== shown) { shown = i; levels.forEach((l, k) => l.holder.setEnabled(k === i)); } }; show(0);
     const vectoring = ['Nozzle_Upper_L', 'Nozzle_L'].some((n) => levels[0].nodes.has(n)), swivel = levels[0].nodes.has('Swivel_A'), fan = levels[0].nodes.get('LiftFan'), fanRest = fan?.rotationQuaternion?.clone() ?? Quaternion.Identity(); let spin = 0;
     const doors = [levels[0].nodes.get('BayDoor_L'), levels[0].nodes.get('BayDoor_R')]; let open = -1;
@@ -285,6 +288,7 @@ export class JetLibrary {
         }
         let i = levels.length - 1; while (i > 0 && distance < levels[i].beyond) i--; show(i); const l = levels[i];
         for (const p of l.moving) { p.at += (p.by(m) - p.at) * 0.22; const a = (p.at * Math.PI) / 360; turn.set(Math.sin(a), 0, 0, Math.cos(a)); p.rest.multiplyToRef(turn, (p.n.rotationQuaternion ??= new Quaternion())); }
+        if (propeller) { spin += 1.9; propeller.rotationQuaternion ??= new Quaternion(); propeller.rotationQuaternion.set(0, 0, Math.sin(spin / 2), Math.cos(spin / 2)); }
         under?.update(m.gear, m.hook);
         if (doors[0] && (m.bay ?? 0) !== open) { open = m.bay ?? 0; const a = open * 0.84; doors.forEach((d, k) => (d!.rotationQuaternion ??= new Quaternion()).set(0, 0, Math.sin(k ? -a : a), Math.cos(a))); }
         // Hold the clip wherever the simulation says the gear is.

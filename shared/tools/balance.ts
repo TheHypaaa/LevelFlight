@@ -4,7 +4,7 @@
  *   npm run balance -- [--mode dogfight,escort,carriers,ground] [--map isles,reef] [--sky day,sunset,night,storm] [--matches 24] [--seed 1]
  *   npm run balance -- --compare jets       A whole team in one jet, against a mix of all. Shows differences much sooner.
  *   npm run balance -- --compare loadouts   A whole team with one ready-made loadout, against the same jet with what bots usually carry.
- *   Add --jet eagle,flanker to compare only those.
+ *   Add --jet eagle,flanker to compare only those, or --plain yes to leave out CCAs and attack drones.
  *
  * Races have a tool of their own, laps.ts.
  *
@@ -15,15 +15,15 @@ import { Worker, isMainThread, parentPort, workerData } from 'node:worker_thread
 import { DT, GAME_MODES, type GameMode, JETS, JET_IDS, isCrewed, type JetId, MAP_IDS, type MapId, SHIP_ID, SKY_IDS, type SkyId, PRESET_NAMES, type PresetId, Terrain, World, defaultLoadout, preset } from '../src/index.ts';
 import { isStriker } from '../src/pilots.ts';
 
-interface Job { mode: GameMode; map: MapId; sky: SkyId; seed: number; /** What the team under test flies, and which team that is. */ test?: { jet: JetId; arms?: PresetId; team: 0 | 1 } }
+interface Job { mode: GameMode; map: MapId; sky: SkyId; seed: number; /** Without CCAs and attack drones. */ plain?: boolean; /** What the team under test flies, and which team that is. */ test?: { jet: JetId; arms?: PresetId; team: 0 | 1 } }
 interface Tally { lives: number; kills: number; deaths: number; crashes: number; damage: number; /** On ships, the bomber or ground targets. */ objective: number; minutes: number; wins: number; played: number }
 interface Result { test?: Job['test']; mode: GameMode; map: MapId; score: [number, number]; seconds: number; jets: Partial<Record<JetId, Tally>> }
 const empty = (): Tally => ({ lives: 0, kills: 0, deaths: 0, crashes: 0, damage: 0, objective: 0, minutes: 0, wins: 0, played: 0 });
 const terrains = new Map<MapId, Terrain>();
 
-function play({ mode, map, sky, seed, test }: Job): Result {
+function play({ mode, map, sky, seed, plain, test }: Job): Result {
   let terrain = terrains.get(map); if (!terrain) terrains.set(map, (terrain = new Terrain(map)));
-  const w = new World(terrain, 5, seed, false, mode, sky, { aces: 0, skill: 0.6 }), jets: Result['jets'] = {}, of = (t: JetId) => (jets[t] ??= empty());
+  const w = new World(terrain, 5, seed, false, mode, sky, { aces: 0, skill: 0.6, ...(plain && { ccas: 0, swarm: false }) }), jets: Result['jets'] = {}, of = (t: JetId) => (jets[t] ??= empty());
   let score: [number, number] = [0, 0];
   if (test) for (const j of w.jets.values()) if (isCrewed(j.type) && (j.team === test.team || test.arms)) w.setJet(j.id, test.jet, j.team === test.team && test.arms ? preset(test.jet, test.arms) : isStriker(w, j) ? defaultLoadout(test.jet, mode) : preset(test.jet, 'air'));
   while (w.phase === 'live' && w.time < 1500) {
@@ -45,7 +45,7 @@ if (!isMainThread) {
   const arg = (name: string, fallback: string) => { const i = process.argv.indexOf(`--${name}`); return i < 0 ? fallback : process.argv[i + 1]; };
   const modes = arg('mode', GAME_MODES.filter((m) => m !== 'race').join()).split(',') as GameMode[], maps = arg('map', MAP_IDS.join()).split(',') as MapId[], skies = arg('sky', SKY_IDS.join()).split(',') as SkyId[], count = Number(arg('matches', '24')), first = Number(arg('seed', '1'));
   const compare = arg('compare', ''), tests: (Omit<NonNullable<Job['test']>, 'team'> | undefined)[] = !compare ? [undefined] : (arg('jet', JET_IDS.join()).split(',') as JetId[]).filter((id) => !JETS[id].bomber).flatMap((jet) => (compare === 'jets' ? [{ jet }] : (Object.keys(PRESET_NAMES) as PresetId[]).map((arms) => ({ jet, arms }))));
-  const jobs: Job[] = modes.flatMap((mode) => tests.flatMap((t) => Array.from({ length: count }, (_, i) => ({ test: t && { ...t, team: (i >> 3) % 2 as 0 | 1 }, mode, map: maps[i % maps.length], sky: skies[Math.floor(i / maps.length) % skies.length], seed: Math.imul(first * 1000 + i + 1, 2654435761) >>> 0 })))), done: Result[] = [];
+  const jobs: Job[] = modes.flatMap((mode) => tests.flatMap((t) => Array.from({ length: count }, (_, i) => ({ test: t && { ...t, team: (i >> 3) % 2 as 0 | 1 }, mode, plain: !!arg('plain', ''), map: maps[i % maps.length], sky: skies[Math.floor(i / maps.length) % skies.length], seed: Math.imul(first * 1000 + i + 1, 2654435761) >>> 0 })))), done: Result[] = [];
   await Promise.all(Array.from({ length: Math.min(availableParallelism(), jobs.length) }, () => new Promise<void>((resolve, reject) => {
     const worker = new Worker(new URL(import.meta.url), { workerData }), next = () => { const job = jobs.shift(); if (job) worker.postMessage(job); else { void worker.terminate(); resolve(); } };
     worker.on('message', (r: Result) => { done.push(r); next(); }); worker.on('error', reject); next();
