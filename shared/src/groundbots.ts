@@ -2,6 +2,7 @@
 import type { BotMind } from './bots.ts';
 import { AGM, BOMB, MISSILES, type MissileType, ROCKETS } from './combat.ts';
 import { GROUND_ATTACK, GROUND_BASES, type GroundTarget, type SiteKind, isGround, siteCentre } from './groundwar.ts';
+import { strikePause } from './tactics.ts';
 import { type Vec3, add, angleBetween, clamp, dist, forward, len, norm, scale, sub, v3 } from './math.ts';
 import type { Jet, World } from './world.ts';
 
@@ -55,7 +56,7 @@ export function flyAttack(w: World, j: Jet, s: GroundTarget, m: BotMind, random:
   }
   const clear = w.terrain.clear(pos.x, pos.y - 60, pos.z, at.x, at.y, at.z), armour = GROUND_ATTACK.targets[s.kind].armour, bombing = j.ammo[BOMB] > 0 && s.kind !== 'truck' && s.kind !== 'flak';
   inp.weapon = bombing ? BOMB : j.ammo[AGM] > 0 ? AGM : j.ammo[ROCKETS] > 0 ? ROCKETS : BOMB; const spec = MISSILES[inp.weapon];
-  if (spec.class !== 'rocket' && j.lock >= 1 && j.lockTarget === s.id && m.fireWait <= 0 && d < spec.lockRange * 0.92) { inp.missile = true; m.fireWait = 1.4 + (1 - m.skill) * 1.6 + random(); }
+  if (spec.class !== 'rocket' && j.lock >= 1 && j.lockTarget === s.id && m.fireWait <= 0 && d < spec.lockRange * 0.92) { inp.missile = true; m.fireWait = strikePause(m, random); }
   // Cross the hills in between with room to spare, and only dive with a clear view of the target. Bombs are dropped from level flight, high up.
   if (flat > 2700 || !clear || bombing) {
     if (bombing && flat < 900) m.leaving = true;

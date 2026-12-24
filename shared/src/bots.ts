@@ -8,7 +8,7 @@ import { type JetId } from './jets.ts';
 import { DEG, type Vec3, add, angleBetween, clamp, dist, forward, len, norm, scale, sub, v3 } from './math.ts';
 import { type AceId, type Style, isStriker, leadOf } from './pilots.ts';
 import { SHIP_ID } from './ships.ts';
-import { alertRange, fly, shotPause, shotRange, takeStock, weigh } from './tactics.ts';
+import { alertRange, fly, shotPause, shotRange, strikePause, takeStock, weigh } from './tactics.ts';
 import { HALF } from './terrain.ts';
 import { type Jet, NO_TARGET, type World } from './world.ts';
 
@@ -141,7 +141,7 @@ export function botThink(w: World, j: Jet, random: () => number): void {
       goal = norm(d < 1500 ? sub(ship.pos, pos) : sub(v3(ship.pos.x, (j.ammo[BOMB] > 0 ? 1100 : 230) + m.skill * 260 + (j.id % 3) * 90, ship.pos.z), pos)); burner = speed < 260;
       if (d < 1200 && off < 0.05) inp.gun = true;
       inp.weapon = best;
-      if (j.lock >= 1 && j.lockTarget === m.target && m.fireWait <= 0 && d < MISSILES[inp.weapon].lockRange * 0.8) { inp.missile = true; m.fireWait = 1 + (1 - m.skill) * 3.2 + random(); if (best === ANTISHIP && j.ammo[best] === 1) { m.leaving = true; m.dodgeSide = -m.dodgeSide; } }
+      if (j.lock >= 1 && j.lockTarget === m.target && m.fireWait <= 0 && d < MISSILES[inp.weapon].lockRange * 0.8) { inp.missile = true; m.fireWait = strikePause(m, random); if (best === ANTISHIP && j.ammo[best] === 1) { m.leaving = true; m.dodgeSide = -m.dodgeSide; } }
     }
   }
 
