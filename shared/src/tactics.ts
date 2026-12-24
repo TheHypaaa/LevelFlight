@@ -144,7 +144,7 @@ export function fly(w: World, j: Jet, p: Plan): void {
 }
 
 /** Seconds until the next missile shot. */
-export const shotPause = (m: BotMind, random: () => number): number => (6.6 - m.skill * 4.2 + random() * 4) * (m.style === 'sniper' ? 0.65 : 1);
+export const shotPause = (j: Jet, random: () => number): number => (6.6 - j.bot!.skill * 4.2 + random() * 4) * (styleOf(j) === 'sniper' ? 0.65 : 1);
 /** The same against ships and ground targets, where dodging and aiming matter less and a quick hand decides. Beginners dither. */
 export const strikePause = (m: BotMind, random: () => number): number => 0.6 + (1 - m.skill) * 7 + Math.max(0, 0.4 - m.skill) * 24 + random();
 /** How far out a pilot fires, as a share of the lock range. */

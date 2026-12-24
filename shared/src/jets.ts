@@ -39,23 +39,23 @@ export interface JetSpec {
 export const JETS: Record<JetId, JetSpec> = {
   falcon: {
     id: 'falcon', name: 'F-16 Falcon', role: 'Dogfighter. Quickest to roll, hard to pin down, most flares.',
-    stallSpeed: 66, maxG: 9.5, aoaMax: 24, dryThrust: 13.5, burnerThrust: 24, topSpeed: 410, inducedDrag: 108,
-    rollRate: 280, health: 115, flares: 6, stealth: 0,
+    stallSpeed: 66, maxG: 9.5, aoaMax: 24, dryThrust: 13.5, burnerThrust: 25, topSpeed: 410, inducedDrag: 108,
+    rollRate: 280, health: 120, flares: 6, stealth: 0,
   },
   eagle: {
-    id: 'eagle', name: 'F-15 Eagle', role: 'Interceptor. Fastest, with the most missiles and a radar that finds stealth jets sooner. Wide turns.', radarPower: 1.3,
-    stallSpeed: 73, maxG: 9, aoaMax: 23, dryThrust: 15, burnerThrust: 29, topSpeed: 460, inducedDrag: 128,
-    rollRate: 220, health: 130, flares: 4, stealth: 0,
+    id: 'eagle', name: 'F-15 Eagle', role: 'Interceptor. Fastest, with the most missiles and a radar that finds stealth jets sooner. Wide turns.', radarPower: 1.4,
+    stallSpeed: 68, maxG: 9.2, aoaMax: 26, dryThrust: 15, burnerThrust: 29, topSpeed: 460, inducedDrag: 116,
+    rollRate: 220, health: 145, flares: 4, stealth: 0,
   },
   flanker: {
     id: 'flanker', name: 'Su-27 Flanker', role: 'Brawler. Points its nose anywhere and locks heat seekers far off to the side, but bleeds speed.', heatCone: 38,
-    stallSpeed: 64, maxG: 9, aoaMax: 32, dryThrust: 13.5, burnerThrust: 25, topSpeed: 420, inducedDrag: 142,
-    rollRate: 230, health: 120, flares: 4, stealth: 0,
+    stallSpeed: 64, maxG: 9, aoaMax: 32, dryThrust: 13.5, burnerThrust: 25, topSpeed: 420, inducedDrag: 150,
+    rollRate: 230, health: 112, flares: 4, stealth: 0,
   },
   raptor: {
     id: 'raptor', name: 'F-22 Raptor', role: 'Stealth. Radar only finds it up close. Fires first, but carries fewer missiles.',
-    stallSpeed: 66, maxG: 9.5, aoaMax: 30, dryThrust: 16, burnerThrust: 27, topSpeed: 440, inducedDrag: 124,
-    rollRate: 240, health: 90, flares: 3, stealth: 0.8,
+    stallSpeed: 66, maxG: 9.3, aoaMax: 30, dryThrust: 16, burnerThrust: 26.5, topSpeed: 440, inducedDrag: 124,
+    rollRate: 240, health: 83, flares: 3, stealth: 0.8,
   },
   felon: {
     id: 'felon', name: 'Su-57 Felon', role: 'Stealthy brawler. Turns tight and halves the reach of radar, but bleeds speed.',

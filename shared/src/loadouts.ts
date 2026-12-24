@@ -91,10 +91,10 @@ export const PRESETS: Record<PresetId, Record<PilotJet, Loadout>> = {
   },
   ship: {
     falcon: ['radar', 'heat', 'empty', 'antiship', 'empty'], eagle: ['heat', 'empty', 'radar', 'empty', 'antiship', 'antiship'], flanker: ['heat', 'empty', 'antiship', 'empty', 'antiship'],
-    raptor: ['heat', 'bomb', 'antiship', 'empty'], felon: ['heat', 'antiship', 'antiship', 'empty', 'empty'], lightning: ['heat', 'radar', 'antiship', 'empty'],
+    raptor: ['heat', 'bomb', 'antiship', 'empty'], felon: ['heat', 'antiship', 'antiship', 'radar', 'empty'], lightning: ['heat', 'radar', 'antiship', 'empty'],
   },
   ground: {
-    falcon: ['heat', 'rockets', 'agm', 'bomb', 'empty'], eagle: ['heat', 'empty', 'radar', 'bomb', 'agm', 'empty'], flanker: ['heat', 'rockets', 'agm', 'empty', 'bomb'],
+    falcon: ['heat', 'rockets', 'agm', 'bomb', 'empty'], eagle: ['heat', 'empty', 'radar', 'bomb', 'agm', 'bomb'], flanker: ['heat', 'rockets', 'agm', 'empty', 'bomb'],
     raptor: ['heat', 'bomb', 'agm', 'empty'], felon: ['heat', 'agm', 'bomb', 'empty', 'rockets'], lightning: ['heat', 'bomb', 'agm', 'empty'],
   },
   mixed: {
@@ -107,7 +107,7 @@ export const MODE_PRESET: Record<string, PresetId> = { dogfight: 'air', escort: 
 
 export const LOAD = {
   /** Share of performance lost for each unit of load beyond the `air` loadout, and how well each jet bears it. Lower is stronger. */
-  cost: 0.011, bears: { falcon: 1.2, eagle: 0.75, flanker: 0.85, raptor: 1, felon: 0.95, lightning: 1 } satisfies Record<PilotJet, number>,
+  cost: 0.011, bears: { falcon: 0.95, eagle: 0.75, flanker: 0.85, raptor: 1, felon: 0.95, lightning: 1 } satisfies Record<PilotJet, number>,
   /** The most that can be lost, or won back by flying lighter. */
   most: 0.24, least: -0.05,
   /** Share of stealth lost for each station with something hanging outside, and the least that is kept. */

@@ -4,6 +4,7 @@
  *   npm run balance -- [--mode dogfight,escort,carriers,ground] [--map isles,reef] [--sky day,sunset,night,storm] [--matches 24] [--seed 1]
  *   npm run balance -- --compare jets       A whole team in one jet, against a mix of all. Shows differences much sooner.
  *   npm run balance -- --compare loadouts   A whole team with one ready-made loadout, against the same jet with what bots usually carry.
+ *   Add --jet eagle,flanker to compare only those.
  *
  * Matches are shared out over the processor cores. Without --compare, every team gets a random mix of jets, a new one each match.
  */
@@ -41,7 +42,7 @@ if (!isMainThread) {
 } else {
   const arg = (name: string, fallback: string) => { const i = process.argv.indexOf(`--${name}`); return i < 0 ? fallback : process.argv[i + 1]; };
   const modes = arg('mode', GAME_MODES.join()).split(',') as GameMode[], maps = arg('map', MAP_IDS.join()).split(',') as MapId[], skies = arg('sky', SKY_IDS.join()).split(',') as SkyId[], count = Number(arg('matches', '24')), first = Number(arg('seed', '1'));
-  const compare = arg('compare', ''), tests: (Omit<NonNullable<Job['test']>, 'team'> | undefined)[] = !compare ? [undefined] : JET_IDS.filter((id) => !JETS[id].bomber).flatMap((jet) => (compare === 'jets' ? [{ jet }] : (Object.keys(PRESET_NAMES) as PresetId[]).map((arms) => ({ jet, arms }))));
+  const compare = arg('compare', ''), tests: (Omit<NonNullable<Job['test']>, 'team'> | undefined)[] = !compare ? [undefined] : (arg('jet', JET_IDS.join()).split(',') as JetId[]).filter((id) => !JETS[id].bomber).flatMap((jet) => (compare === 'jets' ? [{ jet }] : (Object.keys(PRESET_NAMES) as PresetId[]).map((arms) => ({ jet, arms }))));
   const jobs: Job[] = modes.flatMap((mode) => tests.flatMap((t) => Array.from({ length: count }, (_, i) => ({ test: t && { ...t, team: (i >> 1) % 2 as 0 | 1 }, mode, map: maps[i % maps.length], sky: skies[Math.floor(i / maps.length) % skies.length], seed: first * 1000 + i })))), done: Result[] = [];
   await Promise.all(Array.from({ length: Math.min(availableParallelism(), jobs.length) }, () => new Promise<void>((resolve, reject) => {
     const worker = new Worker(new URL(import.meta.url), { workerData }), next = () => { const job = jobs.shift(); if (job) worker.postMessage(job); else { void worker.terminate(); resolve(); } };

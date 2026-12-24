@@ -127,7 +127,7 @@ export function botThink(w: World, j: Jet, random: () => number): void {
     // Changing weapon starts the lock again, so the switch between the two comes later the second time.
     inp.weapon = d > (inp.weapon === RADAR ? 1900 : 2500) && j.ammo[RADAR] > 0 ? RADAR : j.ammo[HEAT] > 0 && !m.hazy ? HEAT : RADAR;
     if (j.lock >= 1 && j.lockTarget === t.id && m.fireWait <= 0 && d > 350 && d < shotRange(j)) {
-      inp.missile = true; m.fireWait = shotPause(m, random);
+      inp.missile = true; m.fireWait = shotPause(j, random);
     }
   }
 
