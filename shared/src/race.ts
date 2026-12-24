@@ -95,6 +95,7 @@ export class Race {
 
   /** Line everybody up again, in a new order. */
   reset(jets: Iterable<Jet>): void {
+    this.after.clear();
     this.held = true; this.heldFor = 0; this.clock = -RACE.countdown; this.racers.clear();
     const ids = [...jets].map((j) => j.id); for (let i = ids.length - 1; i > 0; i--) { const k = Math.floor(this.random() * (i + 1)); [ids[i], ids[k]] = [ids[k], ids[i]]; }
     ids.forEach((id, slot) => this.enter(id, slot));
@@ -118,7 +119,10 @@ export class Race {
     }
     j.flight = f;
   }
-  where(j: Jet): Place { return locate(this.course, j.flight.pos, this.racer(j.id).s); }
+  where(j: Jet): Place { return locate(this.course, j.flight.pos, this.after.get(j.id) ?? this.racer(j.id).s); }
+  /** Once the race is over the standings stay as they are, but the jets fly on. */
+  private after = new Map<number, number>();
+  follow(w: World): void { for (const j of w.jets.values()) if (j.alive) this.after.set(j.id, this.where(j).s); }
 
   step(w: World): void {
     const c = this.course;

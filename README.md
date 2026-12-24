@@ -2,12 +2,13 @@
 
 Arcade jet combat in the browser. Two teams of five fight over a chain of mountain islands, launching from aircraft carriers and air bases, with guns, heat seekers, radar missiles and flares. Bots fill every empty seat.
 
-There are four modes, picked in the menu:
+There are five modes, picked in the menu:
 
 - **Dogfight.** Six minutes, first team to 25 kills.
 - **Bomber escort.** Blue brings a B-21 to Red's air base while Red hunts it, then the teams swap. A bomber that is shot down scores how far it got, from 0 to 99. One that drops its bombs scores 100 plus the health it has left, in percent. The higher score wins.
 - **Carrier battle.** Sink the enemy aircraft carrier before they sink yours. The score is how much of the enemy carrier is gone, in percent, and 100 is sunk. After eight minutes the higher score wins. Target a ship like a jet: anti-ship missiles hurt it most, then guided bombs, then ground-attack missiles. Destroyers guard the carriers and can be sunk too. Stay more than 1.2 km from enemy ships unless you attack: their guns reach that far, and destroyers also fire missiles.
 - **Ground attack.** Destroy the enemy's three bases while your team guards its own. All the targets of a team are worth 100 points together, and the match ends after eight minutes or when one side has nothing left. Missile launchers and flak guns defend the bases. Take out the radar station first, and the launchers of that team see only about half as far. Bombs work best on the command bunker and the depots, air-to-ground missiles and rockets on launchers, guns and trucks. Fuel tanks and ammunition depots blow up and hurt what stands next to them. Kills give no points.
+- **Canyon race.** Ten jets, everyone for themselves, two or three laps low through canyons and over water, without weapons. More under [Racing](#racing).
 
 Each jet carries what you hang on it. **Loadout** in the menu, or in the pause sheet for the next flight, sets the weapon on every station, with four ready-made sets. The choice is kept for each jet and mode. Heavy loads cost climb, speed and turning, and anything hung outside a stealth jet makes it easier to see.
 
@@ -20,17 +21,32 @@ Each jet carries what you hang on it. **Loadout** in the menu, or in the pause s
 | Guided bomb | The biggest blast. Drop it from high up |
 | Rockets | Four at a time, straight ahead, with no lock |
 
-And two maps, which work with every mode:
+And two maps, which work with every mode but the race:
 
 - **Mountain Isles.** High peaks, a canyon and snow.
 - **Limestone Reef.** Rock towers in shallow lagoons, and open sea around the carriers.
 
-And four skies, which work on both maps:
+And four skies, which work everywhere:
 
 - **Day**, **Sunset** and **Night.** Scattered clouds at 1 to 2 km. At night the runways and carrier decks are lit.
 - **Storm.** Rain, lightning, rough sea and many low clouds under a closed layer. Climb above 2,600 m and you are in the sun.
 
 Heat seekers cannot see through clouds. Fly into one, or put it between you and the enemy, and they cannot lock you, and one already chasing you loses you after half a second. Radar missiles see through clouds. The rule is the same for players and bots.
+
+### Racing
+
+| Course | Where | Laps |
+| --- | --- | --- |
+| **Red Canyon** | A desert plateau of its own: low across the sea, then up a deep river canyon and back | 2 of 26 km |
+| **The Narrows** | The tight side canyon of the same desert | 3 of 17 km |
+| **Island Divide** | Mountain Isles, along the coast and through its canyon | 2 of 21 km |
+| **Lagoon Run** | Limestone Reef, between the rock towers | 3 of 14 km |
+
+Follow the arrows on the water. They turn yellow, then red, when you are too fast for the next bend. Fly through the gates in order; the next one is yellow. Everybody starts at once, rolling, as soon as all pilots are ready.
+
+The course has walls and a ceiling. Thin lines mark their edges, and a red grid appears when you come close. Outside it you have two and a half seconds to turn back before **missile batteries** beyond the walls start to shoot, and they go on until you are inside. They are the red squares on the map. You carry four flares, which fool about half of the missiles. Stray much too far, miss a gate or crash, and you start again at the last gate.
+
+Once the winner is home, the others have 35 seconds to finish. Your best lap on each course is kept in the browser.
 
 ### Jets
 
@@ -54,7 +70,7 @@ Pick how good the enemy is in the menu. Bots on your own team always fly at Norm
 - **Hard.** Sharp enemies and two aces.
 - **Elite.** Hardly any mistakes and three aces. In carrier battle and ground attack there are two at most.
 
-**Wingmen** fly beside you and go for whoever is after you. You have two in a dogfight and one in the other modes, marked with a double arrow. **Aces** have their own jet and way of fighting: Reaper shoots from far away, Cobra wants a close gunfight, Comet dives from above, and Wraith sneaks up low from behind.
+**Wingmen** fly beside you and go for whoever is after you. You have two in a dogfight, none in a race and one in the other modes, marked with a double arrow. **Aces** have their own jet and way of fighting: Reaper shoots from far away, Cobra wants a close gunfight, Comet dives from above, and Wraith sneaks up low from behind.
 
 ## Play it
 
@@ -164,7 +180,7 @@ Coming down with the gear up, too fast or tilted wrecks the jet.
 
 ## Points and the hangar
 
-Every match earns points: 100 for a kill, 40 for an assist, more for ships, ground targets, bombers, carrier landings and wins. Spend them in the **Hangar**, from the menu:
+Every match earns points: 100 for a kill, 40 for an assist, more for ships, ground targets, bombers, carrier landings and wins. A race pays for your place and for laps flown inside the limits. Spend them in the **Hangar**, from the menu:
 
 - **Paint.** Twelve schemes. Buy one once and use it on every jet. Pick one to see it on the jet before you buy.
 - **Weapons.** Unlock rockets, extra flares, bombs, ground-attack and anti-ship missiles for every jet and mode. A mode that needs a weapon lends it for free.
@@ -199,6 +215,7 @@ The browser sends only stick and trigger input. It flies its own jet ahead with 
 - What earns points and what things cost is in `shared/src/progress.ts`. What upgrades do is `UPGRADES` in `shared/src/upgrades.ts`.
 - Paint schemes are in `client/src/view/paint.ts`. The pattern is computed in the shader, so a scheme works on every jet. `*_wear.webp` holds a jet's panel lines and dirt; make it again with `paint.py <jet> wear` when the jet's texture layout changes.
 - Ground attack is tuned in `GROUND_ATTACK` in `shared/src/groundwar.ts`: points, health, armour, flak and launchers. How bots fly it is in `shared/src/groundbots.ts`. The bases stand on `CLEARINGS` in `shared/src/terrain.ts`, and `client/src/view/bases.ts` draws them, from parts made in `basekit.ts`.
+- Courses are lists of bends in `shared/src/courses.ts`, and the rules of a race are the numbers in `RACE` in `shared/src/race.ts`. Red Canyon's land is in `shared/src/canyon.ts`. `client/src/view/course.ts` draws gates, arrows and walls, and `client/src/racehud.ts` the display. After changing a course or a jet, run `npm run laps`: bots race on every course, and it compares the jets' times. `TRIM` in `race.ts` evens them out.
 - To change a jet's model, put a GLB in `client/public/models` and list it in `MODEL_FILES` in `client/src/view/jets.ts`. A jet without a file uses a simple shape made in code.
 
 ## Credits

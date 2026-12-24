@@ -93,7 +93,7 @@ interface Burst { piece: Piece; target: number; at: Vec3; vel: Vec3; left: numbe
 
 export class Bases {
   readonly casters: AbstractMesh[] = [];
-  private scene: Scene; private drawn: Drawn[] = []; private bursts: Burst[] = []; private skins: Record<Exclude<Skin, 'team'>, PBRMaterial>; private teams: PBRMaterial[];
+  private scene: Scene; private drawn: Drawn[] = []; private bursts: Burst[] = []; private sam!: { still: { skin: Skin; mesh: Mesh[] }[]; top: { skin: Skin; mesh: Mesh[] }[] }; private raft: { skin: Skin; mesh: Mesh[] }[] | null = null; private skins: Record<Exclude<Skin, 'team'>, PBRMaterial>; private teams: PBRMaterial[];
 
   constructor(scene: Scene, surfaces: Surfaces) {
     this.scene = scene; const mat = (name: string, rough: number, metal: number) => { const m = new PBRMaterial(name, scene); m.albedoColor = Color3.White(); m.roughness = rough; m.metallic = metal; m.backFaceCulling = false; m.twoSidedLighting = true; return m; };
@@ -103,6 +103,7 @@ export class Bases {
 
     const kinds = Object.keys(FIXED) as SiteKind[], build = (f: Build) => { const k = new Kit(); f(k); return k; };
     const shapes = new Map(kinds.map((kind, i) => { const turn = TURNING[kind]; return [kind, { still: this.masters(build(FIXED[kind]), kind), turning: turn ? this.masters(build(turn.build), `${kind}-top`) : null, wreck: this.masters(build((k) => { FIXED[kind](k); if (turn) k.place(0.6, turn.y, turn.z, 0.7, () => turn.build(k), 0.35); }).burnt(TARGET_SIZE[kind], 20 + i), `${kind}-wreck`) }] as const; }));
+    this.sam = { still: shapes.get('sam')!.still, top: shapes.get('sam')!.turning! };
     const scorch = this.scorch(), grounds = new Map<BaseKind, PBRMaterial>();
     for (const base of GROUND_BASES) {
       const root = new TransformNode(`base-${base.index}`, scene); root.position.set(base.pos.x, base.pos.y, base.pos.z); root.rotation.y = base.heading; const d: Drawn = { base, root, pieces: [] }; this.drawn.push(d);
@@ -117,6 +118,12 @@ export class Bases {
         d.pieces.push({ site, whole, wreck, turret, gone: -1 });
       }
     }
+  }
+  /** A launcher that belongs to no base, for a race course. `afloat` puts it on a platform in the sea. */
+  launcher(pos: Vec3, heading: number, afloat: boolean): TransformNode {
+    const n = new TransformNode('battery', this.scene), top = new TransformNode('turret', this.scene), turn = TURNING.sam!; n.position.set(pos.x, pos.y + (afloat ? 5 : 0.1), pos.z); n.rotation.y = heading; this.copy(this.sam.still, n, 1); top.parent = n; top.position.set(0, turn.y, turn.z); this.copy(this.sam.top, top, 1);
+    if (afloat) { if (!this.raft) { const k = new Kit(); k.box('concrete', 0, -3, 0, 17, 3, 25, STONE); for (const x of [-6.5, 6.5]) for (const z of [-10, 10]) k.rod('paint', [x, -16, z], [x, -2.9, z], 1.3, 1.3, [0.55, 0.3, 0.12], 14); k.box('paint', 0, -3.4, 0, 18, 0.5, 26, [0.8, 0.5, 0.05]); this.raft = this.masters(k, 'raft'); } this.copy(this.raft, n, 1); }
+    return n;
   }
   private skin(s: Skin, team: Team): PBRMaterial { return s === 'team' ? this.teams[team] : this.skins[s]; }
   /** Hidden originals to copy from. A part in team colours needs one for each team. */

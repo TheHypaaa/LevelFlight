@@ -115,8 +115,9 @@ export class Environment {
     }
     const light = this.bakeLight(h);
     const map = (data: Uint8Array, size: number) => { const t = RawTexture.CreateRGBATexture(data, size, size, scene, true, false, Texture.TRILINEAR_SAMPLINGMODE); t.wrapU = t.wrapV = Texture.CLAMP_ADDRESSMODE; t.anisotropicFilteringLevel = 4; return t; };
+    const desert = terrain.map === 'canyon';
     // How wooded, and how dry, the land is. The ground shader and the trees use the same numbers.
-    const wood = (x: number, z: number, y: number) => smoothstep(0.42, 0.56, fbm(x / 260, z / 260, 3, 201)) * smoothstep(800, 460, y) * smoothstep(8, 22, y);
+    const wood = (x: number, z: number, y: number) => (desert ? 0 : smoothstep(0.42, 0.56, fbm(x / 260, z / 260, 3, 201)) * smoothstep(800, 460, y) * smoothstep(8, 22, y));
     const shape = new Uint8Array(N * N * 4), W = (N - 1) / 2 + 1, shade = new Uint8Array(W * W * 4);
     for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
       const o = j * N + i, x = -HALF + i * CELL, z = -HALF + j * CELL; let field = 0;
@@ -125,11 +126,11 @@ export class Environment {
       shape[o * 4] = normals[o * 3] * 127.5 + 127.5; shape[o * 4 + 1] = normals[o * 3 + 2] * 127.5 + 127.5; shape[o * 4 + 2] = h[o] > 0 ? wood(x, z, h[o]) * (1 - field) * 255 : 0; shape[o * 4 + 3] = 255 * (field > 0 ? 0.6 + field * 0.4 : 0.6 * smoothstep(0.72, 0.4, noise(x / 900, z / 900, 209)));
     }
     for (let o = 0; o < W * W; o++) { shade[o * 4] = light.sun[o] * 255; shade[o * 4 + 1] = light.open[o] * 255; shade[o * 4 + 3] = 255; }
-    const mat = groundMaterial(scene, { colour: groundArray(scene, surfaces.colour, surfaces.size), normal: groundArray(scene, surfaces.normal, surfaces.size), shape: map(shape, N), light: map(shade, W) });
+    const mat = groundMaterial(scene, { colour: groundArray(scene, surfaces.colour, surfaces.size), normal: groundArray(scene, surfaces.normal, surfaces.size), shape: map(shape, N), light: map(shade, W), desert });
     const half = new Uint16Array(N * N); for (let o = 0; o < N * N; o++) half[o] = ToHalfFloat(h[o]);
     const heights = RawTexture.CreateRTexture(half, N, N, scene, false, false, Texture.BILINEAR_SAMPLINGMODE, Constants.TEXTURETYPE_HALF_FLOAT); heights.wrapU = heights.wrapV = Texture.CLAMP_ADDRESSMODE;
     this.ocean = new Ocean(scene, heights, map(this.paintMap(terrain, normals, light), 1024), q.mirror);
-    if (q.trees) plantForest(scene, terrain, q.trees, wood, (x, z) => light.sun[clamp(Math.round((z / HALF + 1) / 2 * (W - 1)), 0, W - 1) * W + clamp(Math.round((x / HALF + 1) / 2 * (W - 1)), 0, W - 1)]);
+    if (q.trees && !desert) plantForest(scene, terrain, q.trees, wood, (x, z) => light.sun[clamp(Math.round((z / HALF + 1) / 2 * (W - 1)), 0, W - 1) * W + clamp(Math.round((x / HALF + 1) / 2 * (W - 1)), 0, W - 1)]);
 
     // Chunks with four levels of detail. Skirts hide the seams between levels.
     const C = 64, per = (N - 1) / C;
@@ -191,11 +192,12 @@ export class Environment {
       let c = [60, 74, 70];
       if (y > -30) {
         const ny = sample(normals, N, u, v, 3, 1), n1 = fbm(x / 260, z / 260, 3, 201), n2 = noise(x / 34, z / 34, 207), n3 = noise(x / 900, z / 900, 209);
-        c = [...GRASS]; mix(c, DRY, smoothstep(0.45, 0.7, n3)); mix(c, FOREST, smoothstep(0.42, 0.56, n1) * smoothstep(760, 420, y) * 0.92);
+        if (terrain.map === 'canyon') { const l = y / 41 + n1 * 0.7, t = Math.abs(Math.sin(Math.floor(l) * 12.7) * 437.5) % 1; c = [206, 150, 108]; mix(c, [178, 112, 76], n3); mix(c, t < 0.35 ? [138, 66, 46] : t < 0.72 ? [186, 108, 72] : [204, 154, 116], smoothstep(0.86, 0.68, ny + (n2 - 0.5) * 0.12)); }
+        else { c = [...GRASS]; mix(c, DRY, smoothstep(0.45, 0.7, n3)); mix(c, FOREST, smoothstep(0.42, 0.56, n1) * smoothstep(760, 420, y) * 0.92);
         mix(c, ROCK, smoothstep(520, 900, y + n1 * 260) * 0.8);
         const steep = smoothstep(0.86, 0.68, ny + (n2 - 0.5) * 0.12); const rock = [...ROCK]; mix(rock, DARK, n2 * 0.7 + (Math.sin(y / 17 + n1 * 9) > 0.35 ? 0.25 : 0)); mix(c, rock, steep);
         mix(c, SNOW, smoothstep(980, 1160, y + (n1 - 0.5) * 420) * smoothstep(0.6, 0.78, ny));
-        mix(c, SAND, smoothstep(11, 4, y + n2 * 5) * smoothstep(0.6, 0.85, ny));
+        mix(c, SAND, smoothstep(11, 4, y + n2 * 5) * smoothstep(0.6, 0.85, ny)); }
         for (const a of AIRFIELDS) { const dx = Math.max(0, Math.abs(x - a.x) - 830), dz = Math.max(0, Math.abs(z - a.z) - 330), d = Math.hypot(dx, dz); if (d < 60) mix(c, FIELD, smoothstep(60, 0, d) * 0.85); }
         for (const a of CLEARINGS[terrain.map]) { const d = Math.hypot(x - a.x, z - a.z) - CLEARING_RADIUS; if (d < 60) mix(c, FIELD, smoothstep(60, 0, d) * 0.7); }
         const k = 0.9 + n2 * 0.2; c = [c[0] * k, c[1] * k, c[2] * k];

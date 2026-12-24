@@ -318,7 +318,7 @@ export class World {
         this.phase = 'ended'; this.endedFor = 0; this.events.push({ t: 'match', phase: 'ended' });
       }
       if (this.race) { this.race.step(this); if (!this.race.started) this.timeLeft = this.fullTime; }
-    } else if ((this.endedFor += DT) >= MATCH.endPause) this.restart();
+    } else { this.race?.follow(this); if ((this.endedFor += DT) >= MATCH.endPause) this.restart(); }
 
     for (const j of this.jets.values()) {
       if (!j.alive && j.bot?.drone) { this.removeJet(j.id); continue; }
