@@ -5,6 +5,7 @@
 import { botThink, newBotMind, type BotMind } from './bots.ts';
 import { FLARE, GUN, MATCH, MISSILES, type MissileSpec, type MissileType, type TargetKind, WEAPONS, type WeaponKey } from './combat.ts';
 import { DT, type FlightInput, type FlightState, neutralInput, type Mishap, MODE, type Mode, newFlightState, stepFlight, leadPoint, approachSpeed } from './flight.ts';
+import { type Order, type SwarmState, CCA, addCca, ccaArms, ccaStart, isAttackDrone, isCca, isSpare, linked, newSwarm, readyCca, stepDrone, stepSwarm } from './drones.ts';
 import { ESCORT, type EscortState, type GameMode, ROUTE_COUNT, bombPoints, bomberPath } from './escort.ts';
 import { JETS, JET_IDS, type JetId, type JetSpec, isCrewed } from './jets.ts';
 import { RACE, BATTERY_ID, Race, type RaceSnap, flownSpec } from './race.ts';
@@ -30,8 +31,10 @@ export interface PlayerInput extends FlightInput {
   weapon: MissileType;
   /** Id of the jet or ship the player has selected, or NO_TARGET. */
   target: number;
+  /** What their wingmen should do, and the id of what to attack for `ORDER.attack`. */
+  order: Order; orderTarget: number;
 }
-export const neutralPlayerInput = (): PlayerInput => ({ ...neutralInput(), gun: false, missile: false, flare: false, weapon: 0, target: NO_TARGET });
+export const neutralPlayerInput = (): PlayerInput => ({ ...neutralInput(), gun: false, missile: false, flare: false, weapon: 0, target: NO_TARGET, order: 0, orderTarget: NO_TARGET });
 
 export interface Jet {
   id: number; name: string; team: Team; type: JetId; bot: BotMind | null;
@@ -75,7 +78,7 @@ interface Bullet { owner: number; team: Team; pos: Vec3; vel: Vec3; age: number;
 
 export interface BombDrop { from: Vec3; to: Vec3; /** Seconds until it is let go. */ wait: number }
 
-export type WeaponName = 'gun' | WeaponKey | 'ground' | 'bounds';
+export type WeaponName = 'gun' | WeaponKey | 'drone' | 'ground' | 'bounds';
 export type GameEvent =
   | { t: 'kill'; killer: number; victim: number; weapon: WeaponName; why?: Mishap }
   | { t: 'hit'; by: number; victim: number; damage: number; weapon: WeaponName; /** Where, on a ship. */ at?: Vec3 }
@@ -99,6 +102,8 @@ export type GameEvent =
   /** A wingman tells its leader what it is doing, or an ace comes for a person. */
   | { t: 'radio'; from: number; to: number; line: 'cover' | 'home' | 'saved' }
   | { t: 'ace'; id: number; target: number }
+  /** A wave of attack drones sets off. By team, what the first of them flies at. */
+  | { t: 'swarm'; targets: [number, number] }
   /** Ground attack: a target is destroyed. */
   | { t: 'razed'; id: number; by: number }
   | { t: 'roundOver'; team: Team; struck: boolean; points: number }
@@ -141,7 +146,7 @@ export interface SelfState {
   gunHeat: number; jammed: boolean; lockTarget: number; lock: number;
   respawnIn: number; outFor: number; repairing: boolean;
 }
-export interface RosterEntry { id: number; name: string; team: Team; type: JetId; loadout: Loadout; bot: boolean; kills: number; deaths: number; razed: number; /** Which ace this is, for one of those. */ ace?: AceId; /** Id of the person it flies as wingman for. */ wing?: number; /** Left out when there is nothing special. */ paint?: string; upgrades?: Upgrades }
+export interface RosterEntry { id: number; name: string; team: Team; type: JetId; loadout: Loadout; bot: boolean; kills: number; deaths: number; razed: number; /** Which ace this is, for one of those. */ ace?: AceId; /** Id of the pilot it flies as wingman for. */ wing?: number; /** Left out when there is nothing special. */ paint?: string; upgrades?: Upgrades }
 
 const BOT_NAMES = ['Viper', 'Ghost', 'Mako', 'Sable', 'Rook', 'Tango', 'Juno', 'Brick', 'Kestrel', 'Nomad', 'Echo', 'Lynx', 'Dusty', 'Halo', 'Onyx', 'Piper'];
 const HISTORY = 40;
@@ -176,6 +181,7 @@ export class World {
   private crews = new Map<number, ShipCrew>();
   /** Every target of ground attack. They stand on the map in all modes, but only that one hurts them. */
   targets: GroundTarget[]; private groundCrews = new Map<number, Crew>();
+  private swarm: SwarmState = newSwarm();
 
   readonly terrain: Terrain;
   /** Time of day and clouds. Lessons have an empty sky. */
@@ -205,10 +211,10 @@ export class World {
     const t: Team = team ?? (humans(0) <= humans(1) ? 0 : 1);
     const bot = this.team(t).find((j) => j.bot && !j.away);
     if (bot) this.jets.delete(bot.id);
-    const j = this.addJet(name, type, t, null, loadout, fit); pairUp(this);
+    const j = this.addJet(name, type, t, null, loadout, fit); pairUp(this, this.random);
     if (this.race && this.race.clock < RACE.rejoin && this.phase === 'live') this.restart();
     // Before the match starts, work out again who is an ace and how good each bot is, since that depends on who plays.
-    if (this.tick === 0) for (const b of this.jets.values()) if (b.bot && isCrewed(b.type)) this.spawn(b);
+    if (this.tick === 0) for (const b of this.jets.values()) if (b.bot && (isCrewed(b.type) || isCca(b))) this.spawn(b);
     return j;
   }
   removePlayer(id: number): void { this.jets.delete(id); this.rosterDirty = true; this.fillBots(); }
@@ -225,7 +231,7 @@ export class World {
   /** Get a jet ready for its next flight: which jet, what it carries and how that makes it fly. */
   private outfit(j: Jet): void {
     if (j.next) { j.type = j.next.type; j.loadout = j.next.loadout; j.fit = j.next.fit; j.next = null; this.rosterDirty = true; }
-    j.spec = flownSpec(this.mode, j.type, j.loadout, j.fit.upgrades); j.tune = tuning(j.fit.upgrades); j.caps = loadoutStats(j.type, j.loadout).caps;
+    j.spec = flownSpec(this.mode, j.type, j.loadout, j.fit.upgrades); j.tune = tuning(j.fit.upgrades); j.caps = isCca(j) ? ccaArms(j.type, this.mode) : loadoutStats(j.type, j.loadout).caps;
   }
   /** The pilots of a team. Bombers and support aircraft are not among them. */
   team(t: Team): Jet[] { return [...this.jets.values()].filter((j) => j.team === t && isCrewed(j.type)); }
@@ -237,7 +243,7 @@ export class World {
       const name = free[Math.floor(this.random() * free.length)] ?? 'Wingman';
       this.addJet(name, JET_IDS[Math.floor(this.random() * JET_IDS.length)], t, newBotMind(this.random));
     }
-    pairUp(this);
+    pairUp(this, this.random);
   }
   /** Put another aircraft into the match. `spawn` decides where it starts, and its id is the first free one counting up from `from`. */
   addJet(name: string, type: JetId, team: Team, bot: BotMind | null, loadout: Loadout = defaultLoadout(type, bot && !this.race ? 'dogfight' : this.mode), fit: Fit = cleanFit(null), from = 0): Jet {
@@ -254,6 +260,7 @@ export class World {
   }
 
   spawn(j: Jet): void {
+    if (isCca(j)) readyCca(this, j);
     if (j.bot) { castBot(this, j, this.random); Object.assign(j.bot, { homing: false, breaking: 0, tail: NO_TARGET, told: NO_TARGET }); }
     useMap(this.terrain.map); const afloat = this.carrier(j.team).sunkAt === null, points = LAUNCH_POINTS[j.team].filter((p) => afloat || p.from !== 'carrier');
     // Take a launch point nobody is sitting on.
@@ -272,6 +279,8 @@ export class World {
     j.lock = 0; j.lockTarget = NO_TARGET; j.outFor = 0; j.flown = false; j.lastHitBy = NO_TARGET; j.loudUntil = -1; j.history = [];
     j.protectUntil = this.time + MATCH.protect;
     if (this.race) { this.race.place(this, j); j.flown = j.flight.mode === MODE.air; this.events.push({ t: 'spawn', id: j.id, from: 'gate' }); return; }
+    if (isCca(j)) { const at = ccaStart(this, j); this.airborne(j, at.pos, at.heading, CCA.speed); j.flown = true; return; }
+    if (isAttackDrone(j)) return; // Placed by whoever launched it
     if (this.training && !j.bot) { this.airborne(j, TRAINING_START, 0, 210); return; }
     this.events.push({ t: 'spawn', id: j.id, from: p.from });
   }
@@ -285,6 +294,10 @@ export class World {
     const mind = newBotMind(this.random); mind.drone = speed; mind.wander = { ...goal };
     const j = this.addJet('Target', 'eagle', 1, mind);
     this.airborne(j, pos, Math.atan2(goal.x - pos.x, goal.z - pos.z), speed); j.health = health; j.protectUntil = 0; return j;
+  }
+  /** Give a pilot a CCA that is already beside them, for lessons. */
+  addWingman(lead: Jet): Jet {
+    const j = addCca(this, lead, this.random), s = lead.flight, r = right(s.rot); Object.assign(j.flight, { pos: add(s.pos, v3(r.x * 60, 5, r.z * 60)), rot: { ...s.rot }, vel: { ...s.vel }, engine: s.engine }); return j;
   }
   /** Put a jet where a takeoff or landing lesson starts: parked, or `range` metres out on the glide path. */
   stage(j: Jet, at: 'catapult' | 'runway' | Approach, range = 2200): void {
@@ -321,10 +334,13 @@ export class World {
       if (this.race) { this.race.step(this); if (!this.race.started) this.timeLeft = this.fullTime; }
     } else { this.race?.follow(this); if ((this.endedFor += DT) >= MATCH.endPause) this.restart(); }
 
+    stepSwarm(this, this.swarm, this.random);
     for (const j of this.jets.values()) {
       if (!j.alive && j.bot?.drone) { this.removeJet(j.id); continue; }
       if (JETS[j.type].bomber) { if (j.alive) this.stepBomber(j); continue; }
+      if (!j.alive && this.time >= j.respawnAt && (isAttackDrone(j) || isSpare(this, j))) { this.removeJet(j.id); continue; }
       if (!j.alive) { if (this.phase === 'live' && this.time >= j.respawnAt) this.spawn(j); continue; }
+      if (isAttackDrone(j)) { stepDrone(this, j); continue; }
       if (j.bot) botThink(this, j, this.random);
       this.stepJet(j);
     }
@@ -334,7 +350,8 @@ export class World {
   }
 
   private restart(): void {
-    this.race?.reset(this.jets.values()); this.phase = 'live'; this.ships = newShips(); this.targets = newTargets(); this.timeLeft = this.fullTime; this.score = [0, 0]; this.missiles = []; this.bullets = [];
+    this.race?.reset(this.jets.values()); this.phase = 'live'; this.ships = newShips(); this.targets = newTargets(); this.timeLeft = this.fullTime; this.score = [0, 0]; this.missiles = []; this.bullets = []; this.swarm = newSwarm(this.time);
+    for (const j of this.jets.values()) if (isAttackDrone(j)) this.jets.delete(j.id);
     for (const j of this.jets.values()) { j.kills = 0; j.deaths = 0; j.razed = 0; j.alive = false; }
     if (this.escort) this.startRound(0); else for (const j of this.jets.values()) this.spawn(j);
     this.rosterDirty = true; this.events.push({ t: 'match', phase: 'live' });
@@ -343,8 +360,8 @@ export class World {
   // --- Stealth --------------------------------------------------------------
   /** How much of radar's reach a jet takes away right now. Firing and lowered wheels give most of it up. */
   stealthOf(j: Jet): number { return j.spec.stealth * (this.time < j.loudUntil || j.flight.gear > 0 ? SENSE.loud : 1); }
-  /** Whether a pilot can see a jet, by radar or by eye. Everybody knows where the bomber of an escort is. */
-  seen(by: Jet, t: Jet): boolean { return !!JETS[t.type].bomber || by.team === t.team || senses(by.flight.pos, t.flight.pos, this.stealthOf(t), by.spec.radarPower, this.weather.view); }
+  /** Whether a pilot can see a jet, by radar or by eye, or one of their CCAs can. Everybody knows where the bomber of an escort is. */
+  seen(by: Jet, t: Jet): boolean { return !!JETS[t.type].bomber || by.team === t.team || linked(this, by).some((o) => senses(o.flight.pos, t.flight.pos, this.stealthOf(t), o.spec.radarPower, this.weather.view)); }
 
   // --- Ships ----------------------------------------------------------------
   carrier(team: Team): ShipState { return this.ships.find((s) => s.kind === 'carrier' && s.team === team)!; }
@@ -481,7 +498,7 @@ export class World {
 
   private stepGun(j: Jet): void {
     if (j.jammed && j.gunHeat < GUN.resume) j.jammed = false;
-    j.firing = j.input.gun && !j.jammed && j.flight.mode === MODE.air;
+    j.firing = j.input.gun && !j.spec.noGun && !j.jammed && j.flight.mode === MODE.air;
     if (!j.firing) { j.gunHeat = Math.max(0, j.gunHeat - GUN.cool * DT); return; }
     if ((this.tick + j.id) % GUN.interval) return;
     j.protectUntil = Math.min(j.protectUntil, this.time); j.loudUntil = this.time + SENSE.loudFor;
@@ -678,9 +695,10 @@ export class World {
     // Flying into the ground while being chased still counts for the chaser.
     const by = this.time - j.lastHitAt < 8 ? this.jets.get(j.lastHitBy) : undefined;
     if (this.phase === 'live' && !this.training) {
-      if (by && by.team !== j.team) by.kills++;
+      const pilot = !JETS[j.type].uncrewed; // An aircraft without one costs its team nothing
+      if (by && by.team !== j.team && pilot) by.kills++;
       const lead = by?.bot?.lead ?? NO_TARGET; if (by && lead !== NO_TARGET && by.team !== j.team && j.input.target === lead) this.events.push({ t: 'radio', from: by.id, to: lead, line: 'saved' });
-      if (this.escort || this.siege || this.race) { /* Points come from the bomber's run, the enemy carrier or ground targets, and a race has none */ } else if (by && by.team !== j.team) this.score[by.team]++;
+      if (this.escort || this.siege || this.race || !pilot) { /* Points come from the bomber's run, the enemy carrier or ground targets, and a race has none */ } else if (by && by.team !== j.team) this.score[by.team]++;
       else this.score[j.team === 0 ? 1 : 0]++;
     }
     if (weapon !== 'ground') this.events.push({ t: 'boom', kind: 'jet', pos: { ...j.flight.pos } });

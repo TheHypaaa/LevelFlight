@@ -17,7 +17,7 @@ function fly(type: JetId, seed: number, limit = 600): { t: Tutorial; seen: strin
     i.throttle = 0.8; i.target = ctl.target; let goal = forward(s.rot); goal.y = Math.max(-0.1, Math.min(0.1, (1000 - s.pos.y) / 2000));
     if (t.ring) goal = sub(t.ring.at, s.pos);
     if (title === 'Afterburner') i.burner = true; if (title === 'Slow down') { i.throttle = 0; i.brake = true; }
-    if (title === 'Radar missile') ctl.weapon = 1;
+    if (title === 'Radar missile') ctl.weapon = 1; if (title === 'Your CCA') { i.order = 1; i.orderTarget = ctl.target; goal = sub({ x: -5500, y: 1400, z: 0 }, s.pos); /* Out over the sea while the CCA works */ }
     if (foe?.alive && ['Heat seeker', 'Radar missile', 'Gun'].includes(title)) {
       goal = sub(foe.flight.pos, s.pos); const d = dist(foe.flight.pos, s.pos);
       if (title === 'Gun') { goal = sub(leadPoint(s.pos, s.vel, foe.flight.pos, foe.flight.vel, GUN.speed), s.pos); i.gun = d < 1000 && angleBetween(forward(s.rot), goal) < 0.03; i.throttle = len(s.vel) > 200 ? 0 : 0.8; }
@@ -45,7 +45,7 @@ function fly(type: JetId, seed: number, limit = 600): { t: Tutorial; seen: strin
 
 describe('flying lessons', () => {
   it.each(JET_IDS)('can be finished by following the card in the %s', (type) => {
-    for (const seed of [1, 2, 3]) { const r = fly(type, seed); expect(r.t.finished, `stuck at ${r.seen.at(-1)}`).toBe(true); expect(r.deaths).toBe(0); expect(r.seen.length).toBe(JETS[type].hovers ? 13 : 11); expect(r.seconds).toBeLessThan(400); }
+    for (const seed of [1, 2, 3]) { const r = fly(type, seed); expect(r.t.finished, `stuck at ${r.seen.at(-1)}`).toBe(true); expect(r.deaths).toBe(0); expect(r.seen.length).toBe(JETS[type].hovers ? 14 : 12); expect(r.seconds).toBeLessThan(400); }
   });
   it('fires again when the pilot does not drop flares, and never shoots them down', () => {
     const w = new World(terrain, 0, 4, true), me = w.addPlayer('Me', 'falcon', 0); me.input.throttle = 0.8;
@@ -58,11 +58,11 @@ describe('flying lessons', () => {
 });
 
 describe('bindings', () => {
-  it('never put two actions on one key, but for the hook and the hover, which no jet has both of', () => {
-    expect(BINDINGS.vtol.pad).toEqual(BINDINGS.hook.pad);
-    for (const m of ['mouse', 'keyboard', 'pad'] as const) { const all = Object.entries(BINDINGS).filter(([a]) => m !== 'pad' || a !== 'vtol').flatMap(([, b]) => b[m] as (string | number)[]); expect(new Set(all).size).toBe(all.length); }
+  it('never put two actions on one key, but for the hook and the hover, which no jet has both of, and the catapult and orders, of which one is for the deck', () => {
+    expect(BINDINGS.vtol.pad).toEqual(BINDINGS.hook.pad); expect(BINDINGS.order.pad).toEqual(BINDINGS.launch.pad);
+    for (const m of ['mouse', 'keyboard', 'pad'] as const) { const all = Object.entries(BINDINGS).filter(([a]) => m !== 'pad' || (a !== 'vtol' && a !== 'order')).flatMap(([, b]) => b[m] as (string | number)[]); expect(new Set(all).size).toBe(all.length); }
   });
   it('name every action the lessons and lists mention', () => {
-    for (const m of Object.keys(METHODS) as Method[]) { for (const a of ['gun', 'missile', 'flare', 'swap', 'target', 'pause', 'skip'] as Action[]) expect(label(a, m), `${a} on ${m}`).toBeTruthy(); for (const [k, v] of keyRows(m)) { expect(k).toBeTruthy(); expect(v).toBeTruthy(); } }
+    for (const m of Object.keys(METHODS) as Method[]) { for (const a of ['gun', 'missile', 'flare', 'swap', 'target', 'order', 'pause', 'skip'] as Action[]) expect(label(a, m), `${a} on ${m}`).toBeTruthy(); for (const [k, v] of keyRows(m)) { expect(k).toBeTruthy(); expect(v).toBeTruthy(); } }
   });
 });

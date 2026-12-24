@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ACES, ANTISHIP, type Difficulty, type GameEvent, type GameMode, type Jet, type MatchRules, MODE, Terrain, World, dist, lookRotation, newFlightState, norm, preset, scale, sub, v3 } from '../src/index.ts';
+import { ACES, isCrewed, ANTISHIP, type Difficulty, type GameEvent, type GameMode, type Jet, type MatchRules, MODE, Terrain, World, dist, lookRotation, newFlightState, norm, preset, scale, sub, v3 } from '../src/index.ts';
 
 const terrain = new Terrain();
 const match = (difficulty: Difficulty, mode: GameMode = 'dogfight', rules: MatchRules = {}) => { const w = new World(terrain, 5, 11, false, mode, 'day', { difficulty, ...rules }), me = w.addPlayer('Me', 'falcon', 0); return { w, me }; };
@@ -39,8 +39,8 @@ describe('aces', () => {
 
 describe('wingmen', () => {
   it('belong to a person, and leave with them', () => {
-    const { w, me } = match('normal'); expect(w.roster().filter((r) => r.wing === me.id).length).toBe(2); w.removePlayer(me.id); expect(w.roster().some((r) => r.wing !== undefined)).toBe(false);
-    expect(match('normal', 'carriers').w.roster().filter((r) => r.wing !== undefined).length).toBe(1);
+    const { w, me } = match('normal'); const wings = (w: World) => w.roster().filter((r) => isCrewed(r.type) && r.wing !== undefined); expect(wings(w).filter((r) => r.wing === me.id).length).toBe(2); w.removePlayer(me.id); expect(wings(w).length).toBe(0);
+    expect(wings(match('normal', 'carriers').w).length).toBe(1);
   });
   /** The person, one wingman and at most one enemy, high above everything. */
   const trio = (foe: boolean) => {

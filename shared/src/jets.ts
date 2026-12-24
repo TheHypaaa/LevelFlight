@@ -1,7 +1,7 @@
 /** Per-jet tuning. Every number a designer would want to change lives here. */
 export type JetId = 'falcon' | 'eagle' | 'flanker' | 'raptor' | 'felon' | 'lightning' | SupportId;
 /** Aircraft that a match adds beside the pilots. They take no seat, and nobody can pick one. */
-export type SupportId = 'raider';
+export type SupportId = 'raider' | 'fury' | 'hunter' | 'shahed';
 /** The jets a pilot can fly. */
 export type PilotJet = Exclude<JetId, SupportId>;
 
@@ -38,6 +38,10 @@ export interface JetSpec {
   bomber?: boolean;
   /** Flown by the match itself on rotors, see `helicopters.ts`. */
   helicopter?: boolean;
+  /** Has nobody on board, see `drones.ts`: a jet that fights beside a pilot, or a slow one that blows up on its target. */
+  uncrewed?: 'cca' | 'drone';
+  /** Has no gun. */
+  noGun?: boolean;
   /** How many of each weapon an aircraft without a loadout carries, by weapon number. Pilots choose theirs in `loadouts.ts`. */
   arms?: number[];
   /** Seconds until the next one after a loss, if not the usual wait. */
@@ -82,8 +86,23 @@ export const JETS: Record<JetId, JetSpec> = {
     stallSpeed: 60, maxG: 2, aoaMax: 12, dryThrust: 8, burnerThrust: 8, topSpeed: 280, inducedDrag: 100,
     rollRate: 30, health: 420, flares: 5, stealth: 0.45,
   },
+  fury: {
+    id: 'fury', name: 'YFQ-44A Fury', role: 'CCA. Small and quick, and fights beside an American jet.', uncrewed: 'cca', noGun: true, arms: [2, 2], respawn: 25,
+    stallSpeed: 63, maxG: 9, aoaMax: 26, dryThrust: 15, burnerThrust: 27, topSpeed: 440, inducedDrag: 112,
+    rollRate: 260, health: 55, flares: 2, stealth: 0.45,
+  },
+  hunter: {
+    id: 'hunter', name: 'S-70 Okhotnik', role: 'CCA. A flying wing that is hard to find, and fights beside a Russian jet.', uncrewed: 'cca', noGun: true, arms: [2, 2], respawn: 25,
+    stallSpeed: 61, maxG: 8.2, aoaMax: 24, dryThrust: 14.5, burnerThrust: 26, topSpeed: 425, inducedDrag: 112,
+    rollRate: 210, health: 66, flares: 2, stealth: 0.6,
+  },
+  shahed: {
+    id: 'shahed', name: 'Attack drone', role: 'Slow and cheap. Flies into its target and explodes.', uncrewed: 'drone', noGun: true,
+    stallSpeed: 30, maxG: 3, aoaMax: 14, dryThrust: 4, burnerThrust: 4, topSpeed: 150, inducedDrag: 60,
+    rollRate: 60, health: 20, flares: 0, stealth: 0.35,
+  },
 };
 /** The jets a pilot can fly. */
 export const JET_IDS = (Object.keys(JETS) as JetId[]).filter(isCrewed);
 /** Whether people can fly this and it takes one of a team's seats. */
-export function isCrewed(id: JetId): id is PilotJet { return !JETS[id].bomber && !JETS[id].helicopter; }
+export function isCrewed(id: JetId): id is PilotJet { return !JETS[id].bomber && !JETS[id].helicopter && !JETS[id].uncrewed; }

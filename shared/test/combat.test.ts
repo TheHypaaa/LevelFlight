@@ -75,7 +75,7 @@ describe('match', () => {
     expect(ended).toBe(true); expect(w.phase).toBe('live'); expect(w.score).toEqual([0, 0]); expect(kills).toBeGreaterThan(8); expect(crashes).toBeLessThan(kills);
   });
   it('keeps teams full as players come and go', () => {
-    const w = new World(terrain, 5, 3), a = w.addPlayer('A', 'falcon'), b = w.addPlayer('B', 'eagle'); expect(a.team).not.toBe(b.team); expect(w.jets.size).toBe(10);
-    w.removePlayer(a.id); expect(w.jets.size).toBe(10); expect([...w.jets.values()].filter((j) => !j.bot).length).toBe(1);
+    const w = new World(terrain, 5, 3), a = w.addPlayer('A', 'falcon'), b = w.addPlayer('B', 'eagle'); const pilots = () => w.team(0).length + w.team(1).length; expect(a.team).not.toBe(b.team); expect(pilots()).toBe(10);
+    w.removePlayer(a.id); expect(pilots()).toBe(10); expect([...w.jets.values()].filter((j) => !j.bot).length).toBe(1);
   });
 });

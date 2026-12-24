@@ -7,13 +7,14 @@ const terrain = new Terrain();
 
 it('snapshots survive the trip', () => {
   const w = new World(terrain, 5, 4); for (let i = 0; i < 60 * 70; i++) w.step(); const j = w.jets.get(3)!, a = w.snapshot(), bytes = encodeSnapshot(a, w.selfState(j, 77)), { snap: b, self } = decodeSnapshot(bytes);
-  expect(b.tick).toBe(a.tick); expect(b.jets.length).toBe(10); expect(b.missiles.length).toBe(a.missiles.length); expect(self!.ack).toBe(77); expect(self!.ammo).toEqual(j.ammo); expect(self!.flares).toBe(j.flares); expect(bytes.length).toBeLessThan(900);
+  expect(b.tick).toBe(a.tick); expect(b.jets.length).toBe(14); // With two CCAs on each team
+  expect(b.missiles.length).toBe(a.missiles.length); expect(self!.ack).toBe(77); expect(self!.ammo).toEqual(j.ammo); expect(self!.flares).toBe(j.flares); expect(bytes.length).toBeLessThan(1070);
   a.jets.forEach((x, i) => { expect(dist(x.pos, b.jets[i].pos)).toBeLessThan(0.01); expect(dist(x.vel, b.jets[i].vel)).toBeLessThan(0.05); expect(b.jets[i].health).toBeCloseTo(x.health, 1); });
   expect(dist(self!.flight.pos, j.flight.pos)).toBeLessThan(0.01);
 });
 it('inputs survive the trip, and rounding is stable', () => {
-  const i: PlayerInput = { ...neutralPlayerInput(), pitch: -0.337, roll: 0.91, yaw: 0.02, throttle: 0.6, burner: true, flare: true, weapon: 1, gear: true, launch: true, target: 6 }, q = quantizeInput(i), m = decodeInputs(encodeInputs(9, 12, [i, q]));
-  expect(m.seq).toBe(9); expect(m.viewDelay).toBe(12); expect(m.inputs[0]).toEqual(m.inputs[1]); expect(m.inputs[0].pitch).toBeCloseTo(-0.337, 3); expect(m.inputs[0]).toMatchObject({ burner: true, brake: false, flare: true, weapon: 1, gear: true, hook: false, launch: true, target: 6 });
+  const i: PlayerInput = { ...neutralPlayerInput(), pitch: -0.337, roll: 0.91, yaw: 0.02, throttle: 0.6, burner: true, flare: true, weapon: 1, gear: true, launch: true, target: 6, order: 1, orderTarget: 212 }, q = quantizeInput(i), m = decodeInputs(encodeInputs(9, 12, [i, q]));
+  expect(m.seq).toBe(9); expect(m.viewDelay).toBe(12); expect(m.inputs[0]).toEqual(m.inputs[1]); expect(m.inputs[0].pitch).toBeCloseTo(-0.337, 3); expect(m.inputs[0]).toMatchObject({ burner: true, brake: false, flare: true, weapon: 1, gear: true, hook: false, launch: true, target: 6, order: 1, orderTarget: 212 });
 });
 
 /** Runs a server and one browser joined by ordered messages that arrive late and unevenly, as over a WebSocket. */
