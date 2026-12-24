@@ -46,7 +46,9 @@ Follow the arrows on the water. They turn yellow, then red, when you are too fas
 
 The course has walls and a ceiling. Thin lines mark their edges, and a red grid appears when you come close. Outside it you have two and a half seconds to turn back before **missile batteries** beyond the walls start to shoot, and they go on until you are inside. They are the red squares on the map. You carry four flares, which fool about half of the missiles. Stray much too far, miss a gate or crash, and you start again at the last gate.
 
-Once the winner is home, the others have 35 seconds to finish. Your best lap on each course is kept in the browser.
+Once the winner is home, the others have 35 seconds to finish. Your best lap on each course is kept in the browser. Only laps flown inside the limits all the way count.
+
+**Time trial**, under Canyon race in the menu, is the same course without anybody else and without an end. You start with a run-up, and the clock starts at the line. Your best lap comes back as a see-through **ghost** that flies beside you, and the number at the top says how many seconds you are ahead of it (green) or behind it (red). R starts the lap again, Y on a gamepad, and touch has a Restart button. Tab lists your laps. A lap that leaves the limits, or that you crash on, does not count. Clean laps in a race against bots can become your ghost too, but online only the time is kept.
 
 ### Jets
 
@@ -160,6 +162,7 @@ Pick a control method in the menu or the pause screen. Touch is picked for you o
 | Fire the catapult, or go back to it | L | L | D-pad up | Launch |
 | Orders for your CCAs: tap to attack your target or come back, hold to attack freely | Z | Z | D-pad up, in the air | Wingmen |
 | Look around, while held | Right click or Left Alt, and move the mouse | Left Alt and the arrows | Left stick click and right stick | Drag on an empty spot on the right |
+| Start the lap again, in a time trial | R | R | Y | Restart |
 | Camera, look back | V, C or middle click | V, C | Right stick click, LB | View, Behind |
 | Scores, pause | Tab, Esc | Tab, Esc | View, Menu | Scores, Pause |
 
@@ -247,6 +250,7 @@ The browser sends only stick and trigger input. It flies its own jet ahead with 
 - Paint schemes are in `client/src/view/paint.ts`. The pattern is computed in the shader, so a scheme works on every jet. `*_wear.webp` holds a jet's panel lines and dirt; make it again with `paint.py <jet> wear` when the jet's texture layout changes.
 - Ground attack is tuned in `GROUND_ATTACK` in `shared/src/groundwar.ts`: points, health, armour, flak and launchers. How bots fly it is in `shared/src/groundbots.ts`. The bases stand on `CLEARINGS` in `shared/src/terrain.ts`, and `client/src/view/bases.ts` draws them, from parts made in `basekit.ts`.
 - Courses are lists of bends in `shared/src/courses.ts`, and the rules of a race are the numbers in `RACE` in `shared/src/race.ts`. Red Canyon's land is in `shared/src/canyon.ts`. `client/src/view/course.ts` draws gates, arrows and walls, and `client/src/racehud.ts` the display. After changing a course or a jet, run `npm run laps`: bots race on every course, and it compares the jets' times. `TRIM` in `race.ts` evens them out.
+- A time trial is a race with the match rule `trial`. `shared/src/track.ts` records the path of one aircraft and plays it back, `shared/src/ghost.ts` turns a lap into a ghost and compares it with the pilot, `client/src/records.ts` stores it, and `client/src/view/phantom.ts` draws it. A saved ghost is dropped when the length of its course changes.
 - To change a jet's model, put a GLB in `client/public/models` and list it in `MODEL_FILES` in `client/src/view/jets.ts`. A jet without a file uses a simple shape made in code.
 
 ## Credits

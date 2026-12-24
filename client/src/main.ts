@@ -186,7 +186,7 @@ function onEvent(e: GameEvent, s: Session, f: Frame): void {
       const type = who(e.id)!.type as PilotJet, news = hud.ghost?.lap(e.time, e.clean, type); hud.best = bestOn(id).lap; if (news?.ghost) saveGhost(hud.ghost!.course, news.ghost);
       if (f.snap.race.trial) {
         const by = news?.by ?? null, gap = by === null ? '' : `${Math.abs(by).toFixed(2)} ${by < 0 ? 'faster' : 'slower'} than your ghost`;
-        hud.say(!e.clean ? 'This lap did not count' : r.best ? (r.was ? 'New best lap' : 'Your first best lap') : lapTime(e.time, 2), [...(!e.clean ? [lapTime(e.time, 2), 'stay inside the limits all the way'] : r.best ? [lapTime(e.time, 2)] : []), ...(e.clean && gap ? [gap] : []), ...(news?.ghost && by === null ? ['your ghost flies it from now on'] : [])].join(', '), clock + 3.5, e.clean && r.best ? YELLOW : undefined); if (r.best) { sound.kill(); controls.rumble(0.5, 160); } break;
+        hud.say(!e.clean ? 'This lap did not count' : r.best ? (r.was ? 'New best lap' : 'Your best lap so far') : lapTime(e.time, 2), [...(!e.clean ? [lapTime(e.time, 2), 'stay inside the limits all the way'] : r.best ? [lapTime(e.time, 2)] : []), ...(e.clean && gap ? [gap] : []), ...(news?.ghost && by === null ? ['your ghost flies it from now on'] : [])].join(', '), clock + 3.5, e.clean && r.best ? YELLOW : undefined); if (r.best) { sound.kill(); controls.rumble(0.5, 160); } break;
       }
       if (e.lap >= c.laps) break;
       hud.say(e.lap === c.laps - 1 ? 'Last lap' : `Lap ${e.lap + 1} of ${c.laps}`, `${lapTime(e.time)}${r.best && r.was ? ', your best lap so far' : r.was ? `, your best is ${lapTime(r.was)}` : ''}`, clock + 3, r.best && r.was ? YELLOW : undefined); break;
