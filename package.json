@@ -14,6 +14,7 @@
     "start": "npm run start -w server",
     "test": "vitest run",
     "balance": "node shared/tools/balance.ts",
+    "laps": "node shared/tools/laps.ts",
     "typecheck": "tsc -p shared && tsc -p server && tsc -p client"
   },
   "engines": {

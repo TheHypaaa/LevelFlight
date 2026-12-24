@@ -3,7 +3,7 @@ import { exchange } from './net.ts';
 import { type Door, REASONS, Refused, type Say, type Wire, stopped, within } from './wire.ts';
 import {
   DT, type GameMode, type MapId, type MatchRules, type MatchSetup, type Sides, type FlightState, type GameEvent, Interpolator, type JetId, type JetSnap, MSG, type PlayerInput, Predictor, type RosterEntry,
-  type Fit, type Loadout, type PilotCard, type Welcome, type SelfState, type SkyId, type Snapshot, type Terrain, Weather, World, add, blend, copyFlight, decodeSnapshot, encodeInputs, lerp3, loadedSpec, newFlightState, slerp, upgradedSpec,
+  type Fit, type Loadout, type PilotCard, type Welcome, type SelfState, type SkyId, type Snapshot, type Terrain, Weather, World, add, blend, copyFlight, decodeSnapshot, encodeInputs, lerp3, flownSpec, newFlightState, slerp,
 } from '@levelflight/shared';
 
 export interface Frame { snap: Snapshot; self: SelfState; me: JetSnap | undefined }
@@ -81,7 +81,7 @@ export class NetSession implements Session {
       }
       match = m.match; this.myId = m.id; this.map = m.map; this.mode = m.mode; this.sky = m.sky; this.welcomed();
     });
-    wire.on(MSG.roster, (r: RosterEntry[]) => { this.roster = r; const me = r.find((x) => x.id === this.myId); if (me) this.predictor.spec = loadedSpec(me.type, me.loadout, upgradedSpec(me.type, me.upgrades)); });
+    wire.on(MSG.roster, (r: RosterEntry[]) => { this.roster = r; const me = r.find((x) => x.id === this.myId); if (me) this.predictor.spec = flownSpec(this.mode, me.type, me.loadout, me.upgrades); });
     wire.on(MSG.events, (e: GameEvent[]) => { if (!document.hidden) this.events.push(...e); });
     wire.on(MSG.ping, (t: number) => { const rtt = performance.now() - t; this.ping = this.ping === null ? rtt : this.ping * 0.7 + rtt * 0.3; });
     wire.on(MSG.snapshot, (b: Uint8Array) => {

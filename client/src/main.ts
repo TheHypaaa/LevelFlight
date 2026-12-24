@@ -5,10 +5,12 @@ import '@fontsource/big-shoulders-stencil/700.css';
 import '@fontsource/big-shoulders-stencil/800.css';
 import './style.css';
 import {
-  AWARDS, type Award, weaponLock, Tally, allowedLoadout, CARRIERS, CATAPULTS, ACES, DIFFICULTIES, GAME_MODES, MAPS, MAP_IDS, type GameMode, type MapId, SKIES, SKY_IDS, type SkyId, SHIP_ID, SHIPS, onShip, useMap, GEAR_HEIGHT, MODE, type Mishap, MISSILES, cleanLoadout, preset, type GameEvent, JETS, JET_IDS, type JetId, NO_TARGET, type RosterEntry, TEAM_NAMES, type Team, Terrain, type Vec3, add, addScaled, dist, dot, footing, len, lerp3, lookRotation, norm, qAxis, qMul, right, scale, sub, v3, groundIn, BASE_NAMES, GROUND_ATTACK, GROUND_BASES, GROUND_ID, GROUND_SITES, isGround,
+  BATTERY_ID, type RaceSnap, COURSES, COURSE_IDS, AWARDS, type Award, weaponLock, Tally, allowedLoadout, CARRIERS, CATAPULTS, ACES, DIFFICULTIES, GAME_MODES, MAPS, MAP_IDS, type GameMode, type MapId, SKIES, SKY_IDS, type SkyId, SHIP_ID, SHIPS, onShip, useMap, GEAR_HEIGHT, MODE, type Mishap, MISSILES, cleanLoadout, preset, type GameEvent, JETS, JET_IDS, type JetId, NO_TARGET, type RosterEntry, TEAM_NAMES, type Team, Terrain, type Vec3, add, addScaled, dist, dot, footing, len, lerp3, lookRotation, norm, qAxis, qMul, right, scale, sub, v3, groundIn, BASE_NAMES, GROUND_ATTACK, GROUND_BASES, GROUND_ID, GROUND_SITES, isGround,
 } from '@levelflight/shared';
 import { Contacts } from './contacts.ts';
 import { Controls, type Settings } from './controls.ts';
+import { record } from './records.ts';
+import { lapTime, nth } from './racehud.ts';
 import { Hangar, points } from './hangar.ts';
 import { ProfileStore } from './profile.ts';
 import { Hud, nearestThreat } from './hud.ts';
@@ -28,10 +30,12 @@ import { type Surfaces, loadSurfaces } from './view/textures.ts';
 const saved = (() => { try { return JSON.parse(localStorage.getItem('levelflight') ?? '{}') as Partial<Settings>; } catch { return {}; } })();
 /** The mode being played, or picked in the menu. */
 const modeNow = () => session?.mode ?? settings.mode;
+/** The map that the menu's choices lead to. */
+const mapPicked = (): MapId => (settings.mode === 'race' ? COURSES[settings.course].map : settings.map);
 /** What a jet carries in a mode, leaving out what is still locked. */
 const loadout = (mode: GameMode = modeNow(), id = settings.jet as JetId) => allowedLoadout(profile.data, id, mode, cleanLoadout(id, settings.loadouts[`${id}:${mode}`], mode));
 const query = new URLSearchParams(location.search);
-const settings: Settings = { sensitivity: 1, invert: false, volume: 0.6, quality: 'medium', name: '', server: '', method: matchMedia('(pointer: coarse)').matches ? 'touch' : 'mouse', autoLevel: true, aimHelp: true, trained: false, takeoff: 'manual', loadouts: {}, ...saved, sides: saved.sides === 'against' ? 'against' : 'together', difficulty: DIFFICULTIES.includes(saved.difficulty!) ? saved.difficulty! : 'normal', mode: GAME_MODES.includes(saved.mode!) ? saved.mode! : 'dogfight', map: MAP_IDS.includes(saved.map!) ? saved.map! : 'isles', sky: SKY_IDS.includes(saved.sky!) ? saved.sky! : 'day', jet: JET_IDS.includes(saved.jet as JetId) ? saved.jet! : 'raptor' };
+const settings: Settings = { sensitivity: 1, invert: false, volume: 0.6, quality: 'medium', name: '', server: '', method: matchMedia('(pointer: coarse)').matches ? 'touch' : 'mouse', autoLevel: true, aimHelp: true, trained: false, takeoff: 'manual', loadouts: {}, ...saved, sides: saved.sides === 'against' ? 'against' : 'together', difficulty: DIFFICULTIES.includes(saved.difficulty!) ? saved.difficulty! : 'normal', mode: GAME_MODES.includes(saved.mode!) ? saved.mode! : 'dogfight', map: MAP_IDS.includes(saved.map!) ? saved.map! : 'isles', course: COURSE_IDS.includes(saved.course!) ? saved.course! : 'grand', sky: SKY_IDS.includes(saved.sky!) ? saved.sky! : 'day', jet: JET_IDS.includes(saved.jet as JetId) ? saved.jet! : 'raptor' };
 if (['low', 'medium', 'high'].includes(query.get('quality') ?? '')) settings.quality = query.get('quality') as Settings['quality'];
 const save = () => { try { localStorage.setItem('levelflight', JSON.stringify(settings)); } catch { /* private browsing */ } };
 
@@ -48,7 +52,7 @@ let closeUp = 0, paused = false, wasAlive = false, clock = 0, streak = 0, bomber
 const ui = new Ui(settings, {
   learn: () => { sound.start(); controls.capture(); void travel('isles', 'day').then(() => { const s = new LocalSession(terrain, settings.name.trim() || 'You', settings.jet as JetId, 0, true, 'dogfight', 'day', undefined, profile.fit(settings.jet as JetId)); begin(s); lessons = new Tutorial(s.world, s.myId, controls, terrain); hud.training = controls.lessons = true; }).catch(stuck); },
   skip: () => controls.pressed.add('skip'), padName: () => controls.padName,
-  solo: () => { sound.start(); controls.capture(); void travel(settings.map, settings.sky).then(() => begin(new LocalSession(terrain, settings.name.trim() || 'You', settings.jet as JetId, 5, false, settings.mode, settings.sky, loadout(), profile.fit(settings.jet as JetId), { difficulty: settings.difficulty }))).catch(stuck); },
+  solo: () => { sound.start(); controls.capture(); void travel(mapPicked(), settings.sky).then(() => begin(new LocalSession(terrain, settings.name.trim() || 'You', settings.jet as JetId, 5, false, settings.mode, settings.sky, loadout(), profile.fit(settings.jet as JetId), { difficulty: settings.difficulty, course: settings.course }))).catch(stuck); },
   online: () => { sound.start(); online.open(); },
   mode: modeNow, loadout: (id) => loadout(modeNow(), id), locked: (id, store, mode) => weaponLock(profile.data, id, store, mode),
   jet: (id) => { if (!session) return; if (lessons) { session.setJet(id, preset(id, 'air'), profile.fit(id)); return; } const waiting = !frame?.me?.alive || frame.me.mode !== MODE.air; session.setJet(id, loadout(), profile.fit(id)); if (!waiting) ui.toast(`Next flight: ${JETS[id].name}, with your loadout for it.`); },
@@ -108,6 +112,12 @@ const RADIO = { cover: 'Covering you', saved: 'Got the one after you', home: 'Hi
 const MISHAP: Record<Mishap, string> = { gear: 'The landing gear was not down', sink: 'You came down too fast', attitude: 'The wings or nose were not level' };
 /** Points that arrive in crumbs, so they are only shown at the end. */
 const CRUMBS = ['Ship damage', 'Ground damage'];
+const earnings = () => [...tally.lines].map(([k, l]) => `${k}${l.count > 1 && !CRUMBS.includes(k) ? ` ×${l.count}` : ''}: ${l.points}`).join(', ');
+let counted = 9, gates = 0;
+/** The sounds of a race: the last three seconds before it, and each gate. */
+function beat(q: RaceSnap): void {
+  const n = q.held || q.clock >= 0 ? 9 : Math.ceil(-q.clock), passed = q.racers.find((r) => r.id === session?.myId)?.passed ?? 0; if (n < counted && n <= 3) sound.count(); counted = n; if (passed === gates + 1 && passed > 1) sound.gate(); gates = passed;
+}
 /** Points as they come in. */
 function reward(list: Award[], say = true): number {
   let n = 0; for (const a of list) { n += a.points; if (say && !CRUMBS.includes(a.label)) hud.push([[a.label.replace(/s$/, ''), '#c9d6df'], [`+${a.points} points`, YELLOW]], clock); } profile.earn(n); return n;
@@ -128,12 +138,12 @@ function onEvent(e: GameEvent, s: Session, f: Frame): void {
       break;
     }
     case 'kill': {
-      const v = who(e.victim), k = who(e.killer), by = SHIPS.find((o) => o.id === e.killer), guard = isGround(e.killer) ? GROUND_SITES[e.killer - GROUND_ID] : undefined;
-      hud.push(k ? [[k.name, col(k)], [WEAPON[e.weapon] ?? '', '#c9d6df'], [v?.name ?? '', col(v)]] : by ? [[by.name, by.team === myTeam ? FRIEND : RED], ['ship weapons', '#c9d6df'], [v?.name ?? '', col(v)]] : guard ? [[GROUND_ATTACK.targets[guard.kind].name, guard.team === myTeam ? FRIEND : RED], ['shot down', '#c9d6df'], [v?.name ?? '', col(v)]] : [[v?.name ?? '', col(v)], [e.weapon === 'bounds' ? 'left the combat area' : 'crashed', '#c9d6df']], clock);
+      const v = who(e.victim), k = who(e.killer), by = SHIPS.find((o) => o.id === e.killer), guard = isGround(e.killer) ? GROUND_SITES[e.killer - GROUND_ID] : undefined, battery = e.killer === BATTERY_ID;
+      hud.push(battery ? [['Missile battery', RED], ['shot down', '#c9d6df'], [v?.name ?? '', '#ffffff']] : k ? [[k.name, col(k)], [WEAPON[e.weapon] ?? '', '#c9d6df'], [v?.name ?? '', col(v)]] : by ? [[by.name, by.team === myTeam ? FRIEND : RED], ['ship weapons', '#c9d6df'], [v?.name ?? '', col(v)]] : guard ? [[GROUND_ATTACK.targets[guard.kind].name, guard.team === myTeam ? FRIEND : RED], ['shot down', '#c9d6df'], [v?.name ?? '', col(v)]] : [[v?.name ?? '', col(v)], [e.weapon === 'bounds' ? 'left the combat area' : 'crashed', '#c9d6df']], clock);
       if (e.victim === f.snap.escort?.bomber) { bomberBy = e.killer; const b = jet(e.victim); if (b) for (const x of [-13, -5, 6, 14]) stage.effects.boom('jet', add(b.pos, scale(right(b.rot), x)), eye); }
       if (e.killer === s.myId) { streak++; hud.hit(clock, e.victim, 0, true); hud.say(v?.ace ? `You shot down the ace ${v.name}` : `${v?.name ?? 'Target'} is down`, [...(streak > 1 ? [`${streak} in a row`] : []), ...(won ? [`+${won} points`] : [])].join(', '), clock + 2.4, YELLOW); sound.kill(); controls.rumble(0.6, 160); }
       if (e.victim === s.myId) { streak = 0; if (deathCam) deathCam.killer = k ? k.id : -1; }
-      if (e.victim === s.myId) hud.say(k ? `Shot down by ${k.name}` : by ? `Shot down by ${by.kind === 'carrier' ? `the ${by.name}` : 'a destroyer'}` : guard ? `Shot down by a ${GROUND_ATTACK.targets[guard.kind].name.toLowerCase()}` : e.weapon === 'bounds' ? 'You left the combat area' : 'You crashed', k ? (k.ace ? `Enemy ace in the ${JETS[k.type].name}` : JETS[k.type].name) : e.why ? MISHAP[e.why] : '', clock + 3.6, RED);
+      if (e.victim === s.myId) hud.say(battery ? 'Shot down by a battery' : k ? `Shot down by ${k.name}` : by ? `Shot down by ${by.kind === 'carrier' ? `the ${by.name}` : 'a destroyer'}` : guard ? `Shot down by a ${GROUND_ATTACK.targets[guard.kind].name.toLowerCase()}` : e.weapon === 'bounds' ? 'You left the combat area' : 'You crashed', k ? (k.ace ? `Enemy ace in the ${JETS[k.type].name}` : JETS[k.type].name) : e.why ? MISHAP[e.why] : battery ? 'Stay inside the limits' : '', clock + 3.6, RED);
       break;
     }
     case 'radio': { const from = who(e.from); if (e.to === s.myId && from) hud.push([[from.name, FRIEND], [RADIO[e.line], '#ffffff']], clock); break; }
@@ -141,11 +151,12 @@ function onEvent(e: GameEvent, s: Session, f: Frame): void {
       const a = who(e.id), ace = a?.ace && ACES[a.ace]; if (e.target === s.myId && ace && !met.has(a.name)) { met.add(a.name); hud.say(`Enemy ace ${a.name} is after you`, ace.warning, clock + 4, RED); } break;
     }
     case 'spawn': if (e.id === s.myId) wasAlive = false; // A new round moves jets that are still flying, so set the controls up again
+      if (e.id === s.myId && f.snap.race) { if (!(f.snap.race.clock >= 0) && briefedAt < 0) { briefedAt = clock; const c = COURSES[f.snap.race.course]; hud.say(`${c.name}, ${c.laps} laps`, 'Stay low and follow the arrows. Too high or too wide, and missile batteries fire', clock + 6, YELLOW); } break; }
       if (e.id === s.myId && !lessons) { if ((f.snap.ships || f.snap.ground) && briefedAt < 0) { briefedAt = clock; if (f.snap.ground) groundOrders(); else battleOrders(); } else if (clock - briefedAt > 6) hud.say(e.from === 'carrier' ? 'On the catapult' : 'On the runway', JETS[who(e.id)?.type ?? 'falcon'].name, clock + 2.2); } break;
     case 'catapult': { const j = jet(e.id); if (j) sound.catapult(away(j.pos)); break; }
     case 'touch': { const j = jet(e.id); if (j) { stage.effects.touchdown(j); sound.touchdown(away(j.pos)); } break; }
     case 'trap': { const j = jet(e.id); if (j) sound.trap(away(j.pos)); break; }
-    case 'match': met.clear(); if (e.phase === 'live' && f.snap.ground) groundOrders(); else if (e.phase === 'live' && f.snap.ships) battleOrders(); else if (e.phase === 'live' && !f.snap.escort) hud.say('New match', 'First team to 25 kills wins', clock + 3); break;
+    case 'match': met.clear(); if (f.snap.race || s.mode === 'race') { if (e.phase === 'live') briefedAt = -99; break; } if (e.phase === 'live' && f.snap.ground) groundOrders(); else if (e.phase === 'live' && f.snap.ships) battleOrders(); else if (e.phase === 'live' && !f.snap.escort) hud.say('New match', 'First team to 25 kills wins', clock + 3); break;
     case 'round': {
       const ours = e.team === myTeam, n = `Round ${e.round + 1} of 2: `; bomberBy = -1;
       hud.say(n + (ours ? 'escort the B-21' : 'shoot down the B-21'), ours ? `Keep hunters off it until it bombs ${TEAM_NAMES[myTeam ? 0 : 1]}'s air base` : 'Stop it before it reaches your air base', clock + 6, YELLOW); break;
@@ -156,6 +167,16 @@ function onEvent(e: GameEvent, s: Session, f: Frame): void {
       if (o.kind === 'carrier') hud.say(ours ? 'Your carrier is going down' : e.by === s.myId ? 'You sank the enemy carrier' : 'The enemy carrier is going down', ours ? `The ${o.name} is lost` : 'Your team wins', clock + 8, ours ? RED : YELLOW);
       else hud.say(ours ? 'You lost a destroyer' : e.by === s.myId ? 'You sank a destroyer' : 'Enemy destroyer sunk', '', clock + 3, ours ? RED : YELLOW); break;
     }
+    case 'go': hud.say('Go', '', clock + 1.4, YELLOW); sound.go(); break;
+    case 'lap': {
+      if (e.id !== s.myId || !f.snap.race) break; const id = f.snap.race.course, r = record(id, 'lap', e.time), c = COURSES[id]; sound.gate(); if (e.lap >= c.laps) break;
+      hud.say(e.lap === c.laps - 1 ? 'Last lap' : `Lap ${e.lap + 1} of ${c.laps}`, `${lapTime(e.time)}${r.best && r.was ? ', your best lap so far' : r.was ? `, your best is ${lapTime(r.was)}` : ''}`, clock + 3, r.best && r.was ? YELLOW : undefined); break;
+    }
+    case 'finished': {
+      const r = who(e.id); hud.push([[r?.name ?? '', r?.id === s.myId ? YELLOW : '#ffffff'], [`finished ${nth(e.place)}`, '#c9d6df']], clock); if (e.id !== s.myId || !f.snap.race) break;
+      const b = record(f.snap.race.course, 'race', e.time); hud.say(e.place === 1 ? 'You won the race' : `You finished ${nth(e.place)}`, `${lapTime(e.time)}${b.best && b.was ? ', your best race here' : ''}`, clock + 5, e.place < 4 ? YELLOW : undefined); sound.kill(); controls.rumble(0.6, 200); break;
+    }
+    case 'back': if (e.id === s.myId) { hud.say(e.why === 'missed' ? 'You missed a gate' : 'Too long off the course', 'Back to the last gate', clock + 2.2, RED); sound.denied(); } break;
     case 'razed': {
       const o = GROUND_SITES[e.id - GROUND_ID], t = GROUND_ATTACK.targets[o.kind], ours = o.team === myTeam, by = who(e.by), big = o.kind !== 'truck' && o.kind !== 'flak' && o.kind !== 'sam', at = add(o.pos, v3(0, big ? 7 : 3, 0)); stage.effects.boom(big ? 'bomb' : 'jet', at, eye); sound.boom(away(at), true);
       hud.push([[by?.name ?? '', col(by)], ['destroyed', '#c9d6df'], [t.name.toLowerCase(), ours ? FRIEND : RED]], clock); const base = GROUND_BASES[o.base], place = BASE_NAMES[base.kind].toLowerCase(), fell = groundIn(f.snap).every((s) => s.base !== o.base || s.health <= 0 || s.id === o.id);
@@ -164,7 +185,7 @@ function onEvent(e: GameEvent, s: Session, f: Frame): void {
       else if (e.by === s.myId) hud.say(`${t.name} destroyed`, `${t.points} for your team's score`, clock + 2.4, YELLOW);
       if (e.by === s.myId) { hud.hit(clock, e.id, 0, true); sound.kill(); controls.rumble(0.6, 160); } break;
     }
-    case 'shipGun': case 'shipLaunch': stage.ships.event(e, stage.effects); stage.bases.event(e, stage.effects); if (e.t === 'shipLaunch') sound.launch(away(e.pos)); break;
+    case 'shipGun': case 'shipLaunch': stage.ships.event(e, stage.effects); stage.bases.event(e, stage.effects); if (e.t === 'shipLaunch') { if (e.ship === BATTERY_ID) stage.effects.shipLaunch(e.pos); sound.launch(away(e.pos)); } break;
     case 'bombs': stage.dropBombs(e.drops, e.fall); break;
     case 'roundOver': {
       const ours = e.team === myTeam, side = ours ? 'Your team' : TEAM_NAMES[e.team];
@@ -219,11 +240,11 @@ function link(s: NetSession): void {
 
 function play(s: Session, dt: number): void {
   const f = s.update(dt, (st, alive) => controls.tick(st, alive && !paused)); if (s.lost) { leave(s.lost, s instanceof NetSession && s.canReturn); return; } if (s instanceof NetSession) link(s); if (!f) { stage.render(dt, stage.camera.position); return; }
-  frame = f; const team: Team = s.roster.find((r) => r.id === s.myId)?.team ?? 0; { const r = s.roster.find((o) => o.id === s.myId); if (r) controls.fit(r.type, r.loadout, r.upgrades); } controls.cockpit = stage.hasCockpit(controls.jet); controls.teamOf = (id) => s.roster.find((r) => r.id === id)?.team ?? 0;
+  frame = f; const team: Team = s.roster.find((r) => r.id === s.myId)?.team ?? 0; { const r = s.roster.find((o) => o.id === s.myId); if (r) controls.fit(s.mode, r.type, r.loadout, r.upgrades); } controls.cockpit = stage.hasCockpit(controls.jet); controls.teamOf = (id) => s.roster.find((r) => r.id === id)?.team ?? 0;
   const me = f.me; if (me?.alive && !wasAlive) { controls.reset(me); deathCam = null; }
-  const roster = new Map(s.roster.map((r) => [r.id, r])), known = contacts.known(f, roster, team, clock, s.weather.view); controls.frame(dt, me, known, team);
-  if (me?.alive && controls.pressed.has('gear')) { if (me.mode === MODE.air) sound.gear(); else sound.denied(); } if (me?.alive && controls.pressed.has('vtol') && JETS[controls.jet].hovers) sound.gear();
-  if (me?.alive && controls.active && controls.triedMissile && ((f.self.lock < 1 && MISSILES[controls.weapon].class !== 'rocket') || f.self.ammo[controls.weapon] === 0)) sound.denied(); if (lessons) teach(lessons, s, f, paused ? 0 : dt); controls.pressed.clear(); if (session !== s) return;
+  const roster = new Map(s.roster.map((r) => [r.id, r])), known = f.snap.race ? f.snap : contacts.known(f, roster, team, clock, s.weather.view); controls.frame(dt, me, known, team);
+  if (me?.alive && !controls.racing && controls.pressed.has('gear')) { if (me.mode === MODE.air) sound.gear(); else sound.denied(); } if (me?.alive && controls.pressed.has('vtol') && JETS[controls.jet].hovers && !controls.racing) sound.gear();
+  if (me?.alive && controls.active && !controls.racing && controls.triedMissile && ((f.self.lock < 1 && MISSILES[controls.weapon].class !== 'rocket') || f.self.ammo[controls.weapon] === 0)) sound.denied(); if (lessons) teach(lessons, s, f, paused ? 0 : dt); controls.pressed.clear(); if (session !== s) return;
 
   const cam = stage.camera, st = stage;
   if (me?.alive) {
@@ -238,6 +259,7 @@ function play(s: Session, dt: number): void {
     c.look = lerp3(c.look, wreck ?? (by && f.self.respawnIn < 1.8 ? by.pos : c.look), 1 - Math.exp(-dt * (wreck ? 9 : 3.5)));
     const q = lookRotation(sub(c.look, c.pos)); cam.position.set(c.pos.x, c.pos.y, c.pos.z); cam.rotationQuaternion!.set(q.x, q.y, q.z, q.w);
   }
+  if (f.snap.race && !paused) beat(f.snap.race);
   wasAlive = !!me?.alive; const live = !(s instanceof LocalSession && s.paused);
   const flight = me?.alive && controls.view === 'cockpit' ? { me, self: f.self, snap: known, roster, target: controls.target, weapon: controls.weapon, throttle: controls.throttle } : null;
   const events = s.takeEvents(); for (const e of events) if (e.t === 'kill' && e.weapon !== 'ground') st.shotDown(e.victim);
@@ -247,10 +269,11 @@ function play(s: Session, dt: number): void {
   st.render(live ? dt : 0, me?.alive ? me.pos : cam.position); hud.fps += (1 / Math.max(0.001, dt) - hud.fps) * 0.05;
   if (ui.has('pause') || ui.has('graduate')) { hud.clear(); st.glass.overlay = []; } else { hud.spotted = contacts.spotted; hud.draw({ ...f, snap: known }, s, st, controls, clock); } touchPad.show(controls.active && controls.method === 'touch'); touchPad.update(f.self, controls);
   if (!lessons) { // The score in the picture is final once the match has ended, even when it comes from a server
-    if (f.snap.phase === 'live') { if (tally.closed) tally = new Tally(); if (live) tally.time += dt; } else if (!tally.closed) reward(tally.finish(f.snap.score, team), false);
+    if (f.snap.phase === 'live') { if (tally.closed) tally = new Tally(); if (live) tally.time += dt; } else if (!tally.closed) { if (f.snap.race) tally.close(); else reward(tally.finish(f.snap.score, team), false); }
   }
+  if (f.snap.race) { const q = f.snap.race, over = f.snap.phase === 'ended', in1 = q.racers.find((r) => r.id === s.myId)?.finish ?? 0; ui.raceBoard((over || controls.scoreboard || (in1 > 0 && q.clock - in1 > 5)) && !paused, s.roster, s.myId, q, over, tally.total ? { total: tally.total, parts: earnings() } : null); }
   const done = f.snap.phase === 'ended', [a, b] = [f.snap.score[team], f.snap.score[team ? 0 : 1]];
-  ui.board((done || controls.scoreboard) && !paused && !lessons, s.roster, s.myId, f.snap.score, done ? (a > b ? 'Your team wins' : a < b ? 'Your team loses' : 'Draw') : 'Scores', done && tally.total ? { total: tally.total, parts: [...tally.lines].map(([k, l]) => `${k}${l.count > 1 && !CRUMBS.includes(k) ? ` ×${l.count}` : ''}: ${l.points}`).join(', ') } : null, !!f.snap.ground);
+  if (!f.snap.race) ui.board((done || controls.scoreboard) && !paused && !lessons, s.roster, s.myId, f.snap.score, done ? (a > b ? 'Your team wins' : a < b ? 'Your team loses' : 'Draw') : 'Scores', done && tally.total ? { total: tally.total, parts: earnings() } : null, !!f.snap.ground);
   const lockOn = f.self.lockTarget !== NO_TARGET && f.self.ammo[controls.weapon] > 0 && !done ? f.self.lock : 0;
   sound.around(live ? heard(f, s.myId) : null); sound.rain(live && st.sky === 'storm' && cam.position.y < SKIES.storm.deck![0]);
   sound.fly(me?.alive && live ? { engine: me.engine, speed: len(me.vel), g: me.g, lift: me.vtol } : null, me?.alive && live ? lockOn : 0, live ? nearestThreat(f) : null);
@@ -261,7 +284,7 @@ async function boot(): Promise<void> {
   surfaces = await loadSurfaces(QUALITY[settings.quality].ground);
   const code = invitedTo(), early = code && !wasHosting(code) ? exchange().then((x) => x.knock(code, () => {}, new AbortController().signal)) : null; early?.catch(() => {});
   const there = early && (await Promise.race([early.then((d) => d.card, () => null), new Promise<null>((r) => setTimeout(() => r(null), 5000))])); // Load the right map at once
-  await travel(there?.map ?? settings.map, there?.sky ?? settings.sky); ui.menu(true); answerInvite('', early ?? undefined); addEventListener('hashchange', () => answerInvite());
+  await travel(there?.map ?? mapPicked(), there?.sky ?? settings.sky); ui.menu(true); answerInvite('', early ?? undefined); addEventListener('hashchange', () => answerInvite());
   // The time the browser gives a frame is evenly spaced; the moment our code happens to run is not, and flying by it shows as judder.
   const beat = () => Number(document.timeline?.currentTime ?? performance.now()); let last = beat();
   stage.engine.runRenderLoop(() => { const now = beat(), dt = Math.min(0.1, (now - last) / 1000); last = now; if (building) return; clock += dt; if (session) play(session, dt); else menuShot(dt); if (!controls.active) ui.padMenu(); });

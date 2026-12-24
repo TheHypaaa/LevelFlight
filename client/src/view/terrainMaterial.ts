@@ -18,6 +18,8 @@ export interface GroundMaps {
   shape: BaseTexture;
   /** Red: sunlight. Green: open sky. */
   light: BaseTexture;
+  /** Red rock and sand instead of grass and snow. */
+  desert: boolean;
 }
 
 class GroundPlugin extends MaterialPluginBase {
@@ -29,7 +31,7 @@ class GroundPlugin extends MaterialPluginBase {
   override getUniforms(): { ubo: { name: string; size: number; type: string }[] } { return { ubo: [...['gAmbient', 'gHorizon', 'gWarm', 'gVeil', 'gSunDir', 'gFlash'].map((name) => ({ name, size: 4, type: 'vec4' }))] }; }
   override bindForSubMesh(u: UniformBuffer): void {
     const put = (n: string, c: readonly number[], w = 0) => u.updateFloat4(n, c[0], c[1], c[2], w), d = AIR.dir, l = Math.hypot(d.x, d.z);
-    put('gAmbient', AIR.ambient); put('gHorizon', AIR.horizon); put('gWarm', AIR.warm); put('gVeil', AIR.veilColour, AIR.veil); put('gSunDir', [d.x / l, d.z / l, AIR.density]); put('gFlash', [AIR.flash, ...AIR.flashAt]);
+    put('gAmbient', AIR.ambient, this.maps.desert ? 1 : 0); put('gHorizon', AIR.horizon); put('gWarm', AIR.warm); put('gVeil', AIR.veilColour, AIR.veil); put('gSunDir', [d.x / l, d.z / l, AIR.density]); put('gFlash', [AIR.flash, ...AIR.flashAt]);
      u.setTexture('gColour', this.maps.colour); u.setTexture('gNormal', this.maps.normal); u.setTexture('gShape', this.maps.shape); u.setTexture('gLight', this.maps.light); }
   override getCustomCode(type: string): Record<string, string> | null {
     if (type !== 'fragment') return null;
@@ -60,14 +62,19 @@ class GroundPlugin extends MaterialPluginBase {
           float rock = smoothstep(0.80, 0.66, steep), scree = smoothstep(0.93, 0.82, steep) + smoothstep(420.0, 820.0, P.y + (n - 0.5) * 300.0) * 0.8, snow = smoothstep(900.0, 1080.0, P.y + (n - 0.5) * 420.0) * smoothstep(0.60, 0.74, steep), sand = smoothstep(9.0, 4.5, P.y + (n - 0.5) * 7.0) * smoothstep(0.70, 0.86, steep);
           float field = smoothstep(0.75, 1.0, sh.a), dry = smoothstep(0.5, 0.0, sh.a + (n - 0.5) * 0.3);
           float wSnow = snow, left = 1.0 - snow, wRock = left * rock; left -= wRock; float wSand = left * sand; left -= wSand; float wScree = left * clamp(scree, 0.0, 1.0) * (1.0 - field); left -= wScree; float wHeath = left * dry * (1.0 - field), wGrass = left - wHeath;
+          if (gAmbient.w > 0.5) { wRock += wScree; wScree = 0.0; float open = wGrass + wHeath + wSnow; wSand += open * mix(0.25, 0.8, n); wScree = open * mix(0.75, 0.2, n); wGrass = wHeath = wSnow = 0.0; }
           gFlat(0.0, P.xz, mix(74.0, 23.0, field), wGrass, 0.9 - field * 0.4, far); gFlat(1.0, P.xz, 26.0, wHeath, 0.8, far); gFlat(2.0, P.xz, 58.0, wScree, 1.2, far); gFlat(4.0, P.xz, 19.0, wSand, 0.6, far); gFlat(5.0, P.xz, 37.0, wSnow, 0.8, far);
-          float lush = wGrass + wHeath * 0.6 + wScree * 0.3; gC *= mix(vec3(1.0), vec3(0.50, 0.60, 0.46), smoothstep(0.3, 0.8, sh.b + (n - 0.5) * 0.3) * lush); gC *= mix(1.0, 0.97 + 0.06 * step(0.5, fract(dot(P.xz, vec2(0.94, 0.34)) / 34.0)), field * wGrass);
+          float lush = gAmbient.w > 0.5 ? 0.0 : wGrass + wHeath * 0.6 + wScree * 0.3; gC *= mix(vec3(1.0), vec3(0.50, 0.60, 0.46), smoothstep(0.3, 0.8, sh.b + (n - 0.5) * 0.3) * lush); gC *= mix(1.0, 0.97 + 0.06 * step(0.5, fract(dot(P.xz, vec2(0.94, 0.34)) / 34.0)), field * wGrass);
           gC = mix(gC, vec3(dot(gC, vec3(0.3, 0.59, 0.11))) * vec3(1.0, 0.98, 0.84), 0.32 * field * wGrass);
+          if (gAmbient.w > 0.5) gC *= mix(vec3(1.12, 0.74, 0.52), vec3(1.16, 0.90, 0.68), smoothstep(0.30, 0.52, n1));
           if (wRock > 0.004) {
             vec2 na, nb; float wx = pow(abs(G.x), 3.0), wz = pow(abs(G.z), 3.0); wx /= max(wx + wz, 1e-4); vec3 c = vec3(0.0), nn = vec3(0.0);
             if (wx > 0.03) { c += wx * gSide(vec2(P.z, -P.y), vec2(dPx.z, -dPx.y), vec2(dPy.z, -dPy.y), 3.0, far, na); nn += wx * vec3(0.0, -na.y, na.x); }
             if (wx < 0.97) { c += (1.0 - wx) * gSide(vec2(P.x, -P.y), vec2(dPx.x, -dPx.y), vec2(dPy.x, -dPy.y), 3.0, far, nb); nn += (1.0 - wx) * vec3(nb.x, -nb.y, 0.0); }
-            float band = sin(P.y / 23.0 + n1 * 14.0) * 0.5 + sin(P.y / 7.3 + n1 * 21.0) * 0.25; float warm = smoothstep(0.32, 0.46, texture(gColour, vec3(P.xz / 1900.0 + P.y / 2600.0, 1.0)).g); c *= mix(vec3(0.74, 0.79, 0.86), vec3(0.98, 0.93, 0.86), warm) * (0.96 + band * 0.16); gC += wRock * c; gN += wRock * nn;
+            float band = sin(P.y / 23.0 + n1 * 14.0) * 0.5 + sin(P.y / 7.3 + n1 * 21.0) * 0.25; float warm = smoothstep(0.32, 0.46, texture(gColour, vec3(P.xz / 1900.0 + P.y / 2600.0, 1.0)).g); c *= mix(vec3(0.74, 0.79, 0.86), vec3(0.98, 0.93, 0.86), warm) * (0.96 + band * 0.16); 
+            // Layers of red, rust and cream sandstone, level across the whole land
+            if (gAmbient.w > 0.5) { float l = P.y / 41.0 + n1 * 0.7 + n2 * 0.16, k = fract(l), id = floor(l), t = fract(sin(id * 12.7) * 437.5), e = smoothstep(0.0, 0.07, k) * smoothstep(1.0, 0.9, k); vec3 stone = mix(vec3(1.12, 0.52, 0.32), t < 0.35 ? vec3(0.86, 0.38, 0.26) : t < 0.72 ? vec3(1.24, 0.70, 0.44) : vec3(1.34, 1.0, 0.74), e * 0.85); c = vec3(dot(c, vec3(0.3, 0.59, 0.11))) * stone * (0.94 + 0.12 * sin(P.y / 2.9 + n2 * 7.0)); }
+            gC += wRock * c; gN += wRock * nn;
           }
           gC *= 1.0 - 0.45 * smoothstep(2.6, 0.4, P.y + (n - 0.5) * 1.2); // Wet at the waterline
           surfaceAlbedo = pow(max(gC, 0.0), vec3(2.2)); normalW = normalize(G + gN * mix(1.0, 0.75, smoothstep(300.0, 4000.0, dist)));

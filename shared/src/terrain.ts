@@ -2,6 +2,7 @@
  * The map's ground, built from the same arithmetic in the browser and on the server so that
  * what players see is what they crash into.
  */
+import { canyonHeight } from './canyon.ts';
 import { clamp, rng, smoothstep } from './math.ts';
 
 /** The map spans -HALF..HALF metres on X and Z. Sea level is Y = 0. */
@@ -37,8 +38,11 @@ function ridged(x: number, z: number, octaves: number, seed: number): number {
   return s / t;
 }
 
-export type MapId = 'isles' | 'reef';
+export type MapId = 'isles' | 'reef' | 'canyon';
+/** The maps to fight over. */
 export const MAP_IDS: MapId[] = ['isles', 'reef'];
+/** With those that are only raced on. They have ships off the coast, but no air bases. */
+export const ALL_MAPS: MapId[] = [...MAP_IDS, 'canyon'];
 let current: MapId = 'isles';
 const followers: (() => void)[] = [];
 /**
@@ -73,6 +77,7 @@ export interface Airfield { x: number; z: number; team: 0 | 1; heading: number; 
 const FIELDS: Record<MapId, Airfield[]> = {
   isles: [{ x: -5900, z: 1500, team: 0, heading: Math.PI / 2, elevation: 28 }, { x: 5900, z: -1500, team: 1, heading: -Math.PI / 2, elevation: 28 }],
   reef: [{ x: -6000, z: 3300, team: 0, heading: Math.PI / 2, elevation: 16 }, { x: 6000, z: -3300, team: 1, heading: -Math.PI / 2, elevation: 16 }],
+  canyon: [],
 };
 export let AIRFIELDS: Airfield[];
 perMap((id) => FIELDS[id], (v) => { AIRFIELDS = v; });
@@ -133,8 +138,9 @@ export const CLEARING_RADIUS = 150;
 export const CLEARINGS: Record<MapId, Clearing[]> = {
   isles: turned([{ x: -2700, z: 2000, elevation: 230 }, { x: -1550, z: -6550, elevation: 93 }, { x: -2900, z: 5650, elevation: 108 }]),
   reef: turned([{ x: -1600, z: 900, elevation: 7 }, { x: -1500, z: -3900, elevation: 7 }, { x: -3500, z: 5600, elevation: 7 }]),
+  canyon: [],
 };
-const BLEND: Record<MapId, number> = { isles: 330, reef: 150 };
+const BLEND: Record<MapId, number> = { isles: 330, reef: 150, canyon: 0 };
 function clearGround(map: MapId, x: number, z: number, h: number): number {
   for (const c of CLEARINGS[map]) {
     const far = Math.hypot(x - c.x, z - c.z); if (far > CLEARING_RADIUS + BLEND[map] + 60) continue;
@@ -196,7 +202,7 @@ function reefHeight(x: number, z: number): number {
   }
   return flatten(FIELDS.reef, x, z, h);
 }
-const HEIGHT: Record<MapId, (x: number, z: number) => number> = { isles: islesHeight, reef: reefHeight };
+const HEIGHT: Record<MapId, (x: number, z: number) => number> = { isles: islesHeight, reef: reefHeight, canyon: canyonHeight };
 
 export class Terrain {
   readonly heights: Float32Array;

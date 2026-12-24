@@ -1,9 +1,9 @@
 import { randomInt } from 'node:crypto';
 import { type Client, Room, ServerError } from '@colyseus/core';
-import { CLOSED, MAP_IDS, type MapId, Match, type MatchCard, MSG, ONLINE, TICK_RATE, Terrain, cleanSetup, newCode } from '@levelflight/shared';
+import { CLOSED, ALL_MAPS, type MapId, Match, type MatchCard, MSG, ONLINE, TICK_RATE, Terrain, cleanSetup, newCode } from '@levelflight/shared';
 
 /** Every map is built before the server opens, and shared by all matches. Building one later would freeze the matches under way. */
-const terrains = Object.fromEntries(MAP_IDS.map((id) => [id, new Terrain(id)])) as Record<MapId, Terrain>;
+const terrains = Object.fromEntries(ALL_MAPS.map((id) => [id, new Terrain(id)])) as Record<MapId, Terrain>;
 
 /** Connects a `Match` to its players through Colyseus. */
 export class MatchRoom extends Room {

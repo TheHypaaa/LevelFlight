@@ -81,6 +81,8 @@ export const STATIONS: Record<PilotJet, Station[]> = {
 
 /** One store for each station of a jet. */
 export type Loadout = StoreId[];
+/** Nothing at all. Races carry no weapons. */
+const bare = (type: JetId): Loadout => stationsOf(type).map(() => 'empty');
 export type PresetId = 'air' | 'ship' | 'ground' | 'mixed';
 export const PRESET_NAMES: Record<PresetId, string> = { air: 'Air combat', ship: 'Ship strike', ground: 'Ground strike', mixed: 'Mixed' };
 /** Ready-made loadouts. `air` is what the numbers in `jets.ts` are tuned for: it neither slows a jet down nor speeds it up. */
@@ -119,11 +121,11 @@ export const LOAD = {
 const flown = (type: JetId): PilotJet => (type === 'raider' ? 'eagle' : type);
 export const stationsOf = (type: JetId): Station[] => (type === 'raider' ? [] : STATIONS[type]);
 export const preset = (type: JetId, id: PresetId): Loadout => (type === 'raider' ? [] : [...PRESETS[id][flown(type)]]);
-export const defaultLoadout = (type: JetId, mode: string): Loadout => preset(type, MODE_PRESET[mode] ?? 'air');
+export const defaultLoadout = (type: JetId, mode: string): Loadout => (mode === 'race' ? bare(type) : preset(type, MODE_PRESET[mode] ?? 'air'));
 export const fits = (s: Station, id: StoreId): boolean => id === 'empty' || (s.fits[id] ?? 0) > 0;
 export const isLoadout = (type: JetId, v: unknown): v is Loadout => { const s = stationsOf(type); return Array.isArray(v) && v.length === s.length && s.every((o, i) => typeof v[i] === 'string' && Object.hasOwn(STORES, v[i]) && fits(o, v[i] as StoreId)); };
 /** Whatever came in, if it fits the jet, or else what the jet carries in that mode. */
-export const cleanLoadout = (type: JetId, v: unknown, mode: string): Loadout => (isLoadout(type, v) ? [...v] : defaultLoadout(type, mode));
+export const cleanLoadout = (type: JetId, v: unknown, mode: string): Loadout => (mode !== 'race' && isLoadout(type, v) ? [...v] : defaultLoadout(type, mode));
 /** Every way to load a jet. */
 export function allLoadouts(type: JetId): Loadout[] {
   let out: Loadout[] = [[]]; for (const s of stationsOf(type)) { const ids: StoreId[] = ['empty', ...(Object.keys(s.fits) as StoreId[])]; out = out.flatMap((l) => ids.map((id) => [...l, id])); }

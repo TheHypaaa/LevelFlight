@@ -7,6 +7,7 @@ import { DT, MODE, climbingAway, leadPoint, steerToward, takeoffInput } from './
 import { type JetId } from './jets.ts';
 import { DEG, type Vec3, add, angleBetween, clamp, dist, forward, len, norm, scale, sub, v3 } from './math.ts';
 import { type AceId, type Style, isStriker, leadOf } from './pilots.ts';
+import { raceThink } from './race.ts';
 import { SHIP_ID } from './ships.ts';
 import { alertRange, fly, shotPause, shotRange, strikePause, takeStock, weigh } from './tactics.ts';
 import { HALF } from './terrain.ts';
@@ -65,6 +66,7 @@ function blocked(w: World, pos: Vec3, dir: Vec3, speed: number, ahead = 6): numb
 export function botThink(w: World, j: Jet, random: () => number): void {
   const m = j.bot!, s = j.flight, inp = j.input, pos = s.pos, speed = len(s.vel);
   inp.missile = false; inp.flare = false; inp.gun = false; inp.brake = false;
+  if (w.race) { raceThink(w, w.race, j); return; }
   if (s.mode !== MODE.air) m.departing = true; else if (climbingAway(s)) m.departing = false;
   if (m.departing) { Object.assign(inp, takeoffInput(s, j.spec)); return; }
   inp.gear = inp.hook = inp.launch = false;

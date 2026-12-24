@@ -1,12 +1,12 @@
 /** Mouse, keyboard, touch and gamepad, turned into stick input and a camera direction. */
 import {
-  type FlightState, type Difficulty, type GameMode, type MapId, type SkyId, SHIP_ID, aimPoint, shipsIn, JETS, type JetId, type JetSnap, type JetSpec, type Loadout, MISSILES, MODE, type MissileType, type TargetKind, type Upgrades, upgradedSpec, WEAPONS, loadedSpec, loadoutStats, NO_TARGET, type PlayerInput, type Quat, type Sides, type Snapshot, type Team, type Vec3, add, angleBetween, groundIn, isGround, siteCentre,
+  type CourseId, type FlightState, type Difficulty, type GameMode, type MapId, type SkyId, SHIP_ID, aimPoint, shipsIn, JETS, type JetId, type JetSnap, type JetSpec, type Loadout, MISSILES, MODE, type MissileType, type TargetKind, type Upgrades, WEAPONS, flownSpec, loadoutStats, NO_TARGET, type PlayerInput, type Quat, type Sides, type Snapshot, type Team, type Vec3, add, angleBetween, groundIn, isGround, siteCentre,
   CONVERT_SPEED, clamp, climbingAway, dist, dot, forward, len, lerp3, lookRotation, leadPoint, GUN, hoverToward, neutralPlayerInput, norm, qAxis, qMul, right, rotate, scale, steerToward, sub, takeoffInput, turnToward, unrotate, up, v3,
 } from '@levelflight/shared';
 import { type Action, BINDINGS, type Method } from './bindings.ts';
 import { SEATS, headTurn } from './view/cockpit.ts';
 
-export interface Settings { sensitivity: number; invert: boolean; volume: number; quality: 'low' | 'medium' | 'high'; name: string; jet: string; server: string; mode: GameMode; map: MapId; sky: SkyId; difficulty: Difficulty; /** Where friends fly in a match you start. */ sides: Sides; method: Method; autoLevel: boolean; aimHelp: boolean; trained: boolean; takeoff: 'manual' | 'automatic'; /** What the pilot hung on each jet for each mode, under `jet:mode`. */ loadouts: Record<string, Loadout> }
+export interface Settings { sensitivity: number; invert: boolean; volume: number; quality: 'low' | 'medium' | 'high'; name: string; jet: string; server: string; mode: GameMode; map: MapId; /** For races, instead of the map. */ course: CourseId; sky: SkyId; difficulty: Difficulty; /** Where friends fly in a match you start. */ sides: Sides; method: Method; autoLevel: boolean; aimHelp: boolean; trained: boolean; takeoff: 'manual' | 'automatic'; /** What the pilot hung on each jet for each mode, under `jet:mode`. */ loadouts: Record<string, Loadout> }
 /** What the on-screen controls are doing right now. */
 export interface TouchState { x: number; y: number; steering: boolean; throttle: number; burner: boolean; brake: boolean; /** A thumb is on the slider. */ sliding: boolean; held: Set<Action> }
 
@@ -23,6 +23,8 @@ export class Controls {
   private above = 0;
   /** Flying lessons: the pilot does the takeoffs, whatever the setting says. */
   lessons = false;
+  /** Racing: nothing to shoot with or at, and no wheels, hook or hover. Set every frame. */
+  racing = false;
   /** Which jet is being flown, for automatic takeoff. */
   jet: JetId = 'falcon'; /** The same jet as it is loaded, how many of each weapon it takes, and the weapons it has at all. */ spec: JetSpec = JETS.falcon; caps: number[] = []; carried: MissileType[] = []; private fitted = ''; private autopilot = false; private grounded = false; private onSlope = false;
   view: 'chase' | 'cockpit' | 'nose' = 'chase';
@@ -94,15 +96,15 @@ export class Controls {
     this.aim = norm(rotate(qAxis(up(q), x), this.aim)); this.aim = norm(rotate(qAxis(right(q), iy), this.aim));
   }
   /** Which jet is flown, and what hangs on it. */
-  fit(jet: JetId, loadout: Loadout, upgrades: Upgrades = {}): void {
-    const key = `${jet} ${loadout} ${JSON.stringify(upgrades)}`; if (key === this.fitted) return; this.fitted = key; this.jet = jet;
-    this.spec = loadedSpec(jet, loadout, upgradedSpec(jet, upgrades)); this.caps = loadoutStats(jet, loadout).caps; this.carried = WEAPONS.filter((w) => this.caps[w] > 0); if (!this.caps[this.weapon]) this.weapon = this.carried[0] ?? 0;
+  fit(mode: GameMode, jet: JetId, loadout: Loadout, upgrades: Upgrades = {}): void {
+    this.racing = mode === 'race'; const key = `${mode} ${jet} ${loadout} ${JSON.stringify(upgrades)}`; if (key === this.fitted) return; this.fitted = key; this.jet = jet;
+    this.spec = flownSpec(mode, jet, loadout, upgrades); this.caps = loadoutStats(jet, loadout).caps; this.carried = WEAPONS.filter((w) => this.caps[w] > 0); if (!this.caps[this.weapon]) this.weapon = this.carried[0] ?? 0;
   }
   /** Whether the chosen weapon can lock on to this kind of target. */
   suits(kind: TargetKind): boolean { return MISSILES[this.weapon].targets.includes(kind); }
   /** Point the view along the jet, for spawns. */
   reset(s: Pick<JetSnap, 'mode' | 'rot'>): void {
-    const down = s.mode !== MODE.air; this.aim = forward(s.rot); this.camUp = v3(0, 1, 0); this.throttle = this.touch.throttle = down ? 0 : 1; this.touch.burner = this.touch.brake = false; this.target = NO_TARGET;
+    const down = s.mode !== MODE.air && s.mode !== MODE.grid; this.aim = forward(s.rot); if (s.mode === MODE.grid) this.aim = norm(v3(this.aim.x, 0.045, this.aim.z)); /* Holds the height, so close to the water */ this.camUp = v3(0, 1, 0); this.throttle = this.touch.throttle = down ? 0 : 1; this.touch.burner = this.touch.brake = false; this.target = NO_TARGET;
     this.gear = down; this.hook = this.hover = this.converted = false; this.above = 0; this.grounded = down; this.autopilot = down && this.automatic; if (this.settings.method === 'gamepad' && this.pad()) this.usingPad = true;
   }
   private get automatic(): boolean { return this.settings.takeoff === 'automatic' && !this.lessons; }
@@ -134,6 +136,7 @@ export class Controls {
 
     const hang = this.hover && this.converted ? 1 : 0; this.above += (hang - this.above) * (1 - Math.exp(-dt * 1.6));
     this.lead = null; if (!me?.alive) return;
+    if (this.racing) { this.target = NO_TARGET; return; }
     if (p.has('gear')) this.gear = me.mode !== MODE.air || !this.gear; // Weight on the wheels locks the lever.
     if (!JETS[this.jet].hovers) { if (p.has('hook')) this.hook = !this.hook; }
     else if (p.has('vtol')) this.setHover(!this.hover, me.mode === MODE.air); else if (this.hover && p.has('launch') && me.mode !== MODE.air) this.setHover(false, false);
@@ -248,7 +251,7 @@ export class Controls {
     return this.triggers(i, alive);
   }
   private triggers(i: PlayerInput, alive: boolean): PlayerInput {
-    i.gun = this.held('gun'); i.missile = this.held('missile'); i.flare = this.held('flare'); i.launch = this.held('launch');
+    i.gun = this.held('gun'); i.missile = this.held('missile'); i.flare = this.held('flare'); i.launch = this.held('launch') || (this.racing && this.active); if (this.racing) i.gun = i.missile = false; // In a race, launch means ready
     if (!alive) { i.gun = i.missile = i.flare = false; }
     return i;
   }

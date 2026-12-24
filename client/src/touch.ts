@@ -32,7 +32,8 @@ export class TouchPad {
     this.put('missile', `${self.ammo[w]}/${c.caps[w]}`); this.put('swap', c.carried.length ? MISSILES[w].short : 'Empty'); this.put('flare', `${self.flares}/${spec.flares}`); this.put('gun', self.jammed ? 'Hot' : '');
     this.buttons.get('missile')!.classList.toggle('ready', ready && self.ammo[w] > 0);
     this.put('gear', c.gear ? 'Down' : 'Up'); this.put('hook', c.hook ? 'Down' : 'Up'); this.put('vtol', c.hover ? 'On' : 'Off');
-    this.when('hook', m === MODE.air && c.gear && !spec.hovers); this.when('vtol', !!spec.hovers); this.buttons.get('vtol')!.classList.toggle('ready', c.hover); this.when('launch', m === MODE.catapult || m === MODE.trap || (m === MODE.roll && footing(self.flight.pos)?.kind === 'deck')); this.buttons.get('launch')!.classList.toggle('ready', m !== MODE.catapult || self.flight.engine >= 0.95);
+    for (const a of ['gun', 'missile', 'swap', 'target', 'gear'] as const) this.when(a, !c.racing); // A race has nothing to shoot with
+    this.when('hook', !c.racing && m === MODE.air && c.gear && !spec.hovers); this.when('vtol', !!spec.hovers && !c.racing); this.buttons.get('vtol')!.classList.toggle('ready', c.hover); this.when('launch', m === MODE.catapult || m === MODE.trap || (m === MODE.roll && footing(self.flight.pos)?.kind === 'deck')); this.buttons.get('launch')!.classList.toggle('ready', m !== MODE.catapult || self.flight.engine >= 0.95);
     const t = c.touch, at = c.hovering ? t.throttle : t.burner ? 1 : t.brake ? 0 : BRAKE + t.throttle * (BURNER - BRAKE); this.fill.style.height = `${at * 100}%`; this.fill.className = t.burner ? 'hot' : ''; this.slider.classList.toggle('hover', c.hovering);
   }
   private put(a: Action, text: string): void { const e = this.counts.get(a)!; if (e.textContent !== text) e.textContent = text; }

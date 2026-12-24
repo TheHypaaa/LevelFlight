@@ -1,6 +1,8 @@
 /** Menus and the scoreboard, as ordinary HTML. */
-import { DIFFICULTIES, DIFFICULTY, type GameMode, type Loadout, type StoreId, loadoutStats, JETS, JET_IDS, type JetId, MAPS, MAP_IDS, type RosterEntry, SKIES, SKY_IDS, TEAM_NAMES, type Team } from '@levelflight/shared';
+import { type CourseId, COURSES, COURSE_IDS, type MapId, type MatchSetup, type RaceSnap, standings, DIFFICULTIES, DIFFICULTY, type GameMode, type Loadout, type StoreId, loadoutStats, JETS, JET_IDS, type JetId, MAPS, MAP_IDS, type RosterEntry, SKIES, SKY_IDS, TEAM_NAMES, type Team } from '@levelflight/shared';
 import { METHODS, type Method, keyRows } from './bindings.ts';
+import { lapTime } from './racehud.ts';
+import { bestOn } from './records.ts';
 import type { Settings } from './controls.ts';
 import { loadoutScreen, summary } from './loadout.ts';
 import { MODEL_FILES } from './view/jets.ts';
@@ -14,7 +16,11 @@ export const MODES: Record<GameMode, { name: string; about: string }> = {
   escort: { name: 'Bomber escort', about: 'Bring a B-21 to the enemy air base, then swap sides and hunt theirs. The team whose bomber does better wins.' },
   carriers: { name: 'Carrier battle', about: 'Sink the enemy aircraft carrier before they sink yours. Anti-ship missiles hurt ships the most. Eight minutes.' },
   ground: { name: 'Ground attack', about: 'Level three enemy bases while your team guards its own. Launchers and flak guns defend them. Eight minutes.' },
+  race: { name: 'Canyon race', about: 'Ten jets race low through canyons and over water, without weapons. Stray too high or too wide, and missile batteries fire at you.' },
 };
+/** Where a match takes place, in words. */
+export const placeOf = (s: { mode: GameMode; map: MapId; course: CourseId }): string => (s.mode === 'race' ? COURSES[s.course].name : MAPS[s.map].name);
+export const setupOf = (s: Settings): MatchSetup => ({ mode: s.mode, map: s.map, sky: s.sky, difficulty: s.difficulty, course: s.course });
 const keyList = (m: Method) => el('dl', { cls: 'keys' }, ...keyRows(m).flatMap(([k, v]) => [el('dt', {}, k), el('dd', {}, v)]));
 
 /** One lesson, as shown on the card at the top of the screen. */
@@ -63,7 +69,7 @@ export class Ui {
   }
   private closeLoadout(): void { this.set('loadout', null); for (const n of ['menu', 'pause']) { const e = this.layers.get(n); if (e) e.hidden = false; } }
   /** How many things a jet has to fire, in a few words. */
-  private armament(id: JetId): string { const n = loadoutStats(id, this.act.loadout(id)).caps.reduce((a, b) => a + b, 0); return `${n} weapon${n === 1 ? '' : 's'}`; }
+  private armament(id: JetId): string { if (this.act.mode() === 'race') return 'Race trim'; const n = loadoutStats(id, this.act.loadout(id)).caps.reduce((a, b) => a + b, 0); return `${n} weapon${n === 1 ? '' : 's'}`; }
 
   menu(show: boolean): void {
     this.closeLoadout(); if (!show) { this.set('menu', null); return; }
@@ -74,9 +80,12 @@ export class Ui {
       const about = el('p', { role: 'status' }), row = el('div', { cls: `pick ${cls}`, role: 'group', ariaLabel }), show = () => { about.textContent = info[now()].about; for (const b of row.children) b.setAttribute('aria-pressed', String((b as HTMLElement).dataset.id === now())); row.style.setProperty('--at', String(ids.indexOf(now()))); };
       for (const id of ids) { const b = el('button', { type: 'button' }, info[id].name); b.dataset.id = id; b.onclick = () => { set(id); show(); this.act.changed(); }; row.append(b); } show(); return [row, about];
     };
-    const modes = choice(Object.keys(MODES) as GameMode[], MODES, 'modes', 'Game mode', () => s.mode, (m) => { s.mode = m; load.show(); for (const [id, e] of arms) e.textContent = this.armament(id); }), told = el('p', { role: 'status' });
+    const modes = choice(Object.keys(MODES) as GameMode[], MODES, 'modes', 'Game mode', () => s.mode, (m) => { s.mode = m; suit(); load.show(); for (const [id, e] of arms) e.textContent = this.armament(id); }), told = el('p', { role: 'status' });
     const list = <T extends string>(label: string, ids: readonly T[], info: Record<T, { name: string; about: string }>, now: T, set: (id: T) => void): HTMLElement => { const e = el('select', {}, ...ids.map((id) => el('option', { value: id, selected: id === now }, info[id].name))); e.onchange = () => { const id = e.value as T; set(id); told.textContent = info[id].about; this.act.changed(); }; return el('label', {}, label, e); };
-    const where = [el('div', { cls: 'where' }, list('Map', MAP_IDS, MAPS, s.map, (m) => { s.map = m; }), list('Sky', SKY_IDS, SKIES, s.sky, (k) => { s.sky = k; }), list('Bots', DIFFICULTIES, DIFFICULTY, s.difficulty, (d) => { s.difficulty = d; })), told];
+    const field = el('label'), courseInfo = Object.fromEntries(COURSE_IDS.map((id) => { const lap = bestOn(id).lap; return [id, { name: COURSES[id].name, about: `${COURSES[id].about}${lap ? ` Your best lap: ${lapTime(lap)}.` : ''}` }]; })) as Record<CourseId, { name: string; about: string }>;
+    // A race is flown on a course instead of a map, and without weapons.
+    const suit = () => { const race = s.mode === 'race', now = race ? list('Course', COURSE_IDS, courseInfo, s.course, (c) => { s.course = c; }) : list('Map', MAP_IDS, MAPS, s.map, (m) => { s.map = m; }); field.replaceChildren(...now.childNodes); told.textContent = race ? courseInfo[s.course].about : ''; load.row.hidden = race; }; suit();
+    const where = [el('div', { cls: 'where' }, field, list('Sky', SKY_IDS, SKIES, s.sky, (k) => { s.sky = k; }), list('Bots', DIFFICULTIES, DIFFICULTY, s.difficulty, (d) => { s.difficulty = d; })), told];
     const hangar = el('button', { cls: 'second open', type: 'button' }, 'Hangar', el('span', {}, `${this.act.points().toLocaleString('en-US')} points`)); hangar.onclick = () => this.act.hangar();
     const solo = el('button', { cls: 'primary', type: 'button' }, 'Fly against bots'), net = el('button', { cls: 'second', type: 'button' }, 'Play with friends');
     const learn = el('button', { cls: 'second learn', type: 'button' }, s.trained ? 'Flying lessons' : 'New here? Learn to fly'); learn.onclick = () => this.act.learn(); solo.onclick = () => this.act.solo(); net.onclick = () => this.act.online();
@@ -89,6 +98,7 @@ export class Ui {
     this.closeLoadout(); if (!show) { this.set('pause', null); return; }
     const go = el('button', { cls: 'primary', type: 'button' }, info?.fresh ? 'Start flying' : 'Resume'), quit = el('button', { cls: 'second', type: 'button' }, info?.training ? 'Leave lessons' : 'Leave match'); go.onclick = () => this.act.resume(); quit.onclick = () => this.act.quit();
     const sel = el('select', {}, ...JET_IDS.map((id) => el('option', { value: id, selected: id === info?.jet }, JETS[id].name))), load = this.loadoutRow(() => sel.value as JetId); sel.onchange = () => { this.settings.jet = sel.value; this.act.jet(sel.value as JetId); this.act.changed(); load.show(); };
+    load.row.hidden = this.act.mode() === 'race';
     this.set('pause', el('div', { cls: 'sheet' }, el('div', { cls: 'glass' }, el('div', { cls: 'scroll' }, el('h2', {}, info?.fresh ? 'Your match is ready' : 'Paused'), ...(info?.online ? [el('p', {}, info.fresh ? 'Send your friends the link. They can join at any time, also while you fly.' : 'The match keeps going while you are here.'), ...(info.hosting ? [el('p', {}, 'Your device runs this match. Keep the game open: the match stops when you leave, and stands still while a phone shows another app.')] : [])] : []), ...(info?.invite ? [info.invite] : []), el('div', { cls: 'go' }, go, quit), el('div', { cls: 'opts' }, el('label', {}, 'Next jet', sel)), ...(info?.training ? [] : [load.row]), this.controls(true), this.options())))); go.focus();
   }
 
@@ -125,6 +135,15 @@ export class Ui {
   /** Forget held buttons, so one that was down while flying does not count as a press in the menu. */
   padReset(): void { this.padWas = []; }
 
+  /** Everybody in a race, from first to last. */
+  raceBoard(show: boolean, roster: RosterEntry[], myId: number, q: RaceSnap, over: boolean, earned: { total: number; parts: string } | null): void {
+    if (!show) { if (this.boardKey) { this.set('board', null); this.boardKey = ''; } return; }
+    const order = standings(q.racers), first = order[0], key = JSON.stringify([order.map((r) => [r.id, r.finish, r.best]), over, earned?.total, roster.length]); if (key === this.boardKey) return; this.boardKey = key;
+    const mine = order.findIndex((r) => r.id === myId), done = !!order[mine]?.finish, quickest = Math.min(...order.map((r) => r.best || Infinity));
+    const rows = order.map((r, i) => { const p = roster.find((o) => o.id === r.id); return el('tr', { cls: r.id === myId ? 'you' : '' }, el('td', {}, `${i + 1}  ${p?.name ?? ''} `, el('span', { cls: 'jet' }, p ? `${JETS[p.type].name}${p.ace ? ', ace' : p.bot ? ', bot' : ''}` : '')), el('td', {}, r.finish ? (i ? `+${(r.finish - first.finish).toFixed(1)}` : lapTime(r.finish)) : over ? 'Not finished' : 'Racing'), el('td', { cls: r.best === quickest ? 'quickest' : '' }, r.best ? lapTime(r.best) : '')); });
+    this.set('board', el('div', { cls: 'board race glass' }, el('h2', {}, done ? (mine ? `You finished ${mine + 1} of ${order.length}` : 'You won the race') : over ? 'The race is over' : 'Race'), el('table', {}, el('thead', {}, el('tr', {}, el('th', {}, COURSES[q.course].name), el('th', {}, 'Time'), el('th', {}, 'Best lap'))), el('tbody', {}, ...rows)),
+      ...(earned && done ? [el('p', { cls: 'earned' }, el('strong', {}, `${earned.total.toLocaleString('en-US')} points earned `), el('span', {}, earned.parts))] : [])));
+  }
   board(show: boolean, roster: RosterEntry[] = [], myId = -1, score: [number, number] = [0, 0], title = 'Scores', earned: { total: number; parts: string } | null = null, ground = false): void {
     if (!show) { if (this.boardKey) { this.set('board', null); this.boardKey = ''; } return; }
     const key = JSON.stringify([roster, score, title, earned]); if (key === this.boardKey) return; this.boardKey = key;

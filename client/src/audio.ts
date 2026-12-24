@@ -73,6 +73,10 @@ export class Sound {
   hurt(): void { this.burst(0.25, 2000, 0.9, { to: 180 }); }
   kill(): void { this.blip(740, 0.09, 0.14); setTimeout(() => this.blip(1110, 0.16, 0.14), 90); }
   denied(): void { const n = performance.now(); if (n - this.lastBeep < 250) return; this.lastBeep = n; this.blip(190, 0.12, 0.12); }
+  /** A race: seconds before the start, the start, and a gate flown through. */
+  count(): void { this.blip(440, 0.16, 0.16); }
+  go(): void { this.blip(880, 0.5, 0.18); }
+  gate(): void { this.blip(980, 0.07, 0.08); setTimeout(() => this.blip(1310, 0.1, 0.08), 60); }
   click(): void { this.blip(520, 0.04, 0.07); }
   private blip(f: number, dur: number, gain: number): void { const c = this.ctx; if (!c) return; const t = c.currentTime, o = c.createOscillator(), g = c.createGain(); o.type = 'triangle'; o.frequency.value = f; g.gain.setValueAtTime(gain, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); o.connect(g); g.connect(this.master); o.start(t); o.stop(t + dur + 0.02); }
 }

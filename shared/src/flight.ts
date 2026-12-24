@@ -23,8 +23,8 @@ export const CATAPULT_ACCEL = 50;
 export const GEAR_TIME = 3;
 /** Fastest descent the gear survives, m/s, on a flight deck and on a runway. */
 export const MAX_SINK = { deck: 9, runway: 7 };
-/** What the jet is doing. Anything but `air` means it is standing on something. */
-export const MODE = { air: 0, roll: 1, catapult: 2, stroke: 3, trap: 4, tow: 5 } as const;
+/** What the jet is doing. `grid` is the run-up to a race, straight ahead at a steady speed. Anything but these two means it is standing on something. */
+export const MODE = { air: 0, roll: 1, catapult: 2, stroke: 3, trap: 4, tow: 5, grid: 6 } as const;
 export type Mode = (typeof MODE)[keyof typeof MODE];
 /** Why a touchdown wrecked the jet. */
 export type Mishap = 'gear' | 'sink' | 'attitude';
@@ -103,6 +103,7 @@ const rollOf = (q: Quat): number => Math.asin(clamp(right(q).y / Math.max(0.2, M
 /** Advance one tick. Returns why the jet was wrecked if this tick was a touchdown it could not survive. */
 export function stepFlight(s: FlightState, input: FlightInput, spec: JetSpec, dt: number): Mishap | null {
   const throttle = clamp(input.throttle, 0, 1);
+  if (s.mode === MODE.grid) { s.engine += clamp((input.burner ? 2 : throttle) - s.engine, -1.6 * dt, 1.3 * dt); s.rates = v3(); s.gear = s.vtol = 0; s.g = 1; s.aoa = 0; addScaled(s.pos, s.vel, dt); return null; }
   const lifted = spec.hovers ? convert(s, input, len(s.vel), dt) : 0, powered = lifted > 0 && s.mode === MODE.air ? poweredLift(s, input, spec, airDensity(s.pos.y)) : null;
   let engineTarget = s.mode === MODE.tow ? 0 : input.burner ? 2 : throttle;
   if (powered) engineTarget += (powered.engine - engineTarget) * lifted;

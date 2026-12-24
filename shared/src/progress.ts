@@ -19,6 +19,8 @@ export const AWARDS = {
   trap: 40, trapLimit: 3,
   /** At the end of a match, in full after `fullTime` seconds in it. */
   finish: 100, win: 150, draw: 75, fullTime: 150,
+  /** In a race: for each place from the first down, for each lap inside the limits, and for getting to the finish. */
+  places: [260, 210, 170, 140, 110, 85, 65, 45, 30, 15], cleanLap: 30, raced: 100,
   /** Once, for the flying lessons. */
   lessons: 300,
 };
@@ -94,10 +96,14 @@ export class Tally {
       }
       case 'razed': { const s = GROUND_SITES.find((o) => o.id === e.id); return e.by === me && s && s.team !== team ? this.give('Ground targets', AWARDS.razed * GROUND_ATTACK.targets[s.kind].points) : []; }
       case 'roundOver': return e.team === team ? (e.struck ? this.give('Bomber escorted', AWARDS.round) : []) : e.struck ? [] : this.give('Bomber stopped', AWARDS.round);
+      case 'lap': return e.id === me && e.clean ? this.give('Clean laps', AWARDS.cleanLap) : [];
+      case 'finished': return e.id === me ? [...this.give('Race finished', AWARDS.raced), ...this.give(`Place ${e.place}`, AWARDS.places[e.place - 1] ?? 0)] : [];
       case 'trap': return e.id === me && this.traps++ < AWARDS.trapLimit ? this.give('Carrier landings', AWARDS.trap) : [];
     }
     return [];
   }
+  /** The race is over. What it was worth came with crossing the line. */
+  close(): void { this.closed = true; }
   /** The match is over. Later events count for nothing. */
   finish(score: [number, number], team: Team): Award[] {
     if (this.closed) return []; const part = Math.min(1, this.time / AWARDS.fullTime), ours = score[team], theirs = score[team ? 0 : 1];
