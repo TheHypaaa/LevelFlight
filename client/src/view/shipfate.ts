@@ -1,6 +1,7 @@
 /** What battle does to the ships: fires on deck as they are worn down, then a list, and the way to the bottom. */
+import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
-import { type ShipKind, type ShipSite, type ShipSnap, type Vec3, clamp, onShip, smoothstep, v3 } from '@levelflight/shared';
+import { type ShipKind, type ShipSite, type ShipSnap, type Vec3, clamp, smoothstep, v3 } from '@levelflight/shared';
 import type { Effects } from './effects.ts';
 
 /** Where fires break out, in ship axes, and how far health has to fall for each. */
@@ -27,7 +28,8 @@ export class ShipFates {
     for (const s of ships) {
       const n = this.roots.get(s.id); if (!n) continue; const p = sinking(s.kind, s.sunkFor), side = s.id % 2 ? 1 : -1;
       n.setEnabled(!p.gone); n.position.y = p.y; n.rotation.z = p.list * side; n.rotation.x = -p.trim; if (p.gone) continue;
-      for (const f of FIRES[s.kind]) { const at = onShip(s, f.at); at.y += p.y; if (s.health < f.below && at.y > 1) this.effects.shipFire(at, f.size * (s.sunkFor >= 0 ? 1.4 : 1), dt); }
+      const m = n.computeWorldMatrix(true);
+      for (const f of FIRES[s.kind]) { const at = Vector3.TransformCoordinatesFromFloatsToRef(f.at.x, f.at.y, f.at.z, m, new Vector3()); if (s.health < f.below && at.y > 1) this.effects.shipFire(at, f.size * (s.sunkFor >= 0 ? 1.4 : 1), dt); }
     }
   }
 }
