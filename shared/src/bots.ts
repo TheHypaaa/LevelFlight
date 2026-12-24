@@ -27,7 +27,7 @@ export interface BotMind {
   assigned: boolean;
   /** Id of the pilot this bot flies as wingman for, or NO_TARGET. */
   lead: number;
-  /** What its leader wants from it, and its place among those with the same leader. Only CCAs take orders so far. */
+  /** What its leader wants from it, and its place among those with the same leader. */
   order: Order; slot: number;
   /** Id of the enemy seen close behind, or NO_TARGET. */
   tail: number;
@@ -74,8 +74,9 @@ export function botThink(w: World, j: Jet, random: () => number): void {
   if (m.departing) { Object.assign(inp, takeoffInput(s, j.spec)); return; }
   inp.gear = inp.hook = inp.launch = false;
 
-  // A new order is followed at once. Without a leader in the air a CCA waits near home.
-  const told = orderFor(w, j); if (told.order !== m.order || (told.order === ORDER.attack && told.target !== m.target)) { m.order = told.order; m.rethink = 0; }
+  // A new order is followed at once, but not by a pilot on the way home for repairs. Without a leader in the air a CCA waits near home.
+  const told = orderFor(w, j), changed = told.order !== m.order; if (changed || (told.order === ORDER.attack && told.target !== m.target)) { m.order = told.order; m.rethink = 0; }
+  if (changed && m.homing && w.jets.get(m.lead)?.alive) w.events.push({ t: 'radio', from: j.id, to: m.lead, line: 'home' });
   m.rethink -= DT; m.fireWait -= DT;
   if (m.rethink <= 0) {
     m.rethink = 0.8 + random() * 0.8;
@@ -84,8 +85,8 @@ export function botThink(w: World, j: Jet, random: () => number): void {
     const run = w.escort, bomber = run ? w.jets.get(run.bomber) : undefined, guarding = !leadOf(w, m) && !!bomber?.alive && run?.state === 'flying' && run.team === j.team;
     // In carrier battle three go for the enemy's ships and the others stay near their own carrier.
     // In ground attack it is the same with bases. Aces hunt jets, and wingmen do as their leader does.
-    const ground = w.mode === 'ground', battle = w.mode === 'carriers' || ground, lead = leadOf(w, m), raider = isStriker(w, j), home = w.carrier(j.team), homeAt = ground ? guardPost(w, j) : v3(home.x, 700, home.z), waiting = isCca(j) && !lead && m.order !== ORDER.free;
-    if (!m.drone) for (const t of w.jets.values()) {
+    const ground = w.mode === 'ground', battle = w.mode === 'carriers' || ground, lead = leadOf(w, m), raider = isStriker(w, j), regroup = m.order === ORDER.regroup, home = w.carrier(j.team), homeAt = ground ? guardPost(w, j) : v3(home.x, 700, home.z), waiting = isCca(j) && !lead && m.order !== ORDER.free;
+    if (!m.drone && !regroup) for (const t of w.jets.values()) {
       if (t === bomber && run?.state !== 'flying') continue;
       if (!t.alive || t.team === j.team || t.flight.mode !== MODE.air || !w.seen(j, t)) continue;
       const rel = sub(t.flight.pos, pos), d = len(rel); if (waiting && d > CCA.guard) continue;
