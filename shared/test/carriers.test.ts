@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  AIRFIELDS, APPROACHES, CARRIERS, CARRIER_BATTLE, DT, ESCORT, type GameEvent, HALF, LAUNCH_POINTS, MAP_IDS, MODE, ROUTE_COUNT, SHIPS, type Team, Terrain, World, add, aimPoint, bomberPath, decodeSnapshot, dist,
+  AIRFIELDS, APPROACHES, CARRIERS, CARRIER_BATTLE, DT, ESCORT, type GameEvent, HALF, LAUNCH_POINTS, MAP_IDS, MISSILES, MODE, ROUTE_COUNT, SHIPS, type Team, Terrain, World, add, aimPoint, bomberPath, decodeSnapshot, dist,
   encodeSnapshot, footing, glidePoint, lookRotation, norm, onShip, scale, shipHit, shipsIn, sub, targetPoint, useMap, v3,
 } from '../src/index.ts';
 
@@ -48,7 +48,7 @@ describe('hitting a ship', () => {
     const { w, me } = quiet(), s = w.carrier(1), from = add(aimPoint(s, v3(0, 300, 0)), scale(norm(v3(-s.x, 0, -s.z)), 3500)); from.y = 350;
     Object.assign(me.flight, { pos: from, mode: MODE.air, gear: 0, engine: 1 }); const dir = norm(sub(aimPoint(s, from), from)); me.flight.rot = lookRotation(dir); me.flight.vel = scale(dir, 220); me.input.throttle = 0.8; me.input.weapon = 1; me.input.target = s.id;
     const e: GameEvent[] = []; for (let i = 0; i < 9 / DT && s.health === s.max; i++) { me.input.missile = me.lock >= 1 && i % 2 === 0 && !w.missiles.length; me.flight.pos.y = Math.max(me.flight.pos.y, 200); w.step(); e.push(...w.takeEvents()); }
-    expect(e.some((x) => x.t === 'launch' && x.target === s.id)).toBe(true); expect(s.max - s.health).toBe(130); expect(w.score).toEqual([Math.floor((100 * 130) / s.max), 0]);
+    expect(e.some((x) => x.t === 'launch' && x.target === s.id)).toBe(true); expect(s.max - s.health).toBe(MISSILES[1].shipDamage); expect(w.score).toEqual([Math.floor((100 * MISSILES[1].shipDamage) / s.max), 0]);
   });
   it('does nothing in other modes, or to your own ships', () => {
     const w = new World(reef, 0, 3), s = w.carrier(1); w.damageShip(s, 500, 0, 'gun', v3()); expect(s.health).toBe(s.max); expect(w.mark(s.id, v3())).toBeNull(); expect(w.snapshot().ships).toBeUndefined();

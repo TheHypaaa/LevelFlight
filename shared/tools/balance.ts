@@ -43,7 +43,7 @@ if (!isMainThread) {
   const arg = (name: string, fallback: string) => { const i = process.argv.indexOf(`--${name}`); return i < 0 ? fallback : process.argv[i + 1]; };
   const modes = arg('mode', GAME_MODES.join()).split(',') as GameMode[], maps = arg('map', MAP_IDS.join()).split(',') as MapId[], skies = arg('sky', SKY_IDS.join()).split(',') as SkyId[], count = Number(arg('matches', '24')), first = Number(arg('seed', '1'));
   const compare = arg('compare', ''), tests: (Omit<NonNullable<Job['test']>, 'team'> | undefined)[] = !compare ? [undefined] : (arg('jet', JET_IDS.join()).split(',') as JetId[]).filter((id) => !JETS[id].bomber).flatMap((jet) => (compare === 'jets' ? [{ jet }] : (Object.keys(PRESET_NAMES) as PresetId[]).map((arms) => ({ jet, arms }))));
-  const jobs: Job[] = modes.flatMap((mode) => tests.flatMap((t) => Array.from({ length: count }, (_, i) => ({ test: t && { ...t, team: (i >> 1) % 2 as 0 | 1 }, mode, map: maps[i % maps.length], sky: skies[Math.floor(i / maps.length) % skies.length], seed: first * 1000 + i })))), done: Result[] = [];
+  const jobs: Job[] = modes.flatMap((mode) => tests.flatMap((t) => Array.from({ length: count }, (_, i) => ({ test: t && { ...t, team: (i >> 3) % 2 as 0 | 1 }, mode, map: maps[i % maps.length], sky: skies[Math.floor(i / maps.length) % skies.length], seed: Math.imul(first * 1000 + i + 1, 2654435761) >>> 0 })))), done: Result[] = [];
   await Promise.all(Array.from({ length: Math.min(availableParallelism(), jobs.length) }, () => new Promise<void>((resolve, reject) => {
     const worker = new Worker(new URL(import.meta.url), { workerData }), next = () => { const job = jobs.shift(); if (job) worker.postMessage(job); else { void worker.terminate(); resolve(); } };
     worker.on('message', (r: Result) => { done.push(r); next(); }); worker.on('error', reject); next();
@@ -51,6 +51,7 @@ if (!isMainThread) {
   for (const mode of modes) {
     const all = done.filter((r) => r.mode === mode), blue = all.filter((r) => r.score[0] > r.score[1]).length, red = all.filter((r) => r.score[0] < r.score[1]).length, mean = (f: (r: Result) => number) => all.reduce((a, r) => a + f(r), 0) / all.length;
     console.log(`\n${mode}: ${all.length} matches, blue ${blue}, red ${red}, drawn ${all.length - blue - red}, ${(mean((r) => r.seconds) / 60).toFixed(1)} min, mean score ${mean((r) => r.score[0]).toFixed(0)} to ${mean((r) => r.score[1]).toFixed(0)}`);
+    for (const map of maps) { const here = all.filter((r) => r.map === map); console.log(`  ${map}: blue ${here.filter((r) => r.score[0] > r.score[1]).length}, red ${here.filter((r) => r.score[0] < r.score[1]).length}`); }
     if (compare) {
       console.table(Object.fromEntries(tests.map((t) => {
         const own = all.filter((r) => r.test!.jet === t!.jet && r.test!.arms === t!.arms), lead = own.map((r) => r.score[r.test!.team] - r.score[1 - r.test!.team]), avg = lead.reduce((a, v) => a + v, 0) / lead.length;
