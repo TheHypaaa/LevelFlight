@@ -1,6 +1,6 @@
 /** Everything drawn over the 3D view while flying. */
 import {
-  SHIP_ID, aimPoint, shipsIn, GUN, HALF, JETS, type JetSnap, MODE, MATCH, MISSILES, type MissileType, NO_TARGET, type RosterEntry, TEAM_NAMES, type Team, type Terrain, targetPoint, type Vec3, WORLD_POINTS, add,
+  HIDDEN, SHIP_ID, aimPoint, shipsIn, GUN, HALF, JETS, type JetSnap, MODE, MATCH, MISSILES, type MissileType, NO_TARGET, type RosterEntry, TEAM_NAMES, type Team, type Terrain, targetPoint, type Vec3, WORLD_POINTS, add,
   airDensity, angleBetween, availableG, clamp, dist, forward, leadPoint, len, norm, scale, sub, v3,
 } from '@levelflight/shared';
 import { label } from './bindings.ts';
@@ -98,7 +98,7 @@ export class Hud {
       // Warnings, most urgent first
       const vy = me.vel.y, room = alt - Math.max(ground, this.terrain.surface(me.pos.x + me.vel.x * 2.4, me.pos.z + me.vel.z * 2.4)) + vy * 2.4;
       let warn = ''; if (self.outFor > 0) warn = `Turn back. Leaving the combat area in ${Math.ceil(MATCH.outLimit - self.outFor)}`; else if (flying && me.vtol < 0.5 && me.gear < 1 && room < 30 && vy < 6) warn = 'Pull up'; else if (slow) warn = me.gear > 0 ? 'Too slow. Add throttle' : 'Too slow. Lower the nose';
-      if (warn) this.text(warn, W / 2, H * (inside ? 0.58 : 0.68), 24 * u, RED, 'center', FONT, 700); else if (flying && self.repairing && (me.health < 1 || self.flares < spec.flares || self.ammo[0] < spec.heatMissiles || self.ammo[1] < spec.radarMissiles)) this.text('Repairing and rearming', W / 2, H * 0.68, 17 * u, FRIEND, 'center');
+      if (warn) this.text(warn, W / 2, H * (inside ? 0.58 : 0.68), 24 * u, RED, 'center', FONT, 700); else if (flying && self.repairing && (me.health < 1 || self.flares < spec.flares || self.ammo[0] < spec.heatMissiles || self.ammo[1] < spec.radarMissiles)) this.text('Repairing and rearming', W / 2, H * 0.68, 17 * u, FRIEND, 'center'); else if (flying && session.weather.density(me.pos) > 0.5) this.text('In cloud. Heat seekers cannot see you', W / 2, H * 0.68, 15 * u, DIM, 'center');
       this.procedures.draw(this, me, self, mine.type, team, stage, ctl, this.terrain, u, W, H, !!warn || this.training || f.snap.missiles.some((m) => m.target === me.id));
       const hurt = clamp(1 - (now - this.hurtAt) / 0.7, 0, 1), low = me.health < 0.3 ? 0.25 + 0.12 * Math.sin(now * 5) : 0;
       if (hurt + low > 0) { const g = c.createRadialGradient(W / 2, H / 2, H * 0.42, W / 2, H / 2, H * 0.95); g.addColorStop(0, 'rgba(190,20,5,0)'); g.addColorStop(1, `rgba(190,20,5,${Math.min(0.7, hurt * 0.6 + low)})`); c.fillStyle = g; c.fillRect(0, 0, W, H); }
@@ -194,6 +194,7 @@ export class Hud {
     const spec = MISSILES[ctl.weapon], lock = f.self.lockTarget === ctl.target ? f.self.lock : 0;
     if (lock > 0) { const s = lock >= 1 ? b * 1.02 : b * (1.02 + (1 - lock) * 2.4); this.line([[p.x, p.y - s], [p.x + s, p.y], [p.x, p.y + s], [p.x - s, p.y]], lock >= 1 ? YELLOW : INK, lock >= 1 ? 3 : 1.8, true); if (lock >= 1) this.text(f.self.ammo[ctl.weapon] ? 'Locked' : 'Reloading', p.x, p.y + b + 34 * u, 15 * u, YELLOW, 'center', FONT, 700); }
     else if (d > spec.lockRange) this.text('Out of range', p.x, p.y + b + 33 * u, 12 * u, DIM, 'center');
+    else if (ctl.weapon === 0 && !this.training && stage.environment.weather.clear(me.pos, t.pos) <= HIDDEN) this.text('Behind cloud. Use radar', p.x, p.y + b + 33 * u, 12 * u, DIM, 'center');
     // Where to put the nose to hit with the gun
     if (d < 1450) { const l = leadPoint(me.pos, me.vel, t.pos, t.vel, GUN.speed), q = stage.project(add(me.pos, scale(norm(sub(l, me.pos)), 1400))); if (q.front) { this.line([[p.x, p.y], [q.x, q.y]], 'rgba(255,208,46,0.4)', 1); this.circle(q.x, q.y, (on ? 11 : 9) * u, YELLOW, on ? 4 : 2.2); if (!on) this.circle(q.x, q.y, 1.5 * u, YELLOW, 2); } }
   }

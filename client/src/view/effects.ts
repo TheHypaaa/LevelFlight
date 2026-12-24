@@ -154,6 +154,11 @@ export class Effects {
     for (let i = 0; i < 6; i++) { const d = v3(rnd(1), rnd(1), rnd(1)); this.fire.add({ ...p, vx: v.x + d.x * 34 - j.vel.x * 0.12, vy: v.y + d.y * 34, vz: v.z + d.z * 34 - j.vel.z * 0.12, sx: d.x * 0.8, sy: d.y * 0.8, sz: d.z * 0.8, size: 0.16, life: 0.22 + Math.random() * 0.2, r: 6, g: 3.4, b: 1.2 }); }
     this.smoke.add({ ...p, vx: v.x * 0.8, vy: v.y * 0.8, vz: v.z * 0.8, drag: 1.2, size: 0.8, grow: 3.5, life: 0.7, r: 0.3, g: 0.3, b: 0.31, a: 0.5, ragged: 0.8, lit: 0.5 });
   }
+  /** A bolt from the cloud to the ground, with a few side branches. */
+  bolt(path: Vec3[]): void {
+    const arc = (a: Vec3, b: Vec3, k: number) => { const h = scale(v3(b.x - a.x, b.y - a.y, b.z - a.z), 0.5), at = { x: a.x + h.x, y: a.y + h.y, z: a.z + h.z, sx: h.x, sy: h.y, sz: h.z }; this.fire.add({ ...at, size: 7 * k, life: 0.42, r: 9 * k, g: 11 * k, b: 16 * k }); this.fire.add({ ...at, size: 46 * k, life: 0.3, r: 0.5 * k, g: 0.65 * k, b: 1.1 * k }); };
+    path.forEach((p, i) => { if (!i) return; arc(path[i - 1], p, 1); if (i < path.length - 4 && Math.random() < 0.3) { let a = p; const side = v3(rnd(150), -90, rnd(150)); for (let n = 0; n < 4; n++) { const b = v3(a.x + side.x + rnd(40), a.y + side.y, a.z + side.z + rnd(40)); arc(a, b, 0.5 - n * 0.1); a = b; } } });
+  }
   /** Gunfire striking a ship's side. */
   impact(p: Vec3): void {
     this.fire.add({ ...p, size: 4.5, life: 0.09, r: 6, g: 4, b: 2 });
