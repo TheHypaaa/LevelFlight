@@ -41,13 +41,13 @@ const STATES: RoundState[] = ['flying', 'struck', 'lost'];
 const VEL = 40, QUAT = 32767, DIR = 32767;
 
 export function encodeSnapshot(s: Snapshot, self: SelfState | null): Uint8Array {
-  const w = new Writer(256 + (s.ships?.length ?? 0) * 6 + (s.ground?.length ?? 0) + (s.race?.racers.length ?? 0) * 20 + s.jets.length * 43 + s.missiles.length * 28);
+  const w = new Writer(256 + (s.ships?.length ?? 0) * 6 + (s.ground?.length ?? 0) + (s.race?.racers.length ?? 0) * 23 + s.jets.length * 43 + s.missiles.length * 28);
   w.u32(s.tick); w.f32(s.timeLeft); w.u8(s.phase === 'live' ? 0 : 1); w.u16(s.score[0]); w.u16(s.score[1]);
   const e = s.escort; w.u8(e ? 1 | (e.team << 1) | (e.round << 2) | (STATES.indexOf(e.state) << 3) | (e.route << 5) : 0); if (e) { w.u8(e.bomber); w.u16(e.progress * 65535); }
   w.u8(s.ships?.length ?? 0); for (const h of s.ships ?? []) { w.u16(Math.ceil(clamp(h.health, 0, 1) * 65535)); w.f32(h.sunkFor); }
   w.u8(s.ground?.length ?? 0); for (const h of s.ground ?? []) w.u8(Math.ceil(clamp(h, 0, 1) * 255));
-  const q = s.race; w.u8(q ? 1 | (q.held ? 2 : 0) | (COURSE_IDS.indexOf(q.course) << 2) : 0);
-  if (q) { w.f32(q.clock); w.u8(q.racers.length); for (const r of q.racers) { w.u8(r.id); w.u8(r.passed); w.f32(r.s); w.u8(Math.min(255, Math.ceil(r.out * 16))); w.f32(r.lapFrom); w.f32(r.best); w.f32(r.finish); } }
+  const q = s.race; w.u8(q ? 1 | (q.held ? 2 : 0) | (q.trial ? 4 : 0) | (COURSE_IDS.indexOf(q.course) << 3) : 0);
+  if (q) { w.f32(q.clock); w.u8(q.racers.length); for (const r of q.racers) { w.u8(r.id); w.u16((r.passed << 1) | (r.clean ? 1 : 0)); w.f32(r.s); w.u8(Math.min(255, Math.ceil(r.out * 16))); w.f32(r.lapFrom); w.f32(r.best); w.f32(r.finish); } }
   w.u8(s.jets.length);
   for (const j of s.jets) {
     w.u8(j.id);
@@ -81,7 +81,7 @@ export function decodeSnapshot(b: Uint8Array): { snap: Snapshot; self: SelfState
   const e = r.u8(); if (e) snap.escort = { team: ((e >> 1) & 1) as Team, round: (e >> 2) & 1, state: STATES[(e >> 3) & 3], route: e >> 5, bomber: r.u8(), progress: r.u16() / 65535 } satisfies EscortState;
   const n = r.u8(); if (n) snap.ships = Array.from({ length: n }, () => ({ health: r.u16() / 65535, sunkFor: r.f32() }));
   const g = r.u8(); if (g) snap.ground = Array.from({ length: g }, () => r.unit());
-  const q = r.u8(); if (q) { snap.race = { course: COURSE_IDS[q >> 2], held: !!(q & 2), clock: r.f32(), racers: [] }; for (let n = r.u8(); n > 0; n--) snap.race.racers.push({ id: r.u8(), passed: r.u8(), s: r.f32(), out: r.u8() / 16, lapFrom: r.f32(), best: r.f32(), finish: r.f32() }); }
+  const q = r.u8(); if (q) { snap.race = { course: COURSE_IDS[q >> 3], held: !!(q & 2), ...(q & 4 ? { trial: true } : {}), clock: r.f32(), racers: [] }; for (let n = r.u8(); n > 0; n--) { const id = r.u8(), p = r.u16(); snap.race.racers.push({ id, passed: p >> 1, clean: !!(p & 1), s: r.f32(), out: r.u8() / 16, lapFrom: r.f32(), best: r.f32(), finish: r.f32() }); } }
   for (let n = r.u8(); n > 0; n--) {
     const id = r.u8(), fl = r.u8();
     const j: JetSnap = {
@@ -131,7 +131,7 @@ export function decodeInputs(b: Uint8Array): { seq: number; viewDelay: number; i
   const r = new Reader(b), seq = r.u32(), viewDelay = r.u8(), inputs: PlayerInput[] = [];
   for (let n = r.u8(); n > 0; n--) {
     const pitch = r.i16() / 32767, roll = r.i16() / 32767, yaw = r.i16() / 32767, throttle = r.unit(), tilt = r.i16() / 32767, f = r.u16(), target = r.u8(), orderTarget = r.u8();
-    inputs.push({ pitch, roll, yaw, throttle, tilt, burner: !!(f & 1), brake: !!(f & 2), gun: !!(f & 4), missile: !!(f & 8), flare: !!(f & 16), weapon: Math.min(WEAPONS.length - 1, (f >> 10) & 7) as MissileType, gear: !!(f & 64), hook: !!(f & 128), launch: !!(f & 256), hover: !!(f & 512), target, order: Math.min(2, (f >> 13) & 3) as Order, orderTarget });
+    inputs.push({ pitch, roll, yaw, throttle, tilt, burner: !!(f & 1), brake: !!(f & 2), gun: !!(f & 4), missile: !!(f & 8), flare: !!(f & 16), weapon: Math.min(WEAPONS.length - 1, (f >> 10) & 7) as MissileType, gear: !!(f & 64), hook: !!(f & 128), launch: !!(f & 256), hover: !!(f & 512), target, order: ((f >> 13) & 3) as Order, orderTarget });
   }
   return { seq, viewDelay, inputs };
 }

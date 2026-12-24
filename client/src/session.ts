@@ -54,6 +54,8 @@ export class LocalSession implements Session {
   }
   takeEvents(): GameEvent[] { const e = this.events; this.events = []; return e; }
   setJet(type: JetId, loadout: Loadout, fit: Fit): void { this.world.setJet(this.myId, type, loadout, fit); }
+  /** Time trial: start the lap again. */
+  again(): void { this.world.race?.again(this.world, this.world.jets.get(this.myId)!); }
   leave(): void { /* nothing to close */ }
 }
 
