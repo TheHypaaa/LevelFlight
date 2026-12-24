@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AWARDS, type GameEvent, JETS, JET_IDS, NO_TARGET, PAINTS, PAINT_IDS, type RosterEntry, SHIPS, Tally, Terrain, UPGRADE_IDS, UPGRADE_LEVELS, UPGRADE_PRICES, World, allowedLoadout, buyPaint, buyUpgrade, buyWeapon, cleanFit, cleanProfile, defaultLoadout, fitOf, newProfile, tuning, upgradePrice, upgradedSpec, weaponLock } from '../src/index.ts';
+import { AWARDS, GROUND_ATTACK, GROUND_SITES, type GameEvent, JETS, JET_IDS, NO_TARGET, PAINTS, PAINT_IDS, type RosterEntry, SHIPS, Tally, Terrain, UPGRADE_IDS, UPGRADE_LEVELS, UPGRADE_PRICES, World, allowedLoadout, buyPaint, buyUpgrade, buyWeapon, cleanFit, cleanProfile, defaultLoadout, fitOf, newProfile, tuning, upgradePrice, upgradedSpec, weaponLock } from '../src/index.ts';
 
 const pilot = (id: number, team: 0 | 1, type: RosterEntry['type'] = 'falcon'): RosterEntry => ({ id, name: `P${id}`, team, type, loadout: [], bot: false, kills: 0, deaths: 0 });
 const roster = [pilot(0, 0), pilot(1, 0), pilot(5, 1), pilot(6, 1), pilot(7, 1, 'raider')];
@@ -17,6 +17,13 @@ describe('earning points', () => {
     const foe = SHIPS.find((s) => s.team === 1 && s.kind === 'carrier')!, own = SHIPS.find((s) => s.team === 0)!;
     expect(tally(...Array.from({ length: 200 }, () => hit(0, foe.id, 2))).total).toBe(400 * AWARDS.shipDamage); expect(tally(hit(0, own.id, 500)).total).toBe(0);
     expect(tally({ t: 'sunk', id: foe.id, by: 0 }).total).toBe(AWARDS.carrier); expect(tally({ t: 'sunk', id: foe.id, by: 1 }).total).toBe(0);
+  });
+  it('pays for enemy ground targets by what they are worth, and never as ship damage', () => {
+    const of = (team: 0 | 1, kind: string) => GROUND_SITES.find((s) => s.team === team && s.kind === kind)!, razed = (id: number, by: number): GameEvent => ({ t: 'razed', id, by });
+    expect(tally(razed(of(1, 'truck').id, 0)).total).toBe(AWARDS.razed * GROUND_ATTACK.targets.truck.points); expect(tally(razed(of(1, 'bunker').id, 0)).total).toBe(AWARDS.razed * GROUND_ATTACK.targets.bunker.points);
+    expect(tally(razed(of(1, 'bunker').id, 1), razed(of(1, 'bunker').id, NO_TARGET), razed(of(0, 'bunker').id, 0)).total).toBe(0);
+    const t = tally(...Array.from({ length: 100 }, () => hit(0, of(1, 'fuel').id, 4))); expect([...t.lines.keys()]).toEqual(['Ground damage']); expect(Math.abs(t.total - 400 * AWARDS.groundDamage)).toBeLessThanOrEqual(1);
+    expect(tally(hit(0, of(0, 'fuel').id, 400)).total).toBe(0);
   });
   it('pays the team for a bomber that got through, or was stopped', () => {
     const over = (team: 0 | 1, struck: boolean): GameEvent => ({ t: 'roundOver', team, struck, points: 50 });

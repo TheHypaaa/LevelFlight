@@ -134,7 +134,7 @@ Coming down with the gear up, too fast or tilted wrecks the jet.
 
 ## Points and the hangar
 
-Every match earns points: 100 for a kill, 40 for an assist, more for ships, bombers, carrier landings and wins. Spend them in the **Hangar**, from the menu:
+Every match earns points: 100 for a kill, 40 for an assist, more for ships, ground targets, bombers, carrier landings and wins. Spend them in the **Hangar**, from the menu:
 
 - **Paint.** Twelve schemes. Buy one once and use it on every jet. Pick one to see it on the jet before you buy.
 - **Weapons.** Unlock rockets, extra flares, bombs, ground-attack and anti-ship missiles for every jet and mode. A mode that needs a weapon lends it for free.
