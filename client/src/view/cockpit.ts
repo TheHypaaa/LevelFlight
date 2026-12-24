@@ -56,7 +56,7 @@ export class Cockpit {
   private screens: Screen[] = []; private hud: Screen | null = null; private turn = 0;
   private throttle: TransformNode | null = null; private stick: TransformNode | null = null; private rest = { throttle: Quaternion.Identity(), stick: Quaternion.Identity() };
   /** The jet's own nose, wings and tail, as seen from inside. */
-  private shell: JetModel | null = null; private rack: Rack | null = null; private hung = ''; private type: JetId; private seat: Seat;
+  private shell: JetModel | null = null; private rack: Rack | null = null; private hung = ''; /** Paint scheme on the shell. */ private coat = ''; private type: JetId; private seat: Seat;
   meshes: AbstractMesh[] = [];
 
   constructor(scene: Scene, map: HTMLCanvasElement, type: JetId) { this.type = type; this.seat = SEATS[type]!; this.scene = scene; this.map = map; this.root = new TransformNode('cockpit', scene); this.root.rotationQuaternion = Quaternion.Identity(); this.root.scaling.setAll(SCALE); this.root.setEnabled(false); }
@@ -111,8 +111,10 @@ export class Cockpit {
 
   /** Put the cockpit around the eye and refresh the displays. */
   update(eye: Vector3, rot: Quat, f: Flight, motion: Motion, jets: JetLibrary, armoury: Armoury): void {
+    const wants = f.roster.get(f.me.id)?.paint, paint = wants && jets.painted(this.type, wants) ? wants : '';
+    if (this.shell && this.coat !== paint) { this.rack?.dispose(); this.rack = null; this.hung = ''; this.shell.dispose(); this.shell = null; }
     if (!this.shell) {
-      const model = this.shell = jets.create(this.type, f.roster.get(f.me.id)?.team ?? 0, true); model.root.scaling.setAll(SCALE);
+      const model = this.shell = jets.create(this.type, f.roster.get(f.me.id)?.team ?? 0, true, this.coat = paint); model.root.scaling.setAll(SCALE);
       for (const m of model.meshes) { m.renderingGroupId = GROUP; m.applyFog = false; } for (const n of model.root.getDescendants()) if (REPLACED.includes(n.name)) n.setEnabled(false);
     }
     const mine = f.roster.get(f.me.id); if (mine && `${mine.loadout}` !== this.hung) { this.hung = `${mine.loadout}`; this.rack?.dispose(); this.rack = armoury.hang(this.type, mine.loadout, this.shell.root, true); for (const m of this.rack.meshes) { m.renderingGroupId = GROUP; m.applyFog = false; } }

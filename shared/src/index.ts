@@ -1,5 +1,6 @@
 export * from './math.ts';
 export * from './jets.ts';
+export * from './upgrades.ts';
 export * from './flight.ts';
 export * from './vtol.ts';
 export * from './terrain.ts';
@@ -12,5 +13,6 @@ export * from './loadouts.ts';
 export * from './escort.ts';
 export * from './warships.ts';
 export * from './world.ts';
+export * from './progress.ts';
 export * from './protocol.ts';
 export * from './netcode.ts';

@@ -14,6 +14,7 @@ import {
   DEG, type Vec3, add, addScaled, clamp, dist, dot, forward, len, norm, qAxis, right, rng, scale, segmentDistance, rotate, sub, turnToward, up, v3,
 } from './math.ts';
 import { HALF, type Terrain, useMap } from './terrain.ts';
+import { type Fit, type Tuning, type Upgrades, cleanFit, tuning, upgradedSpec } from './upgrades.ts';
 import { CARRIER_BATTLE, SHIP_ID, type ShipState, aimPoint, newShips, shipHit } from './ships.ts';
 import { SENSE, radarLockReach, senses } from './sensing.ts';
 import { SHIP_DEFENCE, type ShipCrew, stepShipGuns } from './warships.ts';
@@ -32,8 +33,10 @@ export interface Jet {
   id: number; name: string; team: Team; type: JetId; bot: BotMind | null;
   /** What hangs on it, and what that makes of the jet: how many of each weapon it takes, and how it flies. Worked out by `outfit` for each flight. */
   loadout: Loadout; caps: number[]; spec: JetSpec;
+  /** Paint and bought upgrades, and what those upgrades do besides the spec. */
+  fit: Fit; tune: Tuning;
   /** Picked for the next flight. */
-  next: { type: JetId; loadout: Loadout } | null;
+  next: { type: JetId; loadout: Loadout; fit: Fit } | null;
   alive: boolean; flight: FlightState; input: PlayerInput; prev: { missile: boolean; flare: boolean };
   health: number; firing: boolean; gunHeat: number; jammed: boolean;
   /** By weapon number, as in `MISSILES`. */
@@ -116,7 +119,7 @@ export interface SelfState {
   gunHeat: number; jammed: boolean; lockTarget: number; lock: number;
   respawnIn: number; outFor: number; repairing: boolean;
 }
-export interface RosterEntry { id: number; name: string; team: Team; type: JetId; loadout: Loadout; bot: boolean; kills: number; deaths: number }
+export interface RosterEntry { id: number; name: string; team: Team; type: JetId; loadout: Loadout; bot: boolean; kills: number; deaths: number; /** Left out when there is nothing special. */ paint?: string; upgrades?: Upgrades }
 
 const BOT_NAMES = ['Viper', 'Ghost', 'Mako', 'Sable', 'Rook', 'Tango', 'Juno', 'Brick', 'Kestrel', 'Nomad', 'Echo', 'Lynx', 'Dusty', 'Halo', 'Onyx', 'Piper'];
 const HISTORY = 40;
@@ -162,23 +165,23 @@ export class World {
   get time(): number { return this.tick * DT; }
 
   // --- Players --------------------------------------------------------------
-  addPlayer(name: string, type: JetId, team?: Team, loadout?: Loadout): Jet {
+  addPlayer(name: string, type: JetId, team?: Team, loadout?: Loadout, fit?: Fit): Jet {
     const humans = (t: Team) => this.team(t).filter((j) => !j.bot).length;
     const t: Team = team ?? (humans(0) <= humans(1) ? 0 : 1);
     const bot = this.team(t).find((j) => j.bot);
     if (bot) this.jets.delete(bot.id);
-    return this.addJet(name, type, t, null, loadout);
+    return this.addJet(name, type, t, null, loadout, fit);
   }
   removePlayer(id: number): void { this.jets.delete(id); this.rosterDirty = true; this.fillBots(); }
   /** Change a pilot's jet and what it carries, bots included. A jet that has not left the ground changes at once, any other on its next flight. */
-  setJet(id: number, type: JetId, loadout: Loadout = defaultLoadout(type, this.mode)): void {
-    const j = this.jets.get(id); if (!j) return; j.next = { type, loadout: cleanLoadout(type, loadout, this.mode) };
+  setJet(id: number, type: JetId, loadout: Loadout = defaultLoadout(type, this.mode), fit?: Fit): void {
+    const j = this.jets.get(id); if (!j) return; j.next = { type, loadout: cleanLoadout(type, loadout, this.mode), fit: fit ?? j.fit };
     if (!j.alive || !j.flown) { this.outfit(j); if (j.alive) this.refill(j); }
   }
   /** Get a jet ready for its next flight: which jet, what it carries and how that makes it fly. */
   private outfit(j: Jet): void {
-    if (j.next) { j.type = j.next.type; j.loadout = j.next.loadout; j.next = null; this.rosterDirty = true; }
-    j.spec = loadedSpec(j.type, j.loadout); j.caps = loadoutStats(j.type, j.loadout).caps;
+    if (j.next) { j.type = j.next.type; j.loadout = j.next.loadout; j.fit = j.next.fit; j.next = null; this.rosterDirty = true; }
+    j.spec = loadedSpec(j.type, j.loadout, upgradedSpec(j.type, j.fit.upgrades)); j.tune = tuning(j.fit.upgrades); j.caps = loadoutStats(j.type, j.loadout).caps;
   }
   /** The pilots of a team. A bomber is not one of them. */
   team(t: Team): Jet[] { return [...this.jets.values()].filter((j) => j.team === t && !JETS[j.type].bomber); }
@@ -191,10 +194,10 @@ export class World {
       this.addJet(name, JET_IDS[Math.floor(this.random() * JET_IDS.length)], t, newBotMind(this.random));
     }
   }
-  private addJet(name: string, type: JetId, team: Team, bot: BotMind | null, loadout: Loadout = defaultLoadout(type, bot ? 'dogfight' : this.mode)): Jet {
+  private addJet(name: string, type: JetId, team: Team, bot: BotMind | null, loadout: Loadout = defaultLoadout(type, bot ? 'dogfight' : this.mode), fit: Fit = cleanFit(null)): Jet {
     let id = 0; while (this.jets.has(id)) id++;
     const j: Jet = {
-      id, name, team, type, bot, loadout: cleanLoadout(type, loadout, this.mode), caps: [], spec: JETS[type], next: null, alive: false, flight: newFlightState(), input: neutralPlayerInput(), prev: { missile: false, flare: false },
+      id, name, team, type, bot, loadout: cleanLoadout(type, loadout, this.mode), caps: [], spec: JETS[type], fit, tune: tuning(), next: null, alive: false, flight: newFlightState(), input: neutralPlayerInput(), prev: { missile: false, flare: false },
       health: 0, firing: false, gunHeat: 0, jammed: false, ammo: [], reload: [], missileCooldown: 0, salvo: 0, salvoWait: 0,
       flares: 0, flareReload: 0, flareCooldown: 0, flareUntil: -1, flareSalvo: 0, lockTarget: NO_TARGET, lockWeapon: 0, lock: 0, losOk: true,
       respawnAt: 0, protectUntil: 0, outFor: 0, flown: false, lastHitBy: NO_TARGET, lastHitAt: -99, loudUntil: -1, kills: 0, deaths: 0, viewDelay: 0, history: [],
@@ -399,7 +402,7 @@ export class World {
       j.reload[w] += (DT * quick) / MISSILES[w].reload;
       if (j.reload[w] >= 1) { j.reload[w] = 0; j.ammo[w]++; }
     }
-    if (j.flares < spec.flares) { j.flareReload += (DT * quick) / FLARE.reload; if (j.flareReload >= 1) { j.flareReload = 0; j.flares++; } }
+    if (j.flares < spec.flares) { j.flareReload += (DT * quick) / (FLARE.reload * j.tune.flareReload); if (j.flareReload >= 1) { j.flareReload = 0; j.flares++; } }
     j.missileCooldown -= DT; j.flareCooldown -= DT;
 
     if (this.phase !== 'live') { j.firing = false; j.lock = 0; return; }
@@ -427,7 +430,7 @@ export class World {
     if (!j.firing) { j.gunHeat = Math.max(0, j.gunHeat - GUN.cool * DT); return; }
     if ((this.tick + j.id) % GUN.interval) return;
     j.protectUntil = Math.min(j.protectUntil, this.time); j.loudUntil = this.time + SENSE.loudFor;
-    j.gunHeat += GUN.heatPerShot; if (j.gunHeat >= 1) { j.gunHeat = 1; j.jammed = true; }
+    j.gunHeat += GUN.heatPerShot * j.tune.gunHeat; if (j.gunHeat >= 1) { j.gunHeat = 1; j.jammed = true; }
     const s = j.flight, f = forward(s.rot);
     const d = { ...f };
     addScaled(d, right(s.rot), (this.random() - 0.5) * 2 * GUN.spread); addScaled(d, up(s.rot), (this.random() - 0.5) * 2 * GUN.spread);
@@ -441,7 +444,7 @@ export class World {
     if (j.lockTarget !== j.input.target || j.lockWeapon !== j.input.weapon) { j.lockTarget = j.input.target; j.lockWeapon = j.input.weapon; j.lock = 0; }
     if (!good) { j.lock = Math.max(0, j.lock - DT * 2.5); return; }
     const slow = j.input.weapon === 1 ? 1 + t.stealth : 1;
-    j.lock = Math.min(1, j.lock + DT / (spec.lockTime * slow));
+    j.lock = Math.min(1, j.lock + DT / (spec.lockTime * j.tune.lockTime * slow));
   }
   /** Whether the target is inside the seeker's cone and range with nothing in the way. */
   canLock(j: Jet, t: Mark, w: MissileType): boolean {
@@ -642,6 +645,6 @@ export class World {
     };
   }
   roster(): RosterEntry[] {
-    return [...this.jets.values()].map((j) => ({ id: j.id, name: j.name, team: j.team, type: j.type, loadout: [...j.loadout], bot: !!j.bot, kills: j.kills, deaths: j.deaths }));
+    return [...this.jets.values()].map((j) => ({ id: j.id, name: j.name, team: j.team, type: j.type, loadout: [...j.loadout], bot: !!j.bot, kills: j.kills, deaths: j.deaths, ...(j.fit.paint ? { paint: j.fit.paint } : {}), ...(Object.keys(j.fit.upgrades).length ? { upgrades: j.fit.upgrades } : {}) }));
   }
 }

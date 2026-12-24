@@ -1,5 +1,5 @@
 /** Menus and the scoreboard, as ordinary HTML. */
-import { type GameMode, type Loadout, type StoreId, cleanLoadout, loadoutStats, JETS, JET_IDS, type JetId, MAPS, MAP_IDS, type MapId, type RosterEntry, TEAM_NAMES, type Team } from '@levelflight/shared';
+import { type GameMode, type Loadout, type StoreId, loadoutStats, JETS, JET_IDS, type JetId, MAPS, MAP_IDS, type MapId, type RosterEntry, TEAM_NAMES, type Team } from '@levelflight/shared';
 import { METHODS, type Method, keyRows } from './bindings.ts';
 import type { Settings } from './controls.ts';
 import { loadoutScreen, summary } from './loadout.ts';
@@ -18,12 +18,12 @@ const keyList = (m: Method) => el('dl', { cls: 'keys' }, ...keyRows(m).flatMap((
 
 /** One lesson, as shown on the card at the top of the screen. */
 export interface Lesson { title: string; text: string; step: number; steps: number; progress: number; done: boolean; skip: string; tap: boolean }
-export interface UiActions { solo(): void; learn(): void; skip(): void; padName(): string | null; online(code: string): void; jet(id: JetId): void; changed(): void; /** The mode being played, or picked in the menu. */ mode(): GameMode; /** Why a store cannot be hung, such as its price, or null. */ locked?: (jet: JetId, store: StoreId, mode: GameMode) => string | null; resume(): void; quit(): void; click(): void }
+export interface UiActions { solo(): void; learn(): void; skip(): void; padName(): string | null; online(code: string): void; jet(id: JetId): void; changed(): void; /** The mode being played, or picked in the menu. */ mode(): GameMode; /** What a jet carries in that mode. */ loadout(id: JetId): Loadout; /** Why a store cannot be hung, such as its price, or null. */ locked?: (jet: JetId, store: StoreId, mode: GameMode) => string | null; resume(): void; quit(): void; click(): void; hangar(): void; points(): number }
 
 export class Ui {
   private root = document.getElementById('ui')!; private layers = new Map<string, HTMLElement>(); private settings: Settings; private act: UiActions; private boardKey = ''; private coachKey = ''; private padWas: boolean[] = [];
   constructor(settings: Settings, act: UiActions) { this.settings = settings; this.act = act; this.root.addEventListener('click', (e) => { if ((e.target as HTMLElement).closest('button')) this.act.click(); }); }
-  private set(name: string, e: HTMLElement | null): void { this.layers.get(name)?.remove(); if (e) { (e.classList.contains('glass') ? e : e.querySelector<HTMLElement>('.glass'))?.setAttribute('data-glass', name); this.layers.set(name, e); this.root.append(e); } else this.layers.delete(name); }
+  set(name: string, e: HTMLElement | null): void { this.layers.get(name)?.remove(); if (e) { (e.classList.contains('glass') ? e : e.querySelector<HTMLElement>('.glass'))?.setAttribute('data-glass', name); this.layers.set(name, e); this.root.append(e); } else this.layers.delete(name); }
   has(name: string): boolean { return this.layers.has(name); }
 
   loading(text: string | null): void { this.set('loading', text === null ? null : el('div', { cls: 'loading' }, el('div', { cls: 'wordmark' }, 'LevelFlight'), el('div', { role: 'status' }, text))); }
@@ -50,20 +50,19 @@ export class Ui {
     return el('div', { cls: 'opts' }, el('label', {}, 'Takeoff', off), range('Aim speed', 0.3, 2.5, 'sensitivity'), range('Volume', 0, 1, 'volume'), el('label', {}, 'Flip up and down', inv), el('label', {}, 'Level out when I let go', lev), el('label', {}, 'Help aim the gun (not with a mouse)', aid), el('label', {}, 'Graphics', q));
   }
 
-  private loadout(id: JetId): Loadout { const mode = this.act.mode(); return cleanLoadout(id, this.settings.loadouts[`${id}:${mode}`], mode); }
   /** A row that names what the jet carries and opens the loadout screen in place of the menu it is in. */
   private loadoutRow(jet: () => JetId): { row: HTMLElement; show: () => void } {
-    const about = el('small'), row = el('button', { cls: 'openload', type: 'button' }, el('strong', {}, 'Loadout'), about, el('span', {}, 'Change')), show = () => { about.textContent = summary(jet(), this.loadout(jet())); }; show();
+    const about = el('small'), row = el('button', { cls: 'openload', type: 'button' }, el('strong', {}, 'Loadout'), about, el('span', {}, 'Change')), show = () => { about.textContent = summary(jet(), this.act.loadout(jet())); }; show();
     row.onclick = () => {
       const id = jet(), mode = this.act.mode(), under = this.layers.get('pause') ?? this.layers.get('menu'); if (!under) return; under.hidden = true;
-      this.set('loadout', loadoutScreen({ jet: id, mode, modeName: MODES[mode].name.toLowerCase(), now: this.loadout(id), locked: this.act.locked, changed: (l) => { this.settings.loadouts[`${id}:${mode}`] = l; this.act.changed(); }, done: () => { this.closeLoadout(); this.act.jet(id); show(); row.focus(); } }));
+      this.set('loadout', loadoutScreen({ jet: id, mode, modeName: MODES[mode].name.toLowerCase(), now: this.act.loadout(id), locked: this.act.locked, changed: (l) => { this.settings.loadouts[`${id}:${mode}`] = l; this.act.changed(); }, done: () => { this.closeLoadout(); this.act.jet(id); show(); row.focus(); } }));
       this.layers.get('loadout')!.querySelector<HTMLElement>('.primary')!.focus({ preventScroll: true });
     };
     return { row, show };
   }
   private closeLoadout(): void { this.set('loadout', null); for (const n of ['menu', 'pause']) { const e = this.layers.get(n); if (e) e.hidden = false; } }
   /** How many things a jet has to fire, in a few words. */
-  private armament(id: JetId): string { const n = loadoutStats(id, this.loadout(id)).caps.reduce((a, b) => a + b, 0); return `${n} weapon${n === 1 ? '' : 's'}`; }
+  private armament(id: JetId): string { const n = loadoutStats(id, this.act.loadout(id)).caps.reduce((a, b) => a + b, 0); return `${n} weapon${n === 1 ? '' : 's'}`; }
 
   menu(show: boolean, onlineAvailable = true): void {
     this.closeLoadout(); if (!show) { this.set('menu', null); return; }
@@ -75,11 +74,12 @@ export class Ui {
       for (const id of ids) { const b = el('button', { type: 'button' }, info[id].name); b.dataset.id = id; b.onclick = () => { set(id); show(); this.act.changed(); }; row.append(b); } show(); return [row, about];
     };
     const modes = choice(Object.keys(MODES) as GameMode[], MODES, 'three', 'Game mode', () => s.mode, (m) => { s.mode = m; load.show(); for (const [id, e] of arms) e.textContent = this.armament(id); }), maps = choice<MapId>(MAP_IDS, MAPS, 'two', 'Map', () => s.map, (m) => { s.map = m; });
+    const hangar = el('button', { cls: 'second open', type: 'button' }, 'Hangar', el('span', {}, `${this.act.points().toLocaleString('en-US')} points`)); hangar.onclick = () => this.act.hangar();
     const solo = el('button', { cls: 'primary', type: 'button' }, 'Fly against bots'), net = el('button', { cls: 'second', type: 'button' }, 'Join online match'), code = el('input', { type: 'text', placeholder: 'Optional', autocomplete: 'off', spellcheck: false }), err = el('p', { cls: 'error', id: 'join-error', role: 'alert' });
     const learn = el('button', { cls: 'second learn', type: 'button' }, s.trained ? 'Flying lessons' : 'New here? Learn to fly'); learn.onclick = () => this.act.learn(); solo.onclick = () => this.act.solo(); net.onclick = () => this.act.online(code.value.trim());
     const credits = Object.values(MODEL_FILES).filter((m) => m).map((m) => `${m!.credit} (${m!.licence})`);
     this.set('menu', el('div', { cls: 'menu glass' }, el('div', { cls: 'scroll' }, el('div', {}, el('h1', { cls: 'wordmark' }, 'Level', el('br'), 'Flight')), el('div', { cls: 'methods' }, ...modes, ...maps),
-      el('label', { cls: 'field' }, el('span', {}, 'Callsign'), name), jets, load.row, this.controls(false),
+      el('label', { cls: 'field' }, el('span', {}, 'Callsign'), name), hangar, jets, load.row, this.controls(false),
       ...(onlineAvailable ? [el('label', { cls: 'field code' }, el('span', {}, 'Match code'), code)] : [el('p', {}, 'This copy plays against bots only.')]),
       el('details', {}, el('summary', {}, 'Settings'), this.options()), ...(credits.length ? [el('p', { cls: 'credits' }, `Jet models: ${credits.join(', ')}`)] : [])), el('div', { cls: 'foot' }, ...(onlineAvailable ? [err] : []), el('div', { cls: 'go' }, solo, ...(onlineAvailable ? [net] : []), learn))));
   }
@@ -111,9 +111,10 @@ export class Ui {
   /** Menus by gamepad: d-pad moves, A picks, B or Menu resumes. Call every frame while no jet is being flown. */
   padMenu(): void {
     const g = [...(navigator.getGamepads?.() ?? [])].find((p) => p?.connected); if (!g) return; const down = g.buttons.map((b) => b.pressed), hit = (n: number) => down[n] && !this.padWas[n], was = this.padWas.length; const up = hit(12) || hit(14), next = hit(13) || hit(15), ok = hit(0), back = hit(1) || hit(9), side = hit(14) ? -1 : hit(15) ? 1 : 0; this.padWas = down; if (!was) return;
-    const layer = this.layers.get('loadout') ?? this.layers.get('graduate') ?? this.layers.get('pause') ?? this.layers.get('menu'); if (!layer) return;
+    const layer = this.layers.get('loadout') ?? this.layers.get('graduate') ?? this.layers.get('pause') ?? this.layers.get('hangar') ?? this.layers.get('menu'); if (!layer) return;
     if (back && this.has('loadout')) { layer.querySelector<HTMLElement>('.back')!.click(); return; }
     if (back && this.has('pause')) { this.act.resume(); return; }
+    if (back && this.has('hangar')) { layer.querySelector<HTMLElement>('[data-key="done"]')?.click(); return; }
     const all = [...layer.querySelectorAll<HTMLElement>('button, input, select, summary')].filter((e) => e.offsetParent && !(e as HTMLButtonElement).disabled), at = all.indexOf(document.activeElement as HTMLElement), e = all[at];
     if (side && e instanceof HTMLInputElement && e.type === 'range') { if (side > 0) e.stepUp(); else e.stepDown(); e.dispatchEvent(new Event('input')); }
     else if (side && e instanceof HTMLSelectElement) { e.selectedIndex = Math.max(0, Math.min(e.options.length - 1, e.selectedIndex + side)); e.dispatchEvent(new Event('change')); }
@@ -123,12 +124,12 @@ export class Ui {
   /** Forget held buttons, so one that was down while flying does not count as a press in the menu. */
   padReset(): void { this.padWas = []; }
 
-  board(show: boolean, roster: RosterEntry[] = [], myId = -1, score: [number, number] = [0, 0], title = 'Scores'): void {
+  board(show: boolean, roster: RosterEntry[] = [], myId = -1, score: [number, number] = [0, 0], title = 'Scores', earned: { total: number; parts: string } | null = null): void {
     if (!show) { if (this.boardKey) { this.set('board', null); this.boardKey = ''; } return; }
-    const key = JSON.stringify([roster, score, title]); if (key === this.boardKey) return; this.boardKey = key;
+    const key = JSON.stringify([roster, score, title, earned]); if (key === this.boardKey) return; this.boardKey = key;
     const mine = roster.find((r) => r.id === myId)?.team ?? 0;
     const table = (t: Team) => el('table', { cls: t === mine ? 'blue' : 'red' }, el('caption', {}, `${TEAM_NAMES[t]}  ${score[t]}`), el('thead', {}, el('tr', {}, el('th', {}, 'Pilot'), el('th', {}, 'Kills'), el('th', {}, 'Deaths'))),
       el('tbody', {}, ...roster.filter((r) => r.team === t && !JETS[r.type].bomber).sort((a, b) => b.kills - a.kills || a.deaths - b.deaths).map((r) => el('tr', { cls: r.id === myId ? 'you' : '' }, el('td', {}, `${r.name} `, el('span', { cls: 'jet' }, JETS[r.type].name + (r.bot ? ', bot' : ''))), el('td', {}, String(r.kills)), el('td', {}, String(r.deaths))))));
-    this.set('board', el('div', { cls: 'board glass' }, el('h2', {}, title), el('div', { cls: 'teams' }, table(mine), table(mine ? 0 : 1))));
+    this.set('board', el('div', { cls: 'board glass' }, el('h2', {}, title), el('div', { cls: 'teams' }, table(mine), table(mine ? 0 : 1)), ...(earned ? [el('p', { cls: 'earned' }, el('strong', {}, `${earned.total.toLocaleString('en-US')} points earned `), el('span', {}, earned.parts))] : [])));
   }
 }

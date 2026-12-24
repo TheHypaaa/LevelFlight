@@ -32,7 +32,7 @@ export function loadoutScreen(o: LoadoutScreen): HTMLElement {
   const set = (l: Loadout) => { now = l; paint(); o.changed([...l]); };
 
   const total = el('p', { cls: 'total' }), sets = el('div', { cls: 'chips', role: 'group', ariaLabel: 'Ready-made loadouts' });
-  for (const id of Object.keys(PRESET_NAMES) as PresetId[]) { const l = preset(o.jet, id), b = el('button', { type: 'button', disabled: l.some((s) => shut(s) !== null) }, PRESET_NAMES[id]); b.dataset.id = id; b.onclick = () => set(l); sets.append(b); }
+  for (const id of Object.keys(PRESET_NAMES) as PresetId[]) { const l = preset(o.jet, id), shutOut = l.some((s) => shut(s) !== null), b = el('button', { type: 'button', disabled: shutOut }, el('span', {}, PRESET_NAMES[id]), ...(shutOut ? [el('small', {}, 'Locked')] : [])); b.dataset.id = id; b.onclick = () => set(l); sets.append(b); }
   const groups = stations.map((s, i) => {
     const row = el('div', { cls: 'chips stores', role: 'group', ariaLabel: s.name }), about = el('p');
     for (const id of [...(Object.keys(s.fits) as StoreId[]), 'empty' as StoreId]) {
@@ -43,6 +43,6 @@ export function loadoutScreen(o: LoadoutScreen): HTMLElement {
   });
   const reset = el('button', { cls: 'second', type: 'button' }, 'Reset'); reset.onclick = () => set(defaultLoadout(o.jet, o.mode)); paint();
   return el('div', { cls: 'menu glass loadout', role: 'dialog', ariaLabel: 'Loadout' },
-    el('div', { cls: 'scroll' }, el('header', {}, back, el('div', {}, el('h2', {}, base.name), el('p', {}, `Loadout for ${o.modeName}`))), sets, total, effects, ...groups.map((g) => g.box)),
+    el('div', { cls: 'scroll' }, el('header', {}, back, el('div', {}, el('h2', {}, base.name), el('p', {}, `Loadout for ${o.modeName}`))), sets, ...(stations.some((t) => (Object.keys(t.fits) as StoreId[]).some((id) => shut(id) !== null)) ? [el('p', { cls: 'buy' }, 'Weapons that show a price can be bought in the hangar.')] : []), total, effects, ...groups.map((g) => g.box)),
     el('div', { cls: 'foot' }, el('div', { cls: 'go' }, done, reset)));
 }
