@@ -1,91 +1,59 @@
-import { type Client, Room } from '@colyseus/core';
-import {
-  JET_IDS, type JetId, MSG, type PlayerInput, SNAPSHOT_EVERY, TICK_RATE, Terrain, World, decodeInputs, encodeSnapshot, neutralPlayerInput,
-} from '@levelflight/shared';
+import { randomInt } from 'node:crypto';
+import { type Client, Room, ServerError } from '@colyseus/core';
+import { CLOSED, MAP_IDS, type MapId, Match, type MatchCard, MSG, ONLINE, TICK_RATE, Terrain, cleanSetup, newCode } from '@levelflight/shared';
 
-/** Built once and shared by every match on this server. */
-const terrain = new Terrain();
+/** Every map is built before the server opens, and shared by all matches. Building one later would freeze the matches under way. */
+const terrains = Object.fromEntries(MAP_IDS.map((id) => [id, new Terrain(id)])) as Record<MapId, Terrain>;
 
-interface Pilot { id: number; queue: { seq: number; input: PlayerInput }[]; ack: number; starved: number; /** Shortest the queue has been in this second. */ spare: number }
-
-/** Longest run of unprocessed input kept per player. Beyond this the oldest is dropped, so nobody can bank moves. */
-const MAX_QUEUE = 14;
-
-const cleanName = (v: unknown): string => (typeof v === 'string' ? v.replace(/[^\p{L}\p{N} _.\-]/gu, '').trim().slice(0, 16) : '') || 'Pilot';
-const cleanJet = (v: unknown): JetId => (JET_IDS.includes(v as JetId) ? (v as JetId) : 'falcon');
-
+/** Connects a `Match` to its players through Colyseus. */
 export class MatchRoom extends Room {
+  /** Every match on this server, by its code. */
+  static readonly open = new Map<string, MatchRoom>();
+  /** Matches this server takes on at once. */
+  static readonly most = Math.max(1, Number(process.env.MAX_MATCHES) || 8);
+
   maxClients = 10;
-  private world!: World;
-  private pilots = new Map<string, Pilot>();
+  match!: Match;
+  /** Reached by invite only. Such a match also waits a while when everyone has left. */
+  private invited = false;
   private last = 0;
-  private owed = 0;
+  private emptyFor = 0;
 
-  onCreate(options: { teamSize?: unknown }): void {
-    const size = Math.floor(Number(options?.teamSize));
-    this.world = new World(terrain, size >= 1 && size <= 5 ? size : 5, (Math.random() * 2 ** 31) | 0);
-    this.maxClients = this.world.teamSize * 2;
-
-    this.onMessageBytes(MSG.input, (client: Client, bytes: Uint8Array) => {
-      const p = this.pilots.get(client.sessionId); if (!p) return;
-      let m; try { m = decodeInputs(bytes); } catch { return; }
-      if (m.inputs.length > 30) return;
-      const jet = this.world.jets.get(p.id); if (jet) jet.viewDelay = m.viewDelay;
-      m.inputs.forEach((input, i) => {
-        const seq = m.seq + i;
-        if (seq > (p.queue.at(-1)?.seq ?? p.ack)) p.queue.push({ seq, input });
-      });
-      while (p.queue.length > MAX_QUEUE) p.ack = p.queue.shift()!.seq;
+  onCreate(options: { invite?: unknown; sides?: unknown; mode?: unknown; map?: unknown; sky?: unknown }): void {
+    if (MatchRoom.open.size >= MatchRoom.most) throw new ServerError(503, 'server full');
+    let code = ''; do code = newCode(() => randomInt(2 ** 32) / 2 ** 32); while (MatchRoom.open.has(code));
+    this.roomId = code; MatchRoom.open.set(code, this);
+    const setup = cleanSetup(options); this.invited = options?.invite === true;
+    if (this.invited) { void this.setPrivate(); this.autoDispose = false; }
+    this.match = new Match(terrains[setup.map], setup, this.invited && options.sides === 'together' ? 'together' : 'against', {
+      send: (type, payload, key) => { if (key === undefined) this.broadcast(type, payload); else this.clients.getById(key)?.send(type, payload); },
+      snapshot: (bytes, key) => this.clients.getById(key)?.sendBytes(MSG.snapshot, bytes),
+      dismiss: (key, code) => this.clients.getById(key)?.leave(code),
     });
-    this.onMessage(MSG.type, (client, type: unknown) => { const p = this.pilots.get(client.sessionId); if (p) this.world.setType(p.id, cleanJet(type)); });
+    this.maxClients = this.match.most;
+
+    this.onMessageBytes(MSG.input, (client: Client, bytes: Uint8Array) => this.match.input(client.sessionId, bytes));
+    this.onMessage(MSG.type, (client, choice: { jet?: unknown; loadout?: unknown } | null) => this.match.setJet(client.sessionId, choice));
     this.onMessage(MSG.ping, (client, t: unknown) => { if (typeof t === 'number') client.send(MSG.ping, t); });
 
     this.last = performance.now();
     this.setSimulationInterval(() => this.advance(), 1000 / TICK_RATE);
   }
 
-  onJoin(client: Client, options: { name?: unknown; jet?: unknown }): void {
-    const jet = this.world.addPlayer(cleanName(options?.name), cleanJet(options?.jet));
-    this.pilots.set(client.sessionId, { id: jet.id, queue: [], ack: 0, starved: 0, spare: 0 });
-    client.send(MSG.welcome, { id: jet.id });
-    client.send(MSG.roster, this.world.roster());
+  onJoin(client: Client, options: { name?: unknown; jet?: unknown; loadout?: unknown }): void { this.match.join(client.sessionId, options); }
+  onDrop(client: Client, code?: number): void {
+    if (code === CLOSED.idle) return;
+    this.match.drop(client.sessionId); this.allowReconnection(client, ONLINE.hold).catch(() => { /* They did not come back. onLeave follows. */ });
   }
-  onLeave(client: Client): void {
-    const p = this.pilots.get(client.sessionId);
-    this.pilots.delete(client.sessionId);
-    if (p) this.world.removePlayer(p.id);
-  }
+  onReconnect(client: Client): void { this.match.back(client.sessionId); }
+  onLeave(client: Client): void { this.match.leave(client.sessionId); }
+  onDispose(): void { MatchRoom.open.delete(this.roomId); }
+  card(): MatchCard { return this.match.card(this.roomId); }
 
-  /** Timers drift, so run however many fixed ticks real time says are due. */
   private advance(): void {
-    const now = performance.now();
-    this.owed = Math.min(this.owed + (now - this.last) / 1000 * TICK_RATE, 8); this.last = now;
-    while (this.owed >= 1) { this.owed--; this.tick(); }
-  }
-  private tick(): void {
-    for (const p of this.pilots.values()) {
-      const jet = this.world.jets.get(p.id); if (!jet) continue;
-      // A hiccup leaves extra input queued, which would delay this player for good. Merge one step a second until it is gone.
-      if (this.world.tick % TICK_RATE === 0) {
-        if (p.spare > 3) { const old = p.queue.shift()!, on = p.queue[0].input; on.missile ||= old.input.missile; on.flare ||= old.input.flare; }
-        p.spare = MAX_QUEUE;
-      }
-      p.spare = Math.min(p.spare, p.queue.length);
-      const next = p.queue.shift();
-      if (next) { jet.input = next.input; p.ack = next.seq; p.starved = 0; }
-      // No input for half a second: let go of the stick and the trigger.
-      else if (++p.starved > 30) jet.input = { ...neutralPlayerInput(), throttle: jet.input.throttle, gear: jet.input.gear, hook: jet.input.hook };
-    }
-    this.world.step();
-    const events = this.world.takeEvents();
-    if (events.length) this.broadcast(MSG.events, events);
-    if (this.world.rosterDirty) { this.world.rosterDirty = false; this.broadcast(MSG.roster, this.world.roster()); }
-    if (this.world.tick % SNAPSHOT_EVERY === 0) {
-      const snap = this.world.snapshot();
-      for (const c of this.clients) {
-        const p = this.pilots.get(c.sessionId), jet = p && this.world.jets.get(p.id);
-        c.sendBytes(MSG.snapshot, encodeSnapshot(snap, jet ? this.world.selfState(jet, p!.ack) : null));
-      }
-    }
+    const now = performance.now(), passed = now - this.last; this.last = now;
+    if (this.clients.length) { this.emptyFor = 0; this.match.advance(passed); return; }
+    this.emptyFor += passed / 1000;
+    if (this.invited && this.emptyFor > ONLINE.empty) { this.emptyFor = -Infinity; void this.disconnect(); }
   }
 }

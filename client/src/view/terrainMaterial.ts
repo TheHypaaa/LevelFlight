@@ -10,6 +10,7 @@ import { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
 import { Color3 } from '@babylonjs/core/Maths/math.color';
 import type { Scene } from '@babylonjs/core/scene';
 import { HALF } from '@levelflight/shared';
+import { AIR } from './palette.ts';
 
 export interface GroundMaps {
   colour: BaseTexture; normal: BaseTexture;
@@ -25,7 +26,11 @@ class GroundPlugin extends MaterialPluginBase {
   override getClassName(): string { return 'GroundPlugin'; }
   override isReadyForSubMesh(): boolean { const m = this.maps; return m.colour.isReady() && m.normal.isReady() && m.shape.isReady() && m.light.isReady(); }
   override getSamplers(samplers: string[]): void { samplers.push('gColour', 'gNormal', 'gShape', 'gLight'); }
-  override bindForSubMesh(u: UniformBuffer): void { u.setTexture('gColour', this.maps.colour); u.setTexture('gNormal', this.maps.normal); u.setTexture('gShape', this.maps.shape); u.setTexture('gLight', this.maps.light); }
+  override getUniforms(): { ubo: { name: string; size: number; type: string }[] } { return { ubo: [...['gAmbient', 'gHorizon', 'gWarm', 'gVeil', 'gSunDir', 'gFlash'].map((name) => ({ name, size: 4, type: 'vec4' }))] }; }
+  override bindForSubMesh(u: UniformBuffer): void {
+    const put = (n: string, c: readonly number[], w = 0) => u.updateFloat4(n, c[0], c[1], c[2], w), d = AIR.dir, l = Math.hypot(d.x, d.z);
+    put('gAmbient', AIR.ambient); put('gHorizon', AIR.horizon); put('gWarm', AIR.warm); put('gVeil', AIR.veilColour, AIR.veil); put('gSunDir', [d.x / l, d.z / l, AIR.density]); put('gFlash', [AIR.flash, ...AIR.flashAt]);
+     u.setTexture('gColour', this.maps.colour); u.setTexture('gNormal', this.maps.normal); u.setTexture('gShape', this.maps.shape); u.setTexture('gLight', this.maps.light); }
   override getCustomCode(type: string): Record<string, string> | null {
     if (type !== 'fragment') return null;
     return {
@@ -67,7 +72,9 @@ class GroundPlugin extends MaterialPluginBase {
           gC *= 1.0 - 0.45 * smoothstep(2.6, 0.4, P.y + (n - 0.5) * 1.2); // Wet at the waterline
           surfaceAlbedo = pow(max(gC, 0.0), vec3(2.2)); normalW = normalize(G + gN * mix(1.0, 0.75, smoothstep(300.0, 4000.0, dist)));
         }`,
-      CUSTOM_FRAGMENT_BEFORE_FINALCOLORCOMPOSITION: 'finalDiffuse *= mix(0.2, 1.0, gSun) * mix(0.7, 1.0, gOpen); finalIrradiance = (finalIrradiance + surfaceAlbedo * mix(vec3(0.30, 0.35, 0.42), vec3(0.06, 0.07, 0.09), gSun)) * gOpen;',
+      CUSTOM_FRAGMENT_BEFORE_FINALCOLORCOMPOSITION: 'finalDiffuse *= mix(0.2, 1.0, gSun) * mix(0.7, 1.0, gOpen); finalIrradiance = (finalIrradiance + surfaceAlbedo * (gAmbient.rgb * mix(vec3(0.30, 0.35, 0.42), vec3(0.06, 0.07, 0.09), gSun) + vec3(0.75, 0.82, 1.0) * gFlash.x * exp(-dot(vPositionW.xz - gFlash.yz, vPositionW.xz - gFlash.yz) / 1.0e7))) * gOpen;',
+      // Haze like that of the sky behind, which is warmer toward a low sun
+      CUSTOM_FRAGMENT_BEFORE_FRAGCOLOR: `{ vec3 D = vPositionW - vEyePosition.xyz; float m = length(D) * gSunDir.z, s = 0.5 + 0.5 * dot(normalize(D.xz + vec2(1e-4)), gSunDir.xy); vec3 haze = mix(mix(gHorizon.rgb, gWarm.rgb, s * s * s) + vec3(0.5, 0.55, 0.7) * gFlash.x * 0.22, gVeil.rgb, gVeil.w); finalColor.rgb = mix(haze, finalColor.rgb, exp(-m * m)); }`,
     };
   }
 }

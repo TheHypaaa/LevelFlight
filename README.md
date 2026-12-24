@@ -2,11 +2,81 @@
 
 Arcade jet combat in the browser. Two teams of five fight over a chain of mountain islands, launching from aircraft carriers and air bases, with guns, heat seekers, radar missiles and flares. Bots fill every empty seat.
 
+There are four modes, picked in the menu:
+
+- **Dogfight.** Six minutes, first team to 25 kills.
+- **Bomber escort.** Blue brings a B-21 to Red's air base while Red hunts it, then the teams swap. A bomber that is shot down scores how far it got, from 0 to 99. One that drops its bombs scores 100 plus the health it has left, in percent. The higher score wins.
+- **Carrier battle.** Sink the enemy aircraft carrier before they sink yours. The score is how much of the enemy carrier is gone, in percent, and 100 is sunk. After eight minutes the higher score wins. Target a ship like a jet: anti-ship missiles hurt it most, then guided bombs, then ground-attack missiles. Destroyers guard the carriers and can be sunk too. Stay more than 1.2 km from enemy ships unless you attack: their guns reach that far, and destroyers also fire missiles.
+- **Ground attack.** Destroy the enemy's three bases while your team guards its own. All the targets of a team are worth 100 points together, and the match ends after eight minutes or when one side has nothing left. Missile launchers and flak guns defend the bases. Take out the radar station first, and the launchers of that team see only about half as far. Bombs work best on the command bunker and the depots, air-to-ground missiles and rockets on launchers, guns and trucks. Fuel tanks and ammunition depots blow up and hurt what stands next to them. Kills give no points.
+
+Each jet carries what you hang on it. **Loadout** in the menu, or in the pause sheet for the next flight, sets the weapon on every station, with four ready-made sets. The choice is kept for each jet and mode. Heavy loads cost climb, speed and turning, and anything hung outside a stealth jet makes it easier to see.
+
+| Weapon | Good for |
+| --- | --- |
+| Heat seeker | Jets up close |
+| Radar missile | Jets far away |
+| Anti-ship missile | Ships. It skims the waves from beyond the range of their guns |
+| Ground-attack missile | Vehicles, buildings and ships |
+| Guided bomb | The biggest blast. Drop it from high up |
+| Rockets | Four at a time, straight ahead, with no lock |
+
+And two maps, which work with every mode:
+
+- **Mountain Isles.** High peaks, a canyon and snow.
+- **Limestone Reef.** Rock towers in shallow lagoons, and open sea around the carriers.
+
+And four skies, which work on both maps:
+
+- **Day**, **Sunset** and **Night.** Scattered clouds at 1 to 2 km. At night the runways and carrier decks are lit.
+- **Storm.** Rain, lightning, rough sea and many low clouds under a closed layer. Climb above 2,600 m and you are in the sun.
+
+Heat seekers cannot see through clouds. Fly into one, or put it between you and the enemy, and they cannot lock you, and one already chasing you loses you after half a second. Radar missiles see through clouds. The rule is the same for players and bots.
+
+### Jets
+
+| Jet | What it is good at |
+| --- | --- |
+| F-16 Falcon | Rolls quickest and has the most flares |
+| F-15 Eagle | Fastest, carries the most missiles, and its radar finds stealth jets sooner |
+| Su-27 Flanker | Points its nose anywhere and locks heat seekers far off to the side |
+| F-22 Raptor | Hides best from radar, but takes the least damage |
+| Su-57 Felon | Hides from radar and still turns tight |
+| F-35B Lightning | Hides from radar, hovers and lands vertically |
+
+A stealth jet that radar cannot find is missing from your map, your markers and your missile locks until it comes close. Firing, lowering the wheels or hanging weapons outside gives it away. Cloud and darkness hide any jet from eyes and heat seekers, but never from radar. Each pilot sees only what their own jet finds. A line on the screen says whether enemies see you.
+
+### Bots
+
+Pick how good the enemy is in the menu. Bots on your own team always fly at Normal, and online the person who opens the match decides.
+
+- **Easy.** Enemies react slowly, miss often and never gang up on you.
+- **Normal.** An even fight, with one ace against you.
+- **Hard.** Sharp enemies and two aces.
+- **Elite.** Hardly any mistakes and three aces. In carrier battle and ground attack there are two at most.
+
+**Wingmen** fly beside you and go for whoever is after you. You have two in a dogfight and one in the other modes, marked with a double arrow. **Aces** have their own jet and way of fighting: Reaper shoots from far away, Cobra wants a close gunfight, Comet dives from above, and Wraith sneaks up low from behind.
+
 ## Play it
 
-https://thehypaaa.github.io/LevelFlight/ plays against bots, straight in the browser. It is published from `main` by `.github/workflows/pages.yml`.
+https://thehypaaa.github.io/LevelFlight/ runs straight in the browser, against bots or with friends. It is published from `main` by `.github/workflows/pages.yml`.
 
-GitHub Pages cannot run the match server. To add online matches there, host the server elsewhere and set the repository variable `MATCH_SERVER` to its `wss://` address.
+## Play with friends
+
+**Play with friends** in the menu starts a match and gives you a link. Whoever opens it lands in your match, on your team or spread over both, and bots fill the empty seats. Friends can join at any time, and a reload leads back into the match. The five-character match code works too.
+
+If someone's connection breaks, a bot flies their jet until they are back, for up to a minute and a half.
+
+There is no match server to rent. The browser of whoever starts the match runs it, and friends connect straight to that device over WebRTC. That has a few consequences:
+
+- The match lasts as long as the host keeps the game open. After a reload the host can open it again under the same link, and friends come back by themselves, but the score starts over.
+- On a computer the match keeps running while the host looks at another tab. A phone stops it while another app is in front, and it goes on when the host returns.
+- Browsers need an introduction to find each other. The free public [PeerJS server](https://peerjs.com/server/cloud) gives it, without an account. The match itself does not pass through it. To use a PeerJS server of your own, build with `VITE_PEERS=host:port`.
+- Some networks, mostly mobile data and company networks, do not allow direct connections, and there is no relay to go around them. Being on Wi-Fi or letting someone else start the match can help.
+- Players in a match can see each other's internet address.
+
+With ten players the host sends about 150 KB a second.
+
+You can still use a match server instead: run `npm start` on any computer that can be reached from outside, set the repository variable `MATCH_SERVER` to its `wss://` address, and run the **Publish game** workflow. The game and the server must come from the same commit of `shared`. `MAX_MATCHES` limits how many matches run at once (8 unless set).
 
 ## Run it yourself
 
@@ -17,7 +87,7 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:5173. **Fly against bots** runs entirely in the browser. **Join online match** uses the match server that `npm run dev` also starts.
+Open http://localhost:5173. **Fly against bots** runs entirely in the browser. **Play with friends** uses the match server that `npm run dev` also starts.
 
 To play with other people, run the built game from one computer or server:
 
@@ -26,7 +96,7 @@ npm run build
 npm start
 ```
 
-Everyone opens `http://<that computer's address>:2567`. The match code, shown when you press Esc, brings friends into the same match. Set `PORT` to use another port.
+Everyone opens `http://<that computer's address>:2567`. Open it at that address yourself too, so that your invite links work for others. Set `PORT` to use another port.
 
 `npm test` runs the automatic tests and `npm run typecheck` checks the types.
 
@@ -44,19 +114,24 @@ Pick a control method in the menu or the pause screen. Touch is picked for you o
 | Air brake | S at zero | S at zero | LT all the way | Bottom of the slider |
 | Roll, rudder | A / D, Q / E | Arrows, A / D | Left stick, right stick | |
 | Gun | Left click | Space | RB | Gun |
-| Missile, once locked | Right click or Space | E or Enter | A | Missile |
-| Swap missile type | Wheel, X, 1 / 2 | Q, X, 1 / 2 | X | Swap |
+| Fire the weapon, once locked (rockets need no lock) | Right click or Space | E or Enter | A | Missile |
+| Swap weapon | Wheel, X, 1 to 6 | Q, X, 1 to 6 | X | Swap |
 | Flares | F | F | B | Flares |
 | Next target | T or R | R or T | Y | Target |
 | Landing gear | G | G | D-pad down | Gear |
 | Tail hook, for the carrier | H | H | D-pad left | Hook |
+| Hover on or off, F-35B only | B | B | D-pad left | Hover |
 | Fire the catapult, or go back to it | L | L | D-pad up | Launch |
 | Camera, look back | V, C | V, C | Right stick click, LB | View, Behind |
 | Scores, pause | Tab, Esc | Tab, Esc | View, Menu | Scores, Pause |
 
-The camera button goes from behind the jet to the cockpit (F-22 only so far) to the nose. Inside the cockpit the displays work, and your head turns toward where you steer.
+The camera button goes from behind the jet to the cockpit to the nose. Inside the cockpit the displays work, and your head turns toward where you steer.
 
 With **Level out when I let go** on, the keyboard and gamepad bring the jet back to level flight, and the keyboard stops at a steep bank. Turn it off for full rolls.
+
+On touch, gamepad and keyboard the gun gets some aim help near the target. Turn it off in Settings. The target circle thickens when the nose is on.
+
+If frames come too slowly, the game lowers its resolution and then the reflections in the sea by itself.
 
 Flares fool most heat seekers and some radar missiles, but only when the missile is within about 2 km. Hills between you and a missile break its lock. Flying low past your own carrier or runway repairs and rearms the jet slowly. Landing there does it in seconds.
 
@@ -69,24 +144,63 @@ The game shows each step as you go. **Settings > Takeoff** can fly the takeoff f
 - **Landing.** Lower the gear with G at least a kilometre out, and the hook with H for the carrier. Hold about 270 km/h and fly through the green frames. With the gear down, the jet goes where the circle points, and a stick or the arrow keys move that circle. On the runway, hold S to brake. On the carrier, a wire stops you; if you miss them all, go to full throttle and climb.
 - **After a carrier landing.** Press L and the crew moves you back to the catapult.
 
+### Hovering in the F-35B
+
+Press B (D-pad left, or the Hover button) at any speed. The jet slows down by itself, opens its lift doors below 470 km/h and swings the nozzle down. In a hover it holds its height and place whenever you let go.
+
+| In a hover | Mouse | Keyboard only | Gamepad | Touch |
+|---|---|---|---|---|
+| Up and down | W / S | W / S | RT / LT | Slider, which springs back |
+| Move | Aim lower to go forward, level to stop. A / D to slide | Arrows | Left stick | Drag on the left half |
+| Turn | Mouse | A / D | Right stick | Drag on the left half |
+
+- **Vertical takeoff.** On the ground, press B, wait for the doors, then hold W.
+- **Vertical landing.** Stop over the deck or runway with the gear down and hold S. The ring shows where you will touch down, and the jet slows its fall near the ground.
+- **Flying away.** Press B again. The nozzle swings back and the jet speeds up until the wings carry it.
+
+The F-35B can still use the catapult. It has no tail hook, so it lands on the carrier only straight down.
+
 Coming down with the gear up, too fast or tilted wrecks the jet.
+
+## Points and the hangar
+
+Every match earns points: 100 for a kill, 40 for an assist, more for ships, ground targets, bombers, carrier landings and wins. Spend them in the **Hangar**, from the menu:
+
+- **Paint.** Twelve schemes. Buy one once and use it on every jet. Pick one to see it on the jet before you buy.
+- **Weapons.** Unlock rockets, extra flares, bombs, ground-attack and anti-ship missiles for every jet and mode. A mode that needs a weapon lends it for free.
+- **Upgrades.** Five small ones for each jet, in three steps.
+
+Every jet is free from the start, and points cannot be bought. They are saved in the browser, so another device or cleared browser data starts from zero.
 
 ## How it is put together
 
 | Folder | What it holds |
 |---|---|
 | `shared` | The rules: flight model, jets, map, weapons, bots, match and network format. No graphics code |
-| `server` | A [Colyseus](https://colyseus.io) room that runs the match 60 times a second and has the final say |
+| `server` | An optional match server, built on [Colyseus](https://colyseus.io) |
 | `client` | The browser game, drawn with [Babylon.js](https://www.babylonjs.com) |
+
+`Match` in `shared/src/match.ts` runs a match 60 times a second and has the final say, in the host's browser (`client/src/host.worker.ts`) or on a server (`server/src/room.ts`). `client/src/direct.ts` and `client/src/dedicated.ts` are the two ways to reach it.
 
 The browser sends only stick and trigger input. It flies its own jet ahead with the same flight model and corrects itself when the server answers. Other jets are shown a moment in the past so they move smoothly, and the server allows for that delay when it judges gun hits.
 
+- What is chosen for an online match is `MatchSetup` in `shared/src/online.ts`. A new choice goes there, in `SETUP_KEYS` and in `cleanSetup`, and the server then uses it for new matches.
 - Add or change a control in `client/src/bindings.ts`. Key hints, the controls list, touch buttons and lessons read from it.
 - To give a panel the Liquid Glass look, add the class `glass` to its element. `client/src/view/glass.ts` draws the material as the last step of the 3D picture. Keep panel backgrounds see-through and don't put glass on glass.
-- Runways, decks, catapults, wires and glide paths are in `shared/src/deck.ts`. The rolling, launch and arrest physics are in `shared/src/flight.ts`.
-- Tune a jet in `shared/src/jets.ts` and weapons in `shared/src/combat.ts`.
+- Runways, decks, catapults, wires and glide paths are in `shared/src/deck.ts`. The rolling, launch and arrest physics are in `shared/src/flight.ts`. Hovering is in `shared/src/vtol.ts`, and any jet with `hovers` set can do it.
+- Bomber routes, speed, bombs and points are in `shared/src/escort.ts`. The bomber's health and flares are in `shared/src/jets.ts` with the other jets.
+- Maps are in `shared/src/terrain.ts` (land and air bases) and `shared/src/map.ts` (names and carriers), with bomber routes in `escort.ts`. `useMap` picks the one that lists such as `CARRIERS` and `STRUCTURES` describe, so read those when you need them and don't keep a copy.
+- Skies and clouds are in `shared/src/weather.ts`: how many clouds, how high, and what they hide. The browser draws exactly those clouds. How each sky looks is `LOOKS` in `client/src/view/palette.ts`, and every shader reads the light from there.
+- Ship health, hit boxes and the length of a carrier battle are in `shared/src/ships.ts`. What a weapon does to a ship is `shipDamage` in `shared/src/combat.ts`.
+- What radar and eyes can find is in `shared/src/sensing.ts`, and how each jet flies is in `shared/src/jets.ts`. After changing jets, weapons or loadouts, run `npm run balance`: bots play a few hundred matches on all processor cores and it prints how each jet did. `npm run balance -- --compare loadouts --mode ground` compares the ready-made loadouts. All options are at the top of `shared/tools/balance.ts`.
+- Difficulty, aces and wingmen are in `shared/src/pilots.ts`, how bots fight is in `shared/src/tactics.ts`, and how they fly is in `shared/src/bots.ts`. `new World(..., { difficulty, aces, skill })` sets them for a match.
+- Tune a jet in `shared/src/jets.ts` and weapons in `shared/src/combat.ts`. What fits on each station, the ready-made sets and the cost of weight are in `shared/src/loadouts.ts`, and where each weapon hangs on a model is `POINTS` in `client/src/view/stores.ts`.
+- How ships defend themselves is `SHIP_DEFENCE` in `shared/src/warships.ts`. Their models and how to rebuild them are in `assets/models/ships`.
+- What earns points and what things cost is in `shared/src/progress.ts`. What upgrades do is `UPGRADES` in `shared/src/upgrades.ts`.
+- Paint schemes are in `client/src/view/paint.ts`. The pattern is computed in the shader, so a scheme works on every jet. `*_wear.webp` holds a jet's panel lines and dirt; make it again with `paint.py <jet> wear` when the jet's texture layout changes.
+- Ground attack is tuned in `GROUND_ATTACK` in `shared/src/groundwar.ts`: points, health, armour, flak and launchers. How bots fly it is in `shared/src/groundbots.ts`. The bases stand on `CLEARINGS` in `shared/src/terrain.ts`, and `client/src/view/bases.ts` draws them, from parts made in `basekit.ts`.
 - To change a jet's model, put a GLB in `client/public/models` and list it in `MODEL_FILES` in `client/src/view/jets.ts`. A jet without a file uses a simple shape made in code.
 
 ## Credits
 
-The F-22 model is original work made for this project. The F-15 is by [MNDV.ecb on OpenGameArt](https://opengameart.org/content/f-15), used under [OGA-BY 3.0](https://static.opengameart.org/OGA-BY-3.0.txt), recoloured and converted to GLB. Ground, rock, runway and building textures are photo scans from [Poly Haven](https://polyhaven.com), CC0. Sounds, the shape of the land, trees, sky and water are generated in code. Fonts: Inter, B612 Mono and Big Shoulders Stencil, all under the SIL Open Font License.
+The F-15, F-16, Su-27, Su-57, F-22, F-35B, B-21, aircraft carrier and destroyer models are original work made for this project. Ground, rock, runway and building textures are photo scans from [Poly Haven](https://polyhaven.com), CC0. Sounds, the shape of the land, trees, sky and water are generated in code. Fonts: Inter, B612 Mono and Big Shoulders Stencil, all under the SIL Open Font License.

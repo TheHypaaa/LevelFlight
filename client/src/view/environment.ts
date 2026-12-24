@@ -16,43 +16,51 @@ import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import { CreateSphere } from '@babylonjs/core/Meshes/Builders/sphereBuilder';
 import { ReflectionProbe } from '@babylonjs/core/Probes/reflectionProbe';
 import { Scene } from '@babylonjs/core/scene';
-import { AIRFIELDS, CELL, GRID, HALF, type Terrain, clamp, fbm, noise, rng, smoothstep } from '@levelflight/shared';
-import { FOG_DENSITY, HORIZON, SUN_COLOUR, SUN_DIR, ZENITH } from './palette.ts';
+import { AIRFIELDS, CELL, CLEARINGS, CLEARING_RADIUS, GRID, HALF, type SkyId, type Terrain, type Vec3, Weather, clamp, fbm, noise, smoothstep, v3 } from '@levelflight/shared';
+import { CloudField } from './clouds.ts';
+import { Lamps } from './lamps.ts';
+import { AIR, AIR_GLSL, AIR_UNIFORMS, LOOKS, type Rgb, light, mixLook, setSky } from './palette.ts';
 import { plantForest } from './forest.ts';
 import { Ocean } from './ocean.ts';
-import { PuffSystem } from './puffs.ts';
+import { Rain } from './rain.ts';
 import { groundMaterial } from './terrainMaterial.ts';
 import { type Surfaces, groundArray } from './textures.ts';
-
-const vec = (c: readonly number[]) => `vec3(${c.map((v) => v.toFixed(4)).join(', ')})`;
 
 ShaderStore.ShadersStore.skyVertexShader = `
 precision highp float; attribute vec3 position; uniform mat4 view; uniform mat4 projection; varying vec3 vDir;
 void main() { vDir = position; vec4 p = projection * vec4(mat3(view) * position, 1.0); gl_Position = p.xyww * vec4(1.0, 1.0, 0.99999, 1.0); }`;
 ShaderStore.ShadersStore.skyFragmentShader = `
-precision highp float; varying vec3 vDir; uniform float time; uniform float clouds;
+precision highp float; varying vec3 vDir; uniform float time; uniform float clouds; ${AIR_GLSL}
 float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float n(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
 float fb(vec2 p) { float s = 0.0, a = 0.5; for (int i = 0; i < 6; i++) { s += a * n(p); p = mat2(1.6, 1.2, -1.2, 1.6) * p; a *= 0.5; } return s; }
+// One star at most in each cell of a grid on the six sides of a cube.
+float stars(vec3 d) {
+  vec3 a = abs(d); vec2 q = a.x > a.y && a.x > a.z ? d.yz / a.x : a.y > a.z ? d.xz / a.y + 7.0 : d.xy / a.z + 19.0; q *= 64.0; vec2 c = floor(q); float k = h(c);
+  if (k < 0.72) return 0.0; vec2 at = vec2(h(c + 3.1), h(c + 9.7)) * 0.7 + 0.15; float r = length(fract(q) - at), big = pow((k - 0.72) / 0.28, 7.0); return smoothstep(0.075 + big * 0.07, 0.0, r) * (0.1 + big * 1.5);
+}
 void main() {
-  vec3 d = normalize(vDir), sun = normalize(${vec([SUN_DIR.x, SUN_DIR.y, SUN_DIR.z])});
-  float up = max(d.y, 0.0), c = max(dot(d, sun), 0.0);
-  vec3 sky = mix(${vec(HORIZON)}, ${vec(ZENITH)}, 1.0 - pow(1.0 - up, 3.2));
-  sky += ${vec(SUN_COLOUR)} * (pow(c, 6.0) * 0.10 + pow(c, 48.0) * 0.22 + pow(c, 900.0) * 1.2) ;
+  vec3 d = normalize(vDir); float up = max(d.y, 0.0), c = max(dot(d, aDir), 0.0);
+  vec3 sky = mix(hazeAt(d), aZenith, 1.0 - pow(1.0 - up, 3.2));
+  sky += aSun * (pow(c, 6.0) * 0.10 + pow(c, 48.0) * 0.22 + pow(c, 900.0) * 1.2) * aDisc;
+  if (aStars > 0.0 && clouds > 0.0) sky += vec3(0.85, 0.92, 1.0) * stars(d) * aStars * smoothstep(0.03, 0.3, d.y);
   // Thin high cirrus, stretched by the wind.
-  if (d.y > 0.02 && clouds > 0.0) {
+  if (d.y > 0.02 && clouds > 0.0 && aCirrus > 0.0) {
     vec2 p = d.xz / (d.y + 0.12) * vec2(0.9, 2.2) + time * 0.004;
-    float w = fb(p + fb(p * 1.7) * 1.3), a = smoothstep(0.5, 0.95, w) * smoothstep(0.02, 0.3, d.y) * 0.5;
-    sky = mix(sky, vec3(0.86, 0.88, 0.92) + ${vec(SUN_COLOUR)} * pow(c, 8.0) * 0.5, a);
+    float w = fb(p + fb(p * 1.7) * 1.3), a = smoothstep(0.5, 0.95, w) * smoothstep(0.02, 0.3, d.y) * 0.5 * aCirrus;
+    sky = mix(sky, aShade * 0.55 + aGlow * 0.92 + aSun * pow(c, 8.0) * 0.5 * aDisc, a);
   }
-  sky += ${vec(SUN_COLOUR)} * smoothstep(0.99985, 0.99995, dot(d, sun)) * 30.0 * clouds;
+  sky += aSun * smoothstep(0.99985, 0.99995, dot(d, aDir)) * 30.0 * clouds * aDisc;
   // Below the horizon only reflections look here.
-  if (d.y < 0.0) sky = mix(${vec(HORIZON)}, vec3(0.05, 0.10, 0.14), smoothstep(0.0, -0.25, d.y));
-  gl_FragColor = vec4(sky, 1.0);
+  if (d.y < 0.0) sky = mix(hazeAt(d), vec3(0.05, 0.10, 0.14) * aAmbient, smoothstep(0.0, -0.25, d.y));
+  gl_FragColor = vec4(mix(sky, aVeilColour, aVeil), 1.0);
 }`;
 
-export interface Quality { trees: number; clouds: number; shadows: boolean; mirror: boolean }
+/** How bright the runway and deck lights are. */
+const LAMPS: Record<SkyId, number> = { day: 0, sunset: 0.55, night: 1, storm: 0.8 };
+
+export interface Quality { trees: number; /** Cards for each round part of a cloud. */ clouds: number; /** Raindrops. */ rain: number; shadows: boolean; mirror: boolean }
 
 export class Environment {
   readonly sun: DirectionalLight;
@@ -60,19 +68,22 @@ export class Environment {
   /** Bird's-eye picture of the map, reused by the radar and the menu. */
   mapImage!: HTMLCanvasElement;
   private sky: Mesh; private skyMat: ShaderMaterial; private ocean!: Ocean;
-  private clouds: PuffSystem; private cloudTick = 0; private time = 0;
+  private clouds: CloudField; private rain: Rain | null = null; private lamps: Lamps | null = null; private time = 0; private fill: HemisphericLight; private scene: Scene; private strikeIn = 4; private flashAge = 9; private calm = matchMedia('(prefers-reduced-motion: reduce)');
+  /** The clouds that are drawn. A match decides with its own copy, which is the same. */
+  readonly weather: Weather;
+  /** Lightning has struck: its path from the cloud to the ground. */
+  onStrike: ((path: Vec3[]) => void) | null = null;
 
-  constructor(scene: Scene, terrain: Terrain, q: Quality, surfaces: Surfaces) {
-    scene.clearColor.set(...HORIZON, 1);
-    scene.fogMode = Scene.FOGMODE_EXP2; scene.fogDensity = FOG_DENSITY; scene.fogColor = new Color3(...HORIZON).toGammaSpace(); // PBR materials convert it back to linear
+  constructor(scene: Scene, terrain: Terrain, q: Quality, surfaces: Surfaces, sky: SkyId = 'day') {
+    setSky(sky); this.scene = scene; this.terrain = terrain; scene.clearColor.set(...AIR.horizon, 1); scene.fogMode = Scene.FOGMODE_EXP2;
 
     const mkSky = (clouds: number) => {
-      const m = new ShaderMaterial('sky', scene, 'sky', { attributes: ['position'], uniforms: ['view', 'projection', 'time', 'clouds'] });
+      const m = new ShaderMaterial('sky', scene, 'sky', { attributes: ['position'], uniforms: ['view', 'projection', 'time', 'clouds', ...AIR_UNIFORMS] }); light(m);
       m.backFaceCulling = false; m.disableDepthWrite = true; m.setFloat('time', 0); m.setFloat('clouds', clouds); return m;
     };
     this.skyMat = mkSky(1);
-    const sky = (this.sky = CreateSphere('sky', { diameter: 2, segments: 24 }, scene));
-    sky.material = this.skyMat; sky.infiniteDistance = true; sky.applyFog = false; sky.isPickable = false; sky.alwaysSelectAsActiveMesh = true;
+    const dome = (this.sky = CreateSphere('sky', { diameter: 2, segments: 24 }, scene));
+    dome.material = this.skyMat; dome.infiniteDistance = true; dome.applyFog = false; dome.isPickable = false; dome.alwaysSelectAsActiveMesh = true;
 
     // Reflections come from the same sky, rendered once into a cube and blurred for rough surfaces.
     const probeSky = CreateSphere('probe', { diameter: 2, segments: 24 }, scene);
@@ -82,29 +93,19 @@ export class Environment {
     probe.cubeTexture.onAfterUnbindObservable.addOnce(() => {
       setTimeout(() => { void new HDRFiltering(scene.getEngine(), { hdrScale: 1 }).prefilter(probe.cubeTexture); }, 0);
     });
-    this.env = probe.cubeTexture; scene.environmentTexture = this.env; scene.environmentIntensity = 0.9;
+    this.env = probe.cubeTexture; scene.environmentTexture = this.env; scene.environmentIntensity = AIR.env;
 
-    this.sun = new DirectionalLight('sun', new Vector3(-SUN_DIR.x, -SUN_DIR.y, -SUN_DIR.z), scene);
-    this.sun.diffuse = new Color3(...SUN_COLOUR); this.sun.intensity = 4.2;
-    const fill = new HemisphericLight('fill', new Vector3(0, 1, 0), scene);
-    fill.diffuse = new Color3(0.45, 0.6, 0.85); fill.groundColor = new Color3(0.18, 0.2, 0.16); fill.intensity = 0.7; fill.specular = Color3.Black();
+    this.sun = new DirectionalLight('sun', AIR.dir.scale(-1), scene);
+    const fill = (this.fill = new HemisphericLight('fill', new Vector3(0, 1, 0), scene)); fill.specular = Color3.Black(); this.relight();
 
     this.buildLand(scene, terrain, q, surfaces);
 
-    this.clouds = new PuffSystem('clouds', scene, 1400, false, 5);
-    const r = rng(42);
-    for (let i = 0; i < q.clouds; i++) {
-      const cx = (r() - 0.5) * 24000, cz = (r() - 0.5) * 24000, cy = 1900 + r() * 900, big = 0.6 + r() * 1.1;
-      for (let k = 0; k < 15; k++) {
-        const a = r() * 6.28, d = Math.sqrt(r()) * 620 * big, tall = (1 - d / (700 * big)) * 260 * big, shade = 0.86 + r() * 0.14;
-        this.clouds.add({
-          x: cx + Math.cos(a) * d, y: cy + r() * tall, z: cz + Math.sin(a) * d * 0.75, size: (170 + r() * 190) * big, life: Infinity,
-          r: 0.92 * shade, g: 0.94 * shade, b: 0.98 * shade, a: 0.62, ragged: 0.95, lit: 1, seed: r() * 40,
-        });
-      }
-    }
+    this.weather = new Weather(terrain, sky); this.clouds = new CloudField(scene, this.weather, q.clouds);
+    if (this.weather.deck) this.rain = new Rain(scene, q.rain);
+    if (LAMPS[sky]) this.lamps = new Lamps(scene, LAMPS[sky]);
   }
 
+  private terrain: Terrain; private lit = '';
   private buildLand(scene: Scene, terrain: Terrain, q: Quality, surfaces: Surfaces): void {
     const h = terrain.heights, N = GRID, normals = new Float32Array(N * N * 3);
     const H = (i: number, j: number) => h[clamp(j, 0, N - 1) * N + clamp(i, 0, N - 1)];
@@ -120,6 +121,7 @@ export class Environment {
     for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
       const o = j * N + i, x = -HALF + i * CELL, z = -HALF + j * CELL; let field = 0;
       for (const a of AIRFIELDS) { const d = Math.hypot(Math.max(0, Math.abs(x - a.x) - 830), Math.max(0, Math.abs(z - a.z) - 330)); field = Math.max(field, smoothstep(70, 0, d)); }
+      for (const c of CLEARINGS[terrain.map]) field = Math.max(field, 0.5 * smoothstep(60, 0, Math.hypot(x - c.x, z - c.z) - CLEARING_RADIUS));
       shape[o * 4] = normals[o * 3] * 127.5 + 127.5; shape[o * 4 + 1] = normals[o * 3 + 2] * 127.5 + 127.5; shape[o * 4 + 2] = h[o] > 0 ? wood(x, z, h[o]) * (1 - field) * 255 : 0; shape[o * 4 + 3] = 255 * (field > 0 ? 0.6 + field * 0.4 : 0.6 * smoothstep(0.72, 0.4, noise(x / 900, z / 900, 209)));
     }
     for (let o = 0; o < W * W; o++) { shade[o * 4] = light.sun[o] * 255; shade[o * 4 + 1] = light.open[o] * 255; shade[o * 4 + 3] = 255; }
@@ -149,7 +151,7 @@ export class Environment {
         for (let k = 0; k < E; k++) { const a = edge[k][1] * w + edge[k][0], b = edge[(k + 1) % E][1] * w + edge[(k + 1) % E][0], c = base + k, d = base + ((k + 1) % E); idx.push(a, c, b, b, c, d); }
         const m = new Mesh(`ground${ci}_${cj}_${step}`, scene), vd = new VertexData();
         vd.positions = pos; vd.normals = nor; vd.uvs = uv; vd.indices = idx; vd.applyToMesh(m);
-        m.material = mat; m.isPickable = false; m.freezeWorldMatrix(); m.doNotSyncBoundingInfo = true; return m;
+        m.material = mat; m.isPickable = false; m.applyFog = false; m.freezeWorldMatrix(); m.doNotSyncBoundingInfo = true; return m;
       };
       const m = build(1); m.addLODLevel(1900, build(2)); m.addLODLevel(4200, build(4)); m.addLODLevel(8000, build(8));
     }
@@ -157,11 +159,11 @@ export class Environment {
 
   /** Sun shadows and a soft occlusion term, marched over the height grid once at start-up. */
   private bakeLight(h: Float32Array): { sun: Float32Array; open: Float32Array } {
-    const N = GRID, S = 2, W = (N - 1) / S + 1, sun = new Float32Array(W * W), open = new Float32Array(W * W), flat = Math.hypot(SUN_DIR.x, SUN_DIR.z);
-    const sx = SUN_DIR.x / flat, sz = SUN_DIR.z / flat, rise = SUN_DIR.y / flat;
+    const N = GRID, S = 2, W = (N - 1) / S + 1, sun = new Float32Array(W * W), open = new Float32Array(W * W), flat = Math.hypot(AIR.dir.x, AIR.dir.z);
+    const sx = AIR.dir.x / flat, sz = AIR.dir.z / flat, rise = AIR.dir.y / flat, grow = rise < 0.3 ? 1.19 : 1.13; // A low sun throws longer shadows
     for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) {
       const h0 = Math.max(0, h[j * S * N + i * S]) + 3; let lit = 1;
-      for (let d = 1.6, k = 0; k < 34; k++, d *= 1.13) {
+      for (let d = 1.6, k = 0; k < 34; k++, d *= grow) {
         const gi = Math.round(i * S + sx * d), gj = Math.round(j * S + sz * d); if (gi < 0 || gj < 0 || gi >= N || gj >= N) break;
         const gap = h0 + rise * d * CELL - h[gj * N + gi]; lit = Math.min(lit, 0.5 + (gap / (d * CELL)) * 9); if (lit <= 0) { lit = 0; break; }
       }
@@ -195,6 +197,7 @@ export class Environment {
         mix(c, SNOW, smoothstep(980, 1160, y + (n1 - 0.5) * 420) * smoothstep(0.6, 0.78, ny));
         mix(c, SAND, smoothstep(11, 4, y + n2 * 5) * smoothstep(0.6, 0.85, ny));
         for (const a of AIRFIELDS) { const dx = Math.max(0, Math.abs(x - a.x) - 830), dz = Math.max(0, Math.abs(z - a.z) - 330), d = Math.hypot(dx, dz); if (d < 60) mix(c, FIELD, smoothstep(60, 0, d) * 0.85); }
+        for (const a of CLEARINGS[terrain.map]) { const d = Math.hypot(x - a.x, z - a.z) - CLEARING_RADIUS; if (d < 60) mix(c, FIELD, smoothstep(60, 0, d) * 0.7); }
         const k = 0.9 + n2 * 0.2; c = [c[0] * k, c[1] * k, c[2] * k];
       }
       const sun = sample(light.sun, W, u, v), l = Math.pow((0.34 + 0.66 * sun) * sample(light.open, W, u, v), 1 / 2.2);
@@ -212,11 +215,35 @@ export class Environment {
   }
 
   update(dt: number, eye: Vector3): void {
-    this.time += dt; this.skyMat.setFloat('time', this.time);
-    this.ocean.update(dt, eye);
-    // Clouds barely move; re-sorting them a few times a second is plenty.
-    if (this.cloudTick-- <= 0) { this.cloudTick = 12; this.clouds.update(0, eye); }
+    this.time += dt; this.air(dt, eye); this.sky.setEnabled(!this.clouds.covers(eye.y)); light(this.skyMat); this.skyMat.setFloat('time', this.time);
+    this.ocean.update(dt, eye); this.clouds.update(dt, eye); this.lamps?.update();
+    const deck = this.weather.deck; if (this.rain && deck) this.rain.update(dt, eye, smoothstep(deck[0] + 60, deck[0] - 350, eye.y));
   }
+  /** The light where the camera is: above or below the clouds, inside one, or lit by lightning. */
+  private air(dt: number, eye: Vector3): void {
+    const l = LOOKS[AIR.sky], deck = this.weather.deck; if (l.above && deck) mixLook(l.below, l.above, smoothstep(deck[0], deck[1], eye.y));
+    const thick = this.weather.density(eye); AIR.veil += (thick - AIR.veil) * (dt > 0 ? 1 - Math.exp(-dt * 7) : 1); if (AIR.veil < 0.002) AIR.veil = 0;
+    AIR.veilColour = AIR.shade.map((v, i) => v * 1.02 + AIR.glow[i] * 0.42) as typeof AIR.veilColour; AIR.density += AIR.veil ** 1.5 * 0.0052;
+    if (deck && eye.y < deck[1] && dt > 0) {
+      if ((this.strikeIn -= dt) < 0) { this.strikeIn = 5 + Math.random() * 11; this.strike(eye); } this.flashAge += dt;
+      // Two or three quick pulses, then a fading glow
+      const t = this.flashAge, on = this.calm.matches ? 0 : Math.max(Math.exp(-t * 16), t > 0.13 ? 0.75 * Math.exp(-(t - 0.13) * 13) : 0, t > 0.3 ? 0.4 * Math.exp(-(t - 0.3) * 6) : 0); AIR.flash = on < 0.01 ? 0 : on * 0.85;
+    } else if (dt > 0) AIR.flash = 0;
+    this.relight();
+  }
+  private relight(): void {
+    const s = this.scene, f = this.fill, k = 1 - AIR.veil * 0.55, haze = AIR.horizon.map((v, i) => (v * 0.72 + AIR.warm[i] * 0.28 + AIR.flash * 0.12) * (1 - AIR.veil) + AIR.veilColour[i] * AIR.veil) as Rgb; s.clearColor.set(...haze, 1); s.fogDensity = AIR.density; s.fogColor = new Color3(...haze).toGammaSpace(); // PBR materials convert it back to linear
+    this.sun.diffuse.set(...AIR.sun); this.sun.intensity = AIR.sunPower * k; f.diffuse.set(...AIR.fill); f.groundColor.set(AIR.fill[0] * 0.4, AIR.fill[1] * 0.33, AIR.fill[2] * 0.19); f.intensity = AIR.fillPower + AIR.veil * 0.5 * AIR.glow[1] + AIR.flash * 1.6; s.environmentIntensity = AIR.env;
+  }
+  /** Lightning, a few kilometres off. */
+  strike(eye: Vector3, bearing = Math.random() * 6.283, far = 2200 + Math.random() * 3800): void {
+    const x = clamp(eye.x + Math.sin(bearing) * far, -HALF, HALF), z = clamp(eye.z + Math.cos(bearing) * far, -HALF, HALF), top = this.weather.deck![0] + 60, low = this.terrain.surface(x, z), path: Vec3[] = [], n = 17; AIR.flashAt = [x, z]; this.flashAge = 0;
+    let dx = (Math.random() - 0.5) * 700, dz = (Math.random() - 0.5) * 700; for (let i = 0; i <= n; i++) { path.push(v3(x + dx, top + (low - top) * (i / n), z + dz)); const pull = 1 - (i + 1) / n; dx = dx * 0.8 + (Math.random() - 0.5) * 190 * Math.min(1, pull * 5); dz = dz * 0.8 + (Math.random() - 0.5) * 190 * Math.min(1, pull * 5); }
+    this.onStrike?.(path);
+  }
+  wakes(on: boolean[]): void { this.ocean.wakes(on); const key = on.join(); if (key !== this.lit) { this.lit = key; this.lamps?.place(on); } }
   get skyMesh(): Mesh { return this.sky; }
+  /** Turn off the costliest part of the sea. */
+  simplify(): void { this.ocean.mirror = false; }
   get seaMesh(): Mesh { return this.ocean.mesh; }
 }

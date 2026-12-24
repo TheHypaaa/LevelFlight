@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { APPROACHES, MODE, approachSpeed, clamp, glidePoint, guide, takeoffInput, DT, JETS, JET_IDS, type JetId, NO_TARGET, Terrain, World, dist, leadPoint, GUN, len, angleBetween, forward, neutralPlayerInput, steerToward, sub } from '@levelflight/shared';
+import { hoverToward } from '@levelflight/shared';
 import { type Action, BINDINGS, METHODS, type Method, keyRows, label } from '../src/bindings.ts';
 import type { Controls } from '../src/controls.ts';
 import { Tutorial } from '../src/tutorial.ts';
@@ -9,7 +10,7 @@ const terrain = new Terrain(), carrier = APPROACHES.find((a) => a.kind === 'carr
 /** Does what the lesson card says, the way a careful beginner would. */
 function fly(type: JetId, seed: number, limit = 600): { t: Tutorial; seen: string[]; deaths: number; seconds: number } {
   const w = new World(terrain, 0, seed, true), me = w.addPlayer('Me', type, 0), pressed = new Set<Action>();
-  const ctl = { method: 'mouse' as Method, weapon: 0 as 0 | 1, target: NO_TARGET, pressed, gear: false, hook: false, touch: {}, reset() {} }, t = new Tutorial(w, me.id, ctl as unknown as Controls, terrain), seen: string[] = [];
+  const ctl = { method: 'mouse' as Method, weapon: 0 as 0 | 1, target: NO_TARGET, pressed, gear: false, hook: false, hover: false, touch: {}, reset() { ctl.hover = false; } }, t = new Tutorial(w, me.id, ctl as unknown as Controls, terrain), seen: string[] = [];
   let time = 0;
   for (; time < limit && !t.finished; time += DT) {
     const title = t.lesson()!.title, i = neutralPlayerInput(), s = me.flight, foe = w.jets.get(ctl.target); if (seen.at(-1) !== title) seen.push(title);
@@ -29,6 +30,14 @@ function fly(type: JetId, seed: number, limit = 600): { t: Tutorial; seen: strin
       const a = title.startsWith('Carrier') ? carrier : runway, g = guide(a, s.pos), down = s.mode !== MODE.air, v = approachSpeed(JETS[type]); i.gear = true; i.hook = a === carrier;
       Object.assign(i, steerToward(s, down ? forward(s.rot) : sub(glidePoint(a, Math.max(-50, g.left - 350)), s.pos))); i.throttle = down ? 0 : clamp(0.27 + (v - len(s.vel)) * 0.08, 0, 1); i.brake = down;
     }
+    if (['Hover', 'Vertical landing', 'Vertical takeoff'].includes(title)) {
+      const up = title === 'Vertical takeoff', g = guide(carrier, s.pos), over = Math.abs(g.left + 60) < 45 && Math.abs(g.across) < 12; ctl.hover = !up || s.pos.y < 50 && len(s.vel) < 30; i.hover = ctl.hover; i.gear = title !== 'Hover'; i.throttle = up ? 1 : 0.5; if (s.vtol === 0 && len(s.vel) > 125 && !up) { i.throttle = 0; i.brake = true; }
+      if (title === 'Vertical landing' && s.mode === MODE.air) {
+        if (s.vtol === 0 && g.left > 700) { ctl.hover = i.hover = false; i.throttle = 0.3; Object.assign(i, steerToward(s, sub(glidePoint(carrier, g.left - 350), s.pos))); }
+        else if (s.vtol < 0.5) Object.assign(i, steerToward(s, { ...forward(s.rot), y: 0 })); // Still on the wings
+        else { const to = sub(glidePoint(carrier, -60), s.pos), f = forward(s.rot); Object.assign(i, hoverToward(s, f)); i.yaw = clamp((to.x * f.z - to.z * f.x) / 60, -1, 1); i.pitch = over ? 0 : -clamp(Math.sqrt(Math.max(0, to.x * f.x + to.z * f.z) / 500), 0.05, 0.9); i.throttle = over && len({ ...s.vel, y: 0 }) < 3 ? 0 : 0.5; }
+      } else if (s.vtol > 0 && title !== 'Vertical landing') Object.assign(i, hoverToward(s, { ...forward(s.rot), y: ctl.hover ? 0 : 0.15 }, !ctl.hover));
+    }
     ctl.gear = i.gear; ctl.hook = i.hook; me.input = i; w.step(); for (const e of w.takeEvents()) t.onEvent(e); t.update(DT); pressed.clear();
   }
   return { t, seen, deaths: me.deaths, seconds: time };
@@ -36,7 +45,7 @@ function fly(type: JetId, seed: number, limit = 600): { t: Tutorial; seen: strin
 
 describe('flying lessons', () => {
   it.each(JET_IDS)('can be finished by following the card in the %s', (type) => {
-    for (const seed of [1, 2, 3]) { const r = fly(type, seed); expect(r.t.finished, `stuck at ${r.seen.at(-1)}`).toBe(true); expect(r.deaths).toBe(0); expect(r.seen.length).toBe(11); expect(r.seconds).toBeLessThan(400); }
+    for (const seed of [1, 2, 3]) { const r = fly(type, seed); expect(r.t.finished, `stuck at ${r.seen.at(-1)}`).toBe(true); expect(r.deaths).toBe(0); expect(r.seen.length).toBe(JETS[type].hovers ? 13 : 11); expect(r.seconds).toBeLessThan(400); }
   });
   it('fires again when the pilot does not drop flares, and never shoots them down', () => {
     const w = new World(terrain, 0, 4, true), me = w.addPlayer('Me', 'falcon', 0); me.input.throttle = 0.8;
@@ -49,8 +58,9 @@ describe('flying lessons', () => {
 });
 
 describe('bindings', () => {
-  it('never put two actions on one key', () => {
-    for (const m of ['mouse', 'keyboard', 'pad'] as const) { const all = Object.values(BINDINGS).flatMap((b) => b[m] as (string | number)[]); expect(new Set(all).size).toBe(all.length); }
+  it('never put two actions on one key, but for the hook and the hover, which no jet has both of', () => {
+    expect(BINDINGS.vtol.pad).toEqual(BINDINGS.hook.pad);
+    for (const m of ['mouse', 'keyboard', 'pad'] as const) { const all = Object.entries(BINDINGS).filter(([a]) => m !== 'pad' || a !== 'vtol').flatMap(([, b]) => b[m] as (string | number)[]); expect(new Set(all).size).toBe(all.length); }
   });
   it('name every action the lessons and lists mention', () => {
     for (const m of Object.keys(METHODS) as Method[]) { for (const a of ['gun', 'missile', 'flare', 'swap', 'target', 'pause', 'skip'] as Action[]) expect(label(a, m), `${a} on ${m}`).toBeTruthy(); for (const [k, v] of keyRows(m)) { expect(k).toBeTruthy(); expect(v).toBeTruthy(); } }

@@ -1,12 +1,18 @@
+/** Something heard from the camera: how far, which side from -1 to 1, and how fast it is coming closer in m/s. */
+export interface Heard { d: number; pan: number; closing: number }
+/** `gun` is your own; the rest is the nearest of each kind. */
+export interface Surroundings { gun: boolean; guns: Heard | null; jet: Heard | null; missile: Heard | null }
+interface Voice { gain: GainNode; filter: BiquadFilterNode; pan: StereoPannerNode }
+
 /** Every sound is synthesised, so there are no audio files to license or download. */
 export class Sound {
   private ctx: AudioContext | null = null; private master!: GainNode; private noise!: AudioBuffer; private volume = 0.6;
   private engine: { roar: GainNode; roarF: BiquadFilterNode; whine: GainNode; osc: OscillatorNode; burn: GainNode; wind: GainNode } | null = null;
-  private tone: { osc: OscillatorNode; gain: GainNode } | null = null; private lastGun = 0; private lastBeep = 0;
+  private tone: { osc: OscillatorNode; gain: GainNode } | null = null; private voices: { gun: Voice; guns: Voice; jet: Voice; missile: Voice; rain: Voice } | null = null; private wasFiring = false; private lastBeep = 0;
 
   /** Browsers only allow sound after a click. */
   start(): void {
-    if (this.ctx) { void this.ctx.resume(); return; }
+    if (this.ctx) { this.wake(); return; }
     let c: AudioContext; try { c = new AudioContext(); } catch { return; }
     this.ctx = c; this.master = c.createGain(); this.master.gain.value = this.volume; const comp = c.createDynamicsCompressor(); this.master.connect(comp); comp.connect(c.destination);
     this.noise = c.createBuffer(1, c.sampleRate * 2, c.sampleRate); const d = this.noise.getChannelData(0); let b = 0; for (let i = 0; i < d.length; i++) { b = b * 0.9 + (Math.random() * 2 - 1) * 0.42; d[i] = b; }
@@ -15,29 +21,50 @@ export class Sound {
     const wf = c.createBiquadFilter(); wf.type = 'bandpass'; wf.frequency.value = 2400; wf.Q.value = 3; osc.connect(wf); wf.connect(whine); whine.connect(this.master); osc.start();
     this.engine = { roar: roar.g, roarF: roar.f, whine, osc, burn: burn.g, wind: wind.g };
     const to = c.createOscillator(), tg = c.createGain(); to.type = 'square'; tg.gain.value = 0; const tf = c.createBiquadFilter(); tf.type = 'lowpass'; tf.frequency.value = 2200; to.connect(tf); tf.connect(tg); tg.connect(this.master); to.start(); this.tone = { osc: to, gain: tg };
+    const voice = (type: BiquadFilterType, freq: number, q: number): Voice => { const filter = c.createBiquadFilter(), gain = c.createGain(), pan = c.createStereoPanner(); filter.type = type; filter.frequency.value = freq; filter.Q.value = q; gain.gain.value = 0; filter.connect(gain); gain.connect(pan); pan.connect(this.master); return { filter, gain, pan }; };
+    const hiss = (into: AudioNode) => { const s = c.createBufferSource(); s.buffer = this.noise; s.loop = true; s.connect(into); s.start(0, Math.random()); };
+    // A rotary cannon is a buzz: noise chopped 62 times a second over a low growl of the same pitch.
+    const cannon = (freq: number): Voice => {
+      const v = voice('lowpass', freq, 0.8), chop = c.createGain(), depth = c.createGain(), o = c.createOscillator(), growl = c.createGain(); chop.gain.value = 0.55; depth.gain.value = 0.55; growl.gain.value = 0.32; o.type = 'sawtooth'; o.frequency.value = 62;
+      o.connect(depth); depth.connect(chop.gain); hiss(chop); chop.connect(v.filter); o.connect(growl); growl.connect(v.filter); o.start(); return v;
+    };
+    const jet = voice('lowpass', 600, 0.5), missile = voice('bandpass', 2200, 0.7); hiss(jet.filter); hiss(missile.filter); const rain = voice('highpass', 2600, 0.4); hiss(rain.filter); this.voices = { gun: cannon(2600), guns: cannon(1300), jet, missile, rain };
+    addEventListener('pointerdown', () => this.wake());
   }
+  /** Phones silence the game for calls and other apps, and only start it again when asked. */
+  wake(): void { if (this.ctx && this.ctx.state !== 'running') void this.ctx.resume().catch(() => {}); }
   setVolume(v: number): void { this.volume = v; if (this.ctx) this.master.gain.setTargetAtTime(v, this.ctx.currentTime, 0.05); }
 
   /** Continuous sounds, once per frame. Pass null when not flying. */
-  fly(s: { engine: number; speed: number; g: number } | null, lock: number, threat: number | null): void {
+  fly(s: { engine: number; speed: number; g: number; /** Lift fan, 0 to 1. */ lift: number } | null, lock: number, threat: number | null): void {
     const c = this.ctx, e = this.engine; if (!c || !e || !this.tone) return; const t = c.currentTime, set = (p: AudioParam, v: number, k = 0.08) => p.setTargetAtTime(v, t, k);
-    const dry = s ? Math.min(1, s.engine) : 0, ab = s ? Math.max(0, s.engine - 1) : 0;
-    set(e.roar.gain, s ? 0.12 + dry * 0.26 : 0); set(e.roarF.frequency, 220 + dry * 420 + ab * 500); set(e.whine.gain, s ? 0.006 + dry * 0.012 : 0); set(e.osc.frequency, 420 + dry * 620); set(e.burn.gain, ab * 0.95); set(e.wind.gain, s ? Math.min(0.3, (s.speed / 420) ** 2 * 0.16 + Math.max(0, s.g - 3) * 0.025) : 0);
+    const dry = s ? Math.min(1, s.engine) : 0, ab = s ? Math.max(0, s.engine - 1) : 0, fan = s?.lift ?? 0;
+    set(e.roar.gain, s ? 0.12 + dry * 0.26 + fan * 0.16 : 0); set(e.roarF.frequency, 220 + dry * 420 + ab * 500); set(e.whine.gain, s ? 0.006 + dry * 0.012 + fan * 0.022 : 0); set(e.osc.frequency, 420 + dry * 620 + fan * 380); set(e.burn.gain, ab * 0.95); set(e.wind.gain, s ? Math.min(0.3, (s.speed / 420) ** 2 * 0.16 + Math.max(0, s.g - 3) * 0.025) : 0);
     // Growl while locking, solid tone when locked. A missile warning takes over.
     if (threat !== null) { const gap = threat < 700 ? 0.09 : threat < 1600 ? 0.17 : 0.3, on = t % gap < gap * 0.5; this.tone.osc.frequency.setValueAtTime(1180, t); set(this.tone.gain.gain, on ? 0.075 : 0, 0.004); }
     else if (lock >= 1) { this.tone.osc.frequency.setValueAtTime(860, t); set(this.tone.gain.gain, 0.035, 0.01); }
     else if (lock > 0.02) { this.tone.osc.frequency.setValueAtTime(560, t); set(this.tone.gain.gain, t % 0.2 < 0.1 ? 0.03 : 0, 0.005); }
     else set(this.tone.gain.gain, 0, 0.02);
   }
+  /** Everything nearby, once per frame. Pass null when paused or in the menu. */
+  around(s: Surroundings | null): void {
+    const c = this.ctx, v = this.voices; if (!c || !v) return; const t = c.currentTime, set = (p: AudioParam, x: number, k = 0.06) => p.setTargetAtTime(x, t, k), firing = !!s?.gun;
+    set(v.gun.gain.gain, firing ? 0.85 : 0, firing ? 0.006 : 0.02); if (this.wasFiring && !firing) this.burst(0.35, 900, 0.45, { to: 120 }); this.wasFiring = firing;
+    const place = (x: Voice, h: Heard | null | undefined, loud: number, freq: number) => { set(x.gain.gain, h ? loud * this.near(h.d) : 0, h ? 0.05 : 0.12); if (!h) return; set(x.pan.pan, Math.max(-0.85, Math.min(0.85, h.pan))); set(x.filter.frequency, freq * Math.max(0.5, Math.min(1.9, 340 / Math.max(120, 340 - h.closing * 0.55)))); };
+    place(v.guns, s?.guns, 0.7, 1300); place(v.jet, s?.jet, 0.95, 620); place(v.missile, s?.missile, 1.1, 2200);
+  }
   private burst(dur: number, freq: number, gain: number, opts: { to?: number; type?: BiquadFilterType; q?: number; attack?: number } = {}): void {
     const c = this.ctx; if (!c || gain < 0.004) return; const t = c.currentTime, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(); s.buffer = this.noise; s.loop = true; f.type = opts.type ?? 'lowpass'; f.Q.value = opts.q ?? 0.7;
     f.frequency.setValueAtTime(freq, t); f.frequency.exponentialRampToValueAtTime(Math.max(30, opts.to ?? freq * 0.3), t + dur); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(gain, t + (opts.attack ?? 0.008)); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); s.connect(f); f.connect(g); g.connect(this.master); s.start(t, Math.random()); s.stop(t + dur + 0.05);
   }
   private near = (d: number): number => 1 / (1 + (d / 260) ** 1.5);
-  gun(d: number): void { const n = performance.now(); if (n - this.lastGun < 48) return; this.lastGun = n; this.burst(0.07, 1500, 0.75 * this.near(d), { to: 260 }); }
   launch(d: number): void { this.burst(1.5, 2600, 0.8 * this.near(d), { to: 300, attack: 0.03 }); }
   flare(d: number): void { for (let i = 0; i < 4; i++) setTimeout(() => this.burst(0.22, 3800, 0.42 * this.near(d), { to: 900, type: 'bandpass' }), i * 85); }
   boom(d: number, big: boolean): void { setTimeout(() => { this.burst(big ? 2.4 : 1.5, big ? 700 : 900, (big ? 2.2 : 1.5) * this.near(d * 0.45), { to: 40 }); }, Math.min(900, d / 1.2)); }
+  /** Thunder, `d` metres away: a crack when it is close, then a long roll. It arrives a while after the flash. */
+  thunder(d: number): void { setTimeout(() => { const k = 1 / (1 + (d / 2600) ** 2); if (d < 3200) this.burst(0.5, 2400, 0.6 * k, { to: 200, attack: 0.02 }); this.burst(4.5, 260, 1.7 * k, { to: 45, attack: 0.25 }); setTimeout(() => this.burst(3.5, 150, 1.3 * k, { to: 38, attack: 0.6 }), 900); }, Math.min(5000, d * 1.1)); }
+  /** Rain on the canopy, for as long as it is on. */
+  rain(on: boolean): void { const c = this.ctx; if (!c || !this.voices) return; this.voices.rain.gain.gain.setTargetAtTime(on ? 0.075 : 0, c.currentTime, 0.4); }
   catapult(d: number): void { this.burst(2.6, 900, 1.3 * this.near(d), { to: 3200, type: 'bandpass', attack: 0.05 }); this.burst(0.5, 160, 1.6 * this.near(d), { to: 50 }); }
   touchdown(d: number): void { this.burst(0.35, 2400, 0.7 * this.near(d), { to: 900, type: 'bandpass', q: 3 }); this.burst(0.3, 200, 1.4 * this.near(d), { to: 45 }); }
   trap(d: number): void { this.burst(1.9, 1700, 0.8 * this.near(d), { to: 240, type: 'bandpass', q: 5, attack: 0.03 }); }

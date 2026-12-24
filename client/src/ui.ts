@@ -1,23 +1,30 @@
 /** Menus and the scoreboard, as ordinary HTML. */
-import { JETS, JET_IDS, type JetId, type RosterEntry, TEAM_NAMES, type Team } from '@levelflight/shared';
+import { DIFFICULTIES, DIFFICULTY, type GameMode, type Loadout, type StoreId, loadoutStats, JETS, JET_IDS, type JetId, MAPS, MAP_IDS, type RosterEntry, SKIES, SKY_IDS, TEAM_NAMES, type Team } from '@levelflight/shared';
 import { METHODS, type Method, keyRows } from './bindings.ts';
 import type { Settings } from './controls.ts';
+import { loadoutScreen, summary } from './loadout.ts';
 import { MODEL_FILES } from './view/jets.ts';
 
 type Child = Node | string;
 export function el<K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<Omit<HTMLElementTagNameMap[K], 'style'>> & { cls?: string } = {}, ...kids: Child[]): HTMLElementTagNameMap[K] {
   const e = document.createElement(tag), { cls, ...rest } = props; if (cls) e.className = cls; Object.assign(e, rest); e.append(...kids); return e;
 }
+export const MODES: Record<GameMode, { name: string; about: string }> = {
+  dogfight: { name: 'Dogfight', about: 'Five against five. Six minutes. First to 25 kills.' },
+  escort: { name: 'Bomber escort', about: 'Bring a B-21 to the enemy air base, then swap sides and hunt theirs. The team whose bomber does better wins.' },
+  carriers: { name: 'Carrier battle', about: 'Sink the enemy aircraft carrier before they sink yours. Anti-ship missiles hurt ships the most. Eight minutes.' },
+  ground: { name: 'Ground attack', about: 'Level three enemy bases while your team guards its own. Launchers and flak guns defend them. Eight minutes.' },
+};
 const keyList = (m: Method) => el('dl', { cls: 'keys' }, ...keyRows(m).flatMap(([k, v]) => [el('dt', {}, k), el('dd', {}, v)]));
 
 /** One lesson, as shown on the card at the top of the screen. */
 export interface Lesson { title: string; text: string; step: number; steps: number; progress: number; done: boolean; skip: string; tap: boolean }
-export interface UiActions { solo(): void; learn(): void; skip(): void; padName(): string | null; online(code: string): void; jet(id: JetId): void; changed(): void; resume(): void; quit(): void; click(): void }
+export interface UiActions { solo(): void; learn(): void; skip(): void; padName(): string | null; online(): void; jet(id: JetId): void; changed(): void; /** The mode being played, or picked in the menu. */ mode(): GameMode; /** What a jet carries in that mode. */ loadout(id: JetId): Loadout; /** Why a store cannot be hung, such as its price, or null. */ locked?: (jet: JetId, store: StoreId, mode: GameMode) => string | null; resume(): void; quit(): void; click(): void; hangar(): void; points(): number }
 
 export class Ui {
   private root = document.getElementById('ui')!; private layers = new Map<string, HTMLElement>(); private settings: Settings; private act: UiActions; private boardKey = ''; private coachKey = ''; private padWas: boolean[] = [];
   constructor(settings: Settings, act: UiActions) { this.settings = settings; this.act = act; this.root.addEventListener('click', (e) => { if ((e.target as HTMLElement).closest('button')) this.act.click(); }); }
-  private set(name: string, e: HTMLElement | null): void { this.layers.get(name)?.remove(); if (e) { (e.classList.contains('glass') ? e : e.querySelector<HTMLElement>('.glass'))?.setAttribute('data-glass', name); this.layers.set(name, e); this.root.append(e); } else this.layers.delete(name); }
+  set(name: string, e: HTMLElement | null): void { this.layers.get(name)?.remove(); if (e) { (e.classList.contains('glass') ? e : e.querySelector<HTMLElement>('.glass'))?.setAttribute('data-glass', name); this.layers.set(name, e); this.root.append(e); } else this.layers.delete(name); }
   has(name: string): boolean { return this.layers.has(name); }
 
   loading(text: string | null): void { this.set('loading', text === null ? null : el('div', { cls: 'loading' }, el('div', { cls: 'wordmark' }, 'LevelFlight'), el('div', { role: 'status' }, text))); }
@@ -38,31 +45,51 @@ export class Ui {
     const s = this.settings, ch = () => this.act.changed(), range = (label: string, min: number, max: number, key: 'sensitivity' | 'volume') => { const i = el('input', { type: 'range', min: String(min), max: String(max), step: '0.05', value: String(s[key]) }); const paint = () => i.style.setProperty('--at', `${((Number(i.value) - min) / (max - min)) * 100}%`); paint(); i.oninput = () => { s[key] = Number(i.value); paint(); ch(); }; return el('label', {}, label, i); };
     const inv = el('input', { type: 'checkbox', checked: s.invert }); inv.onchange = () => { s.invert = inv.checked; ch(); };
     const lev = el('input', { type: 'checkbox', checked: s.autoLevel }); lev.onchange = () => { s.autoLevel = lev.checked; ch(); };
+    const aid = el('input', { type: 'checkbox', checked: s.aimHelp }); aid.onchange = () => { s.aimHelp = aid.checked; ch(); };
     const q = el('select', {}, ...(['low', 'medium', 'high'] as const).map((v) => el('option', { value: v, selected: v === s.quality }, v[0].toUpperCase() + v.slice(1)))); q.onchange = () => { s.quality = q.value as Settings['quality']; ch(); this.toast('Graphics quality changes the next time you load the page.'); };
     const off = el('select', {}, ...(['manual', 'automatic'] as const).map((v) => el('option', { value: v, selected: v === s.takeoff }, v[0].toUpperCase() + v.slice(1)))); off.onchange = () => { s.takeoff = off.value as Settings['takeoff']; ch(); };
-    return el('div', { cls: 'opts' }, el('label', {}, 'Takeoff', off), range('Aim speed', 0.3, 2.5, 'sensitivity'), range('Volume', 0, 1, 'volume'), el('label', {}, 'Flip up and down', inv), el('label', {}, 'Level out when I let go', lev), el('label', {}, 'Graphics', q));
+    return el('div', { cls: 'opts' }, el('label', {}, 'Takeoff', off), range('Aim speed', 0.3, 2.5, 'sensitivity'), range('Volume', 0, 1, 'volume'), el('label', {}, 'Flip up and down', inv), el('label', {}, 'Level out when I let go', lev), el('label', {}, 'Help aim the gun (not with a mouse)', aid), el('label', {}, 'Graphics', q));
   }
 
-  menu(show: boolean, onlineAvailable = true): void {
-    if (!show) { this.set('menu', null); return; }
+  /** A row that names what the jet carries and opens the loadout screen in place of the menu it is in. */
+  private loadoutRow(jet: () => JetId): { row: HTMLElement; show: () => void } {
+    const about = el('small'), row = el('button', { cls: 'openload', type: 'button' }, el('strong', {}, 'Loadout'), about, el('span', {}, 'Change')), show = () => { about.textContent = summary(jet(), this.act.loadout(jet())); }; show();
+    row.onclick = () => {
+      const id = jet(), mode = this.act.mode(), under = this.layers.get('pause') ?? this.layers.get('menu'); if (!under) return; under.hidden = true;
+      this.set('loadout', loadoutScreen({ jet: id, mode, modeName: MODES[mode].name.toLowerCase(), now: this.act.loadout(id), locked: this.act.locked, changed: (l) => { this.settings.loadouts[`${id}:${mode}`] = l; this.act.changed(); }, done: () => { this.closeLoadout(); this.act.jet(id); show(); row.focus(); } }));
+      this.layers.get('loadout')!.querySelector<HTMLElement>('.primary')!.focus({ preventScroll: true });
+    };
+    return { row, show };
+  }
+  private closeLoadout(): void { this.set('loadout', null); for (const n of ['menu', 'pause']) { const e = this.layers.get(n); if (e) e.hidden = false; } }
+  /** How many things a jet has to fire, in a few words. */
+  private armament(id: JetId): string { const n = loadoutStats(id, this.act.loadout(id)).caps.reduce((a, b) => a + b, 0); return `${n} weapon${n === 1 ? '' : 's'}`; }
+
+  menu(show: boolean): void {
+    this.closeLoadout(); if (!show) { this.set('menu', null); return; }
     const s = this.settings, name = el('input', { type: 'text', value: s.name, placeholder: 'Your name', maxLength: 16, autocomplete: 'off', spellcheck: false }); name.oninput = () => { s.name = name.value; this.act.changed(); };
-    const jets = el('div', { cls: 'jets', role: 'group', ariaLabel: 'Jet' }), pick = (id: JetId) => { s.jet = id; for (const b of jets.children) b.setAttribute('aria-pressed', String((b as HTMLElement).dataset.id === id)); this.act.jet(id); this.act.changed(); };
-    for (const id of JET_IDS) { const j = JETS[id], b = el('button', { type: 'button' }, el('strong', {}, j.name), el('span', {}, `${j.heatMissiles + j.radarMissiles} missiles`), el('small', {}, j.role)); b.dataset.id = id; b.setAttribute('aria-pressed', String(s.jet === id)); b.onclick = () => pick(id); jets.append(b); }
-    const solo = el('button', { cls: 'primary', type: 'button' }, 'Fly against bots'), net = el('button', { cls: 'second', type: 'button' }, 'Join online match'), code = el('input', { type: 'text', placeholder: 'Optional', autocomplete: 'off', spellcheck: false }), err = el('p', { cls: 'error', id: 'join-error', role: 'alert' });
-    const learn = el('button', { cls: 'second learn', type: 'button' }, s.trained ? 'Flying lessons' : 'New here? Learn to fly'); learn.onclick = () => this.act.learn(); solo.onclick = () => this.act.solo(); net.onclick = () => this.act.online(code.value.trim());
+    const jets = el('div', { cls: 'jets', role: 'group', ariaLabel: 'Jet' }), pick = (id: JetId) => { s.jet = id; for (const b of jets.children) b.setAttribute('aria-pressed', String((b as HTMLElement).dataset.id === id)); this.act.jet(id); this.act.changed(); load.show(); }, load = this.loadoutRow(() => s.jet as JetId), arms = new Map<JetId, HTMLElement>();
+    for (const id of JET_IDS) { const j = JETS[id], b = el('button', { type: 'button' }, el('strong', {}, j.name), (arms.set(id, el('span', {}, this.armament(id))), arms.get(id)!), el('small', {}, j.role)); b.dataset.id = id; b.setAttribute('aria-pressed', String(s.jet === id)); b.onclick = () => pick(id); jets.append(b); }
+    const choice = <T extends string>(ids: T[], info: Record<T, { name: string; about: string }>, cls: string, ariaLabel: string, now: () => T, set: (id: T) => void): HTMLElement[] => {
+      const about = el('p', { role: 'status' }), row = el('div', { cls: `pick ${cls}`, role: 'group', ariaLabel }), show = () => { about.textContent = info[now()].about; for (const b of row.children) b.setAttribute('aria-pressed', String((b as HTMLElement).dataset.id === now())); row.style.setProperty('--at', String(ids.indexOf(now()))); };
+      for (const id of ids) { const b = el('button', { type: 'button' }, info[id].name); b.dataset.id = id; b.onclick = () => { set(id); show(); this.act.changed(); }; row.append(b); } show(); return [row, about];
+    };
+    const modes = choice(Object.keys(MODES) as GameMode[], MODES, 'modes', 'Game mode', () => s.mode, (m) => { s.mode = m; load.show(); for (const [id, e] of arms) e.textContent = this.armament(id); }), told = el('p', { role: 'status' });
+    const list = <T extends string>(label: string, ids: readonly T[], info: Record<T, { name: string; about: string }>, now: T, set: (id: T) => void): HTMLElement => { const e = el('select', {}, ...ids.map((id) => el('option', { value: id, selected: id === now }, info[id].name))); e.onchange = () => { const id = e.value as T; set(id); told.textContent = info[id].about; this.act.changed(); }; return el('label', {}, label, e); };
+    const where = [el('div', { cls: 'where' }, list('Map', MAP_IDS, MAPS, s.map, (m) => { s.map = m; }), list('Sky', SKY_IDS, SKIES, s.sky, (k) => { s.sky = k; }), list('Bots', DIFFICULTIES, DIFFICULTY, s.difficulty, (d) => { s.difficulty = d; })), told];
+    const hangar = el('button', { cls: 'second open', type: 'button' }, 'Hangar', el('span', {}, `${this.act.points().toLocaleString('en-US')} points`)); hangar.onclick = () => this.act.hangar();
+    const solo = el('button', { cls: 'primary', type: 'button' }, 'Fly against bots'), net = el('button', { cls: 'second', type: 'button' }, 'Play with friends');
+    const learn = el('button', { cls: 'second learn', type: 'button' }, s.trained ? 'Flying lessons' : 'New here? Learn to fly'); learn.onclick = () => this.act.learn(); solo.onclick = () => this.act.solo(); net.onclick = () => this.act.online();
     const credits = Object.values(MODEL_FILES).filter((m) => m).map((m) => `${m!.credit} (${m!.licence})`);
-    this.set('menu', el('div', { cls: 'menu glass' }, el('div', { cls: 'scroll' }, el('div', {}, el('h1', { cls: 'wordmark' }, 'Level', el('br'), 'Flight'), el('p', {}, 'Five against five. Six minutes. First to 25 kills.')),
-      el('label', { cls: 'field' }, el('span', {}, 'Callsign'), name), jets, this.controls(false),
-      ...(onlineAvailable ? [el('label', { cls: 'field code' }, el('span', {}, 'Match code'), code)] : [el('p', {}, 'This copy plays against bots only.')]),
-      el('details', {}, el('summary', {}, 'Settings'), this.options()), ...(credits.length ? [el('p', { cls: 'credits' }, `Jet models: ${credits.join(', ')}`)] : [])), el('div', { cls: 'foot' }, ...(onlineAvailable ? [err] : []), el('div', { cls: 'go' }, solo, ...(onlineAvailable ? [net] : []), learn))));
+    this.set('menu', el('div', { cls: 'menu glass' }, el('div', { cls: 'scroll' }, el('div', {}, el('h1', { cls: 'wordmark' }, 'Level', el('br'), 'Flight')), el('div', { cls: 'methods' }, ...modes, ...where),
+      el('label', { cls: 'field' }, el('span', {}, 'Callsign'), name), hangar, load.row, jets, this.controls(false),
+      el('details', {}, el('summary', {}, 'Settings'), this.options()), ...(credits.length ? [el('p', { cls: 'credits' }, `Jet models: ${credits.join(', ')}`)] : [])), el('div', { cls: 'foot' }, el('div', { cls: 'go' }, solo, net, learn))));
   }
-  joining(on: boolean, error = ''): void { const m = this.layers.get('menu'); if (!m) return; for (const b of m.querySelectorAll<HTMLButtonElement>('.go button')) b.disabled = on; const e = m.querySelector('#join-error'); if (e) e.textContent = on ? 'Finding a match' : error; }
-
-  pause(show: boolean, info?: { training: boolean; online: boolean; code: string | null; jet: JetId }): void {
-    if (!show) { this.set('pause', null); return; }
-    const go = el('button', { cls: 'primary', type: 'button' }, 'Resume'), quit = el('button', { cls: 'second', type: 'button' }, info?.training ? 'Leave lessons' : 'Leave match'); go.onclick = () => this.act.resume(); quit.onclick = () => this.act.quit();
-    const sel = el('select', {}, ...JET_IDS.map((id) => el('option', { value: id, selected: id === info?.jet }, JETS[id].name))); sel.onchange = () => { this.settings.jet = sel.value; this.act.jet(sel.value as JetId); this.act.changed(); };
-    this.set('pause', el('div', { cls: 'sheet' }, el('div', { cls: 'glass' }, el('div', { cls: 'scroll' }, el('h2', {}, 'Paused'), ...(info?.online ? [el('p', {}, `The match keeps going while you are here. Friends can join with match code ${info.code}.`)] : []), el('div', { cls: 'go' }, go, quit), el('div', { cls: 'opts' }, el('label', {}, 'Next jet', sel)), this.controls(true), this.options())))); go.focus();
+  pause(show: boolean, info?: { training: boolean; online: boolean; /** This device runs the match for everyone. */ hosting?: boolean; /** The match has only just been started. */ fresh?: boolean; invite: HTMLElement | null; jet: JetId }): void {
+    this.closeLoadout(); if (!show) { this.set('pause', null); return; }
+    const go = el('button', { cls: 'primary', type: 'button' }, info?.fresh ? 'Start flying' : 'Resume'), quit = el('button', { cls: 'second', type: 'button' }, info?.training ? 'Leave lessons' : 'Leave match'); go.onclick = () => this.act.resume(); quit.onclick = () => this.act.quit();
+    const sel = el('select', {}, ...JET_IDS.map((id) => el('option', { value: id, selected: id === info?.jet }, JETS[id].name))), load = this.loadoutRow(() => sel.value as JetId); sel.onchange = () => { this.settings.jet = sel.value; this.act.jet(sel.value as JetId); this.act.changed(); load.show(); };
+    this.set('pause', el('div', { cls: 'sheet' }, el('div', { cls: 'glass' }, el('div', { cls: 'scroll' }, el('h2', {}, info?.fresh ? 'Your match is ready' : 'Paused'), ...(info?.online ? [el('p', {}, info.fresh ? 'Send your friends the link. They can join at any time, also while you fly.' : 'The match keeps going while you are here.'), ...(info.hosting ? [el('p', {}, 'Your device runs this match. Keep the game open: the match stops when you leave, and stands still while a phone shows another app.')] : [])] : []), ...(info?.invite ? [info.invite] : []), el('div', { cls: 'go' }, go, quit), el('div', { cls: 'opts' }, el('label', {}, 'Next jet', sel)), ...(info?.training ? [] : [load.row]), this.controls(true), this.options())))); go.focus();
   }
 
   /** The lesson card. Only touches the page when something on it changed. */
@@ -84,8 +111,11 @@ export class Ui {
   /** Menus by gamepad: d-pad moves, A picks, B or Menu resumes. Call every frame while no jet is being flown. */
   padMenu(): void {
     const g = [...(navigator.getGamepads?.() ?? [])].find((p) => p?.connected); if (!g) return; const down = g.buttons.map((b) => b.pressed), hit = (n: number) => down[n] && !this.padWas[n], was = this.padWas.length; const up = hit(12) || hit(14), next = hit(13) || hit(15), ok = hit(0), back = hit(1) || hit(9), side = hit(14) ? -1 : hit(15) ? 1 : 0; this.padWas = down; if (!was) return;
-    const layer = this.layers.get('graduate') ?? this.layers.get('pause') ?? this.layers.get('menu'); if (!layer) return;
+    const layer = this.layers.get('loadout') ?? this.layers.get('graduate') ?? this.layers.get('pause') ?? this.layers.get('online') ?? this.layers.get('hangar') ?? this.layers.get('menu'); if (!layer) return;
+    if (back && this.has('loadout')) { layer.querySelector<HTMLElement>('.back')!.click(); return; }
     if (back && this.has('pause')) { this.act.resume(); return; }
+    if (back && this.has('online')) { layer.querySelector<HTMLElement>('[data-back]')?.click(); return; }
+    if (back && this.has('hangar')) { layer.querySelector<HTMLElement>('[data-key="done"]')?.click(); return; }
     const all = [...layer.querySelectorAll<HTMLElement>('button, input, select, summary')].filter((e) => e.offsetParent && !(e as HTMLButtonElement).disabled), at = all.indexOf(document.activeElement as HTMLElement), e = all[at];
     if (side && e instanceof HTMLInputElement && e.type === 'range') { if (side > 0) e.stepUp(); else e.stepDown(); e.dispatchEvent(new Event('input')); }
     else if (side && e instanceof HTMLSelectElement) { e.selectedIndex = Math.max(0, Math.min(e.options.length - 1, e.selectedIndex + side)); e.dispatchEvent(new Event('change')); }
@@ -95,12 +125,12 @@ export class Ui {
   /** Forget held buttons, so one that was down while flying does not count as a press in the menu. */
   padReset(): void { this.padWas = []; }
 
-  board(show: boolean, roster: RosterEntry[] = [], myId = -1, score: [number, number] = [0, 0], title = 'Scores'): void {
+  board(show: boolean, roster: RosterEntry[] = [], myId = -1, score: [number, number] = [0, 0], title = 'Scores', earned: { total: number; parts: string } | null = null, ground = false): void {
     if (!show) { if (this.boardKey) { this.set('board', null); this.boardKey = ''; } return; }
-    const key = JSON.stringify([roster, score, title]); if (key === this.boardKey) return; this.boardKey = key;
+    const key = JSON.stringify([roster, score, title, earned]); if (key === this.boardKey) return; this.boardKey = key;
     const mine = roster.find((r) => r.id === myId)?.team ?? 0;
-    const table = (t: Team) => el('table', { cls: t === mine ? 'blue' : 'red' }, el('caption', {}, `${TEAM_NAMES[t]}  ${score[t]}`), el('thead', {}, el('tr', {}, el('th', {}, 'Pilot'), el('th', {}, 'Kills'), el('th', {}, 'Deaths'))),
-      el('tbody', {}, ...roster.filter((r) => r.team === t).sort((a, b) => b.kills - a.kills || a.deaths - b.deaths).map((r) => el('tr', { cls: r.id === myId ? 'you' : '' }, el('td', {}, `${r.name} `, el('span', { cls: 'jet' }, JETS[r.type].name + (r.bot ? ', bot' : ''))), el('td', {}, String(r.kills)), el('td', {}, String(r.deaths))))));
-    this.set('board', el('div', { cls: 'board glass' }, el('h2', {}, title), el('div', { cls: 'teams' }, table(mine), table(mine ? 0 : 1))));
+    const table = (t: Team) => el('table', { cls: t === mine ? 'blue' : 'red' }, el('caption', {}, `${TEAM_NAMES[t]}  ${score[t]}`), el('thead', {}, el('tr', {}, el('th', {}, 'Pilot'), ground ? el('th', {}, 'Targets') : '', el('th', {}, 'Kills'), el('th', {}, 'Deaths'))),
+      el('tbody', {}, ...roster.filter((r) => r.team === t && !JETS[r.type].bomber).sort((a, b) => b.razed - a.razed || b.kills - a.kills || a.deaths - b.deaths).map((r) => el('tr', { cls: r.id === myId ? 'you' : '' }, el('td', {}, `${r.name} `, el('span', { cls: 'jet' }, JETS[r.type].name + (r.ace ? ', ace' : r.wing === myId ? ', your wingman' : r.bot ? ', bot' : ''))), ground ? el('td', {}, String(r.razed)) : '', el('td', {}, String(r.kills)), el('td', {}, String(r.deaths))))));
+    this.set('board', el('div', { cls: 'board glass' }, el('h2', {}, title), el('div', { cls: 'teams' }, table(mine), table(mine ? 0 : 1)), ...(earned ? [el('p', { cls: 'earned' }, el('strong', {}, `${earned.total.toLocaleString('en-US')} points earned `), el('span', {}, earned.parts))] : [])));
   }
 }

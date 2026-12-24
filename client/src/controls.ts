@@ -1,14 +1,14 @@
 /** Mouse, keyboard, touch and gamepad, turned into stick input and a camera direction. */
 import {
-  type FlightState, JETS, type JetId, type JetSnap, MODE, type MissileType, NO_TARGET, type PlayerInput, type Quat, type Snapshot, type Team, type Vec3, add, angleBetween,
-  clamp, climbingAway, dist, dot, forward, len, lerp3, lookRotation, neutralPlayerInput, norm, qAxis, right, rotate, scale, steerToward, sub, takeoffInput, up, v3,
+  type FlightState, type Difficulty, type GameMode, type MapId, type SkyId, SHIP_ID, aimPoint, shipsIn, JETS, type JetId, type JetSnap, type JetSpec, type Loadout, MISSILES, MODE, type MissileType, type TargetKind, type Upgrades, upgradedSpec, WEAPONS, loadedSpec, loadoutStats, NO_TARGET, type PlayerInput, type Quat, type Sides, type Snapshot, type Team, type Vec3, add, angleBetween, groundIn, isGround, siteCentre,
+  CONVERT_SPEED, clamp, climbingAway, dist, dot, forward, len, lerp3, lookRotation, leadPoint, GUN, hoverToward, neutralPlayerInput, norm, qAxis, qMul, right, rotate, scale, steerToward, sub, takeoffInput, turnToward, unrotate, up, v3,
 } from '@levelflight/shared';
 import { type Action, BINDINGS, type Method } from './bindings.ts';
-import { COCKPIT_EYE, headTurn } from './view/cockpit.ts';
+import { SEATS, headTurn } from './view/cockpit.ts';
 
-export interface Settings { sensitivity: number; invert: boolean; volume: number; quality: 'low' | 'medium' | 'high'; name: string; jet: string; server: string; method: Method; autoLevel: boolean; trained: boolean; takeoff: 'manual' | 'automatic' }
+export interface Settings { sensitivity: number; invert: boolean; volume: number; quality: 'low' | 'medium' | 'high'; name: string; jet: string; server: string; mode: GameMode; map: MapId; sky: SkyId; difficulty: Difficulty; /** Where friends fly in a match you start. */ sides: Sides; method: Method; autoLevel: boolean; aimHelp: boolean; trained: boolean; takeoff: 'manual' | 'automatic'; /** What the pilot hung on each jet for each mode, under `jet:mode`. */ loadouts: Record<string, Loadout> }
 /** What the on-screen controls are doing right now. */
-export interface TouchState { x: number; y: number; steering: boolean; throttle: number; burner: boolean; brake: boolean; held: Set<Action> }
+export interface TouchState { x: number; y: number; steering: boolean; throttle: number; burner: boolean; brake: boolean; /** A thumb is on the slider. */ sliding: boolean; held: Set<Action> }
 
 export class Controls {
   /** Where the player wants the jet to go. The camera follows this, and the jet chases it. */
@@ -17,10 +17,14 @@ export class Controls {
   throttle = 0.9; weapon: MissileType = 0; target = NO_TARGET;
   /** Lever positions, true for down. */
   gear = true; hook = false;
+  /** Vertical flight, for a jet that can hover. */
+  hover = false; private converted = false;
+  /** How far the camera has moved up to look down past a hovering jet, 0 to 1. */
+  private above = 0;
   /** Flying lessons: the pilot does the takeoffs, whatever the setting says. */
   lessons = false;
   /** Which jet is being flown, for automatic takeoff. */
-  jet: JetId = 'falcon'; private autopilot = false; private grounded = false; private onSlope = false;
+  jet: JetId = 'falcon'; /** The same jet as it is loaded, how many of each weapon it takes, and the weapons it has at all. */ spec: JetSpec = JETS.falcon; caps: number[] = []; carried: MissileType[] = []; private fitted = ''; private autopilot = false; private grounded = false; private onSlope = false;
   view: 'chase' | 'cockpit' | 'nose' = 'chase';
   /** Whether the current jet has a cockpit to sit in. */
   cockpit = false; private head: Quat | null = null;
@@ -29,7 +33,7 @@ export class Controls {
   pressed = new Set<Action>();
   /** Set once per frame when the pilot pulled the missile trigger, for the "not ready" sound. */
   triedMissile = false;
-  readonly touch: TouchState = { x: 0, y: 0, steering: false, throttle: 0.9, burner: false, brake: false, held: new Set() };
+  readonly touch: TouchState = { x: 0, y: 0, steering: false, throttle: 0.9, burner: false, brake: false, sliding: false, held: new Set() };
   /** Key codes and Mouse0..2 held down. */
   private keys = new Set<string>(); private padHeld = new Set<Action>(); private usingPad = false;
   /** Keys are all or nothing, so the keyboard stick eases in: a tap nudges, a hold pulls hard. */
@@ -68,11 +72,13 @@ export class Controls {
   /** Methods that hold the stick directly instead of steering toward the aim circle. */
   get byStick(): boolean { return this.method === 'keyboard' || this.method === 'gamepad'; }
   /** Whether the aim circle is what steers right now. */
-  get circle(): boolean { return !this.byStick || this.onSlope; }
+  get circle(): boolean { return this.hovering ? this.method === 'mouse' : !this.byStick || this.onSlope; }
+  /** Whether the sticks move a hovering jet right now, instead of flying it on its wings. */
+  get hovering(): boolean { return this.hover && this.converted; }
   private press(code: string): void { for (const a of Object.keys(BINDINGS) as Action[]) if (BINDINGS[a][this.layout].includes(code)) this.pressed.add(a); }
   /** Whether an action is held on any device. */
   held(a: Action): boolean { return BINDINGS[a][this.layout].some((c) => this.keys.has(c)) || this.padHeld.has(a) || this.touch.held.has(a); }
-  private letGo(): void { this.keys.clear(); this.padHeld.clear(); this.touch.held.clear(); this.touch.x = this.touch.y = 0; this.touch.steering = false; this.keyStick = { pitch: 0, roll: 0, yaw: 0 }; }
+  private letGo(): void { this.keys.clear(); this.padHeld.clear(); this.touch.held.clear(); this.touch.x = this.touch.y = 0; this.touch.steering = this.touch.sliding = false; this.keyStick = { pitch: 0, roll: 0, yaw: 0 }; }
 
   get locked(): boolean { return document.pointerLockElement === this.canvas; }
   capture(): void {
@@ -87,12 +93,24 @@ export class Controls {
     const q = this.head ?? this.cameraRotation(), iy = this.settings.invert ? -y : y; // In the cockpit the picture rolls with the jet, so the mouse does too
     this.aim = norm(rotate(qAxis(up(q), x), this.aim)); this.aim = norm(rotate(qAxis(right(q), iy), this.aim));
   }
+  /** Which jet is flown, and what hangs on it. */
+  fit(jet: JetId, loadout: Loadout, upgrades: Upgrades = {}): void {
+    const key = `${jet} ${loadout} ${JSON.stringify(upgrades)}`; if (key === this.fitted) return; this.fitted = key; this.jet = jet;
+    this.spec = loadedSpec(jet, loadout, upgradedSpec(jet, upgrades)); this.caps = loadoutStats(jet, loadout).caps; this.carried = WEAPONS.filter((w) => this.caps[w] > 0); if (!this.caps[this.weapon]) this.weapon = this.carried[0] ?? 0;
+  }
+  /** Whether the chosen weapon can lock on to this kind of target. */
+  suits(kind: TargetKind): boolean { return MISSILES[this.weapon].targets.includes(kind); }
   /** Point the view along the jet, for spawns. */
   reset(s: Pick<JetSnap, 'mode' | 'rot'>): void {
     const down = s.mode !== MODE.air; this.aim = forward(s.rot); this.camUp = v3(0, 1, 0); this.throttle = this.touch.throttle = down ? 0 : 1; this.touch.burner = this.touch.brake = false; this.target = NO_TARGET;
-    this.gear = down; this.hook = false; this.grounded = down; this.autopilot = down && this.automatic; if (this.settings.method === 'gamepad' && this.pad()) this.usingPad = true;
+    this.gear = down; this.hook = this.hover = this.converted = false; this.above = 0; this.grounded = down; this.autopilot = down && this.automatic; if (this.settings.method === 'gamepad' && this.pad()) this.usingPad = true;
   }
   private get automatic(): boolean { return this.settings.takeoff === 'automatic' && !this.lessons; }
+  /** Open the doors and turn the nozzle down, or go back to flying on the wings. */
+  private setHover(on: boolean, flying: boolean): void {
+    this.hover = on; this.autopilot = false; this.throttle = this.touch.throttle = on ? 0.5 : flying ? 1 : 0; this.touch.burner = this.touch.brake = false;
+    if (flying) { const flat = Math.max(0.2, Math.hypot(this.aim.x, this.aim.z)); this.aim = norm(v3(this.aim.x / flat, on ? 0 : 0.17, this.aim.z / flat)); } // Leaving, look up a little: at low speed the wings need the nose high
+  }
   cameraRotation(): Quat { return lookRotation(this.aim, this.camUp); }
 
   /** Once per drawn frame. */
@@ -100,7 +118,7 @@ export class Controls {
     if (!this.locked && this.captureFailed && this.active && this.method === 'mouse') {
       const f = (v: number) => Math.sign(v) * Math.max(0, Math.abs(v) - 0.06) ** 1.6; this.turnAim(f(this.cursor.x) * dt * 2.3, f(this.cursor.y) * dt * 1.9);
     }
-    if (this.active && this.method === 'touch') { // The thumb pushes the aim circle around; the jet chases it.
+    if (this.active && this.method === 'touch' && !this.hovering) { // The thumb pushes the aim circle around; the jet chases it.
       const f = (v: number) => Math.sign(v) * Math.abs(v) ** 1.5 * this.settings.sensitivity; this.turnAim(f(this.touch.x) * dt * 1.9, f(this.touch.y) * dt * 1.5);
       if (me) { const nose = forward(me.rot), off = angleBetween(nose, this.aim), most = 0.75; if (off > most) this.aim = norm(lerp3(nose, this.aim, most / off)); }
     }
@@ -109,26 +127,51 @@ export class Controls {
     this.camUp = norm(sub(this.camUp, scale(this.aim, dot(this.camUp, this.aim))));
 
     const p = this.pressed;
-    if (p.has('swap')) this.weapon = this.weapon ? 0 : 1; if (p.has('heat')) this.weapon = 0; if (p.has('radar')) this.weapon = 1;
+    const had = this.weapon, arms = this.carried; if (p.has('swap') && arms.length) this.weapon = arms[(arms.indexOf(this.weapon) + 1) % arms.length]; arms.forEach((w, i) => { if (p.has(`arm${i + 1}` as Action)) this.weapon = w; });
     if (p.has('view')) this.view = this.view === 'chase' ? (this.cockpit ? 'cockpit' : 'nose') : this.view === 'cockpit' ? 'nose' : 'chase';
     if (this.view === 'cockpit' && !this.cockpit) this.view = 'nose';
     this.triedMissile = p.has('missile'); this.scoreboard = this.held('scores'); this.lookBack = this.held('lookBack');
 
-    if (!me?.alive) return;
+    const hang = this.hover && this.converted ? 1 : 0; this.above += (hang - this.above) * (1 - Math.exp(-dt * 1.6));
+    this.lead = null; if (!me?.alive) return;
     if (p.has('gear')) this.gear = me.mode !== MODE.air || !this.gear; // Weight on the wheels locks the lever.
-    if (p.has('hook')) this.hook = !this.hook;
+    if (!JETS[this.jet].hovers) { if (p.has('hook')) this.hook = !this.hook; }
+    else if (p.has('vtol')) this.setHover(!this.hover, me.mode === MODE.air); else if (this.hover && p.has('launch') && me.mode !== MODE.air) this.setHover(false, false);
     if (me.mode === MODE.tow || me.mode === MODE.catapult) { this.hook = false; if (this.automatic) this.autopilot = true; }
-    const enemies = snap.jets.filter((j) => j.alive && this.teamOf(j.id) !== team);
-    const now = enemies.find((j) => j.id === this.target);
+    const run = snap.escort, enemies = snap.jets.filter((j) => j.alive && this.teamOf(j.id) !== team && !(j.id === run?.bomber && run.state !== 'flying'));
+    const ships = shipsIn(snap).filter((s) => s.team !== team && s.sunkFor < 0).map((s) => ({ id: s.id, kind: 'ship' as TargetKind, pos: aimPoint(s, me.pos) })), sites = groundIn(snap).filter((s) => s.team !== team && s.health > 0).map((s) => ({ id: s.id, kind: 'ground' as TargetKind, pos: siteCentre(s) })), all = [...enemies.map((j) => ({ id: j.id, kind: 'air' as TargetKind, pos: j.pos })), ...ships, ...sites];
+    // Changing to a weapon that cannot hit the target looks for one that it can, if there is any.
+    const now = all.find((j) => j.id === this.target && (this.weapon === had || this.suits(j.kind) || !all.some((o) => this.suits(o.kind))));
     if (p.has('target')) {
-      const ranked = enemies.map((j) => ({ j, a: angleBetween(this.aim, sub(j.pos, me.pos)) + dist(j.pos, me.pos) / 14000 })).sort((a, b) => a.a - b.a);
+      const ranked = all.map((j) => ({ j, a: angleBetween(this.aim, sub(j.pos, me.pos)) + dist(j.pos, me.pos) / 14000 + (this.suits(j.kind) ? 0 : 4) })).sort((a, b) => a.a - b.a);
       const next = ranked[0]?.j.id === this.target ? ranked[1] ?? ranked[0] : ranked[0]; if (next) this.target = next.j.id;
     } else if (!now) {
       let best = Infinity; this.target = NO_TARGET;
-      for (const j of enemies) { const c = dist(j.pos, me.pos) * (1 + angleBetween(this.aim, sub(j.pos, me.pos))); if (c < best) { best = c; this.target = j.id; } }
+      for (const j of all) { const c = dist(j.pos, me.pos) * (1 + angleBetween(this.aim, sub(j.pos, me.pos))) * (j.id === run?.bomber ? 0.3 : j.id >= SHIP_ID && this.weapon < 2 ? 1.4 : 1) * (this.suits(j.kind) ? 1 : 6); if (c < best) { best = c; this.target = j.id; } }
+    }
+    this.lead = this.findLead(me, snap);
+    // Thumbs are less exact than a mouse, so near the mark the circle is drawn onto it. A full push always wins.
+    if (this.lead && this.settings.aimHelp && this.active && this.method === 'touch' && me.gear === 0 && !this.hover) {
+      const push = Math.min(1, Math.hypot(this.touch.x, this.touch.y)), gun = this.held('gun');
+      if ((gun || push > 0.05) && angleBetween(this.aim, this.lead) < 0.17) this.aim = turnToward(this.aim, this.lead, dt * (gun ? 0.6 : 0.3) * (1 - push * push * 0.85));
     }
   }
   teamOf: (id: number) => Team = () => 0;
+  /** Direction to point the gun to hit the target, or null when there is nothing in reach. */
+  lead: Vec3 | null = null;
+  private findLead(me: JetSnap, snap: Snapshot): Vec3 | null {
+    const ship = this.target >= SHIP_ID ? shipsIn(snap).find((s) => s.id === this.target && s.sunkFor < 0) : undefined;
+    const site = isGround(this.target) ? groundIn(snap).find((s) => s.id === this.target && s.health > 0) : undefined;
+    const t = me.mode !== MODE.air ? undefined : site ? { pos: siteCentre(site), vel: v3() } : ship ? { pos: aimPoint(ship, me.pos), vel: v3() } : snap.jets.find((j) => j.alive && j.id === this.target); if (!t || dist(t.pos, me.pos) > 1250) return null;
+    return norm(sub(leadPoint(me.pos, me.vel, t.pos, t.vel, GUN.speed), me.pos));
+  }
+  /** Shake the gamepad or phone. iPhones do not allow it, so there it does nothing. */
+  rumble(strength: number, ms: number): void {
+    try {
+      if (this.usingPad) void (this.pad()?.vibrationActuator?.playEffect('dual-rumble', { duration: ms, strongMagnitude: strength, weakMagnitude: strength * 0.7 }) as Promise<unknown> | undefined)?.catch(() => {});
+      else if (this.method === 'touch') navigator.vibrate?.(ms * strength);
+    } catch { /* not supported */ }
+  }
 
   private pad(): Gamepad | null { return [...(navigator.getGamepads?.() ?? [])].find((g) => g?.connected && g.axes.length >= 2) ?? null; }
   /** Name of the connected gamepad. Browsers hide it until one of its buttons is pressed. */
@@ -147,18 +190,20 @@ export class Controls {
   /** Once per simulation tick. */
   tick(s: FlightState, alive: boolean): PlayerInput {
     const i = neutralPlayerInput(), dt = 1 / 60, touch = this.touch;
-    i.weapon = this.weapon; i.target = this.target; i.throttle = this.throttle; i.gear = this.gear; i.hook = this.hook;
+    i.weapon = this.weapon; i.target = this.target; i.throttle = this.throttle; i.gear = this.gear; i.hook = this.hook; i.hover = this.hover; this.converted = s.vtol > 0.5;
     const g = this.active ? this.readPad() : null;
     if (!this.active) { Object.assign(i, steerToward(s, v3(this.aim.x, 0.02, this.aim.z))); return i; }
     const dz = (v = 0) => (Math.abs(v) < 0.12 ? 0 : Math.sign(v) * ((Math.abs(v) - 0.12) / 0.88) ** 1.5), key = (a: Action) => (BINDINGS[a][this.layout].some((c) => this.keys.has(c)) ? 1 : 0);
 
-    if (this.usingPad && g) {
+    const hovering = this.hovering, order = (up: number) => { this.throttle = clamp(this.throttle + clamp(0.5 + up / 2 - this.throttle, -dt * 3, dt * 3), 0, 1); if (!this.touch.sliding) this.touch.throttle = this.throttle; }; // Let go, and it holds its height
+    if (hovering) order(this.usingPad && g ? (g.buttons[7]?.value ?? 0) - (g.buttons[6]?.value ?? 0) : this.method === 'touch' && this.touch.sliding ? touch.throttle * 2 - 1 : key('faster') - key('slower'));
+    else if (this.usingPad && g) {
       const more = g.buttons[7]?.value ?? 0, less = g.buttons[6]?.value ?? 0;
       const rest = s.mode !== MODE.air ? 0 : s.gear > 0 ? 0.3 : 0.72; // Where the throttle sits with both triggers released.
       this.throttle = clamp(rest + (1 - rest) * more - rest * less, 0, 1); i.burner = more > 0.6; i.brake = less > 0.8;
     } else if (this.method === 'touch') { this.throttle = touch.throttle; i.burner = touch.burner; i.brake = touch.brake; }
-    if (key('faster')) this.throttle = Math.min(1, this.throttle + dt * 0.9); if (key('slower')) this.throttle = Math.max(0, this.throttle - dt * 1.1);
-    i.burner ||= !!key('burner') || (!!key('faster') && this.throttle >= 1); i.brake ||= !!key('slower') && this.throttle <= 0.02;
+    if (!hovering) { if (key('faster')) this.throttle = Math.min(1, this.throttle + dt * 0.9); if (key('slower')) this.throttle = Math.max(0, this.throttle - dt * 1.1);
+    i.burner ||= !!key('burner') || (!!key('faster') && this.throttle >= 1); i.brake ||= !!key('slower') && this.throttle <= 0.02; }
 
     // Keys ease in over about a fifth of a second and let go faster.
     const ks = this.keyStick, ease = (now: number, want: number) => now + clamp(want - now, -dt * (want ? 4.5 : 9), dt * (want ? 4.5 : 9)), flip = this.settings.invert ? -1 : 1;
@@ -167,11 +212,14 @@ export class Controls {
     const pull = kp < 0 ? kp * 0.7 : kp; // Half the pull comes at once and the rest over most of a second, so short presses stay gentle.
     ks.pitch = pull && ks.pitch * pull > 0 && Math.abs(ks.pitch) >= 0.45 ? ks.pitch + clamp(pull - ks.pitch, -dt * 0.8, dt * 0.8) : ease(ks.pitch, pull); ks.roll = ease(ks.roll, key('rollRight') - key('rollLeft')); ks.yaw = ease(ks.yaw, key('yawRight') - key('yawLeft'));
 
+    if (hovering || (s.vtol > 0.5 && s.mode === MODE.air)) { this.hoverSticks(i, s, g, key, ks); return this.triggers(i, alive); }
+    // Waiting for the doors: they open once the jet is slow enough.
+    if (this.hover && s.mode === MODE.air && s.vtol === 0 && len(s.vel) > CONVERT_SPEED) { this.throttle = this.touch.throttle = 0.5; i.throttle = 0; i.brake = true; i.burner = false; } else i.throttle = !this.hover && s.vtol > 0 && s.mode === MODE.air ? 1 : clamp(this.throttle, 0, 1);
     const flying = s.mode === MODE.air, stick = this.usingPad && g ? { pitch: dz(g.axes[1]) * flip, roll: dz(g.axes[0]), yaw: dz(g.axes[2]) } : { pitch: ks.pitch, roll: ks.roll, yaw: ks.yaw };
     // Look a little above the horizon off the bow, so the jet climbs away.
     if (s.mode === MODE.stroke && this.aim.y < 0.14) this.aim = norm(v3(this.aim.x, this.aim.y + dt * 0.12, this.aim.z));
     // With the gear down a stick moves the flight path instead of the nose: let go and the jet holds its line to the ground.
-    const slope = this.byStick && this.settings.autoLevel && flying && s.gear > 0.5;
+    const slope = this.byStick && this.settings.autoLevel && flying && s.gear > 0.5 && !this.hover;
     if (slope && !this.onSlope) { this.aim = norm(s.vel); if (this.grounded) this.aim = norm(v3(this.aim.x, Math.max(0.14, this.aim.y), this.aim.z)); }
     this.onSlope = slope; this.grounded = !flying;
     if (slope) {
@@ -183,25 +231,51 @@ export class Controls {
         if (help || Math.abs(bank) < 0.35) stick.roll = clamp(-bank * 1.6 - s.rates.z * 0.16, -0.6, 0.6);
         if (help && Math.abs(bank) < 0.6) stick.pitch = clamp(-s.vel.y / Math.max(60, len(s.vel)) * 0.8, -0.25, 0.3);
       } else if (help && this.method === 'keyboard' && stick.roll * bank > 0) stick.roll = clamp((1.25 - Math.abs(bank)) * 2.5 - Math.abs(s.rates.z) * 0.2, -0.5, 1) * stick.roll; // Keys roll fast, so stop at a steep bank.
+      if (flying && this.lead && this.settings.aimHelp && this.byStick) { // The same help for a stick: a nudge of pitch and rudder when nearly lined up.
+        const d = unrotate(s.rot, this.lead), gun = this.held('gun');
+        if (d.z > 0.985 && (gun || Math.abs(stick.roll) + Math.abs(stick.pitch) > 0.05)) { const k = gun ? 1 : 0.5; stick.pitch = clamp(stick.pitch + clamp(Math.atan2(d.y, d.z) * 5 * k, -0.35, 0.35), -1, 1); stick.yaw = clamp(stick.yaw + clamp(Math.atan2(d.x, d.z) * 24 * k, -0.9, 0.9), -1, 1); }
+      }
       Object.assign(i, stick); this.aim = norm(lerp3(this.aim, forward(s.rot), 0.14)); this.camUp = norm(lerp3(this.camUp, up(s.rot), 0.02));
     } else {
-      Object.assign(i, steerToward(s, this.aim));
+      // The nose trails a moving circle, so on a target steer past it by as much as it trails.
+      const nose = forward(s.rot), hold = this.method === 'touch' && this.settings.aimHelp && this.lead && this.held('gun') && angleBetween(this.aim, this.lead) < 0.03 && angleBetween(nose, this.lead) < 0.12;
+      Object.assign(i, steerToward(s, hold ? norm(add(this.aim, scale(sub(this.lead!, nose), 1.5))) : this.aim));
       if (Math.abs(ks.roll) > 0.01) { i.roll = ks.roll; i.pitch = clamp(i.pitch, -0.2, 1); } if (Math.abs(ks.yaw) > 0.01) i.yaw = ks.yaw;
     }
-    i.throttle = clamp(this.throttle, 0, 1); i.gun = this.held('gun'); i.missile = this.held('missile'); i.flare = this.held('flare'); i.launch = this.held('launch');
     if (this.autopilot) {
-      if (climbingAway(s)) { this.autopilot = false; this.gear = false; this.throttle = 1; } else Object.assign(i, takeoffInput(s, JETS[this.jet]));
+      if (climbingAway(s)) { this.autopilot = false; this.gear = false; this.throttle = 1; } else Object.assign(i, takeoffInput(s, this.spec));
     }
+    return this.triggers(i, alive);
+  }
+  private triggers(i: PlayerInput, alive: boolean): PlayerInput {
+    i.gun = this.held('gun'); i.missile = this.held('missile'); i.flare = this.held('flare'); i.launch = this.held('launch');
     if (!alive) { i.gun = i.missile = i.flare = false; }
     return i;
+  }
+
+  /**
+   * Hovering: pitch asks for speed forward and back, roll slides sideways, yaw turns and the throttle climbs or sinks.
+   * Leaving the hover, until the nozzle points back, the same sticks climb and turn as on the wings.
+   */
+  private hoverSticks(i: PlayerInput, s: FlightState, g: Gamepad | null, key: (a: Action) => number, ks: { pitch: number; roll: number; yaw: number }): void {
+    const leaving = !this.hover, dz = (v = 0) => (Math.abs(v) < 0.12 ? 0 : Math.sign(v) * (Math.abs(v) - 0.12) / 0.88), f = forward(s.rot), flat = Math.max(0.2, Math.hypot(f.x, f.z)); i.throttle = clamp(this.throttle, 0, 1); i.burner = i.brake = false;
+    if (leaving) i.throttle = 1;
+    if (this.usingPad && g) { i.pitch = dz(g.axes[1]); i.roll = dz(g.axes[0]); i.yaw = dz(g.axes[2]); }
+    else if (this.method === 'mouse' || (leaving && this.method === 'touch')) {
+      Object.assign(i, hoverToward(s, this.aim, leaving)); if (Math.abs(ks.roll) > 0.01) i.roll = ks.roll; if (Math.abs(ks.yaw) > 0.01) i.yaw = ks.yaw;
+      if (!leaving && Math.abs(ks.pitch) > 0.01) i.pitch = ks.pitch; return;
+    } else if (this.method === 'touch') { i.pitch = dz(this.touch.y); i.yaw = dz(this.touch.x); i.roll = i.yaw * clamp((-s.vel.x * f.x - s.vel.z * f.z) / -30 - 0.5, 0, 1); }
+    else { i.pitch = (key('noseUp') - key('noseDown')) * Math.abs(ks.pitch) / (key('noseDown') ? 0.7 : 1); i.roll = ks.roll; i.yaw = ks.yaw; }
+    const down = leaving ? 0 : 0.06; this.aim = norm(lerp3(this.aim, norm(v3(f.x / flat, -down, f.z / flat)), 0.06)); this.camUp = norm(lerp3(this.camUp, v3(0, 1, 0), 0.1));
   }
 
   /** Camera position and rotation for this frame. */
   camera(me: JetSnap, speed: number): { pos: Vec3; rot: Quat } {
     this.head = null;
-    if (this.view === 'cockpit') { const rot = headTurn(me.rot, this.lookBack ? scale(forward(me.rot), -1) : this.aim); this.head = rot; return { pos: add(me.pos, rotate(me.rot, COCKPIT_EYE.raptor!)), rot }; }
+    if (this.view === 'cockpit') { const rot = headTurn(me.rot, this.lookBack ? scale(forward(me.rot), -1) : this.aim); this.head = rot; return { pos: add(me.pos, rotate(me.rot, SEATS[this.jet]!.eye)), rot }; }
     if (this.view === 'nose') { const q = this.lookBack ? lookRotation(scale(forward(me.rot), -1), up(me.rot)) : me.rot; return { pos: add(me.pos, rotate(me.rot, v3(0, 1.5, this.lookBack ? -9 : 6.4))), rot: q }; }
     const dir = this.lookBack ? scale(this.aim, -1) : this.aim, q = lookRotation(dir, this.camUp), far = 25 + clamp((speed - 150) / 300, 0, 1) * 7;
+    if (this.above > 0.001) return { pos: add(add(me.pos, scale(dir, -far - 5 * this.above)), add(scale(up(q), 6.2), v3(0, 11 * this.above, 0))), rot: qMul(q, qAxis(v3(1, 0, 0), 0.4 * this.above)) }; // Hovering, the ground below matters more than the sky
     return { pos: add(add(me.pos, scale(dir, -far)), scale(up(q), 6.2)), rot: q };
   }
 }

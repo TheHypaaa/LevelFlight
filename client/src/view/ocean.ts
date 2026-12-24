@@ -15,9 +15,8 @@ import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import type { Scene } from '@babylonjs/core/scene';
 import { HALF, clamp, rng } from '@levelflight/shared';
 import { SHIPS } from './fleet.ts';
-import { FOG_DENSITY, HORIZON, SUN_COLOUR, SUN_DIR, ZENITH } from './palette.ts';
+import { AIR_GLSL, AIR_UNIFORMS, light } from './palette.ts';
 
-const vec = (c: readonly number[]) => `vec3(${c.map((v) => v.toFixed(4)).join(', ')})`;
 const f = (v: number) => v.toFixed(7);
 
 /** In-place radix-2 inverse FFT over `n` complex values starting at `o` with step `s`. */
@@ -55,21 +54,20 @@ function foamTexture(scene: Scene): RawTexture {
 }
 
 ShaderStore.ShadersStore.oceanVertexShader = `
-precision highp float; attribute vec3 position; uniform mat4 viewProjection; uniform vec3 eye; uniform float time; uniform sampler2D waves; varying vec3 vP;
+precision highp float; attribute vec3 position; uniform mat4 viewProjection; uniform vec3 eye; uniform float time; uniform float aSea; uniform sampler2D waves; varying vec3 vP;
 void main() {
   vec3 p = vec3(position.x + eye.x, 0.0, position.z + eye.z); float d = length(position.xz), near = 1.0 - smoothstep(300.0, 1400.0, d);
-  if (near > 0.0) p.y = (textureLod(waves, p.xz / 733.0 + time * vec2(0.0071, 0.0052), 1.0).b - 0.5) * 6.0 * 0.55 * near;
+  if (near > 0.0) p.y = (textureLod(waves, p.xz / 733.0 + time * vec2(0.0071, 0.0052), 1.0).b - 0.5) * 6.0 * 0.55 * aSea * near;
   vP = p; gl_Position = viewProjection * vec4(p, 1.0);
 }`;
 ShaderStore.ShadersStore.oceanFragmentShader = `
-precision highp float; varying vec3 vP;
-uniform vec3 eye; uniform float time; uniform sampler2D waves; uniform sampler2D foamTex; uniform sampler2D heights; uniform sampler2D land; uniform vec4 ships[${SHIPS.length}]; uniform vec4 hulls[${SHIPS.length}];
-const vec3 SUN = ${vec([SUN_DIR.x, SUN_DIR.y, SUN_DIR.z])}; const vec3 SUNC = ${vec(SUN_COLOUR)}; const vec3 HOR = ${vec(HORIZON)}; const vec3 ZEN = ${vec(ZENITH)};
+precision highp float; varying vec3 vP; ${AIR_GLSL}
+uniform vec3 eye; uniform float time; uniform float mirror; uniform sampler2D waves; uniform sampler2D foamTex; uniform sampler2D heights; uniform sampler2D land; uniform vec4 ships[${SHIPS.length}]; uniform vec4 hulls[${SHIPS.length}];
 vec2 mapUv(vec2 p) { return p / ${f(2 * HALF)} + 0.5; }
 float ground(vec2 p) { vec2 u = mapUv(p); return any(greaterThan(abs(u - 0.5), vec2(0.5))) ? -200.0 : texture2D(heights, u).r; }
 vec3 sky(vec3 d) {
-  float up = max(d.y, 0.0), c = max(dot(d, SUN), 0.0); vec3 s = mix(HOR, ZEN, 1.0 - pow(1.0 - up, 3.2)) + SUNC * (pow(c, 6.0) * 0.10 + pow(c, 48.0) * 0.22);
-  float cl = texture2D(waves, d.xz / (up + 0.16) * 0.045 + 0.3).b; return mix(s, vec3(0.80, 0.83, 0.88), smoothstep(0.52, 0.72, cl) * smoothstep(0.03, 0.3, up) * 0.45);
+  float up = max(d.y, 0.0), c = max(dot(d, aDir), 0.0); vec3 s = mix(hazeAt(d), aZenith, 1.0 - pow(1.0 - up, 3.2)) + aSun * aDisc * (pow(c, 6.0) * 0.10 + pow(c, 48.0) * 0.22);
+  float cl = texture2D(waves, d.xz / (up + 0.16) * 0.045 + 0.3).b; return mix(s, aShade * 0.5 + aGlow * 0.86, smoothstep(0.52, 0.72, cl) * smoothstep(0.03, 0.3, up) * 0.45);
 }
 // One wave size: two copies drift past each other so the pattern keeps changing. xy slope, z height, w lost roughness.
 vec4 waveSet(vec2 p, float tile, mat2 turn, vec2 go) {
@@ -81,7 +79,7 @@ void main() {
   vec3 V = eye - vP; float dist = length(V); V /= dist; vec2 p = vP.xz;
   vec4 w1 = waveSet(p, 733.0, mat2(1.0, 0.0, 0.0, 1.0), vec2(0.0071, 0.0052)), w2 = waveSet(p, 171.0, mat2(0.89, 0.45, -0.45, 0.89), vec2(0.021, 0.012)), w3 = waveSet(p, 29.0, mat2(0.62, -0.78, 0.78, 0.62), vec2(0.06, 0.045));
   float h = ground(p), depth = max(-h, 0.0), calm = mix(0.45, 1.0, smoothstep(0.0, 26.0, depth));
-  vec3 k = vec3(0.075, 0.085, 0.10) * calm; vec2 slope = w1.xy * k.x + w2.xy * k.y + w3.xy * k.z;
+  vec3 k = vec3(0.075, 0.085, 0.10) * calm * aSea; vec2 slope = w1.xy * k.x + w2.xy * k.y + w3.xy * k.z;
   float rough = w1.w * k.x * k.x + w2.w * k.y * k.y + w3.w * k.z * k.z + 0.0009;
 
   // Ships: foam along the hull and a widening wake.
@@ -101,38 +99,38 @@ void main() {
 
   vec3 R = reflect(-V, normalize(vec3(-slope.x, 1.0 + sv * 1.2, -slope.y))); R.y = abs(R.y) + 0.015; R = normalize(R); vec3 refl = sky(R); vec4 here = texture2D(land, mapUv(p)); float lit = smoothstep(0.25, 0.9, here.a);
 #ifdef MIRROR
-  if (F > 0.03) { // Mountains reflect too: walk the mirrored ray over the height map.
+  if (F > 0.03 && mirror > 0.5) { // Mountains reflect too: walk the mirrored ray over the height map.
     vec3 M = normalize(vec3(R.x, max(R.y * 0.75, 0.012), R.z)); float t = 24.0, last = 0.0, over = 0.0, lastOver = -1.0;
-    for (int i = 0; i < 13; i++) { vec3 q = vec3(p.x, 0.0, p.y) + M * t; if (q.y > 1500.0) break; over = ground(q.xz) - q.y; if (over > 0.0) { t = mix(last, t, lastOver / (lastOver - over)); vec2 g = mapUv(p + M.xz * t); vec3 c = pow(textureLod(land, g, 1.0).rgb, vec3(2.2)) * 1.5; float fg = t * ${f(FOG_DENSITY)}; refl = mix(refl, mix(HOR, c, exp(-fg * fg)), 0.88); break; } last = t; lastOver = over; t *= 1.55; }
+    for (int i = 0; i < 13; i++) { vec3 q = vec3(p.x, 0.0, p.y) + M * t; if (q.y > 1500.0) break; over = ground(q.xz) - q.y; if (over > 0.0) { t = mix(last, t, lastOver / (lastOver - over)); vec2 g = mapUv(p + M.xz * t); vec3 c = pow(textureLod(land, g, 1.0).rgb, vec3(2.2)) * 1.5 * aAmbient; float fg = t * aDensity; refl = mix(refl, mix(hazeAt(M), c, exp(-fg * fg)), 0.88); break; } last = t; lastOver = over; t *= 1.55; }
   }
 #endif
   // Light coming back up out of the water: sand through clear shallows, deep blue-green further out.
   vec3 fade = exp(-depth * vec3(0.36, 0.085, 0.065)), sand = vec3(0.50, 0.43, 0.29) * (0.8 + 0.2 * w3.z), body = vec3(0.0035, 0.034, 0.052), glow = vec3(0.012, 0.115, 0.125) * exp(-depth * 0.045);
   float light = (0.35 + 0.95 * lit); vec3 deep = (body + glow) * (1.0 - fade.g) + sand * fade * 0.75;
-  float crest = clamp(w1.z * 0.35 + w2.z * 0.25 + 0.25, 0.0, 1.0); deep += vec3(0.006, 0.055, 0.052) * crest * (0.35 + 0.9 * pow(max(dot(-V.xz, normalize(SUN.xz)), 0.0), 3.0)); deep += vec3(0.05, 0.16, 0.17) * clamp(churn, 0.0, 1.0);
-  vec3 col = mix(deep * light, refl, F);
+  float crest = clamp(w1.z * 0.35 + w2.z * 0.25 + 0.25, 0.0, 1.0); deep += vec3(0.006, 0.055, 0.052) * crest * (0.35 + 0.9 * pow(max(dot(-V.xz, normalize(aDir.xz)), 0.0), 3.0)); deep += vec3(0.05, 0.16, 0.17) * clamp(churn, 0.0, 1.0);
+  vec3 col = mix(deep * light * aAmbient + flashFrom(p) * 0.05, refl, F);
 
   // The sun's path, spread by the waves that are too small to see.
-  vec3 H = normalize(V + SUN); float s2 = rough + 0.0011, c2 = max(H.y, 0.05); vec2 hs = -H.xz / H.y - slope; float glint = exp(-dot(hs, hs) / (2.0 * s2)) / (6.2832 * s2 * c2 * c2 * c2 * c2);
-  float fs = 0.02 + 0.98 * pow(1.0 - max(dot(V, H), 0.0), 5.0); col += SUNC * min(glint * fs / (4.0 * max(V.y, 0.06)) * 1.5, 14.0) * lit;
+  vec3 H = normalize(V + aDir); float s2 = rough + 0.0011, c2 = max(H.y, 0.05); vec2 hs = -H.xz / H.y - slope; float glint = exp(-dot(hs, hs) / (2.0 * s2)) / (6.2832 * s2 * c2 * c2 * c2 * c2);
+  float fs = 0.02 + 0.98 * pow(1.0 - max(dot(V, H), 0.0), 5.0); col += aSun * max(aDisc, 0.02) * min(glint * fs / (4.0 * max(V.y, 0.06)) * 1.5, 14.0) * lit;
 
   // Foam
   float f1 = texture2D(foamTex, p / 47.0 + time * vec2(0.006, 0.004) + slope * 0.12).r, f2 = texture2D(foamTex, p.yx / 13.0 - time * vec2(0.011, 0.007)).r, lace = f1 * 0.6 + f2 * 0.55;
   float swash = 0.5 + 0.5 * sin(depth * 1.25 + time * 0.85 + w1.z * 1.6 + f1 * 2.0), shore = exp(-depth / 2.6) * (0.62 + 0.6 * swash) + exp(-depth / 9.0) * smoothstep(0.86, 1.0, swash) * 0.4;
-  float caps = smoothstep(1.5, 3.3, w1.z * 0.55 + w2.z * 0.6 + w3.z * 0.42) * calm * 0.62;
+  float caps = smoothstep(1.5 / aSea, 3.3 / sqrt(aSea), w1.z * 0.55 + w2.z * 0.6 + w3.z * 0.42) * calm * 0.62;
   float foam = clamp(smoothstep(0.42, 1.0, shore + (lace - 0.42) * 0.75 * step(0.02, shore)) + smoothstep(0.25, 0.95, (caps + wake * 0.95 + churn * 0.55) * (0.45 + lace)), 0.0, 1.0);
-  col = mix(col, vec3(0.78, 0.83, 0.86) * (0.42 + 0.72 * lit), foam * 0.88);
+  col = mix(col, vec3(0.78, 0.83, 0.86) * (0.42 + 0.72 * lit) * aAmbient, foam * 0.88);
 
-  float fg = dist * ${f(FOG_DENSITY)}; gl_FragColor = vec4(mix(HOR, col, exp(-fg * fg)), 1.0);
+  gl_FragColor = vec4(mix(hazeAt(-V), col, clearTo(dist)), 1.0);
 }`;
 
 export class Ocean {
-  readonly mesh: Mesh; private mat: ShaderMaterial; private time = 0;
+  readonly mesh: Mesh; private mat: ShaderMaterial; private time = 0; private wakeKey = '';
   /** `heights` is metres above the sea. `land` is the lit map picture, with sunlight in its alpha. */
   constructor(scene: Scene, heights: BaseTexture, land: BaseTexture, mirror: boolean) {
-    const mat = (this.mat = new ShaderMaterial('ocean', scene, 'ocean', { attributes: ['position'], uniforms: ['viewProjection', 'eye', 'time', 'ships', 'hulls'], samplers: ['waves', 'foamTex', 'heights', 'land'], defines: mirror ? ['#define MIRROR'] : [] }));
-    mat.backFaceCulling = false; mat.setTexture('waves', waveTexture(scene, 512)); mat.setTexture('foamTex', foamTexture(scene)); mat.setTexture('heights', heights); mat.setTexture('land', land);
-    mat.setArray4('ships', SHIPS.flatMap((s) => [s.x, s.z, Math.cos(s.heading), Math.sin(s.heading)])); mat.setArray4('hulls', SHIPS.flatMap((s) => [s.length / 2, s.beam / 2, 0, 0]));
+    const mat = (this.mat = new ShaderMaterial('ocean', scene, 'ocean', { attributes: ['position'], uniforms: ['viewProjection', 'eye', 'time', 'mirror', 'ships', 'hulls', ...AIR_UNIFORMS], samplers: ['waves', 'foamTex', 'heights', 'land'], defines: mirror ? ['#define MIRROR'] : [] }));
+    mat.backFaceCulling = false; mat.setFloat('mirror', 1); mat.setTexture('waves', waveTexture(scene, 512)); mat.setTexture('foamTex', foamTexture(scene)); mat.setTexture('heights', heights); mat.setTexture('land', land);
+    this.wakes(SHIPS.map(() => true)); mat.setArray4('hulls', SHIPS.flatMap((s) => [s.length / 2, s.beam / 2, 0, 0]));
 
     // Rings that follow the camera, fine underneath and huge at the horizon.
     const R = 150, S = 160, pos: number[] = [0, 0, 0], idx: number[] = [];
@@ -141,5 +139,12 @@ export class Ocean {
     for (let i = 0; i < R - 1; i++) for (let k = 0; k < S; k++) { const a = 1 + i * S + k, b = 1 + i * S + ((k + 1) % S); idx.push(a, a + S, b, b, a + S, b + S); }
     const m = (this.mesh = new Mesh('sea', scene)), d = new VertexData(); d.positions = pos; d.indices = idx; d.applyToMesh(m); m.material = mat; m.isPickable = false; m.alwaysSelectAsActiveMesh = true; m.freezeWorldMatrix();
   }
-  update(dt: number, eye: Vector3): void { this.time += dt; this.mat.setFloat('time', this.time); this.mat.setVector3('eye', eye); }
+  /** Mountains reflected in the water, where the quality setting has them. */
+  set mirror(on: boolean) { this.mat.setFloat('mirror', on ? 1 : 0); }
+  /** Which ships still leave foam, in the order of `SHIPS`. A sunk one's is moved far away. */
+  wakes(on: boolean[]): void {
+    const key = on.join(); if (key === this.wakeKey) return; this.wakeKey = key;
+    this.mat.setArray4('ships', SHIPS.flatMap((s, i) => [on[i] ? s.x : 1e7, s.z, Math.cos(s.heading), Math.sin(s.heading)]));
+  }
+  update(dt: number, eye: Vector3): void { this.time += dt; this.mat.setFloat('time', this.time); this.mat.setVector3('eye', eye); light(this.mat); }
 }
