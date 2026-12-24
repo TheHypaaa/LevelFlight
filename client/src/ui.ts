@@ -12,7 +12,7 @@ export const MODES: Record<GameMode, { name: string; about: string }> = {
   dogfight: { name: 'Dogfight', about: 'Five against five. Six minutes. First to 25 kills.' },
   escort: { name: 'Bomber escort', about: 'Bring a B-21 to the enemy air base, then swap sides and hunt theirs. The team whose bomber does better wins.' },
   carriers: { name: 'Carrier battle', about: 'Sink the enemy aircraft carrier before they sink yours. Radar missiles hurt ships the most. Eight minutes.' },
-  ground: { name: 'Ground attack', about: 'Destroy the enemy bases before they destroy yours. Eight minutes.' },
+  ground: { name: 'Ground attack', about: 'Level three enemy bases while your team guards its own. Launchers and flak guns defend them. Eight minutes.' },
 };
 const keyList = (m: Method) => el('dl', { cls: 'keys' }, ...keyRows(m).flatMap(([k, v]) => [el('dt', {}, k), el('dd', {}, v)]));
 
@@ -63,7 +63,7 @@ export class Ui {
       const about = el('p', { role: 'status' }), row = el('div', { cls: `pick ${cls}`, role: 'group', ariaLabel }), show = () => { about.textContent = info[now()].about; for (const b of row.children) b.setAttribute('aria-pressed', String((b as HTMLElement).dataset.id === now())); row.style.setProperty('--at', String(ids.indexOf(now()))); };
       for (const id of ids) { const b = el('button', { type: 'button' }, info[id].name); b.dataset.id = id; b.onclick = () => { set(id); show(); this.act.changed(); }; row.append(b); } show(); return [row, about];
     };
-    const modes = choice(Object.keys(MODES) as GameMode[], MODES, 'three', 'Game mode', () => s.mode, (m) => { s.mode = m; }), maps = choice<MapId>(MAP_IDS, MAPS, 'two', 'Map', () => s.map, (m) => { s.map = m; }), skies = choice<SkyId>(SKY_IDS, SKIES, 'four', 'Sky', () => s.sky, (k) => { s.sky = k; }), levels = choice(DIFFICULTIES, DIFFICULTY, 'four', 'Difficulty', () => s.difficulty, (d) => { s.difficulty = d; });
+    const modes = choice(Object.keys(MODES) as GameMode[], MODES, 'modes', 'Game mode', () => s.mode, (m) => { s.mode = m; }), maps = choice<MapId>(MAP_IDS, MAPS, 'two', 'Map', () => s.map, (m) => { s.map = m; }), skies = choice<SkyId>(SKY_IDS, SKIES, 'four', 'Sky', () => s.sky, (k) => { s.sky = k; }), levels = choice(DIFFICULTIES, DIFFICULTY, 'four', 'Difficulty', () => s.difficulty, (d) => { s.difficulty = d; });
     const hangar = el('button', { cls: 'second open', type: 'button' }, 'Hangar', el('span', {}, `${this.act.points().toLocaleString('en-US')} points`)); hangar.onclick = () => this.act.hangar();
     const solo = el('button', { cls: 'primary', type: 'button' }, 'Fly against bots'), net = el('button', { cls: 'second', type: 'button' }, 'Play with friends');
     const learn = el('button', { cls: 'second learn', type: 'button' }, s.trained ? 'Flying lessons' : 'New here? Learn to fly'); learn.onclick = () => this.act.learn(); solo.onclick = () => this.act.solo(); net.onclick = () => this.act.online();
@@ -112,12 +112,12 @@ export class Ui {
   /** Forget held buttons, so one that was down while flying does not count as a press in the menu. */
   padReset(): void { this.padWas = []; }
 
-  board(show: boolean, roster: RosterEntry[] = [], myId = -1, score: [number, number] = [0, 0], title = 'Scores', earned: { total: number; parts: string } | null = null): void {
+  board(show: boolean, roster: RosterEntry[] = [], myId = -1, score: [number, number] = [0, 0], title = 'Scores', earned: { total: number; parts: string } | null = null, ground = false): void {
     if (!show) { if (this.boardKey) { this.set('board', null); this.boardKey = ''; } return; }
     const key = JSON.stringify([roster, score, title, earned]); if (key === this.boardKey) return; this.boardKey = key;
     const mine = roster.find((r) => r.id === myId)?.team ?? 0;
-    const table = (t: Team) => el('table', { cls: t === mine ? 'blue' : 'red' }, el('caption', {}, `${TEAM_NAMES[t]}  ${score[t]}`), el('thead', {}, el('tr', {}, el('th', {}, 'Pilot'), el('th', {}, 'Kills'), el('th', {}, 'Deaths'))),
-      el('tbody', {}, ...roster.filter((r) => r.team === t && !JETS[r.type].bomber).sort((a, b) => b.kills - a.kills || a.deaths - b.deaths).map((r) => el('tr', { cls: r.id === myId ? 'you' : '' }, el('td', {}, `${r.name} `, el('span', { cls: 'jet' }, JETS[r.type].name + (r.ace ? ', ace' : r.wing === myId ? ', your wingman' : r.bot ? ', bot' : ''))), el('td', {}, String(r.kills)), el('td', {}, String(r.deaths))))));
+    const table = (t: Team) => el('table', { cls: t === mine ? 'blue' : 'red' }, el('caption', {}, `${TEAM_NAMES[t]}  ${score[t]}`), el('thead', {}, el('tr', {}, el('th', {}, 'Pilot'), ground ? el('th', {}, 'Targets') : '', el('th', {}, 'Kills'), el('th', {}, 'Deaths'))),
+      el('tbody', {}, ...roster.filter((r) => r.team === t && !JETS[r.type].bomber).sort((a, b) => b.razed - a.razed || b.kills - a.kills || a.deaths - b.deaths).map((r) => el('tr', { cls: r.id === myId ? 'you' : '' }, el('td', {}, `${r.name} `, el('span', { cls: 'jet' }, JETS[r.type].name + (r.ace ? ', ace' : r.wing === myId ? ', your wingman' : r.bot ? ', bot' : ''))), ground ? el('td', {}, String(r.razed)) : '', el('td', {}, String(r.kills)), el('td', {}, String(r.deaths))))));
     this.set('board', el('div', { cls: 'board glass' }, el('h2', {}, title), el('div', { cls: 'teams' }, table(mine), table(mine ? 0 : 1)), ...(earned ? [el('p', { cls: 'earned' }, el('strong', {}, `${earned.total.toLocaleString('en-US')} points earned `), el('span', {}, earned.parts))] : [])));
   }
 }

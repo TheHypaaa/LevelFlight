@@ -20,7 +20,7 @@ import { type AceId, type MatchRules, castBot, pairUp } from './pilots.ts';
 import { SENSE, radarLockReach, senses } from './sensing.ts';
 import { SHIP_DEFENCE, type ShipCrew, stepShipGuns } from './warships.ts';
 import { HIDDEN, type SkyId, Weather } from './weather.ts';
-import { type Crew, GROUND_ATTACK, GROUND_ID, type GroundSite, type GroundTarget, blastSites, damageSite, groundHit, groundMark, newTargets, stepGroundDefence } from './groundwar.ts';
+import { type Crew, GROUND_ATTACK, GROUND_ID, type GroundSite, type GroundTarget, blastSites, groundHit, groundMark, newTargets, stepGroundDefence, strikeGround } from './groundwar.ts';
 
 export const NO_TARGET = 255;
 
@@ -57,6 +57,8 @@ export interface Jet {
   kills: number; deaths: number;
   /** An online pilot who is not there right now. A bot flies for them until they are back. */
   away: boolean;
+  /** Ground targets destroyed. */
+  razed: number;
   /** Ticks of view delay the server rewinds when judging this player's gun hits. */
   viewDelay: number;
   history: Vec3[];
@@ -131,7 +133,7 @@ export interface SelfState {
   gunHeat: number; jammed: boolean; lockTarget: number; lock: number;
   respawnIn: number; outFor: number; repairing: boolean;
 }
-export interface RosterEntry { id: number; name: string; team: Team; type: JetId; loadout: Loadout; bot: boolean; kills: number; deaths: number; /** Which ace this is, for one of those. */ ace?: AceId; /** Id of the person it flies as wingman for. */ wing?: number; /** Left out when there is nothing special. */ paint?: string; upgrades?: Upgrades }
+export interface RosterEntry { id: number; name: string; team: Team; type: JetId; loadout: Loadout; bot: boolean; kills: number; deaths: number; razed: number; /** Which ace this is, for one of those. */ ace?: AceId; /** Id of the person it flies as wingman for. */ wing?: number; /** Left out when there is nothing special. */ paint?: string; upgrades?: Upgrades }
 
 const BOT_NAMES = ['Viper', 'Ghost', 'Mako', 'Sable', 'Rook', 'Tango', 'Juno', 'Brick', 'Kestrel', 'Nomad', 'Echo', 'Lynx', 'Dusty', 'Halo', 'Onyx', 'Piper'];
 const HISTORY = 40;
@@ -231,7 +233,7 @@ export class World {
       id, name, team, type, bot, loadout: cleanLoadout(type, loadout, this.mode), caps: [], spec: JETS[type], fit, tune: tuning(), next: null, alive: false, flight: newFlightState(), input: neutralPlayerInput(), prev: { missile: false, flare: false },
       health: 0, firing: false, gunHeat: 0, jammed: false, ammo: [], reload: [], missileCooldown: 0, salvo: 0, salvoWait: 0,
       flares: 0, flareReload: 0, flareCooldown: 0, flareUntil: -1, flareSalvo: 0, lockTarget: NO_TARGET, lockWeapon: 0, lock: 0, losOk: true,
-      respawnAt: 0, protectUntil: 0, outFor: 0, flown: false, lastHitBy: NO_TARGET, lastHitAt: -99, loudUntil: -1, kills: 0, deaths: 0, away: false, viewDelay: 0, history: [],
+      respawnAt: 0, protectUntil: 0, outFor: 0, flown: false, lastHitBy: NO_TARGET, lastHitAt: -99, loudUntil: -1, kills: 0, deaths: 0, razed: 0, away: false, viewDelay: 0, history: [],
     };
     this.jets.set(id, j); this.rosterDirty = true;
     this.spawn(j);
@@ -318,7 +320,7 @@ export class World {
 
   private restart(): void {
     this.phase = 'live'; this.ships = newShips(); this.targets = newTargets(); this.timeLeft = this.fullTime; this.score = [0, 0]; this.missiles = []; this.bullets = [];
-    for (const j of this.jets.values()) { j.kills = 0; j.deaths = 0; j.alive = false; }
+    for (const j of this.jets.values()) { j.kills = 0; j.deaths = 0; j.razed = 0; j.alive = false; }
     if (this.escort) this.startRound(0); else for (const j of this.jets.values()) this.spawn(j);
     this.rosterDirty = true; this.events.push({ t: 'match', phase: 'live' });
   }
@@ -602,8 +604,7 @@ export class World {
   }
   /** What an explosion on the ground or in the water does to the things around it. */
   private explode(m: Missile, spec: MissileSpec): void {
-    if (!spec.blast) return; if (this.mode === 'ground') { blastSites(this, m.pos, spec.blast, spec.groundDamage, m.owner, spec.key, m.team, spec.class); return; }
-    if (this.mode !== 'carriers') return;
+    if (!spec.blast) return; blastSites(this, m.pos, spec.blast, spec.groundDamage, m.owner, spec.key, m.team, spec.class); if (this.mode !== 'carriers') return;
     for (const s of this.ships) if (s.team !== m.team && s.sunkAt === null && shipHit(s, m.pos, m.pos, spec.blast)) this.damageShip(s, spec.shipDamage * 0.4, m.owner, spec.key, m.pos);
   }
 
@@ -631,12 +632,7 @@ export class World {
 
   /** Whether something fired by `team` runs into an enemy ship or ground target on this step. Sets off the hit if so. */
   private strike(from: Vec3, to: Vec3, team: Team, amount: number, by: number, weapon: WeaponName, boom: MissileSpec['boom'] = 'missile'): boolean {
-    if (this.mode === 'ground') {
-      const hit = groundHit(this.targets, from, to, weapon === 'gun' ? 1.5 : 3, (s) => s.team !== team && s.health > 0); if (!hit) return false;
-      if (weapon !== 'gun') this.events.push({ t: 'boom', kind: boom, pos: hit.at });
-      const arm = WEAPONS.find((w) => MISSILES[w].key === weapon); // The gun has none
-      damageSite(this, hit.site, arm === undefined ? GROUND_ATTACK.gunDamage : MISSILES[arm].groundDamage, by, weapon, hit.at, arm === undefined ? 'gun' : MISSILES[arm].class); return true;
-    }
+    if (this.mode === 'ground') return strikeGround(this, from, to, team, by, weapon, boom);
     if (this.mode !== 'carriers' || Math.min(from.y, to.y) > 90) return false;
     for (const s of this.ships) {
       if (s.team === team || s.sunkAt !== null) continue;
@@ -695,6 +691,6 @@ export class World {
     };
   }
   roster(): RosterEntry[] {
-    return [...this.jets.values()].map((j) => ({ id: j.id, name: j.name, team: j.team, type: j.type, loadout: [...j.loadout], bot: !!j.bot, kills: j.kills, deaths: j.deaths, ...(j.bot?.ace ? { ace: j.bot.ace } : {}), ...(j.bot && j.bot.lead !== NO_TARGET ? { wing: j.bot.lead } : {}), ...(j.fit.paint ? { paint: j.fit.paint } : {}), ...(Object.keys(j.fit.upgrades).length ? { upgrades: j.fit.upgrades } : {}) }));
+    return [...this.jets.values()].map((j) => ({ id: j.id, name: j.name, team: j.team, type: j.type, loadout: [...j.loadout], bot: !!j.bot, kills: j.kills, deaths: j.deaths, razed: j.razed, ...(j.bot?.ace ? { ace: j.bot.ace } : {}), ...(j.bot && j.bot.lead !== NO_TARGET ? { wing: j.bot.lead } : {}), ...(j.fit.paint ? { paint: j.fit.paint } : {}), ...(Object.keys(j.fit.upgrades).length ? { upgrades: j.fit.upgrades } : {}) }));
   }
 }

@@ -1,6 +1,6 @@
 /** How computer pilots play ground attack: who attacks, what they pick, and how they fly the run. */
 import type { BotMind } from './bots.ts';
-import { AGM, BOMB, MISSILES, ROCKETS } from './combat.ts';
+import { AGM, BOMB, MISSILES, type MissileType, ROCKETS } from './combat.ts';
 import { GROUND_ATTACK, GROUND_BASES, type GroundTarget, type SiteKind, isGround, siteCentre } from './groundwar.ts';
 import { strikePause } from './tactics.ts';
 import { type Vec3, add, angleBetween, clamp, dist, forward, len, norm, scale, sub, v3 } from './math.ts';
@@ -9,14 +9,17 @@ import type { Jet, World } from './world.ts';
 /** Metres of detour each kind is worth. What shoots back goes first, then what brings most points. */
 const WORTH: Record<SiteKind, number> = { sam: 1500, radar: 1300, flak: 500, bunker: 1100, depot: 700, fuel: 1000, truck: 0 };
 
+const STRIKE: MissileType[] = [BOMB, AGM, ROCKETS];
+
 /** The ground target this jet should go for, with a cost to weigh against chasing a jet. */
 export function pickSite(w: World, j: Jet): { id: number; cost: number } | null {
-  let best: GroundTarget | null = null, least = Infinity; const pos = j.flight.pos, dry = !j.ammo[AGM] && !j.ammo[BOMB] && !j.ammo[ROCKETS];
+  let best: GroundTarget | null = null, least = Infinity; const pos = j.flight.pos, arms = STRIKE.filter((a) => j.ammo[a] > 0);
   for (const s of w.targets) {
     if (s.team === j.team || s.health <= 0) continue;
     const crowd = [...w.jets.values()].filter((o) => o !== j && o.team === j.team && o.bot?.target === s.id).length;
-    // Finishing something off is worth more than starting afresh. With only the gun left, armour is a waste of time.
-    let cost = dist(pos, s.pos) - WORTH[s.kind] - (1 - s.health / s.max) * 900 + crowd * 900 - (j.bot?.target === s.id ? 700 : 0); if (dry) cost += (1 - GROUND_ATTACK.targets[s.kind].armour.gun) * 4000;
+    // Finishing something off is worth more than starting afresh, and armour is a waste of time without something that gets through it.
+    const armour = GROUND_ATTACK.targets[s.kind].armour, through = Math.max(armour.gun * 0.6, ...arms.map((a) => armour[MISSILES[a].class]));
+    let cost = dist(pos, s.pos) - WORTH[s.kind] - (1 - s.health / s.max) * 900 + crowd * 900 - (j.bot?.target === s.id ? 700 : 0); cost += (1 - through) * 3000;
     // Each attacker leans toward a base of its own, so that they do not all arrive at the same guns.
     if ((j.id + s.base) % 3) cost += 1400;
     if (cost < least) { least = cost; best = s; }
@@ -51,17 +54,17 @@ export function flyAttack(w: World, j: Jet, s: GroundTarget, m: BotMind, random:
     const way = norm(v3(out.x + out.z * side, 0, out.z - out.x * side)), up = Math.max((900 - high) / 1000, climbOver(w, pos, add(pos, scale(way, 2500))));
     return { goal: norm(v3(way.x, clamp(up, 0.08, 0.7), way.z)), burner: true, throttle: 1 };
   }
-  // Bombs for what is big, once it is inside their glide. Missiles from far out, rockets close in.
-  const big = GROUND_ATTACK.targets[s.kind].health > 100, glides = j.ammo[BOMB] > 0 && flat < high * (inp.weapon === BOMB ? 3.4 : 3.1);
-  inp.weapon = glides && (big || !j.ammo[AGM]) ? BOMB : j.ammo[AGM] > 0 ? AGM : j.ammo[ROCKETS] > 0 ? ROCKETS : BOMB;
-  if (inp.weapon === ROCKETS) { if (d < 1350 && off < 0.045 && m.fireWait <= 0) { inp.missile = true; m.fireWait = strikePause(m, random) * 0.4; } }
-  else if (j.lock >= 1 && j.lockTarget === s.id && m.fireWait <= 0 && d < MISSILES[inp.weapon].lockRange * 0.9) { inp.missile = true; m.fireWait = strikePause(m, random); }
-  // Cross the hills in between with room to spare, and only dive with a clear view of the target.
-  if (flat > 2700 || !w.terrain.clear(pos.x, pos.y - 60, pos.z, at.x, at.y, at.z)) {
-    const up = Math.max(((j.ammo[BOMB] > 0 ? 900 : 620) + (j.id % 3) * 130 - high) / flat, climbOver(w, pos, at)); return { goal: norm(v3(rel.x, clamp(up, -0.4, 0.7) * flat, rel.z)), burner: speed < 260 || up > 0.2, throttle: 0.95 };
+  const clear = w.terrain.clear(pos.x, pos.y - 60, pos.z, at.x, at.y, at.z), armour = GROUND_ATTACK.targets[s.kind].armour, bombing = j.ammo[BOMB] > 0 && s.kind !== 'truck' && s.kind !== 'flak';
+  inp.weapon = bombing ? BOMB : j.ammo[AGM] > 0 ? AGM : j.ammo[ROCKETS] > 0 ? ROCKETS : BOMB; const spec = MISSILES[inp.weapon];
+  if (spec.class !== 'rocket' && j.lock >= 1 && j.lockTarget === s.id && m.fireWait <= 0 && d < spec.lockRange * 0.92) { inp.missile = true; m.fireWait = strikePause(m, random); }
+  // Cross the hills in between with room to spare, and only dive with a clear view of the target. Bombs are dropped from level flight, high up.
+  if (flat > 2700 || !clear || bombing) {
+    if (bombing && flat < 900) m.leaving = true;
+    const up = Math.max(((bombing ? 950 : 620) + (j.id % 3) * 130 - high) / Math.max(bombing ? 1500 : 1, flat), climbOver(w, pos, at)); return { goal: norm(v3(rel.x, clamp(up, -0.4, 0.7) * flat, rel.z)), burner: speed < 260 || up > 0.2, throttle: 0.95 };
   }
   // Too low for a safe dive: hold height until the angle is there.
   if (high < d * 0.13) return { goal: norm(v3(rel.x, 60, rel.z)), burner: speed < 240, throttle: 0.95 };
-  m.diving = true; if (d < 1450 && off < 0.05 && GROUND_ATTACK.targets[s.kind].armour.gun > 0) inp.gun = true;
+  m.diving = true; if (d < 1450 && off < 0.05 && armour.gun > 0) inp.gun = true;
+  if (spec.class === 'rocket' && d < 1500 && off < 0.03 && w.tick % 12 === 0) inp.missile = true;
   return { goal: norm(add(rel, scale(m.aimError, 0.25))), burner: speed < 200, throttle: speed > 260 ? 0.55 : 0.9 };
 }

@@ -12,7 +12,7 @@ import { Dials, SHEET } from './dials.ts';
 import type { JetLibrary, JetModel, Motion } from './jets.ts';
 import { nozzleAngle } from './swivel.ts';
 import {
-  HALF, JETS, type JetId, type JetSnap, MISSILES, type MissileType, type Quat, WEAPONS, loadoutStats, preset, type RosterEntry, type SelfState, type Snapshot, type Vec3, WORLD_POINTS,
+  HALF, JETS, type JetId, type JetSnap, MISSILES, type MissileType, type Quat, WEAPONS, loadoutStats, preset, type RosterEntry, type SelfState, type Snapshot, type Vec3, WORLD_POINTS, GROUND_ATTACK, groundIn, siteCentre,
   clamp, dist, forward, len, qAxis, qMul, right, rotate, scale, sub, unrotate, up, v3,
 } from '@levelflight/shared';
 
@@ -147,6 +147,7 @@ export class Cockpit {
     c.save(); c.translate(cx, cy); c.rotate(-head); const m = HALF * 2 * k; c.globalAlpha = 0.5; c.drawImage(this.map, -me.pos.x * k - m / 2, me.pos.z * k - m / 2, m, m); c.globalAlpha = 1; c.strokeStyle = RED; c.lineWidth = 3; c.strokeRect(-me.pos.x * k - m / 2, me.pos.z * k - m / 2, m, m);
     const team = f.roster.get(me.id)?.team ?? 0;
     for (const p of WORLD_POINTS) { c.save(); c.translate((p.x - me.pos.x) * k, -(p.z - me.pos.z) * k); c.rotate(p.heading); c.fillStyle = p.team === team ? CYAN : RED; c.fillRect(-4, -14, 8, 28); c.restore(); }
+    for (const s of groundIn(f.snap)) if (s.health > 0) { const x = (s.pos.x - me.pos.x) * k, y = -(s.pos.z - me.pos.z) * k; c.fillStyle = s.team === team ? CYAN : RED; c.fillRect(x - 4, y - 4, 8, 8); if (s.id === f.target) this.ring(c, x, y, 22, AMBER, 5); }
     c.restore();
     for (const r of [0.33, 0.66, 1]) this.ring(c, cx, cy, h * 0.56 * r, BLUE, 3);
     const at = (p: Vec3): [number, number] => { const dx = (p.x - me.pos.x) * k, dy = -(p.z - me.pos.z) * k, s = Math.sin(-head), o = Math.cos(-head); return [cx + dx * o - dy * s, cy + dx * s + dy * o]; };
@@ -165,12 +166,17 @@ export class Cockpit {
       const d = unrotate(me.rot, sub(j.pos, me.pos)), az = Math.atan2(d.x, d.z), r = len(d); if (Math.abs(az) > 1.05 || r > reach) continue;
       const x = x0 + W * (0.5 + az / 2.1), y = y0 + H * (1 - r / reach); this.contact(c, x, y, this.heading(j.rot) - this.heading(me.rot), foe, f.self.lockTarget === j.id && f.self.lock >= 1); if (j.id === f.target) this.ring(c, x, y, 29, AMBER, 5);
     }
-    const t = this.others(f).find((o) => o.j.id === f.target); if (!t) { this.text(c, 'NO TARGET', w / 2, 420, 48, DIM, 'center'); return; }
+    const t = this.others(f).find((o) => o.j.id === f.target); const site = groundIn(f.snap).find((s) => s.id === f.target && s.health > 0);
+    if (!t && !site) { this.text(c, 'NO TARGET', w / 2, 420, 48, DIM, 'center'); return; }
+    if (!t) { this.text(c, GROUND_ATTACK.targets[site!.kind].name.split(' ').at(-1)!.toUpperCase(), 24, 370, 46, RED); this.text(c, `${(dist(site!.pos, me.pos) / 1000).toFixed(1)} KM`, w - 24, 370, 46, WHITE, 'right'); this.text(c, `ALT ${Math.round(site!.pos.y)}`, 24, 418, 34, GREEN); this.text(c, `${Math.ceil(site!.health * 100)}%`, w - 24, 418, 34, GREEN, 'right'); this.lockBar(c, f, w, W); return; }
     const closing = -((t.j.vel.x - me.vel.x) * (t.j.pos.x - me.pos.x) + (t.j.vel.y - me.vel.y) * (t.j.pos.y - me.pos.y) + (t.j.vel.z - me.vel.z) * (t.j.pos.z - me.pos.z)) / Math.max(1, dist(t.j.pos, me.pos));
     this.text(c, JETS[t.r.type].name.split(' ')[0].toUpperCase(), 24, 370, 46, RED); this.text(c, `${(dist(t.j.pos, me.pos) / 1000).toFixed(1)} KM`, w - 24, 370, 46, WHITE, 'right');
     this.text(c, `ALT ${Math.round(t.j.pos.y)}`, 24, 418, 34, GREEN); this.text(c, `${closing >= 0 ? '+' : '-'}${Math.round(Math.abs(closing) * 3.6)}`, w - 24, 418, 34, GREEN, 'right');
-    const lock = f.self.lockTarget === f.target ? f.self.lock : 0; c.strokeStyle = DIM; c.strokeRect(24, 446, W, 52); c.fillStyle = lock >= 1 ? AMBER : GREEN; c.fillRect(27, 449, (W - 6) * lock, 46); this.text(c, lock >= 1 ? 'LOCKED' : 'LOCK', w / 2, 474, 40, lock >= 1 ? '#1a1300' : WHITE, 'center');
+    this.lockBar(c, f, w, W);
   };
+  private lockBar(c: Pen, f: Flight, w: number, W: number): void {
+    const lock = f.self.lockTarget === f.target ? f.self.lock : 0; c.strokeStyle = DIM; c.strokeRect(24, 446, W, 52); c.fillStyle = lock >= 1 ? AMBER : GREEN; c.fillRect(27, 449, (W - 6) * lock, 46); this.text(c, lock >= 1 ? 'LOCKED' : 'LOCK', w / 2, 474, 40, lock >= 1 ? '#1a1300' : WHITE, 'center');
+  }
 
   /** Right: what is coming for this jet. */
   private defence = (c: Pen, f: Flight, w: number, h: number): void => {
@@ -253,7 +259,7 @@ export class Cockpit {
     }
     const gun = this.onGlass(v3(0, 0, 1), w, h)!; this.path(c, [[gun[0] - 24, gun[1]], [gun[0] - 8, gun[1]]], G, 6); this.path(c, [[gun[0] + 8, gun[1]], [gun[0] + 24, gun[1]]], G, 6); this.path(c, [[gun[0], gun[1] - 22], [gun[0], gun[1] - 8]], G, 6);
     const path = speed > 20 ? at(me.vel) : null; if (path) { this.ring(c, path[0], path[1], 16, G, 5); this.path(c, [[path[0] - 40, path[1]], [path[0] - 16, path[1]]], G, 5); this.path(c, [[path[0] + 16, path[1]], [path[0] + 40, path[1]]], G, 5); this.path(c, [[path[0], path[1] - 32], [path[0], path[1] - 16]], G, 5); }
-    const t = f.snap.jets.find((j) => j.id === f.target && j.alive), box = t ? at(sub(t.pos, me.pos)) : null; if (box) { const s = 36; c.strokeStyle = G; c.lineWidth = 5; c.strokeRect(box[0] - s, box[1] - s, s * 2, s * 2); if (f.self.lockTarget === f.target && f.self.lock >= 1) this.path(c, [[box[0], box[1] - s * 1.5], [box[0] + s * 1.5, box[1]], [box[0], box[1] + s * 1.5], [box[0] - s * 1.5, box[1]], [box[0], box[1] - s * 1.5]], G, 5); }
+    const t = f.snap.jets.find((j) => j.id === f.target && j.alive), site = t ? undefined : groundIn(f.snap).find((s) => s.id === f.target && s.health > 0), spot = t?.pos ?? (site && siteCentre(site)), box = spot ? at(sub(spot, me.pos)) : null; if (box) { const s = 36; c.strokeStyle = G; c.lineWidth = 5; c.strokeRect(box[0] - s, box[1] - s, s * 2, s * 2); if (f.self.lockTarget === f.target && f.self.lock >= 1) this.path(c, [[box[0], box[1] - s * 1.5], [box[0] + s * 1.5, box[1]], [box[0], box[1] + s * 1.5], [box[0] - s * 1.5, box[1]], [box[0], box[1] - s * 1.5]], G, 5); }
     // Speed and height near the top corners, clear of the target; heading along the bottom.
     this.text(c, String(Math.round(speed * 3.6)), 14, 60, 62, G); this.text(c, String(Math.round(me.pos.y)), w - 14, 60, 62, G, 'right'); this.text(c, `${me.g.toFixed(1)}G`, 14, 116, 40, G); this.text(c, `${MISSILES[f.weapon].code} ${f.self.ammo[f.weapon]}`, w - 14, 116, 40, G, 'right');
     const hy = h - 78, step = w / 26; for (let i = -14; i <= 14; i++) { const deg = Math.round(head / D) + i; if (deg % 5) continue; const x = w / 2 + (deg - head / D) * step; if (x < 40 || x > w - 40) continue; this.path(c, [[x, hy], [x, hy - (deg % 10 ? 12 : 22)]], G, 5); if (!(deg % 10)) this.text(c, String((((deg % 360) + 360) % 360) / 10).padStart(2, '0'), x, hy + 30, 40, G, 'center'); }

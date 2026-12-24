@@ -4,7 +4,7 @@
  *
  * Base axes: metres, x to the right, z toward the middle of the map.
  */
-import type { MissileSpec } from './combat.ts';
+import { MISSILES, type MissileSpec } from './combat.ts';
 import { DT, MODE } from './flight.ts';
 import type { Team } from './map.ts';
 import { type Vec3, clamp, dist, len, lerp3, norm, qAxis, rotate, scale, sub, unrotate, v3 } from './math.ts';
@@ -14,7 +14,7 @@ import type { Mark, WeaponName, World } from './world.ts';
 
 export type SiteKind = 'radar' | 'sam' | 'flak' | 'fuel' | 'depot' | 'bunker' | 'truck';
 /** How a weapon does its damage. Armour is a share of the damage that gets through each. */
-export type Punch = 'gun' | 'missile' | 'rocket' | 'bomb';
+export type Punch = 'gun' | MissileSpec['class'];
 
 /** Everything to tune, in one place. */
 export const GROUND_ATTACK = {
@@ -24,27 +24,25 @@ export const GROUND_ATTACK = {
   linger: 8,
   /** `points` of all the targets of one team add up to 100. */
   targets: {
-    radar: { name: 'Radar', points: 14, health: 190, armour: { gun: 0.6, missile: 1, rocket: 1, bomb: 1 } },
-    sam: { name: 'Missile launcher', points: 6, health: 85, armour: { gun: 1, missile: 1, rocket: 1, bomb: 1 } },
-    flak: { name: 'Flak gun', points: 3, health: 60, armour: { gun: 1, missile: 1, rocket: 1, bomb: 1 } },
-    fuel: { name: 'Fuel tank', points: 6, health: 110, armour: { gun: 0.7, missile: 1, rocket: 1, bomb: 1 } },
-    depot: { name: 'Ammunition depot', points: 5, health: 200, armour: { gun: 0.3, missile: 0.8, rocket: 0.8, bomb: 1 } },
-    bunker: { name: 'Command bunker', points: 17, health: 420, armour: { gun: 0, missile: 0.5, rocket: 0.35, bomb: 1 } },
-    truck: { name: 'Truck', points: 2, health: 40, armour: { gun: 1, missile: 1, rocket: 1, bomb: 1 } },
+    radar: { name: 'Radar', points: 14, health: 320, armour: { gun: 0.6, missile: 1, rocket: 1, bomb: 1 } },
+    sam: { name: 'Missile launcher', points: 6, health: 140, armour: { gun: 1, missile: 1, rocket: 1, bomb: 1 } },
+    flak: { name: 'Flak gun', points: 3, health: 100, armour: { gun: 1, missile: 1, rocket: 1, bomb: 1 } },
+    fuel: { name: 'Fuel tank', points: 6, health: 190, armour: { gun: 0.7, missile: 1, rocket: 1, bomb: 1 } },
+    depot: { name: 'Ammunition depot', points: 5, health: 380, armour: { gun: 0.3, missile: 0.8, rocket: 0.8, bomb: 1 } },
+    bunker: { name: 'Command bunker', points: 17, health: 900, armour: { gun: 0, missile: 0.5, rocket: 0.35, bomb: 1 } },
+    truck: { name: 'Truck', points: 2, health: 60, armour: { gun: 1, missile: 1, rocket: 1, bomb: 1 } },
   } satisfies Record<SiteKind, { name: string; points: number; health: number; armour: Record<Punch, number> }>,
-  /** Damage of one gun round. What missiles, bombs and rockets do is `groundDamage` in `combat.ts`. */
-  gunDamage: 4,
-  /** How much harder ground targets are to pick out for a radar missile than a jet, 0 to 1. Shortens its lock range. */
-  clutter: 0.75,
+  /** Damage of one round from a jet's gun. Other weapons have `groundDamage` in `combat.ts`. */
+  gun: 4,
   /** Fuel and ammunition go up with a bang that hurts what stands next to them. */
   chain: { fuel: { radius: 48, damage: 70 }, depot: { radius: 60, damage: 90 } } as Partial<Record<SiteKind, { radius: number; damage: number }>>,
   flak: {
     /** Metres, seconds of fire, seconds between bursts. */
-    range: 1500, burst: 1.3, pause: 2.2,
+    range: 1700, burst: 1.5, pause: 1.8,
     /** Damage of one hit, tries a second to land one, and the chance of each try at point-blank range against a jet flying straight. */
-    damage: 4, rate: 9, aim: 0.24,
+    damage: 4, rate: 9, aim: 0.3,
   },
-  sam: { key: 'radar', class: 'missile', code: 'SAM', targets: ['air'], groundDamage: 0, blast: 0, boom: 'missile', name: 'Ground missile', short: 'SAM', lockCone: 180, lockRange: 3500, lockTime: 2.6, maxSpeed: 760, accel: 320, burnTime: 4, life: 9, turnRate: 0.55, damage: 34, fuse: 15, flareChance: 0.75, reload: 17, shipDamage: 0, boost: 1 } satisfies MissileSpec,
+  sam: { key: 'radar', class: 'missile', targets: ['air'], groundDamage: 0, blast: 0, boom: 'missile', name: 'Ground missile', short: 'SAM', code: 'SAM', lockCone: 180, lockRange: 4300, lockTime: 2.2, maxSpeed: 760, accel: 320, burnTime: 4, life: 9, turnRate: 0.55, damage: 40, fuse: 15, flareChance: 0.65, reload: 13, shipDamage: 0, boost: 1 } satisfies MissileSpec,
   /** Metres. Nearer than this, and lower than this above the launcher, it cannot fire. */
   samMin: 600, samFloor: 60,
   /** What is left of launcher range, and how much longer a lock takes, once a team's radar is gone. */
@@ -92,7 +90,7 @@ export const siteCentre = (s: GroundSite): Vec3 => v3(s.pos.x, s.pos.y + TARGET_
 /** A ground target as something to lock on to, or null once it is destroyed. */
 export function groundMark(w: World, id: number): Mark | null {
   const s = w.mode === 'ground' ? w.targets[id - GROUND_ID] : undefined;
-  return s && s.health > 0 ? { kind: 'ground', pos: siteCentre(s), vel: v3(), team: s.team, stealth: G.clutter, ship: null, jet: null } : null;
+  return s && s.health > 0 ? { kind: 'ground', pos: siteCentre(s), vel: v3(), team: s.team, stealth: 0, ship: null, jet: null } : null;
 }
 
 const near = (p: Vec3, q: Vec3, reach: number): boolean => Math.abs(p.x - q.x) < reach && Math.abs(p.z - q.z) < reach;
@@ -108,24 +106,33 @@ export function groundHit<T extends GroundSite>(sites: readonly T[], a: Vec3, b:
 }
 
 /** Hurt one target. Does nothing in other modes, or once a team has won. */
-export function damageSite(w: World, s: GroundTarget, amount: number, by: number, weapon: WeaponName, at: Vec3, punch: Punch = weapon === 'gun' ? 'gun' : 'missile'): void {
+export function damageSite(w: World, s: GroundTarget, amount: number, by: number, weapon: WeaponName, at: Vec3, punch: Punch): void {
   if (w.mode !== 'ground' || w.phase !== 'live' || s.health <= 0 || Math.max(...w.score) >= 100) return;
   const t = G.targets[s.kind], real = Math.min(s.health, amount * t.armour[punch]); if (real <= 0) return;
   s.health -= real; if (s.health < 0.5) s.health = 0;
   w.events.push({ t: 'hit', by, victim: s.id, damage: Math.max(1, Math.round(real)), weapon, at: { ...at } }); if (s.health > 0) return;
   const foe: Team = s.team === 0 ? 1 : 0; w.score[foe] = w.targets.reduce((n, o) => n + (o.team === s.team && o.health <= 0 ? G.targets[o.kind].points : 0), 0);
+  const j = w.jets.get(by); if (j) { j.razed++; w.rosterDirty = true; }
   w.events.push({ t: 'razed', id: s.id, by }); if (w.score[foe] >= 100) w.timeLeft = Math.min(w.timeLeft, G.linger);
   const c = G.chain[s.kind]; if (c) blastSites(w, siteCentre(s), c.radius, c.damage, by, weapon, foe, 'missile');
 }
 /** Something went off at `at`: hurts every target of the other team inside `radius`, less toward the edge. */
-export function blastSites(w: World, at: Vec3, radius: number, amount: number, by: number, weapon: WeaponName, team: Team, punch: Punch = 'bomb'): void {
+export function blastSites(w: World, at: Vec3, radius: number, amount: number, by: number, weapon: WeaponName, team: Team, punch: Punch, except?: GroundTarget): void {
   if (w.mode !== 'ground') return;
   for (const s of w.targets) {
-    if (s.team === team || s.health <= 0 || !near(at, s.pos, radius + 40)) continue; const k = TARGET_SIZE[s.kind], p = unrotate(yaw(s.heading), sub(at, s.pos));
+    if (s === except || s.team === team || s.health <= 0 || !near(at, s.pos, radius + 40)) continue; const k = TARGET_SIZE[s.kind], p = unrotate(yaw(s.heading), sub(at, s.pos));
     // Measured to the nearest wall, so a big building is not harder to hit than a small one.
     const d = Math.hypot(Math.max(0, Math.abs(p.x) - k.w / 2), Math.max(0, p.y - k.h, -p.y), Math.max(0, Math.abs(p.z) - k.l / 2));
     if (d < radius) damageSite(w, s, amount * (1 - 0.75 * (d / radius)), by, weapon, siteCentre(s), punch);
   }
+}
+
+/** Whether something fired by `team` runs into an enemy target between two points. Sets off the hit if so. */
+export function strikeGround(w: World, from: Vec3, to: Vec3, team: Team, by: number, weapon: WeaponName, boom: MissileSpec['boom']): boolean {
+  const spec = Object.values(MISSILES).find((m) => m.key === weapon), hit = groundHit(w.targets, from, to, spec ? 3 : 1.5, (s) => s.team !== team && s.health > 0); if (!hit) return false;
+  if (!spec) { damageSite(w, hit.site, G.gun, by, weapon, hit.at, 'gun'); return true; }
+  w.events.push({ t: 'boom', kind: boom, pos: hit.at }); damageSite(w, hit.site, spec.groundDamage, by, weapon, hit.at, spec.class);
+  if (spec.blast) blastSites(w, hit.at, spec.blast, spec.groundDamage, by, weapon, team, spec.class, hit.site); return true;
 }
 
 /** Whether a team can still see far with its radar. */
