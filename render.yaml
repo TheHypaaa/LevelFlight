@@ -1,0 +1,18 @@
+# Runs the match server on Render: https://render.com/docs/infrastructure-as-code
+# The free plan sleeps after 15 quiet minutes, and the game waits while it wakes up.
+services:
+  - type: web
+    name: levelflight
+    runtime: node
+    plan: free
+    # Closest to most players: oregon, ohio, virginia, frankfurt or singapore. It cannot be changed later.
+    region: frankfurt
+    branch: main
+    buildCommand: npm ci --omit=dev -w server -w shared --include-workspace-root
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: MAX_MATCHES
+        value: "2"

@@ -17,7 +17,18 @@ And two maps, which work with every mode:
 
 https://thehypaaa.github.io/LevelFlight/ plays against bots, straight in the browser. It is published from `main` by `.github/workflows/pages.yml`.
 
-GitHub Pages cannot run the match server. To add online matches there, host the server elsewhere and set the repository variable `MATCH_SERVER` to its `wss://` address.
+## Play with friends
+
+**Play with friends** in the menu starts a match and gives you a link. Whoever opens it lands in your match, on your team or spread over both, and bots fill the empty seats. Friends can join at any time, and a reload leads back into the match. The five-character match code works too.
+
+If someone's connection breaks, a bot flies their jet until they are back, for up to a minute and a half. A match you invited people to stays open for ten minutes after the last person leaves.
+
+GitHub Pages cannot run the match server, so the live game shows this button only once a server is set up:
+
+1. Host the server. `render.yaml` describes it for [Render](https://render.com), and the `Dockerfile` works on any host that runs containers. It needs one process, WebSockets and about 200 MB of memory.
+2. Set the repository variable `MATCH_SERVER` to its address, such as `wss://levelflight.onrender.com`, and run the **Publish game** workflow.
+
+The game and the server must come from the same commit of `shared`. The browser compares the two and asks for a reload when they differ, so let the host deploy every push to `main`. `MAX_MATCHES` limits how many matches run at once (8 unless set). One match with four people held 60 steps a second on a tenth of a processor core, with a hitch now and then, and three matches ran smoothly on half a core.
 
 ## Run it yourself
 
@@ -28,7 +39,7 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:5173. **Fly against bots** runs entirely in the browser. **Join online match** uses the match server that `npm run dev` also starts.
+Open http://localhost:5173. **Fly against bots** runs entirely in the browser. **Play with friends** uses the match server that `npm run dev` also starts.
 
 To play with other people, run the built game from one computer or server:
 
@@ -37,7 +48,7 @@ npm run build
 npm start
 ```
 
-Everyone opens `http://<that computer's address>:2567`. The match code, shown when you press Esc, brings friends into the same match. Set `PORT` to use another port.
+Everyone opens `http://<that computer's address>:2567`. Open it at that address yourself too, so that your invite links work for others. Set `PORT` to use another port.
 
 `npm test` runs the automatic tests and `npm run typecheck` checks the types.
 
@@ -113,6 +124,7 @@ Coming down with the gear up, too fast or tilted wrecks the jet.
 
 The browser sends only stick and trigger input. It flies its own jet ahead with the same flight model and corrects itself when the server answers. Other jets are shown a moment in the past so they move smoothly, and the server allows for that delay when it judges gun hits.
 
+- What is chosen for an online match is `MatchSetup` in `shared/src/online.ts`. A new choice goes there, in `SETUP_KEYS` and in `cleanSetup`, and the server then uses it for new matches.
 - Add or change a control in `client/src/bindings.ts`. Key hints, the controls list, touch buttons and lessons read from it.
 - To give a panel the Liquid Glass look, add the class `glass` to its element. `client/src/view/glass.ts` draws the material as the last step of the 3D picture. Keep panel backgrounds see-through and don't put glass on glass.
 - Runways, decks, catapults, wires and glide paths are in `shared/src/deck.ts`. The rolling, launch and arrest physics are in `shared/src/flight.ts`. Hovering is in `shared/src/vtol.ts`, and any jet with `hovers` set can do it.

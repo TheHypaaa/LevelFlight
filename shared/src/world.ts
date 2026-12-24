@@ -38,6 +38,8 @@ export interface Jet {
   flown: boolean;
   lastHitBy: number; lastHitAt: number;
   kills: number; deaths: number;
+  /** An online pilot who is not there right now. A bot flies for them until they are back. */
+  away: boolean;
   /** Ticks of view delay the server rewinds when judging this player's gun hits. */
   viewDelay: number;
   history: Vec3[];
@@ -150,14 +152,19 @@ export class World {
 
   // --- Players --------------------------------------------------------------
   addPlayer(name: string, type: JetId, team?: Team): Jet {
-    const humans = (t: Team) => this.team(t).filter((j) => !j.bot).length;
+    const humans = (t: Team) => this.team(t).filter((j) => !j.bot || j.away).length;
     const t: Team = team ?? (humans(0) <= humans(1) ? 0 : 1);
-    const bot = this.team(t).find((j) => j.bot);
+    const bot = this.team(t).find((j) => j.bot && !j.away);
     if (bot) this.jets.delete(bot.id);
     const j = this.addJet(name, type, t, null);
     return j;
   }
   removePlayer(id: number): void { this.jets.delete(id); this.rosterDirty = true; this.fillBots(); }
+  /** Hand a player's jet to a bot, or give it back. */
+  setAway(id: number, away: boolean): void {
+    const j = this.jets.get(id); if (!j || j.away === away) return;
+    j.away = away; j.bot = away ? newBotMind(this.random) : null; j.input = { ...neutralPlayerInput(), throttle: j.input.throttle, gear: j.input.gear, hook: j.input.hook, hover: j.input.hover }; this.rosterDirty = true;
+  }
   setType(id: number, type: JetId): void {
     const j = this.jets.get(id);
     if (j) { j.type = type; this.rosterDirty = true; }
@@ -179,7 +186,7 @@ export class World {
       id, name, team, type, bot, alive: false, flight: newFlightState(), input: neutralPlayerInput(), prev: { missile: false, flare: false },
       health: 0, firing: false, gunHeat: 0, jammed: false, ammo: [0, 0], reload: [0, 0], missileCooldown: 0,
       flares: 0, flareReload: 0, flareCooldown: 0, flareUntil: -1, flareSalvo: 0, lockTarget: NO_TARGET, lock: 0, losOk: true,
-      respawnAt: 0, protectUntil: 0, outFor: 0, flown: false, lastHitBy: NO_TARGET, lastHitAt: -99, kills: 0, deaths: 0, viewDelay: 0, history: [],
+      respawnAt: 0, protectUntil: 0, outFor: 0, flown: false, lastHitBy: NO_TARGET, lastHitAt: -99, kills: 0, deaths: 0, away: false, viewDelay: 0, history: [],
     };
     this.jets.set(id, j); this.rosterDirty = true;
     this.spawn(j);

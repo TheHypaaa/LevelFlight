@@ -1,7 +1,8 @@
 /** Where the match comes from: a simulation in this tab, or a server. The rest of the game cannot tell. */
 import { Client, type Room } from '@colyseus/sdk';
+import { REASONS, Refused, findMatch, reach, serverUrl } from './net.ts';
 import {
-  DT, type GameMode, type MapId, type FlightState, type GameEvent, Interpolator, type JetId, type JetSnap, MSG, type PlayerInput, Predictor, ROOM, type RosterEntry,
+  CLOSED, DT, type GameMode, type MapId, type MatchSetup, type Sides, type FlightState, type GameEvent, Interpolator, type JetId, type JetSnap, MSG, type PlayerInput, Predictor, ROOM, type RosterEntry,
   type SelfState, type Snapshot, type Terrain, World, add, blend, copyFlight, decodeSnapshot, encodeInputs, lerp3, newFlightState, slerp,
 } from '@levelflight/shared';
 
@@ -19,6 +20,8 @@ export interface Session {
   readonly ping: number | null;
   /** Set when the connection is gone for good. */
   readonly lost: string | null;
+  /** The connection broke, and is being made again. */
+  readonly reconnecting: boolean;
   update(dt: number, pilot: Pilot): Frame | null;
   takeEvents(): GameEvent[];
   setJet(type: JetId): void;
@@ -27,7 +30,7 @@ export interface Session {
 
 /** Solo play against bots. */
 export class LocalSession implements Session {
-  readonly online = false; readonly ping = null; readonly lost = null; readonly myId: number;
+  readonly online = false; readonly ping = null; readonly lost = null; readonly reconnecting = false; readonly myId: number;
   roster: RosterEntry[]; paused = false;
   readonly map: MapId; readonly world: World; private owed = 0; private prev: Snapshot; private cur: Snapshot; private events: GameEvent[] = [];
   constructor(terrain: Terrain, name: string, jet: JetId, teamSize: number, training = false, mode: GameMode = 'dogfight') {
@@ -49,9 +52,17 @@ export class LocalSession implements Session {
   leave(): void { /* nothing to close */ }
 }
 
+/** What to join: a match someone shared, a new one for friends, or any open one. */
+export type Ticket = { code: string } | { friends: Sides; setup: MatchSetup } | { open: MatchSetup };
+const LOST: Record<number, string> = {
+  1000: 'You left the match.', 4000: 'You left the match.', 4001: 'The match server is restarting. Try again in a minute.', [CLOSED.idle]: 'You were away for a while, so a bot has your seat now.',
+};
+/** Silence from the server after which the connection counts as broken, in seconds. */
+const SILENCE = 5;
+
 /** A match on a server. */
 export class NetSession implements Session {
-  readonly online = true; myId = -1; roster: RosterEntry[] = []; ping: number | null = null; lost: string | null = null;
+  readonly online = true; myId = -1; roster: RosterEntry[] = []; ping: number | null = null; lost: string | null = null; reconnecting = false; /** Seconds in a row without word from the server. */ private quiet = 0;
   private room: Room; private events: GameEvent[] = []; private predictor = new Predictor(); private view = new Interpolator();
   private self: SelfState | null = null; private owed = 0; private before = newFlightState();
   map: MapId = 'isles'; private welcomed!: () => void; private readonly welcome = new Promise<void>((r) => { this.welcomed = r; });
@@ -61,20 +72,44 @@ export class NetSession implements Session {
     this.room = room;
     room.onMessage(MSG.welcome, (m: { id: number; map: MapId }) => { this.myId = m.id; this.map = m.map; this.welcomed(); });
     room.onMessage(MSG.roster, (r: RosterEntry[]) => { this.roster = r; const me = r.find((x) => x.id === this.myId); if (me) this.predictor.type = me.type; });
-    room.onMessage(MSG.events, (e: GameEvent[]) => { this.events.push(...e); });
+    room.onMessage(MSG.events, (e: GameEvent[]) => { if (!document.hidden) this.events.push(...e); });
     room.onMessage(MSG.ping, (t: number) => { const rtt = performance.now() - t; this.ping = this.ping === null ? rtt : this.ping * 0.7 + rtt * 0.3; });
     room.onMessage(MSG.snapshot, (b: Uint8Array) => {
-      const { snap, self } = decodeSnapshot(b); this.view.push(snap, performance.now());
+      this.quiet = 0; const { snap, self } = decodeSnapshot(b); this.view.push(snap, performance.now());
       if (self) { this.self = self; this.predictor.reconcile(self); }
     });
-    room.onLeave((code: number) => { this.lost ??= code === 1000 ? 'You left the match.' : 'The connection to the server dropped.'; });
-    this.pingTimer = window.setInterval(() => { if (!this.lost) room.send(MSG.ping, performance.now()); }, 1000);
+    room.onDrop(() => { this.reconnecting = true; this.outbox = []; });
+    room.onReconnect(() => { this.reconnecting = false; this.quiet = 0; });
+    room.onLeave((code: number) => { this.reconnecting = false; this.lost ??= LOST[code] ?? 'The connection to the match was lost.'; });
+    this.pingTimer = window.setInterval(() => {
+      if (this.lost || this.reconnecting) return;
+      room.send(MSG.ping, performance.now());
+      // A phone that changes networks can leave a connection that looks open but carries nothing.
+      if (++this.quiet > SILENCE && !document.hidden) { this.quiet = 0; void room.leave(false); }
+    }, 1000);
+    // Closing the page gives the seat up at once. Otherwise it would be kept for a while.
+    addEventListener('pagehide', this.closing);
   }
-  static async join(url: string, name: string, jet: JetId, code: string, mode: GameMode, map: MapId): Promise<NetSession> {
-    const client = new Client(url), options = { name, jet, teamSize: 5, mode, map };
-    const join = code ? client.joinById(code, options) : client.joinOrCreate(ROOM, options);
-    const late = new Promise<never>((_, no) => { setTimeout(() => no(new Error('timeout')), 9000); });
-    const s = new NetSession(await Promise.race([join, late])); await Promise.race([s.welcome, late]); return s; // A match code can lead to any map
+  private closing = (e: PageTransitionEvent): void => { if (!e.persisted) this.leave(); };
+
+  /** Fails with a `Refused` that says why. `slow` is called if the server has to wake up first. */
+  static async join(name: string, jet: JetId, ticket: Ticket, slow?: () => void, signal?: AbortSignal): Promise<NetSession> {
+    const server = await reach(slow, signal), client = new Client(serverUrl), pilot = { name, jet }; let joining: Promise<Room>;
+    if ('code' in ticket) {
+      if (!(await findMatch(ticket.code, signal)).seats) throw new Refused(REASONS.seats);
+      joining = client.joinById(ticket.code, pilot);
+    } else if ('friends' in ticket) {
+      if (server.full) throw new Refused(REASONS.full);
+      joining = client.create(ROOM, { ...pilot, ...ticket.setup, invite: true, sides: ticket.friends });
+    } else joining = client.joinOrCreate(ROOM, { ...pilot, ...ticket.open });
+    let late = false; const timeout = new Promise<never>((_, no) => { setTimeout(() => { late = true; no(new Refused(REASONS.failed)); }, 15000); });
+    joining.then((r) => { if (late || signal?.aborted) void r.leave(); }, () => {});
+    const room = await Promise.race([joining, timeout]).catch((e: unknown) => {
+      if (e instanceof Refused) throw e; console.warn(e); const m = e instanceof Error ? e.message : '';
+      throw new Refused(/server full/.test(m) ? REASONS.full : /locked|already full/.test(m) ? REASONS.seats : /not found|disposed/.test(m) ? REASONS.gone : REASONS.failed);
+    });
+    if (signal?.aborted) throw new DOMException('Stopped', 'AbortError');
+    const s = new NetSession(room); await Promise.race([s.welcome, timeout]).catch((e) => { s.leave(); throw e; }); return s; // A match code can lead to any map
   }
   get code(): string { return this.room.roomId; }
 
@@ -84,6 +119,7 @@ export class NetSession implements Session {
       this.owed--; copyFlight(this.before, this.predictor.state);
       this.outbox.push(this.predictor.predict(pilot(this.predictor.state, this.self?.alive ?? false)));
     }
+    if (this.reconnecting) this.outbox = [];
     if (this.outbox.length >= 2 && !this.lost) {
       const latest = this.view.latest?.tick ?? 0, delay = latest - this.view.viewTick + ((this.ping ?? 0) / 1000) * 60 + 2;
       this.room.sendBytes(MSG.input, encodeInputs(this.outbox[0].seq, delay, this.outbox.map((o) => o.input))); this.outbox = [];
@@ -100,5 +136,5 @@ export class NetSession implements Session {
   }
   takeEvents(): GameEvent[] { const e = this.events; this.events = []; return e; }
   setJet(type: JetId): void { this.room.send(MSG.type, type); }
-  leave(): void { clearInterval(this.pingTimer); this.lost ??= 'You left the match.'; void this.room.leave(); }
+  leave(): void { clearInterval(this.pingTimer); removeEventListener('pagehide', this.closing); this.lost ??= 'You left the match.'; void this.room.leave(); }
 }

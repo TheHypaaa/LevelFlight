@@ -9,25 +9,23 @@ import {
 } from '@levelflight/shared';
 import { Controls, type Settings } from './controls.ts';
 import { Hud, nearestThreat } from './hud.ts';
-import { type Frame, LocalSession, NetSession, type Session } from './session.ts';
+import { type Frame, LocalSession, NetSession, type Session, type Ticket } from './session.ts';
+import { findMatch, invitedTo, rememberMatch, soloOnly } from './net.ts';
+import { OnlineUi } from './online.ts';
 import { FRIEND, RED, YELLOW } from './look.ts';
 import { type Heard, Sound, type Surroundings } from './audio.ts';
 import { TouchPad, goFullscreen } from './touch.ts';
 import { Tutorial } from './tutorial.ts';
-import { Ui } from './ui.ts';
+import { Ui, el } from './ui.ts';
 import { QUALITY, Stage } from './view/stage.ts';
 import { Structures } from './view/structures.ts';
 import { type Surfaces, loadSurfaces } from './view/textures.ts';
 
 const saved = (() => { try { return JSON.parse(localStorage.getItem('levelflight') ?? '{}') as Partial<Settings>; } catch { return {}; } })();
 const query = new URLSearchParams(location.search);
-const settings: Settings = { sensitivity: 1, invert: false, volume: 0.6, quality: 'medium', name: '', server: '', method: matchMedia('(pointer: coarse)').matches ? 'touch' : 'mouse', autoLevel: true, aimHelp: true, trained: false, takeoff: 'manual', ...saved, mode: GAME_MODES.includes(saved.mode!) ? saved.mode! : 'dogfight', map: MAP_IDS.includes(saved.map!) ? saved.map! : 'isles', jet: JET_IDS.includes(saved.jet as JetId) ? saved.jet! : 'raptor' };
+const settings: Settings = { sensitivity: 1, invert: false, volume: 0.6, quality: 'medium', name: '', server: '', method: matchMedia('(pointer: coarse)').matches ? 'touch' : 'mouse', autoLevel: true, aimHelp: true, trained: false, takeoff: 'manual', ...saved, sides: saved.sides === 'against' ? 'against' : 'together', mode: GAME_MODES.includes(saved.mode!) ? saved.mode! : 'dogfight', map: MAP_IDS.includes(saved.map!) ? saved.map! : 'isles', jet: JET_IDS.includes(saved.jet as JetId) ? saved.jet! : 'raptor' };
 if (['low', 'medium', 'high'].includes(query.get('quality') ?? '')) settings.quality = query.get('quality') as Settings['quality'];
 const save = () => { try { localStorage.setItem('levelflight', JSON.stringify(settings)); } catch { /* private browsing */ } };
-
-/** Same host in production; the Vite dev server runs beside a match server on 2567. */
-const serverUrl = query.get('server') ?? ((import.meta.env.VITE_SERVER as string | undefined) || null) ?? (import.meta.env.DEV ? `ws://${location.hostname}:2567` : `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}`);
-const soloOnly = import.meta.env.VITE_SOLO === '1' && !query.has('server');
 
 const canvas = document.getElementById('view') as HTMLCanvasElement;
 const sound = new Sound(); sound.setVolume(settings.volume);
@@ -39,16 +37,27 @@ const ui = new Ui(settings, {
   learn: () => { sound.start(); controls.capture(); void travel('isles').then(() => { const s = new LocalSession(terrain, settings.name.trim() || 'You', settings.jet as JetId, 0, true); begin(s); lessons = new Tutorial(s.world, s.myId, controls, terrain); hud.training = controls.lessons = true; }).catch(stuck); },
   skip: () => controls.pressed.add('skip'), padName: () => controls.padName,
   solo: () => { sound.start(); controls.capture(); void travel(settings.map).then(() => begin(new LocalSession(terrain, settings.name.trim() || 'You', settings.jet as JetId, 5, false, settings.mode))).catch(stuck); },
-  online: (code) => { sound.start(); void joinOnline(code); },
+  online: () => { sound.start(); online.open(); },
   jet: (id) => { session?.setJet(id); if (session) ui.toast(`You will launch in the ${JETS[id].name} next time.`); },
   changed: () => { sound.setVolume(settings.volume); save(); },
   resume: () => setPaused(false), quit: () => leave(), click: () => sound.click(),
 });
 
-async function joinOnline(code: string): Promise<void> {
-  ui.joining(true); controls.capture();
-  try { const s = await NetSession.join(serverUrl, settings.name.trim() || 'Pilot', settings.jet as JetId, code, settings.mode, settings.map); await travel(s.map); begin(s); }
-  catch (e) { controls.release(); console.warn(e); ui.joining(false, code ? 'No match with that code. Check it, or leave the box empty to join any match.' : 'Could not reach the match server. Start it with "npm run dev", or fly against bots.'); }
+const online = new OnlineUi(ui, settings, { join: joinOnline, back: () => { rememberMatch(null); ui.menu(true, !soloOnly); }, changed: () => save() });
+async function joinOnline(ticket: Ticket, status: (text: string) => void, signal: AbortSignal): Promise<void> {
+  sound.start(); controls.capture();
+  try {
+    const s = await NetSession.join(settings.name.trim() || 'Pilot', settings.jet as JetId, ticket, () => status('The match server is waking up. This can take a minute or two.'), signal);
+    try { await travel(s.map); } catch (e) { s.leave(); throw e; }
+    if (signal.aborted) { s.leave(); return; }
+    online.close(); begin(s); rememberMatch(s.code); if ('friends' in ticket) setPaused(true, true);
+  } catch (e) { controls.release(); throw e; }
+}
+/** Opened through an invite link, or `lost` the match this page was in. */
+function answerInvite(lost = ''): void {
+  const code = invitedTo(); if (!code || session || building) return;
+  if (soloOnly) { ui.toast('Online matches are not open yet. You can fly against bots here.', 8000); rememberMatch(null); return; }
+  online.invited(code, lost);
 }
 const stuck = (e: unknown) => { console.error(e); building = false; controls.release(); ui.loading(null); ui.toast('That map could not be loaded. Reload the page and try again.', 7000); };
 /** Build the world for a map, unless it is already there. */
@@ -66,12 +75,12 @@ function begin(s: Session): void {
   session = s; frame = null; streak = 0; briefedAt = -99; wasAlive = false; deathCam = null; paused = false; stage.clearJets(); hud.reset(); ui.menu(false); controls.active = true; controls.capture(); canvas.focus();
   setTimeout(() => { if (session === s && controls.captureFailed && controls.method === 'mouse') ui.toast('Mouse capture is blocked here. Move the cursor away from the middle to steer.', 7000); }, 800);
 }
-function leave(message = ''): void {
-  session?.leave(); session = null; lessons = null; hud.training = false; ui.coach(null); ui.graduate(false); touchPad.show(false); ui.padReset(); frame = null; controls.active = false; controls.release(); ui.pause(false); ui.board(false); ui.menu(true, !soloOnly); hud.reset(); stage.glass.overlay = []; stage.clearJets(); sound.fly(null, 0, null); sound.around(null); if (message) ui.toast(message, 6000);
+function leave(message = '', /** Keep the way back to this match open. */ rejoin = false): void {
+  session?.leave(); session = null; online.crew(null); ui.set('link', null); if (!rejoin) rememberMatch(null); lessons = null; hud.training = false; ui.coach(null); ui.graduate(false); touchPad.show(false); ui.padReset(); frame = null; controls.active = false; controls.release(); ui.pause(false); ui.board(false); ui.menu(true, !soloOnly); hud.reset(); stage.glass.overlay = []; stage.clearJets(); sound.fly(null, 0, null); sound.around(null); if (rejoin) answerInvite(message); else if (message) ui.toast(message, 6000);
 }
-function setPaused(on: boolean): void {
+function setPaused(on: boolean, fresh = false): void {
   if (!session || paused === on) return; paused = on; controls.active = !on; if (session instanceof LocalSession) session.paused = on;
-  if (on) { controls.release(); ui.padReset(); ui.pause(true, { training: !!lessons, online: session.online, code: session instanceof NetSession ? session.code : null, jet: settings.jet as JetId }); } else { ui.pause(false); controls.capture(); canvas.focus(); }
+  if (on) { controls.release(); ui.padReset(); ui.pause(true, { training: !!lessons, online: session.online, fresh, invite: session instanceof NetSession ? online.invite(session.code) : null, jet: settings.jet as JetId }); } else { ui.pause(false); controls.capture(); canvas.focus(); }
 }
 controls.onEscape = () => setPaused(true);
 
@@ -152,8 +161,16 @@ function heard(f: Frame, mine: number): Surroundings {
   return { gun: !!f.me?.alive && f.me.firing, guns: near([...jets.filter((j) => j.firing).map((j) => at(j.pos, j.vel)), ...stage.ships.firing().map((p) => at(p, v3()))]), jet: near(jets.filter((j) => j.engine > 0.3).map((j) => at(j.pos, j.vel))), missile: near(f.snap.missiles.map((m) => at(m.pos, scale(m.dir, 700)))) };
 }
 
+let crew: RosterEntry[] | null = null;
+/** Who comes and goes, and whether the connection holds. */
+function link(s: Session): void {
+  if (s.roster !== crew) { crew = s.roster; online.crew(crew, s.myId); }
+  if (s.reconnecting === ui.has('link')) return;
+  ui.set('link', s.reconnecting ? el('div', { cls: 'toast glass link', role: 'status' }, 'Connection lost. Reconnecting') : null); if (!s.reconnecting) wasAlive = false; // Take the controls over from the bot
+}
+
 function play(s: Session, dt: number): void {
-  const f = s.update(dt, (st, alive) => controls.tick(st, alive && !paused)); if (s.lost) { leave(s.lost); return; } if (!f) { stage.render(dt, stage.camera.position); return; }
+  const f = s.update(dt, (st, alive) => controls.tick(st, alive && !paused)); if (s.lost) { leave(s.lost, true); return; } if (s.online) link(s); if (!f) { stage.render(dt, stage.camera.position); return; }
   frame = f; const team: Team = s.roster.find((r) => r.id === s.myId)?.team ?? 0; controls.jet = s.roster.find((r) => r.id === s.myId)?.type ?? 'falcon'; controls.cockpit = stage.hasCockpit(controls.jet); controls.teamOf = (id) => s.roster.find((r) => r.id === id)?.team ?? 0;
   const me = f.me; if (me?.alive && !wasAlive) { controls.reset(me); deathCam = null; } controls.frame(dt, me, f.snap, team);
   if (me?.alive && controls.pressed.has('gear')) { if (me.mode === MODE.air) sound.gear(); else sound.denied(); } if (me?.alive && controls.pressed.has('vtol') && JETS[controls.jet].hovers) sound.gear();
@@ -189,12 +206,14 @@ function play(s: Session, dt: number): void {
 
 async function boot(): Promise<void> {
   ui.loading('Fetching the ground'); await new Promise((r) => setTimeout(r, 30)); await Promise.allSettled([document.fonts.load('700 40px "Big Shoulders Stencil"'), document.fonts.load('600 20px "Inter Variable"'), document.fonts.load('700 20px "B612 Mono"')]);
-  surfaces = await loadSurfaces(QUALITY[settings.quality].ground); await travel(settings.map); ui.menu(true, !soloOnly);
+  surfaces = await loadSurfaces(QUALITY[settings.quality].ground); 
+  const code = soloOnly ? '' : invitedTo(), there = code ? await Promise.race([findMatch(code).catch(() => null), new Promise<null>((r) => setTimeout(() => r(null), 2500))]) : null; // Load the right map at once
+  await travel(there?.map ?? settings.map); ui.menu(true, !soloOnly); answerInvite(); addEventListener('hashchange', () => answerInvite());
   // The time the browser gives a frame is evenly spaced; the moment our code happens to run is not, and flying by it shows as judder.
   const beat = () => Number(document.timeline?.currentTime ?? performance.now()); let last = beat();
   stage.engine.runRenderLoop(() => { const now = beat(), dt = Math.min(0.1, (now - last) / 1000); last = now; if (building) return; clock += dt; if (session) play(session, dt); else menuShot(); if (!controls.active) ui.padMenu(); });
   // Switching apps on a phone must not leave the jet flying on its own.
-  document.addEventListener('visibilitychange', () => { if (document.hidden) { if (session && !session.online) setPaused(true); } else sound.wake(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { if (session && !session.online) setPaused(true); } else { sound.wake(); if (session?.online) wasAlive = false; } });
   // For automated checks and the browser console.
   Object.assign(window, { levelflight: { get frame() { return frame; }, get session() { return session; }, get lessons() { return lessons; }, controls, sound, get stage() { return stage; }, get terrain() { return terrain; }, settings, travel, play: (n: number, dt = 1 / 60) => { for (let i = 0; i < n && session; i++) { clock += dt; play(session, dt); } } } });
 }
