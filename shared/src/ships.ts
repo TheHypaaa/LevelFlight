@@ -17,7 +17,7 @@ export const SHIP_BOXES: Record<ShipKind, ShipBox[]> = {
     { x: -2, y: 14, z: -40, w: 74, h: 6, l: 248 }, { x: -1, y: 14, z: 125, w: 32, h: 6, l: 82 },
     { x: 23.5, y: 20, z: -90.5, w: 15, h: 24, l: 27 }, { x: 23.5, y: 44, z: -90.5, w: 7, h: 18, l: 7 },
   ],
-  destroyer: [{ x: 0, y: 0, z: 0, w: 22, h: 9, l: 184 }, { x: 0, y: 9, z: -9, w: 16, h: 20, l: 58 }],
+  destroyer: [{ x: 0, y: 0, z: 0, w: 22, h: 9, l: 184 }, { x: 0, y: 9, z: -15, w: 16, h: 7, l: 80 }, { x: 0, y: 16, z: -9, w: 12, h: 15, l: 48 }],
 };
 
 /** Jets and ships share one range of target ids. Ships start here. */

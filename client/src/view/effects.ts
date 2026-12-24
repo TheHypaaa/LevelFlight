@@ -165,6 +165,17 @@ export class Effects {
     if (dt <= 0) return; this.fire.add({ x: p.x + rnd(2), y: p.y + 4 * size, z: p.z + rnd(2), size: 13 * size + rnd(3), life: 0.07, age: 0.012, r: 1.3, g: 0.5, b: 0.14 });
     if (Math.random() < dt * 5) this.smoke.add({ x: p.x + rnd(5), y: p.y + 6, z: p.z + rnd(5), vx: 6 + rnd(2), vy: 15 + rnd(4), vz: 2 + rnd(2), drag: 0.07, size: 7 * size, grow: 6 * size, life: 8 + Math.random() * 3, ...SOOT, a: 0.75, ragged: 0.95, spin: rnd(0.2), lit: 0.8, heat: 1.1, burn: 0.6 });
   }
+  /** One round from a ship's gun, with its flash. */
+  shipTracer(p: Vec3, v: Vec3): void {
+    const vel = v3(v.x + rnd(9), v.y + rnd(9), v.z + rnd(9)); this.tracers.push({ pos: addScaled({ ...p }, vel, Math.random() * 0.02), vel, age: 0 });
+    const f = scale(v, 1.4 / len(v)); this.fire.add({ ...p, size: 2 + rnd(0.6), sx: f.x, sy: f.y, sz: f.z, life: 0.05, r: 6, g: 3.4, b: 1.3 });
+    if (Math.random() < 0.4) this.smoke.add({ ...p, vx: f.x * 9 + rnd(1), vy: f.y * 9 + 1, vz: f.z * 9 + rnd(1), drag: 1.4, size: 0.7, grow: 3, life: 0.9, r: 0.78, g: 0.78, b: 0.78, a: 0.3, ragged: 0.7 });
+  }
+  /** Flame and a rolling white cloud as a missile leaves its hatch. */
+  shipLaunch(p: Vec3): void {
+    this.fire.add({ ...p, y: p.y + 3, size: 11, life: 0.35, r: 5, g: 3, b: 1.3 });
+    for (let i = 0; i < 22; i++) { const a = Math.random() * 6.283, out = 4 + Math.random() * 12; this.smoke.add({ x: p.x + rnd(1), y: p.y + 0.5 + Math.random() * 3, z: p.z + rnd(1), vx: Math.cos(a) * out + 3, vy: 1.5 + Math.random() * 5, vz: Math.sin(a) * out + 1, drag: 1.2, size: 2.2, grow: 4.2, life: 2.6 + Math.random() * 2, r: 0.95, g: 0.94, b: 0.92, a: 0.62, ragged: 0.8, spin: rnd(0.4), lit: 0.7, heat: 0.5, burn: 0.2 }); }
+  }
   /** Fire and black smoke pouring from a falling wreck. */
   burning(p: Vec3, v: Vec3, dt: number): void {
     this.owed += dt * 42;

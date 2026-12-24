@@ -5,7 +5,7 @@ import '@fontsource/big-shoulders-stencil/700.css';
 import '@fontsource/big-shoulders-stencil/800.css';
 import './style.css';
 import {
-  CARRIERS, GAME_MODES, MAPS, MAP_IDS, type MapId, SHIP_ID, SHIPS, onShip, useMap, GEAR_HEIGHT, MODE, type Mishap, type GameEvent, JETS, JET_IDS, type JetId, NO_TARGET, type RosterEntry, TEAM_NAMES, type Team, Terrain, type Vec3, add, addScaled, dist, dot, footing, len, lerp3, lookRotation, norm, qAxis, qMul, right, scale, sub, v3,
+  CARRIERS, CATAPULTS, GAME_MODES, MAPS, MAP_IDS, type MapId, SHIP_ID, SHIPS, onShip, useMap, GEAR_HEIGHT, MODE, type Mishap, type GameEvent, JETS, JET_IDS, type JetId, NO_TARGET, type RosterEntry, TEAM_NAMES, type Team, Terrain, type Vec3, add, addScaled, dist, dot, footing, len, lerp3, lookRotation, norm, qAxis, qMul, right, scale, sub, v3,
 } from '@levelflight/shared';
 import { Controls, type Settings } from './controls.ts';
 import { Hud, nearestThreat } from './hud.ts';
@@ -116,6 +116,7 @@ function onEvent(e: GameEvent, s: Session, f: Frame): void {
       if (o.kind === 'carrier') hud.say(ours ? 'Your carrier is going down' : e.by === s.myId ? 'You sank the enemy carrier' : 'The enemy carrier is going down', ours ? `The ${o.name} is lost` : 'Your team wins', clock + 8, ours ? RED : YELLOW);
       else hud.say(ours ? 'You lost a destroyer' : e.by === s.myId ? 'You sank a destroyer' : 'Enemy destroyer sunk', '', clock + 3, ours ? RED : YELLOW); break;
     }
+    case 'shipGun': case 'shipLaunch': stage.ships.event(e, stage.effects); if (e.t === 'shipLaunch') sound.launch(away(e.pos)); break;
     case 'bombs': stage.dropBombs(e.drops, e.fall); break;
     case 'roundOver': {
       const ours = e.team === myTeam, side = ours ? 'Your team' : TEAM_NAMES[e.team];
@@ -131,8 +132,8 @@ const battleOrders = () => hud.say('Sink the enemy carrier', 'It is across the m
 /** Slow orbit around the chosen jet, waiting on deck. */
 function menuShot(): void {
   stage.hasCockpit(settings.jet as JetId); // So that the cockpit is there by the time the flight starts
-  const c = CARRIERS[0], a = 0.8 + Math.sin(clock * 0.09) * 0.45, p = Structures.onDeck(0, -9, GEAR_HEIGHT, 36), pos = v3(p.x, p.y, p.z), gear = 0.012;
-  stage.placeJet(0, settings.jet as JetId, 0, pos, qMul(qAxis(v3(0, 1, 0), c.heading), qAxis(v3(1, 0, 0), -gear)), true, 0, 1);
+  const c = CARRIERS[0], a = 0.8 + Math.sin(clock * 0.09) * 0.45, p = Structures.onDeck(0, CATAPULTS[1].x, GEAR_HEIGHT, CATAPULTS[1].z), pos = v3(p.x, p.y, p.z), gear = 0.012;
+  stage.placeJet(0, settings.jet as JetId, 0, pos, qMul(qAxis(v3(0, 1, 0), c.heading + CATAPULTS[1].turn), qAxis(v3(1, 0, 0), -gear)), true, 0, 1);
   const r = 27, h = c.heading + a, from = v3(pos.x + Math.sin(h) * r, pos.y + 4.4 + Math.sin(clock * 0.13) * 1.1, pos.z + Math.cos(h) * r), q = lookRotation(sub(v3(pos.x, pos.y + 0.6, pos.z), from));
   // Shift the view so the jet sits right of the menu.
   const shift = innerWidth > 900 ? -0.12 : 0, q2 = qMul(q, qAxis(v3(0, 1, 0), shift)); stage.camera.position.set(from.x, from.y, from.z); stage.camera.rotationQuaternion!.set(q2.x, q2.y, q2.z, q2.w); stage.camera.fov = 0.8; stage.render(1 / 60, pos);
@@ -148,7 +149,7 @@ function teach(t: Tutorial, s: Session, f: Frame, dt: number): void {
 function heard(f: Frame, mine: number): Surroundings {
   const e = stage.camera.position, q = stage.camera.rotationQuaternion!, side = right(q), own = f.me?.vel ?? v3(), at = (pos: Vec3, vel: Vec3): Heard => { const r = sub(pos, e), d = Math.max(1, len(r)); return { d, pan: dot(r, side) / d, closing: -dot(sub(vel, own), r) / d }; };
   const near = (l: Heard[]) => l.reduce<Heard | null>((a, b) => (!a || b.d < a.d ? b : a), null), jets = f.snap.jets.filter((j) => j.alive && j.id !== mine);
-  return { gun: !!f.me?.alive && f.me.firing, guns: near(jets.filter((j) => j.firing).map((j) => at(j.pos, j.vel))), jet: near(jets.filter((j) => j.engine > 0.3).map((j) => at(j.pos, j.vel))), missile: near(f.snap.missiles.map((m) => at(m.pos, scale(m.dir, 700)))) };
+  return { gun: !!f.me?.alive && f.me.firing, guns: near([...jets.filter((j) => j.firing).map((j) => at(j.pos, j.vel)), ...stage.ships.firing().map((p) => at(p, v3()))]), jet: near(jets.filter((j) => j.engine > 0.3).map((j) => at(j.pos, j.vel))), missile: near(f.snap.missiles.map((m) => at(m.pos, scale(m.dir, 700)))) };
 }
 
 function play(s: Session, dt: number): void {
