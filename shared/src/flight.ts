@@ -43,8 +43,10 @@ export interface FlightInput {
   launch: boolean;
   /** Vertical flight, for jets that can hover. It changes what the sticks do, see vtol.ts. */
   hover: boolean;
+  /** While hovering, how far to tip the nose up (1) or down (-1) without moving, to aim the gun. */
+  tilt: number;
 }
-export const neutralInput = (): FlightInput => ({ pitch: 0, roll: 0, yaw: 0, throttle: 0.8, burner: false, brake: false, gear: false, hook: false, launch: false, hover: false });
+export const neutralInput = (): FlightInput => ({ pitch: 0, roll: 0, yaw: 0, throttle: 0.8, burner: false, brake: false, gear: false, hook: false, launch: false, hover: false, tilt: 0 });
 
 export interface FlightState {
   pos: Vec3; vel: Vec3; rot: Quat;

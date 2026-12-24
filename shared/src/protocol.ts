@@ -115,10 +115,10 @@ export function decodeSnapshot(b: Uint8Array): { snap: Snapshot; self: SelfState
 
 /** A run of consecutive inputs, oldest first. `seq` belongs to the first one. */
 export function encodeInputs(seq: number, viewDelay: number, inputs: PlayerInput[]): Uint8Array {
-  const w = new Writer(8 + inputs.length * 12);
+  const w = new Writer(8 + inputs.length * 14);
   w.u32(seq); w.u8(clamp(Math.round(viewDelay), 0, 255)); w.u8(inputs.length);
   for (const i of inputs) {
-    w.i16(i.pitch * 32767); w.i16(i.roll * 32767); w.i16(i.yaw * 32767); w.unit(i.throttle);
+    w.i16(i.pitch * 32767); w.i16(i.roll * 32767); w.i16(i.yaw * 32767); w.unit(i.throttle); w.i16(i.tilt * 32767);
     w.u16((i.burner ? 1 : 0) | (i.brake ? 2 : 0) | (i.gun ? 4 : 0) | (i.missile ? 8 : 0) | (i.flare ? 16 : 0) | (i.weapon << 10) | (i.gear ? 64 : 0) | (i.hook ? 128 : 0) | (i.launch ? 256 : 0) | (i.hover ? 512 : 0));
     w.u8(i.target);
   }
@@ -127,8 +127,8 @@ export function encodeInputs(seq: number, viewDelay: number, inputs: PlayerInput
 export function decodeInputs(b: Uint8Array): { seq: number; viewDelay: number; inputs: PlayerInput[] } {
   const r = new Reader(b), seq = r.u32(), viewDelay = r.u8(), inputs: PlayerInput[] = [];
   for (let n = r.u8(); n > 0; n--) {
-    const pitch = r.i16() / 32767, roll = r.i16() / 32767, yaw = r.i16() / 32767, throttle = r.unit(), f = r.u16(), target = r.u8();
-    inputs.push({ pitch, roll, yaw, throttle, burner: !!(f & 1), brake: !!(f & 2), gun: !!(f & 4), missile: !!(f & 8), flare: !!(f & 16), weapon: Math.min(WEAPONS.length - 1, (f >> 10) & 7) as MissileType, gear: !!(f & 64), hook: !!(f & 128), launch: !!(f & 256), hover: !!(f & 512), target });
+    const pitch = r.i16() / 32767, roll = r.i16() / 32767, yaw = r.i16() / 32767, throttle = r.unit(), tilt = r.i16() / 32767, f = r.u16(), target = r.u8();
+    inputs.push({ pitch, roll, yaw, throttle, tilt, burner: !!(f & 1), brake: !!(f & 2), gun: !!(f & 4), missile: !!(f & 8), flare: !!(f & 16), weapon: Math.min(WEAPONS.length - 1, (f >> 10) & 7) as MissileType, gear: !!(f & 64), hook: !!(f & 128), launch: !!(f & 256), hover: !!(f & 512), target });
   }
   return { seq, viewDelay, inputs };
 }
