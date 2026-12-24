@@ -34,9 +34,9 @@ import type { Surfaces } from './textures.ts';
 
 export type QualityName = 'low' | 'medium' | 'high';
 export const QUALITY: Record<QualityName, Quality & { scale: number; ground: number; sharp: number; msaa: number; bloom: boolean }> = {
-  low: { trees: 5000, clouds: 1, rain: 500, shadows: false, mirror: false, ground: 512, sharp: 2, scale: 1.5, msaa: 1, bloom: false },
-  medium: { trees: 34000, clouds: 3, rain: 1200, shadows: true, mirror: true, ground: 1024, sharp: 4, scale: 1, msaa: 2, bloom: true },
-  high: { trees: 70000, clouds: 4, rain: 1800, shadows: true, mirror: true, ground: 1024, sharp: 8, scale: 1, msaa: 4, bloom: true },
+  low: { trees: 5000, houses: 1500, clouds: 1, rain: 500, shadows: false, mirror: false, ground: 512, sharp: 2, scale: 1.5, msaa: 1, bloom: false },
+  medium: { trees: 34000, houses: 7000, clouds: 3, rain: 1200, shadows: true, mirror: true, ground: 1024, sharp: 4, scale: 1, msaa: 2, bloom: true },
+  high: { trees: 70000, houses: 14000, clouds: 4, rain: 1800, shadows: true, mirror: true, ground: 1024, sharp: 8, scale: 1, msaa: 4, bloom: true },
 };
 
 interface JetView { type: JetId; team: Team; paint: string; model: JetModel; last: Quat | null; motion: Motion; /** As last seen flying. */ seen: JetSnap | null; /** Shot down, and about to be a wreck. */ doomed: boolean; /** What hangs under it, and the loadout that is. */ rack: Rack | null; hung: string }

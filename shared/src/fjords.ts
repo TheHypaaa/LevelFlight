@@ -18,6 +18,9 @@ const both = (l: Line[]): Line[] => [...l, ...l.map((p) => p.map(([x, z]): [numb
 /** A smooth curve through points, open at both ends. */
 const curve = (p: Line): number[][] => { const [a, b] = [p[0], p.at(-1)!]; return closedCurve([...p, b, a], 10).slice(0, (p.length - 1) * 10 + 1); };
 
+/** The lower of two heights, rounded off where they meet. */
+const blend = (a: number, b: number, soft: number): number => { const k = Math.max(0, soft - Math.abs(a - b)) / soft; return Math.min(a, b) - (k * k * soft) / 4; };
+
 let middle: number[][] | null = null;
 /** South of the fjord that runs right through. That land is the northern land turned half a circle, and the two meet in the middle of the water. */
 export function acrossFjord(x: number, z: number): boolean {
@@ -38,12 +41,12 @@ export function fjordHeight(x: number, z: number): number {
   // Ice has ground the valleys into a U: a flat floor, then walls that steepen and lean back again.
   const wall = (d: number, half: number, floor: number): number => { const k = Math.max(0, d - half - (roll - 0.4) * 190); return floor + 760 * smoothstep(-90, 520, k) - 760 * smoothstep(-90, 520, 0) + Math.max(0, k - 330) * 1.7; };
   const water = distanceAt(near.water, x, z), valley = distanceAt(near.valley, x, z);
-  h = Math.min(h, wall(water, 215, -34 - 20 * smoothstep(200, 0, water)), wall(valley, 175, 48 + 34 * roll));
+  h = blend(blend(h, wall(valley, 175, 48 + 34 * roll), 70), wall(water, 215, -34 - 20 * smoothstep(200, 0, water)), 70);
   const steep = smoothstep(60, 420, h); if (steep > 0) h += (ridged((x * 0.9 + z * 0.44) / 460, (z * 0.9 - x * 0.44) / 460, 4, 741) - 0.42) * (35 + 75 * steep) * steep * (1 - 0.5 * smoothstep(1100, 1700, h));
-  // Sheltered water freezes: level ice, a metre thick, with open leads towards the sea.
+  // Sheltered water freezes: level ice with open leads towards the sea.
   const shelter = smoothstep(0.86, 0.6, oval) * smoothstep(1300, 2300, Math.hypot(x, z)), ice = shelter + (noise(x / 420, z / 420, 751) - 0.5) * 0.5 + (noise(x / 90, z / 90, 752) - 0.5) * 0.12;
   if (h < ICE && ice > 0.55 && water < 700) h = ICE;
   return h < 1300 ? Math.max(h, -80) : 1300 + 720 * (1 - Math.exp((1300 - h) / 720)); // Peaks stay below 2,020 m, under the closed clouds of a storm
 }
-/** Height of the ice above the sea. */
-export const ICE = 1.4;
+/** Height of the ice above the sea. The highest waves of a storm stay below it. */
+export const ICE = 3.2;

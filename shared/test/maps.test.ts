@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  AIRFIELDS, APPROACHES, BRIDGES, CARRIERS, CLEARINGS, DT, ESCORT, type GameEvent, HALF, MAP_IDS, MODE, PLOT, ROUTE_COUNT, SHIPS, type Team, Terrain, World, bomberPath, fromStreets, glidePoint, lookRotation, roadHeight, targetPoint, useMap, v3,
+  AIRFIELDS, APPROACHES, BRIDGES, CARRIERS, CLEARINGS, DT, ESCORT, type GameEvent, HALF, ICE, MAP_IDS, MODE, PLOT, ROUTE_COUNT, SHIPS, type Team, Terrain, World, bomberPath, fromStreets, glidePoint, lookRotation, roadHeight, targetPoint, useMap, v3,
 } from '../src/index.ts';
 
 const city = new Terrain('city'), sky = city.skyline!, towers = sky.blocks.filter((b) => b.kind !== 'deck' && b.kind !== 'pylon');
@@ -61,7 +61,7 @@ describe('Harbour City', () => {
 describe('Frozen Fjords', () => {
   it('is the same for both teams', () => even(new Terrain('fjords')));
   it('has ice to look at, open water to fly over and peaks below the clouds of a storm', () => {
-    const t = new Terrain('fjords'), h = [...t.heights]; expect(t.skyline).toBeNull(); expect(h.filter((y) => Math.abs(y - 1.4) < 1e-4).length).toBeGreaterThan(5000); expect(h.reduce((a, b) => Math.max(a, b))).toBeLessThan(2050); expect(h.reduce((a, b) => Math.max(a, b))).toBeGreaterThan(1500);
+    const t = new Terrain('fjords'), h = [...t.heights]; expect(t.skyline).toBeNull(); expect(h.filter((y) => Math.abs(y - ICE) < 1e-4).length).toBeGreaterThan(5000); expect(h.reduce((a, b) => Math.max(a, b))).toBeLessThan(2050); expect(h.reduce((a, b) => Math.max(a, b))).toBeGreaterThan(1500);
     for (let k = 0; k <= 1; k += 0.05) expect(t.surface(-900 * (1 - k), -550 * (1 - k))).toBe(0);
   });
 });
