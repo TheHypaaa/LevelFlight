@@ -13,6 +13,7 @@ import {
   DEG, type Vec3, add, addScaled, clamp, dist, dot, forward, len, norm, qAxis, right, rng, scale, segmentDistance, rotate, sub, turnToward, up, v3,
 } from './math.ts';
 import { HALF, type Terrain, useMap } from './terrain.ts';
+import { type Fit, type FittedSpec, type Upgrades, cleanFit, fittedSpec } from './upgrades.ts';
 import { CARRIER_BATTLE, SHIP_ID, type ShipState, aimPoint, newShips, shipHit } from './ships.ts';
 import { SHIP_DEFENCE, type ShipCrew, stepShipGuns } from './warships.ts';
 
@@ -28,6 +29,10 @@ export const neutralPlayerInput = (): PlayerInput => ({ ...neutralInput(), gun: 
 
 export interface Jet {
   id: number; name: string; team: Team; type: JetId; bot: BotMind | null;
+  /** The jet as this pilot flies it, upgrades included. Worked out at every spawn. */
+  spec: FittedSpec; fit: Fit;
+  /** What to fly from the next spawn on. */
+  next: { type: JetId; fit: Fit } | null;
   alive: boolean; flight: FlightState; input: PlayerInput; prev: { missile: boolean; flare: boolean };
   health: number; firing: boolean; gunHeat: number; jammed: boolean;
   ammo: [number, number]; reload: [number, number]; missileCooldown: number;
@@ -103,7 +108,7 @@ export interface SelfState {
   gunHeat: number; jammed: boolean; lockTarget: number; lock: number;
   respawnIn: number; outFor: number; repairing: boolean;
 }
-export interface RosterEntry { id: number; name: string; team: Team; type: JetId; bot: boolean; kills: number; deaths: number }
+export interface RosterEntry { id: number; name: string; team: Team; type: JetId; bot: boolean; kills: number; deaths: number; /** Left out when there is nothing special. */ paint?: string; upgrades?: Upgrades }
 
 const BOT_NAMES = ['Viper', 'Ghost', 'Mako', 'Sable', 'Rook', 'Tango', 'Juno', 'Brick', 'Kestrel', 'Nomad', 'Echo', 'Lynx', 'Dusty', 'Halo', 'Onyx', 'Piper'];
 const HISTORY = 40;
@@ -149,19 +154,17 @@ export class World {
   get time(): number { return this.tick * DT; }
 
   // --- Players --------------------------------------------------------------
-  addPlayer(name: string, type: JetId, team?: Team): Jet {
+  addPlayer(name: string, type: JetId, team?: Team, fit: Fit = cleanFit(null)): Jet {
     const humans = (t: Team) => this.team(t).filter((j) => !j.bot).length;
     const t: Team = team ?? (humans(0) <= humans(1) ? 0 : 1);
     const bot = this.team(t).find((j) => j.bot);
     if (bot) this.jets.delete(bot.id);
-    const j = this.addJet(name, type, t, null);
+    const j = this.addJet(name, type, t, null, fit);
     return j;
   }
   removePlayer(id: number): void { this.jets.delete(id); this.rosterDirty = true; this.fillBots(); }
-  setType(id: number, type: JetId): void {
-    const j = this.jets.get(id);
-    if (j) { j.type = type; this.rosterDirty = true; }
-  }
+  /** Change what a pilot flies, from their next spawn on. */
+  setType(id: number, type: JetId, fit: Fit = cleanFit(null)): void { const j = this.jets.get(id); if (j) j.next = { type, fit }; }
   /** The pilots of a team. A bomber is not one of them. */
   team(t: Team): Jet[] { return [...this.jets.values()].filter((j) => j.team === t && !JETS[j.type].bomber); }
 
@@ -173,10 +176,10 @@ export class World {
       this.addJet(name, JET_IDS[Math.floor(this.random() * JET_IDS.length)], t, newBotMind(this.random));
     }
   }
-  private addJet(name: string, type: JetId, team: Team, bot: BotMind | null): Jet {
+  private addJet(name: string, type: JetId, team: Team, bot: BotMind | null, fit: Fit = cleanFit(null)): Jet {
     let id = 0; while (this.jets.has(id)) id++;
     const j: Jet = {
-      id, name, team, type, bot, alive: false, flight: newFlightState(), input: neutralPlayerInput(), prev: { missile: false, flare: false },
+      id, name, team, type, bot, spec: fittedSpec(type, fit.upgrades), fit, next: null, alive: false, flight: newFlightState(), input: neutralPlayerInput(), prev: { missile: false, flare: false },
       health: 0, firing: false, gunHeat: 0, jammed: false, ammo: [0, 0], reload: [0, 0], missileCooldown: 0,
       flares: 0, flareReload: 0, flareCooldown: 0, flareUntil: -1, flareSalvo: 0, lockTarget: NO_TARGET, lock: 0, losOk: true,
       respawnAt: 0, protectUntil: 0, outFor: 0, flown: false, lastHitBy: NO_TARGET, lastHitAt: -99, kills: 0, deaths: 0, viewDelay: 0, history: [],
@@ -195,7 +198,8 @@ export class World {
       const c = points[(start + i) % points.length];
       if (![...this.jets.values()].some((o) => o !== j && o.alive && dist(o.flight.pos, c.pos) < 30)) { p = c; break; }
     }
-    const spec = JETS[j.type];
+    if (j.next) { j.type = j.next.type; j.fit = j.next.fit; j.next = null; this.rosterDirty = true; }
+    const spec = j.spec = fittedSpec(j.type, j.fit.upgrades);
     const f = newFlightState();
     f.pos = { ...p.pos }; f.rot = qAxis(v3(0, 1, 0), p.heading); f.vel = v3(); f.engine = 0; f.gear = 1; f.mode = p.from === 'carrier' ? MODE.catapult : MODE.roll;
     j.flight = f; j.alive = true; j.health = spec.health; j.gunHeat = 0; j.jammed = false; j.firing = false;
@@ -221,7 +225,7 @@ export class World {
   stage(j: Jet, at: 'catapult' | 'runway' | Approach, range = 2200): void {
     useMap(this.terrain.map);
     if (typeof at === 'object') {
-      this.airborne(j, glidePoint(at, range), at.heading, approachSpeed(JETS[j.type]) * 1.15); j.flight.engine = 0.5; j.flown = true;
+      this.airborne(j, glidePoint(at, range), at.heading, approachSpeed(j.spec) * 1.15); j.flight.engine = 0.5; j.flown = true;
     } else {
       const p = LAUNCH_POINTS[j.team].find((l) => (l.from === 'carrier') === (at === 'catapult'))!;
       this.airborne(j, p.pos, p.heading, 0); Object.assign(j.flight, { engine: 0, gear: 1, mode: at === 'catapult' ? MODE.catapult : MODE.roll }); j.flown = false;
@@ -237,7 +241,7 @@ export class World {
     this.nextMissile = (this.nextMissile % 65000) + 1; this.missiles.push(m); return m;
   }
   /** Full health, missiles and flares. */
-  refill(j: Jet): void { const s = JETS[j.type]; j.health = s.health; j.ammo = [s.heatMissiles, s.radarMissiles]; j.flares = s.flares; j.gunHeat = 0; j.jammed = false; }
+  refill(j: Jet): void { const s = j.spec; j.health = s.health; j.ammo = [s.heatMissiles, s.radarMissiles]; j.flares = s.flares; j.gunHeat = 0; j.jammed = false; }
 
   // --- Simulation -----------------------------------------------------------
   step(): void {
@@ -274,7 +278,7 @@ export class World {
   carrier(team: Team): ShipState { return this.ships.find((s) => s.kind === 'carrier' && s.team === team)!; }
   /** What an id in `input.target` or `missile.target` stands for, while it can still be hit. `from` picks the part of a ship to aim at. */
   mark(id: number, from: Vec3): Mark | null {
-    if (id < SHIP_ID) { const j = this.jets.get(id); return j?.alive ? { pos: j.flight.pos, vel: j.flight.vel, team: j.team, stealth: JETS[j.type].stealth, ship: null } : null; }
+    if (id < SHIP_ID) { const j = this.jets.get(id); return j?.alive ? { pos: j.flight.pos, vel: j.flight.vel, team: j.team, stealth: j.spec.stealth, ship: null } : null; }
     const s = this.mode === 'carriers' ? this.ships.find((o) => o.id === id && o.sunkAt === null) : undefined;
     return s ? { pos: aimPoint(s, from), vel: v3(), team: s.team, stealth: 0, ship: s } : null;
   }
@@ -326,7 +330,7 @@ export class World {
       else if (this.flownBy >= path.length) {
         const drops = bombPoints(e.team, e.route).map((to, i) => ({ to, wait: i * ESCORT.gap, from: add(path.at(this.flownBy + ESCORT.speed * ESCORT.gap * i).pos, v3(0, -3, 0)) }));
         this.falling = drops.map((d) => ({ pos: d.to, at: this.time + d.wait + ESCORT.fall })); this.events.push({ t: 'bombs', id: b.id, fall: ESCORT.fall, drops });
-        b.protectUntil = Infinity; this.endRound(e, true, b.health / JETS[b.type].health);
+        b.protectUntil = Infinity; this.endRound(e, true, b.health / b.spec.health);
       }
     } else if (this.time - this.roundOverAt >= ESCORT.pause) {
       if (e.round + 1 < ESCORT.rounds) this.startRound(e.round + 1);
@@ -341,7 +345,7 @@ export class World {
   }
 
   private stepJet(j: Jet): void {
-    const spec = JETS[j.type], s = j.flight, inp = j.input;
+    const spec = j.spec, s = j.flight, inp = j.input;
     const was = s.mode, sink = -s.vel.y, mishap = stepFlight(s, inp, spec, DT);
     if (s.mode === MODE.air) j.flown = true; else if (!j.flown) j.protectUntil = this.time + MATCH.protect;
     if (was === MODE.air && s.mode !== MODE.air) this.events.push({ t: 'touch', id: j.id, sink, deck: footing(s.pos)?.kind === 'deck' });
@@ -376,7 +380,7 @@ export class World {
       j.reload[w] += (DT * quick) / MISSILES[w].reload;
       if (j.reload[w] >= 1) { j.reload[w] = 0; j.ammo[w]++; }
     }
-    if (j.flares < spec.flares) { j.flareReload += (DT * quick) / FLARE.reload; if (j.flareReload >= 1) { j.flareReload = 0; j.flares++; } }
+    if (j.flares < spec.flares) { j.flareReload += (DT * quick) / (FLARE.reload * spec.flareReload); if (j.flareReload >= 1) { j.flareReload = 0; j.flares++; } }
     j.missileCooldown -= DT; j.flareCooldown -= DT;
 
     if (this.phase !== 'live') { j.firing = false; j.lock = 0; return; }
@@ -403,7 +407,7 @@ export class World {
     if (!j.firing) { j.gunHeat = Math.max(0, j.gunHeat - GUN.cool * DT); return; }
     if ((this.tick + j.id) % GUN.interval) return;
     j.protectUntil = Math.min(j.protectUntil, this.time);
-    j.gunHeat += GUN.heatPerShot; if (j.gunHeat >= 1) { j.gunHeat = 1; j.jammed = true; }
+    j.gunHeat += GUN.heatPerShot * j.spec.gunHeat; if (j.gunHeat >= 1) { j.gunHeat = 1; j.jammed = true; }
     const s = j.flight, f = forward(s.rot);
     const d = { ...f };
     addScaled(d, right(s.rot), (this.random() - 0.5) * 2 * GUN.spread); addScaled(d, up(s.rot), (this.random() - 0.5) * 2 * GUN.spread);
@@ -417,7 +421,7 @@ export class World {
     if (j.lockTarget !== j.input.target) { j.lockTarget = j.input.target; j.lock = 0; }
     if (!good) { j.lock = Math.max(0, j.lock - DT * 2.5); return; }
     const slow = j.input.weapon === 1 ? 1 + t.stealth : 1;
-    j.lock = Math.min(1, j.lock + DT / (spec.lockTime * slow));
+    j.lock = Math.min(1, j.lock + DT / (spec.lockTime * j.spec.lockTime * slow));
   }
   /** Whether the target is inside the seeker's cone and range with nothing in the way. */
   canLock(j: Jet, t: Mark, w: MissileType): boolean {
@@ -544,7 +548,7 @@ export class World {
   }
   damage(t: Jet, amount: number, by: number, weapon: WeaponName): void {
     if (!t.alive || this.phase !== 'live' || this.time < t.protectUntil) return;
-    t.health -= amount; if (this.training && !t.bot) t.health = Math.max(t.health, JETS[t.type].health * 0.4);
+    t.health -= amount; if (this.training && !t.bot) t.health = Math.max(t.health, t.spec.health * 0.4);
     t.lastHitBy = by; t.lastHitAt = this.time;
     this.events.push({ t: 'hit', by, victim: t.id, damage: Math.round(amount), weapon });
     if (t.health <= 0) this.kill(t, weapon);
@@ -575,7 +579,7 @@ export class World {
       ...(this.mode === 'carriers' ? { ships: this.ships.map((s) => ({ health: s.health / s.max, sunkFor: s.sunkAt === null ? -1 : this.time - s.sunkAt })) } : {}),
       jets: [...this.jets.values()].map((j) => ({
         id: j.id, alive: j.alive, pos: { ...j.flight.pos }, vel: { ...j.flight.vel }, rot: { ...j.flight.rot }, engine: j.flight.engine, g: j.flight.g,
-        health: clamp(j.health / JETS[j.type].health, 0, 1), firing: j.firing, protected: this.time < j.protectUntil,
+        health: clamp(j.health / j.spec.health, 0, 1), firing: j.firing, protected: this.time < j.protectUntil,
         mode: j.flight.mode, gear: j.flight.gear, hook: j.flight.hook, wire: j.flight.wire, vtol: j.flight.vtol,
       })),
       missiles: this.missiles.map((m) => ({ id: m.id, type: m.type, owner: m.owner, target: m.decoy || m.lost ? NO_TARGET : m.target, pos: { ...m.pos }, dir: { ...m.dir } })),
@@ -589,6 +593,6 @@ export class World {
     };
   }
   roster(): RosterEntry[] {
-    return [...this.jets.values()].map((j) => ({ id: j.id, name: j.name, team: j.team, type: j.type, bot: !!j.bot, kills: j.kills, deaths: j.deaths }));
+    return [...this.jets.values()].map((j) => ({ id: j.id, name: j.name, team: j.team, type: j.type, bot: !!j.bot, kills: j.kills, deaths: j.deaths, ...(j.fit.paint ? { paint: j.fit.paint } : {}), ...(Object.keys(j.fit.upgrades).length ? { upgrades: j.fit.upgrades } : {}) }));
   }
 }

@@ -1,7 +1,7 @@
 /** Everything drawn over the 3D view while flying. */
 import {
   SHIP_ID, aimPoint, shipsIn, GUN, HALF, JETS, type JetSnap, MODE, MATCH, MISSILES, type MissileType, NO_TARGET, type RosterEntry, TEAM_NAMES, type Team, type Terrain, targetPoint, type Vec3, WORLD_POINTS, add,
-  airDensity, angleBetween, availableG, clamp, dist, forward, leadPoint, len, norm, scale, sub, v3,
+  airDensity, angleBetween, fittedSpec, availableG, clamp, dist, forward, leadPoint, len, norm, scale, sub, v3,
 } from '@levelflight/shared';
 import { label } from './bindings.ts';
 import type { Controls } from './controls.ts';
@@ -93,7 +93,7 @@ export class Hud {
         // Throttle
         const tw = 92 * u, tx = lx - tw + 34 * u, ty = cy - 32 * u; this.bar(tx, ty, tw, 5 * u, Math.min(1, me.engine), INK); if (me.engine > 1.02) { this.pill(tx, ty, Math.max(5 * u, tw * (me.engine - 1)), 5 * u, YELLOW); this.text('Afterburner', tx, ty - 12 * u, 12 * u, YELLOW); } else this.text(ctl.hovering ? (Math.abs(ctl.throttle - 0.5) < 0.07 ? 'Holding height' : ctl.throttle > 0.5 ? 'Climbing' : 'Sinking') : `Throttle ${Math.round(ctl.throttle * 100)}%`, tx, ty - 12 * u, 12 * u, DIM);
       }
-      this.weapons(f, spec.health, ctl, u, W, H, mine); if (!inside) this.radar(f, me, roster, team, ctl, u, W, H); this.threats(f, me, stage, u, W, H, now, label('flare', ctl.method));
+      this.weapons(f, fittedSpec(mine.type, mine.upgrades).health, ctl, u, W, H, mine); if (!inside) this.radar(f, me, roster, team, ctl, u, W, H); this.threats(f, me, stage, u, W, H, now, label('flare', ctl.method));
 
       // Warnings, most urgent first
       const vy = me.vel.y, room = alt - Math.max(ground, this.terrain.surface(me.pos.x + me.vel.x * 2.4, me.pos.z + me.vel.z * 2.4)) + vy * 2.4;

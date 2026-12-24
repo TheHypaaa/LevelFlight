@@ -5,9 +5,11 @@ import '@fontsource/big-shoulders-stencil/700.css';
 import '@fontsource/big-shoulders-stencil/800.css';
 import './style.css';
 import {
-  CARRIERS, CATAPULTS, GAME_MODES, MAPS, MAP_IDS, type MapId, SHIP_ID, SHIPS, onShip, useMap, GEAR_HEIGHT, MODE, type Mishap, type GameEvent, JETS, JET_IDS, type JetId, NO_TARGET, type RosterEntry, TEAM_NAMES, type Team, Terrain, type Vec3, add, addScaled, dist, dot, footing, len, lerp3, lookRotation, norm, qAxis, qMul, right, scale, sub, v3,
+  AWARDS, type Award, Tally, CARRIERS, CATAPULTS, GAME_MODES, MAPS, MAP_IDS, type MapId, SHIP_ID, SHIPS, onShip, useMap, GEAR_HEIGHT, MODE, type Mishap, type GameEvent, JETS, JET_IDS, type JetId, NO_TARGET, type RosterEntry, TEAM_NAMES, type Team, Terrain, type Vec3, add, addScaled, dist, dot, footing, len, lerp3, lookRotation, norm, qAxis, qMul, right, scale, sub, v3,
 } from '@levelflight/shared';
 import { Controls, type Settings } from './controls.ts';
+import { Hangar, points } from './hangar.ts';
+import { ProfileStore } from './profile.ts';
 import { Hud, nearestThreat } from './hud.ts';
 import { type Frame, LocalSession, NetSession, type Session } from './session.ts';
 import { FRIEND, RED, YELLOW } from './look.ts';
@@ -29,6 +31,7 @@ const save = () => { try { localStorage.setItem('levelflight', JSON.stringify(se
 const serverUrl = query.get('server') ?? ((import.meta.env.VITE_SERVER as string | undefined) || null) ?? (import.meta.env.DEV ? `ws://${location.hostname}:2567` : `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}`);
 const soloOnly = import.meta.env.VITE_SOLO === '1' && !query.has('server');
 
+const profile = new ProfileStore(); let tally = new Tally();
 const canvas = document.getElementById('view') as HTMLCanvasElement;
 const sound = new Sound(); sound.setVolume(settings.volume);
 const controls = new Controls(canvas, settings), touchPad = new TouchPad(controls), calm = matchMedia('(prefers-reduced-motion: reduce)'); let lessons: Tutorial | null = null;
@@ -36,18 +39,20 @@ let session: Session | null = null, stage: Stage, hud: Hud, terrain: Terrain, su
 let paused = false, wasAlive = false, clock = 0, streak = 0, bomberBy = -1, briefedAt = -99, deathCam: { pos: Vec3; vel: Vec3; look: Vec3; away: Vec3; killer: number } | null = null, frame: Frame | null = null;
 
 const ui = new Ui(settings, {
-  learn: () => { sound.start(); controls.capture(); void travel('isles').then(() => { const s = new LocalSession(terrain, settings.name.trim() || 'You', settings.jet as JetId, 0, true); begin(s); lessons = new Tutorial(s.world, s.myId, controls, terrain); hud.training = controls.lessons = true; }).catch(stuck); },
+  learn: () => { sound.start(); controls.capture(); void travel('isles').then(() => { const s = new LocalSession(terrain, settings.name.trim() || 'You', settings.jet as JetId, profile.fit(settings.jet as JetId), 0, true); begin(s); lessons = new Tutorial(s.world, s.myId, controls, terrain); hud.training = controls.lessons = true; }).catch(stuck); },
   skip: () => controls.pressed.add('skip'), padName: () => controls.padName,
-  solo: () => { sound.start(); controls.capture(); void travel(settings.map).then(() => begin(new LocalSession(terrain, settings.name.trim() || 'You', settings.jet as JetId, 5, false, settings.mode))).catch(stuck); },
+  solo: () => { sound.start(); controls.capture(); void travel(settings.map).then(() => begin(new LocalSession(terrain, settings.name.trim() || 'You', settings.jet as JetId, profile.fit(settings.jet as JetId), 5, false, settings.mode))).catch(stuck); },
   online: (code) => { sound.start(); void joinOnline(code); },
-  jet: (id) => { session?.setJet(id); if (session) ui.toast(`You will launch in the ${JETS[id].name} next time.`); },
+  jet: (id) => { session?.setJet(id, profile.fit(id)); if (session) ui.toast(`You will launch in the ${JETS[id].name} next time.`); },
   changed: () => { sound.setVolume(settings.volume); save(); },
-  resume: () => setPaused(false), quit: () => leave(), click: () => sound.click(),
+  resume: () => setPaused(false), quit: () => leave(tally.total && !lessons ? `You earned ${points(tally.total)}.` : ''), click: () => sound.click(),
+  hangar: () => { ui.menu(false); hangar.enter(); }, points: () => profile.data.points,
 });
+const hangar = new Hangar(ui, settings, profile, { changed: save, closed: () => ui.menu(true, !soloOnly) });
 
 async function joinOnline(code: string): Promise<void> {
   ui.joining(true); controls.capture();
-  try { const s = await NetSession.join(serverUrl, settings.name.trim() || 'Pilot', settings.jet as JetId, code, settings.mode, settings.map); await travel(s.map); begin(s); }
+  try { const s = await NetSession.join(serverUrl, settings.name.trim() || 'Pilot', settings.jet as JetId, profile.fit(settings.jet as JetId), code, settings.mode, settings.map); await travel(s.map); begin(s); }
   catch (e) { controls.release(); console.warn(e); ui.joining(false, code ? 'No match with that code. Check it, or leave the box empty to join any match.' : 'Could not reach the match server. Start it with "npm run dev", or fly against bots.'); }
 }
 const stuck = (e: unknown) => { console.error(e); building = false; controls.release(); ui.loading(null); ui.toast('That map could not be loaded. Reload the page and try again.', 7000); };
@@ -56,14 +61,14 @@ async function travel(map: MapId): Promise<void> {
   if (building) return; if (stage?.map === map) { useMap(map); return; }
   building = true; ui.loading(`Heading for ${MAPS[map].name}`); await new Promise((r) => setTimeout(r, 40));
   terrain = terrains.get(map) ?? new Terrain(map); terrains.set(map, terrain); const old = stage as Stage | undefined; old?.dispose();
-  stage = new Stage(canvas, terrain, settings.quality, surfaces, old?.engine); await stage.loadModels(settings.jet as JetId); await stage.warmUp();
+  stage = new Stage(canvas, terrain, settings.quality, surfaces, old?.engine); await stage.loadModels(settings.jet as JetId, profile.fit(settings.jet as JetId).paint); await stage.warmUp();
   const st = stage; st.wrecks.onImpact = (kind, at) => { st.effects.boom(kind, at, st.camera.position); sound.boom(dist(at, st.camera.position), kind === 'ground'); };
   const net = hud?.showNet ?? (query.has('net') || import.meta.env.DEV); hud = new Hud(document.getElementById('hud') as HTMLCanvasElement, stage.environment.mapImage, terrain); hud.showNet = net;
   menuShot(); await Promise.race([stage.scene.whenReadyAsync(true), new Promise((r) => setTimeout(r, 12000))]); menuShot(); building = false; ui.loading(null);
 }
 function begin(s: Session): void {
   if (settings.method === 'touch') goFullscreen(); lessons = null; controls.lessons = false; hud.training = false; ui.graduate(false); ui.coach(null); controls.pressed.clear();
-  session = s; frame = null; streak = 0; briefedAt = -99; wasAlive = false; deathCam = null; paused = false; stage.clearJets(); hud.reset(); ui.menu(false); controls.active = true; controls.capture(); canvas.focus();
+  session = s; tally = new Tally(); frame = null; streak = 0; briefedAt = -99; wasAlive = false; deathCam = null; paused = false; stage.clearJets(); hud.reset(); ui.menu(false); controls.active = true; controls.capture(); canvas.focus();
   setTimeout(() => { if (session === s && controls.captureFailed && controls.method === 'mouse') ui.toast('Mouse capture is blocked here. Move the cursor away from the middle to steer.', 7000); }, 800);
 }
 function leave(message = ''): void {
@@ -77,7 +82,12 @@ controls.onEscape = () => setPaused(true);
 
 const WEAPON: Record<string, string> = { gun: 'gun', heat: 'heat seeker', radar: 'radar missile', ground: 'forced down', bounds: 'chased out' };
 const MISHAP: Record<Mishap, string> = { gear: 'The landing gear was not down', sink: 'You came down too fast', attitude: 'The wings or nose were not level' };
+/** Points as they come in. Ship damage arrives in crumbs, so it is only shown at the end. */
+function reward(list: Award[], say = true): number {
+  let n = 0; for (const a of list) { n += a.points; if (say && a.label !== 'Ship damage') hud.push([[a.label.replace(/s$/, ''), '#c9d6df'], [`+${a.points} points`, YELLOW]], clock); } profile.earn(n); return n;
+}
 function onEvent(e: GameEvent, s: Session, f: Frame): void {
+  const won = lessons ? 0 : reward(tally.on(e, s.myId, s.roster), e.t !== 'kill' || e.killer !== s.myId);
   const who = (id: number): RosterEntry | undefined => s.roster.find((r) => r.id === id), myTeam = who(s.myId)?.team ?? 0, col = (r?: RosterEntry) => (r?.id === s.myId ? YELLOW : r?.team === myTeam ? FRIEND : RED);
   const eye = stage.camera.position, away = (p: Vec3) => dist(p, eye), jet = (id: number) => f.snap.jets.find((j) => j.id === id);
   switch (e.t) {
@@ -95,7 +105,7 @@ function onEvent(e: GameEvent, s: Session, f: Frame): void {
       const v = who(e.victim), k = who(e.killer), by = SHIPS.find((o) => o.id === e.killer);
       hud.push(k ? [[k.name, col(k)], [WEAPON[e.weapon] ?? '', '#c9d6df'], [v?.name ?? '', col(v)]] : by ? [[by.name, by.team === myTeam ? FRIEND : RED], ['ship weapons', '#c9d6df'], [v?.name ?? '', col(v)]] : [[v?.name ?? '', col(v)], [e.weapon === 'bounds' ? 'left the combat area' : 'crashed', '#c9d6df']], clock);
       if (e.victim === f.snap.escort?.bomber) { bomberBy = e.killer; const b = jet(e.victim); if (b) for (const x of [-13, -5, 6, 14]) stage.effects.boom('jet', add(b.pos, scale(right(b.rot), x)), eye); }
-      if (e.killer === s.myId) { streak++; hud.hit(clock, e.victim, 0, true); hud.say(`${v?.name ?? 'Target'} is down`, streak > 1 ? `${streak} in a row` : '', clock + 2.4, YELLOW); sound.kill(); controls.rumble(0.6, 160); }
+      if (e.killer === s.myId) { streak++; hud.hit(clock, e.victim, 0, true); hud.say(`${v?.name ?? 'Target'} is down`, [...(streak > 1 ? [`${streak} in a row`] : []), ...(won ? [`+${won} points`] : [])].join(', '), clock + 2.4, YELLOW); sound.kill(); controls.rumble(0.6, 160); }
       if (e.victim === s.myId) { streak = 0; if (deathCam) deathCam.killer = k ? k.id : -1; }
       if (e.victim === s.myId) hud.say(k ? `Shot down by ${k.name}` : by ? `Shot down by ${by.kind === 'carrier' ? `the ${by.name}` : 'a destroyer'}` : e.weapon === 'bounds' ? 'You left the combat area' : 'You crashed', k ? JETS[k.type].name : e.why ? MISHAP[e.why] : '', clock + 3.6, RED);
       break;
@@ -132,16 +142,18 @@ const battleOrders = () => hud.say('Sink the enemy carrier', 'It is across the m
 /** Slow orbit around the chosen jet, waiting on deck. */
 function menuShot(): void {
   stage.hasCockpit(settings.jet as JetId); // So that the cockpit is there by the time the flight starts
-  const c = CARRIERS[0], a = 0.8 + Math.sin(clock * 0.09) * 0.45, p = Structures.onDeck(0, CATAPULTS[1].x, GEAR_HEIGHT, CATAPULTS[1].z), pos = v3(p.x, p.y, p.z), gear = 0.012;
-  stage.placeJet(0, settings.jet as JetId, 0, pos, qMul(qAxis(v3(0, 1, 0), c.heading + CATAPULTS[1].turn), qAxis(v3(1, 0, 0), -gear)), true, 0, 1);
-  const r = 27, h = c.heading + a, from = v3(pos.x + Math.sin(h) * r, pos.y + 4.4 + Math.sin(clock * 0.13) * 1.1, pos.z + Math.cos(h) * r), q = lookRotation(sub(v3(pos.x, pos.y + 0.6, pos.z), from));
-  // Shift the view so the jet sits right of the menu.
-  const shift = innerWidth > 900 ? -0.12 : 0, q2 = qMul(q, qAxis(v3(0, 1, 0), shift)); stage.camera.position.set(from.x, from.y, from.z); stage.camera.rotationQuaternion!.set(q2.x, q2.y, q2.z, q2.w); stage.camera.fov = 0.8; stage.render(1 / 60, pos);
+  const show = hangar.open, tall = innerHeight > innerWidth, wide = innerWidth / innerHeight, c = CARRIERS[0], a = 0.8 + Math.sin(clock * (show ? 0.16 : 0.09)) * (show ? 0.95 : 0.45), p = Structures.onDeck(0, CATAPULTS[1].x, GEAR_HEIGHT, CATAPULTS[1].z), pos = v3(p.x, p.y, p.z), gear = 0.012;
+  stage.placeJet(0, settings.jet as JetId, 0, pos, qMul(qAxis(v3(0, 1, 0), c.heading + CATAPULTS[1].turn), qAxis(v3(1, 0, 0), -gear)), true, 0, 1, 0, false, 0, hangar.paint);
+  // In the hangar the jet is seen from higher up, and from far enough away to fit beside or above the panel.
+  const r = show ? (tall ? 24 / Math.min(1, wide * 1.35) : 27) : 27, h = c.heading + a, from = v3(pos.x + Math.sin(h) * r, pos.y + (show ? r * 0.36 : 4.4) + Math.sin(clock * 0.13) * 1.1, pos.z + Math.cos(h) * r), q = lookRotation(sub(v3(pos.x, pos.y + 0.6, pos.z), from));
+  // Shift the view so the jet sits right of the menu, or above the hangar on a phone held upright.
+  const half = Math.tan(0.4), side = show && !tall ? Math.atan(Math.min(0.5, 416 / innerWidth) * wide * half) : innerWidth > 900 ? 0.12 : 0, lift = show && tall ? Math.atan(0.58 * half) : 0, q2 = qMul(qMul(q, qAxis(v3(0, 1, 0), -side)), qAxis(v3(1, 0, 0), lift)); stage.camera.position.set(from.x, from.y, from.z); stage.camera.rotationQuaternion!.set(q2.x, q2.y, q2.z, q2.w); stage.camera.fov = 0.8; stage.render(1 / 60, pos);
 }
 
 function teach(t: Tutorial, s: Session, f: Frame, dt: number): void {
   t.update(dt); stage.placeRing(t.ring?.at ?? null, t.ring?.dir, t.ringSize); hud.marker = t.ring?.at ?? null; ui.coach(paused ? null : t.lesson());
   if (!t.finished || !(s instanceof LocalSession) || s.paused) return;
+  if (!settings.trained) { profile.earn(AWARDS.lessons); ui.toast(`You earned ${points(AWARDS.lessons)}. Spend them in the hangar.`, 8000); }
   settings.trained = true; save(); s.paused = true; controls.active = false; controls.release(); ui.padReset(); ui.graduate(true, t.tips()); hud.marker = null;
 }
 
@@ -180,8 +192,11 @@ function play(s: Session, dt: number): void {
   for (const e of events) { onEvent(e, s, f); lessons?.onEvent(e); }
   st.render(live ? dt : 0, me?.alive ? me.pos : cam.position); hud.fps += (1 / Math.max(0.001, dt) - hud.fps) * 0.05;
   if (ui.has('pause') || ui.has('graduate')) { hud.clear(); st.glass.overlay = []; } else hud.draw(f, s, st, controls, clock); touchPad.show(controls.active && controls.method === 'touch'); touchPad.update(f.self, controls, (s.roster.find((r) => r.id === s.myId)?.type ?? 'falcon'));
+  if (!lessons) { // The score in the picture is final once the match has ended, even when it comes from a server
+    if (f.snap.phase === 'live') { if (tally.closed) tally = new Tally(); if (live) tally.time += dt; } else if (!tally.closed) reward(tally.finish(f.snap.score, team), false);
+  }
   const done = f.snap.phase === 'ended', [a, b] = [f.snap.score[team], f.snap.score[team ? 0 : 1]];
-  ui.board((done || controls.scoreboard) && !paused && !lessons, s.roster, s.myId, f.snap.score, done ? (a > b ? 'Your team wins' : a < b ? 'Your team loses' : 'Draw') : 'Scores');
+  ui.board((done || controls.scoreboard) && !paused && !lessons, s.roster, s.myId, f.snap.score, done ? (a > b ? 'Your team wins' : a < b ? 'Your team loses' : 'Draw') : 'Scores', done && tally.total ? { total: tally.total, parts: [...tally.lines].map(([k, l]) => `${k}${l.count > 1 && k !== 'Ship damage' ? ` ×${l.count}` : ''} ${l.points}`).join(', ') } : null);
   const lockOn = f.self.lockTarget !== NO_TARGET && f.self.ammo[controls.weapon] > 0 && !done ? f.self.lock : 0;
   sound.around(live ? heard(f, s.myId) : null);
   sound.fly(me?.alive && live ? { engine: me.engine, speed: len(me.vel), g: me.g, lift: me.vtol } : null, me?.alive && live ? lockOn : 0, live ? nearestThreat(f) : null);
@@ -196,6 +211,6 @@ async function boot(): Promise<void> {
   // Switching apps on a phone must not leave the jet flying on its own.
   document.addEventListener('visibilitychange', () => { if (document.hidden) { if (session && !session.online) setPaused(true); } else sound.wake(); });
   // For automated checks and the browser console.
-  Object.assign(window, { levelflight: { get frame() { return frame; }, get session() { return session; }, get lessons() { return lessons; }, controls, sound, get stage() { return stage; }, get terrain() { return terrain; }, settings, travel, play: (n: number, dt = 1 / 60) => { for (let i = 0; i < n && session; i++) { clock += dt; play(session, dt); } } } });
+  Object.assign(window, { levelflight: { get frame() { return frame; }, get session() { return session; }, get lessons() { return lessons; }, controls, sound, get stage() { return stage; }, get terrain() { return terrain; }, settings, travel, profile, hangar, idle: (dt = 0) => { clock += dt; menuShot(); }, play: (n: number, dt = 1 / 60) => { for (let i = 0; i < n && session; i++) { clock += dt; play(session, dt); } } } });
 }
 boot().catch((e) => { console.error(e); ui.loading('This browser could not start the 3D view. LevelFlight needs WebGL 2; try a current version of Chrome, Edge, Firefox or Safari.'); });

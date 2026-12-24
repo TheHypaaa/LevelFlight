@@ -1,6 +1,6 @@
 import { type Client, Room } from '@colyseus/core';
 import {
-  GAME_MODES, type GameMode, JET_IDS, type JetId, MAP_IDS, type MapId, MSG, type PlayerInput, SNAPSHOT_EVERY, TICK_RATE, Terrain, World, decodeInputs, encodeSnapshot, neutralPlayerInput,
+  GAME_MODES, type GameMode, JET_IDS, type JetId, MAP_IDS, type MapId, MSG, type PlayerInput, SNAPSHOT_EVERY, TICK_RATE, Terrain, World, cleanFit, decodeInputs, encodeSnapshot, neutralPlayerInput,
 } from '@levelflight/shared';
 
 /** Each map is built once, when a match first needs it, and shared by every match on this server. */
@@ -40,15 +40,15 @@ export class MatchRoom extends Room {
       });
       while (p.queue.length > MAX_QUEUE) p.ack = p.queue.shift()!.seq;
     });
-    this.onMessage(MSG.type, (client, type: unknown) => { const p = this.pilots.get(client.sessionId); if (p) this.world.setType(p.id, cleanJet(type)); });
+    this.onMessage(MSG.type, (client, m: { jet?: unknown; fit?: unknown } | null) => { const p = this.pilots.get(client.sessionId); if (p) this.world.setType(p.id, cleanJet(m?.jet), cleanFit(m?.fit)); });
     this.onMessage(MSG.ping, (client, t: unknown) => { if (typeof t === 'number') client.send(MSG.ping, t); });
 
     this.last = performance.now();
     this.setSimulationInterval(() => this.advance(), 1000 / TICK_RATE);
   }
 
-  onJoin(client: Client, options: { name?: unknown; jet?: unknown }): void {
-    const jet = this.world.addPlayer(cleanName(options?.name), cleanJet(options?.jet));
+  onJoin(client: Client, options: { name?: unknown; jet?: unknown; fit?: unknown }): void {
+    const jet = this.world.addPlayer(cleanName(options?.name), cleanJet(options?.jet), undefined, cleanFit(options?.fit));
     this.pilots.set(client.sessionId, { id: jet.id, queue: [], ack: 0, starved: 0, spare: 0 });
     client.send(MSG.welcome, { id: jet.id, map: this.world.terrain.map });
     client.send(MSG.roster, this.world.roster());
