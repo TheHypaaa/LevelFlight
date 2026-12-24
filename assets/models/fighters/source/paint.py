@@ -434,7 +434,7 @@ def skin_height():
     end = J.END - .01
     xs = np.linspace(.02, end, 150)
     ref = {'f16': (1.7, -1.25, 1.55, lambda x: lin(x, [0, 1.2], [.08, 0])), 'su27': (2.75, -1.3, 2.15, lambda x: lin(x, [0, 1.5], [.06, .15])),
-           'su57': (2.85, -1.3, 1.85, J.chine), 'f35b': (2.0, -1.3, 1.45, lambda x: lin(x, [0, 1.2, 5], [-.12, -.07, .13]))}[JET]
+           'su57': (2.85, -1.3, 1.85, lambda x: J.chine(x)), 'f35b': (2.0, -1.3, 1.45, lambda x: lin(x, [0, 1.2, 5], [-.12, -.07, .13]))}[JET]
     rows = [np.array(r)[:27, 1:] for r in sections(xs, J.field, ref[0], ref[1], ref[2], 26, 8, ref[3])]
     ty, tz = np.linspace(0, A.half, 200), np.linspace(-1.3, 2.2, 200)
     top = np.array([np.interp(ty, r[:, 0], r[:, 1]) for r in rows], np.float32)
