@@ -1,0 +1,29 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { type Quat, type Vec3, add, qAxis, qMul, rotate, v3 } from '@levelflight/shared';
+import type { Motion } from '../src/view/jets.ts';
+import { LIFT_PARTS, nozzleAngle, nozzleExit } from '../src/view/swivel.ts';
+
+interface Node { name: string; children?: number[]; rotation?: number[]; translation?: number[] }
+const nodesOf = (file: string): Node[] => { const d = readFileSync(new URL(`../public/models/${file}`, import.meta.url)); return JSON.parse(d.toString('utf8', 20, 20 + d.readUInt32LE(12))).nodes; };
+
+/** Where a node is and which way it points, with the lift parts turned the way the game turns them. */
+function place(nodes: Node[], name: string, vtol: number): { pos: Vec3; rot: Quat } {
+  const turns = new Map(LIFT_PARTS); let i = nodes.findIndex((n) => n.name === name), pos = v3(), rot: Quat = { x: 0, y: 0, z: 0, w: 1 };
+  while (i >= 0) {
+    const n = nodes[i], [x, y, z, w] = n.rotation ?? [0, 0, 0, 1], t = n.translation ?? [0, 0, 0], by = turns.get(n.name);
+    const own = qMul({ x, y, z, w }, qAxis(v3(1, 0, 0), ((by?.({ vtol } as Motion) ?? 0) * Math.PI) / 180));
+    pos = add(rotate(own, pos), v3(t[0], t[1], t[2])); rot = qMul(own, rot); i = nodes.findIndex((p) => p.children?.includes(i));
+  }
+  return { pos, rot };
+}
+
+describe.each(['f35b.glb', 'f35b_lod1.glb'])('the nozzle in %s', (file) => {
+  const nodes = nodesOf(file), rest = place(nodes, 'Exhaust', 0);
+  // The game's table has eleven steps with straight lines between them, which is up to 5 cm off the real curve.
+  it.each([0, 0.3, 0.5, 0.75, 1])('swings down, never sideways, with the lift %f open', (vtol) => {
+    const { pos } = place(nodes, 'Exhaust', vtol), out = nozzleExit(nozzleAngle(vtol));
+    expect(Math.abs(pos.x)).toBeLessThan(0.02); expect(Math.abs(pos.y - out.y)).toBeLessThan(0.06); expect(Math.abs(pos.z - out.z)).toBeLessThan(0.06);
+  });
+  it('ends well below where it started', () => { expect(place(nodes, 'Exhaust', 1).pos.y).toBeLessThan(rest.pos.y - 1.4); });
+});
