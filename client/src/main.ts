@@ -98,7 +98,7 @@ async function travel(map: MapId, sky: SkyId): Promise<void> {
 function begin(s: Session): void {
   if (settings.method === 'touch') goFullscreen(); lessons = null; controls.lessons = false; hud.training = false; ui.graduate(false); ui.coach(null); controls.pressed.clear();
   session = s; tally = new Tally(); frame = null; streak = 0; briefedAt = -99; met.clear(); wasAlive = false; deathCam = null; paused = false; stage.clearJets(); contacts.clear(); radio.clear(); hud.reset(); follow(s); ui.menu(false); controls.active = true; controls.capture(); canvas.focus();
-  setTimeout(() => { if (session === s && controls.captureFailed && controls.method === 'mouse') ui.toast('Mouse capture is blocked here. Move the cursor away from the middle to steer.', 7000); }, 800);
+  warned = false;
 }
 /** Record the pilot's laps in a race on this device, and bring their ghost to a time trial. Online the clock and the jet are not in step, so there only times are kept. */
 function follow(s: Session): void {
@@ -113,6 +113,7 @@ function setPaused(on: boolean, fresh = false): void {
   if (on) { sound.voice(); controls.release(); ui.padReset(); ui.pause(true, { training: !!lessons, online: session.online, hosting: session instanceof NetSession && session.hosting, fresh, invite: session instanceof NetSession ? online.invite(session.code) : null, jet: settings.jet as JetId }); } else { ui.pause(false); controls.capture(); canvas.focus(); }
 }
 controls.onEscape = () => setPaused(true);
+let warned = false; controls.onRefused = () => { if (!warned && controls.method === 'mouse') ui.toast('Click to capture the mouse. Until then, push it against the edge of the window to keep turning.', 7000); warned = true; };
 
 const WEAPON: Record<string, string> = { gun: 'gun', heat: 'heat seeker', radar: 'radar missile', antiship: 'anti-ship missile', agm: 'ground-attack missile', bomb: 'guided bomb', rockets: 'rockets', drone: 'attack drone', ground: 'forced down', bounds: 'chased out' };
 const MISHAP: Record<Mishap, string> = { gear: 'The landing gear was not down', sink: 'You came down too fast', attitude: 'The wings or nose were not level' };
@@ -308,7 +309,7 @@ async function boot(): Promise<void> {
   await travel(there?.map ?? mapPicked(), there?.sky ?? settings.sky); ui.menu(true); answerInvite('', early ?? undefined); addEventListener('hashchange', () => answerInvite());
   // The time the browser gives a frame is evenly spaced; the moment our code happens to run is not, and flying by it shows as judder.
   const beat = () => Number(document.timeline?.currentTime ?? performance.now()); let last = beat();
-  stage.engine.runRenderLoop(() => { const now = beat(), dt = Math.min(0.1, (now - last) / 1000); last = now; if (building) return; clock += dt; if (session) play(session, dt); else menuShot(dt); if (!controls.active) ui.padMenu(); });
+  stage.engine.runRenderLoop(() => { const now = beat(), dt = Math.min(0.1, (now - last) / 1000); last = now; if (building) return; clock += dt; if (session) play(session, dt); else menuShot(dt); if (!controls.active) ui.padMenu(); document.body.classList.toggle('flying', controls.active && controls.method !== 'touch'); });
   // Switching apps on a phone must not leave the jet flying on its own.
   document.addEventListener('visibilitychange', () => { if (document.hidden) { if (session && !session.online) setPaused(true); } else { sound.wake(); stayAwake(); if (session?.online) wasAlive = false; } });
   // For automated checks and the browser console.
