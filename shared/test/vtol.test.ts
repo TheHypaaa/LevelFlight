@@ -65,7 +65,7 @@ describe('vertical landing', () => {
     const { w, j } = jet(), s = j.flight; cruise(j, 110, 150); const spot = fromShip(CARRIERS[0], v3(-10, GEAR_HEIGHT, -60));
     fly(w, j, 150, () => {
       const away = v3(spot.x - s.pos.x, 0, spot.z - s.pos.z), far = len(away), over = far < 3, dir = scale(away, 1 / Math.max(1, far)), rush = clamp(far / 1500, 0.08, 0.42);
-      return { ...(over ? {} : hoverToward(s, { ...dir, y: -0.05 - rush })), throttle: over ? 0 : clamp(0.5 + (DECK_HEIGHT + 25 - s.pos.y) * 0.02, 0.2, 0.8) };
+      return { ...(over ? {} : { ...hoverToward(s, { ...dir, y: -0.2 }), pitch: -rush }), throttle: over ? 0 : clamp(0.5 + (DECK_HEIGHT + 25 - s.pos.y) * 0.02, 0.2, 0.8) };
     });
     expect(j.alive).toBe(true); expect(s.mode).toBe(MODE.roll); expect(dist(s.pos, spot)).toBeLessThan(8);
   });

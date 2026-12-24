@@ -130,7 +130,7 @@ Pick a control method in the menu or the pause screen. Touch is picked for you o
 | Air brake | S at zero | S at zero | LT all the way | Bottom of the slider |
 | Roll, rudder | A / D, Q / E | Arrows, A / D | Left stick, right stick | |
 | Gun | Left click | Space | RB | Gun |
-| Fire the weapon, once locked (rockets need no lock) | Right click or Space | E or Enter | A | Missile |
+| Fire the weapon, once locked (rockets need no lock) | Space | E or Enter | A | Missile |
 | Swap weapon | Wheel, X, 1 to 6 | Q, X, 1 to 6 | X | Swap |
 | Flares | F | F | B | Flares |
 | Next target | T or R | R or T | Y | Target |
@@ -138,10 +138,13 @@ Pick a control method in the menu or the pause screen. Touch is picked for you o
 | Tail hook, for the carrier | H | H | D-pad left | Hook |
 | Hover on or off, F-35B only | B | B | D-pad left | Hover |
 | Fire the catapult, or go back to it | L | L | D-pad up | Launch |
-| Camera, look back | V, C | V, C | Right stick click, LB | View, Behind |
+| Look around, while held | Right click or Left Alt, and move the mouse | Left Alt and the arrows | Left stick click and right stick | Drag on an empty spot on the right |
+| Camera, look back | V, C or middle click | V, C | Right stick click, LB | View, Behind |
 | Scores, pause | Tab, Esc | Tab, Esc | View, Menu | Scores, Pause |
 
 The camera button goes from behind the jet to the cockpit to the nose. Inside the cockpit the displays work, and your head turns toward where you steer.
+
+Looking around works in every jet and every view. The jet keeps flying where it was going, and the view looks ahead again when you let go.
 
 With **Level out when I let go** on, the keyboard and gamepad bring the jet back to level flight, and the keyboard stops at a steep bank. Turn it off for full rolls.
 
@@ -162,16 +165,17 @@ The game shows each step as you go. **Settings > Takeoff** can fly the takeoff f
 
 ### Hovering in the F-35B
 
-Press B (D-pad left, or the Hover button) at any speed. The jet slows down by itself, opens its lift doors below 470 km/h and swings the nozzle down. In a hover it holds its height and place whenever you let go.
+Press B (D-pad left, or the Hover button) at any speed. The jet slows down by itself, opens its lift doors below 590 km/h and swings the nozzle down. In a hover it glides to a stop and holds its height when you let go. It reaches about 400 km/h forward, 140 km/h sideways and 125 km/h backward.
 
 | In a hover | Mouse | Keyboard only | Gamepad | Touch |
 |---|---|---|---|---|
-| Up and down | W / S | W / S | RT / LT | Slider, which springs back |
-| Move | Aim lower to go forward, level to stop. A / D to slide | Arrows | Left stick | Drag on the left half |
+| Up and down | E / Q | W / S | RT / LT | Slider, which springs back |
+| Move | W / S forward and back, A / D to slide | Arrows | Left stick | Drag on the left half. A full push sideways also slides |
 | Turn | Mouse | A / D | Right stick | Drag on the left half |
+| Aim the nose up or down | Mouse | | Right stick | |
 
-- **Vertical takeoff.** On the ground, press B, wait for the doors, then hold W.
-- **Vertical landing.** Stop over the deck or runway with the gear down and hold S. The ring shows where you will touch down, and the jet slows its fall near the ground.
+- **Vertical takeoff.** On the ground, press B, wait for the doors, then hold the up control.
+- **Vertical landing.** Stop over the deck or runway with the gear down and hold the down control. The ring shows where you will touch down, and the jet slows its fall near the ground.
 - **Flying away.** Press B again. The nozzle swings back and the jet speeds up until the wings carry it.
 
 The F-35B can still use the catapult. It has no tail hook, so it lands on the carrier only straight down.

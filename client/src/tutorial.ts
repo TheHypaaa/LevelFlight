@@ -1,6 +1,6 @@
 /** Flying lessons. Each step watches the training world and finishes when the pilot has done the thing. */
 import { APPROACHES, type Approach, type GameEvent, HALF, MODE, approachSpeed, climbingAway, footing, guide, rotateSpeed, JETS, type Jet, type Missile, type Terrain, type Vec3, type World, add, addScaled, clamp, dist, dot, forward, len, norm, scale, sub, v3 } from '@levelflight/shared';
-import { type Action, type Method, label, say } from './bindings.ts';
+import { type Action, type Method, label, liftKey, say } from './bindings.ts';
 import type { Controls } from './controls.ts';
 import type { Lesson } from './ui.ts';
 
@@ -122,8 +122,8 @@ export class Tutorial {
   // --- Hovering ---------------------------------------------------------------
   private hoverSteps(): Step[] {
     const s = () => this.me.flight, k = (a: Action) => this.name(a), m = () => this.ctl.method, still = () => clamp(1 - (this.speed - 4) / 120, 0, 1);
-    const move = () => ({ mouse: 'aim below the horizon to move forward and level to stop. A and D slide sideways', keyboard: 'the Up and Down arrows move forward and back, Left and Right slide, A and D turn', touch: 'drag up on the left half to move forward and sideways to turn', gamepad: 'the left stick moves the jet, the right stick turns it' }[m()]);
-    const down = () => (m() === 'touch' ? 'pull the slider down' : `hold ${k('slower')}`), up = () => (m() === 'touch' ? 'push the slider up' : `hold ${k('faster')}`);
+    const move = () => ({ mouse: 'W and S move forward and back, A and D slide, and the nose follows the mouse', keyboard: 'the Up and Down arrows move forward and back, Left and Right slide, A and D turn', touch: 'drag up on the left half to move forward and sideways to turn', gamepad: 'the left stick moves the jet, the right stick turns it' }[m()]);
+    const down = () => (m() === 'touch' ? 'pull the slider down' : `hold ${k(liftKey(false, m()))}`), up = () => (m() === 'touch' ? 'push the slider up' : `hold ${k(liftKey(true, m()))}`);
     return [
       { title: 'Hover', restart: true, begin: () => { this.wait = 3; this.place(CARRIER, 2100); this.ctl.gear = false; }, text: () => (this.ctl.hover ? (s().vtol < 1 ? 'The jet slows down, opens its doors and turns its nozzle down. Wait for it.' : `You are standing on the jet's thrust. To go down, ${down()}, and to go up, ${up()}. Let go to hold your height. Stay still for a moment.`) : `This jet can stop in the air. Press ${k('vtol')} to hover.`),
         tick: (dt) => { if (s().vtol >= 1 && this.speed < 12 && s().mode === MODE.air) this.wait -= dt; return this.wait <= 0 ? 1 : 0.3 * s().vtol * still() + 0.6 * (1 - this.wait / 3); } },

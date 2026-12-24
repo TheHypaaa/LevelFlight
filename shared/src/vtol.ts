@@ -1,7 +1,7 @@
 /**
  * Powered lift, for jets that can stop in the air. The jet opens its doors and turns its nozzle down, and from
- * then on the sticks ask for speeds instead of G: pitch for forward and back, roll for sideways, yaw to turn, and
- * the throttle for up and down, where the middle holds height. The flight model blends this in with the wings.
+ * then on the sticks ask for speeds instead of G: pitch for forward and back, roll for sideways, yaw to turn, tilt
+ * to aim the nose, and the throttle for up and down, where the middle holds height. The flight model blends this in with the wings.
  */
 import { DECK_HEIGHT, CARRIERS } from './map.ts';
 import { GEAR_HEIGHT, footing } from './deck.ts';
@@ -10,15 +10,19 @@ import type { JetSpec } from './jets.ts';
 import { DEG, type Quat, type Vec3, clamp, forward, lerp, norm, qAxis, qInv, qMul, smoothstep, v3 } from './math.ts';
 
 /** The doors only open below this airspeed, m/s. */
-export const CONVERT_SPEED = 130;
+export const CONVERT_SPEED = 165;
 /** Seconds from wing to jet lift. */
-export const CONVERT_TIME = 3.2;
+export const CONVERT_TIME = 2.2;
 /** Leaving the hover, the nozzle follows the wings: straight down below the first speed, straight back above the second. */
-const WING_TAKES_OVER = [38, 92] as const;
+const WING_TAKES_OVER = [34, 84] as const;
 /** Fastest the sticks can ask for, m/s. */
-export const HOVER = { forward: 70, back: 12, side: 14, climb: 9, sink: 6.5 };
+export const HOVER = { forward: 110, back: 35, side: 40, climb: 20, sink: 14 };
 /** Thrust with everything pointing down, compared with the jet's weight. */
-const LIFT = 1.28;
+const LIFT = 1.7;
+/** Hardest sideways pull in a turn, m/s², and quickest turn on the spot, rad/s. */
+const CARVE = 24, SPIN = 1.5;
+/** How far the pilot can tip the nose, in radians. */
+export const TIP = 30 * DEG;
 /** Throttle settings this close to the middle hold height. */
 const HOLD = 0.06;
 
@@ -48,42 +52,43 @@ export interface Powered { acc: Vec3; /** Wanted body rates, as in FlightState. 
 export function poweredLift(s: FlightState, input: FlightInput, spec: JetSpec, density: number): Powered {
   const f = forward(s.rot), head = Math.hypot(f.x, f.z) > 0.2 ? Math.atan2(f.x, f.z) : Math.atan2(s.vel.x, s.vel.z), sin = Math.sin(head), cos = Math.cos(head);
   const ahead = s.vel.x * sin + s.vel.z * cos, side = s.vel.x * cos - s.vel.z * sin, leaving = !input.hover;
-  const wing = clamp(availableG(spec, Math.max(0, ahead), density, s.gear) * 0.6, 0, 1), fast = smoothstep(18, 40, ahead);
+  const wing = clamp(availableG(spec, Math.max(0, ahead), density, s.gear) * 0.6, 0, 1), fast = smoothstep(25, 60, ahead), room = roomBelow(s), left = room.below - room.stop;
 
-  // Forward and back. Leaving, everything goes into speed.
-  const push = -clamp(input.pitch, -1, 1), wantAhead = leaving ? 200 : push > 0 ? push ** 1.6 * HOVER.forward : -((-push) ** 1.4) * HOVER.back;
-  const brake = lerp(4.5, 8, smoothstep(30, 70, ahead)), pull = leaving ? 11 * (0.4 + 0.6 * clamp(input.throttle, 0, 1)) : 6;
-  const accAhead = clamp((wantAhead - ahead) * 0.9, -brake, pull);
+  // Forward and back. Letting go, it glides to a stop instead of clamping down. Leaving, everything goes into speed.
+  const push = -clamp(input.pitch, -1, 1), wantAhead = leaving ? 200 : push > 0 ? push ** 1.4 * HOVER.forward : -((-push) ** 1.2) * HOVER.back;
+  const firm = Math.abs(push), brake = lerp(lerp(8, 11, firm), 14, smoothstep(30, 90, ahead)), pull = leaving ? 18 * (0.4 + 0.6 * clamp(input.throttle, 0, 1)) : lerp(7, 14, firm);
+  const accAhead = clamp((wantAhead - ahead) * 1.2, -brake, pull);
 
   // Sideways: slide when slow, bank and turn when fast.
-  const roll = clamp(input.roll, -1, 1), bank = roll * 28 * DEG, slide = clamp((roll * HOVER.side - side) * 1.1, -3.2, 3.2);
-  const turn = clamp(input.yaw, -1, 1) * lerp(0.9, 0.35, fast) + fast * ((GRAVITY * Math.tan(bank)) / Math.max(20, ahead));
-  const accSide = (1 - fast) * slide + fast * (ahead * turn - side * 1.2);
+  const roll = clamp(input.roll, -1, 1), across = lerp(6, 12, Math.abs(roll)), slide = clamp((roll * HOVER.side - side) * 1.2, -across, across);
+  const turn = clamp(input.yaw + roll * fast, -1, 1) * Math.min(SPIN, CARVE / Math.max(1, ahead));
+  const accSide = (1 - fast) * slide + fast * (ahead * turn - side * 1.5);
 
   // Up and down. It slows for the ground by itself, and will not settle on water or on its belly.
-  const order = leaving ? clamp(input.pitch, -0.4, 1) : climbOrder(input.throttle), room = roomBelow(s), left = room.below - room.stop;
+  const order = leaving ? clamp(input.pitch, -0.4, 1) : climbOrder(input.throttle);
   let climb = order > 0 ? order * HOVER.climb : order * HOVER.sink;
   climb = left < 0 ? Math.max(climb, Math.min(4, -left * 0.6)) : Math.max(climb, -((room.solid && !room.stop ? 0.9 : 0) + left * 0.35));
-  const wanted = clamp((climb - s.vel.y) * 1.6, -5, 5), up = Math.min(wanted, (s.engine * LIFT - 1 + wing) * GRAVITY);
+  const wanted = clamp((climb - s.vel.y) * 2, -12, 12), up = Math.min(wanted, (s.engine * LIFT - 1 + wing) * GRAVITY);
 
-  // Attitude: nearly flat, leaning into what it is doing, and lifting the nose for the wings as speed builds.
+  // Attitude: leaning into what it is doing, flat near the ground, and lifting the nose for the wings as speed builds.
+  const free = clamp((room.below - 1) / 8, 0, 1);
   const trim = Math.min(12 * DEG, (spec.aoaMax * DEG) / (1.125 * Math.max(0.5, availableG(spec, Math.max(30, ahead), density, s.gear))));
-  const nose = lerp(3.5 * DEG - clamp(accAhead * 0.9, -5, 5) * DEG, trim + Math.atan2(s.vel.y, Math.max(20, ahead)), smoothstep(30, 90, ahead));
-  const lean = (1 - fast) * Math.atan(accSide / GRAVITY) * 0.8 + fast * bank;
+  const nose = lerp(3.5 * DEG - free * clamp(accAhead * 1.3, -14, 16) * DEG, trim + Math.atan2(s.vel.y, Math.max(20, ahead)), smoothstep(40, 110, ahead)) + (leaving ? 0 : clamp(input.tilt, -1, 1) * TIP * free);
+  const lean = clamp(Math.atan(accSide / GRAVITY), -1.05, 1.05) * Math.max(free, fast) * 0.9;
   const goal: Quat = qMul(qMul(qAxis(v3(0, 1, 0), head), qAxis(v3(1, 0, 0), -nose)), qAxis(v3(0, 0, 1), -lean));
   const d = qMul(qInv(s.rot), goal), k = d.w < 0 ? -5 : 5;
   return {
     acc: v3(sin * accAhead + cos * accSide, up, cos * accAhead - sin * accSide),
-    rates: v3(clamp(-d.x * k, -1.2, 1.2), clamp(d.y * k, -0.8, 0.8) + turn, clamp(-d.z * k, -2, 2)),
+    rates: v3(clamp(-d.x * k, -1.8, 1.8), clamp(d.y * k, -0.8, 0.8) + turn, clamp(-d.z * k, -3, 3)),
     engine: leaving ? 1 : clamp((1 - wing + wanted / GRAVITY) / LIFT, 0.3, 1),
   };
 }
 
-/** Stick positions that take a hovering jet toward `dir`: turn to face it, and move forward while it is below the horizon. */
-export function hoverToward(s: FlightState, dir: Vec3, leaving = false): { pitch: number; roll: number; yaw: number } {
-  const want = norm(dir), f = forward(s.rot), turn = Math.atan2(Math.sin(Math.atan2(want.x, want.z) - Math.atan2(f.x, f.z)), Math.cos(Math.atan2(want.x, want.z) - Math.atan2(f.x, f.z)));
-  const flat = Math.hypot(want.x, want.z), high = Math.asin(clamp(want.y, -1, 1)), ahead = s.vel.x * f.x + s.vel.z * f.z, fast = smoothstep(18, 40, ahead);
-  if (flat < 0.1) return { pitch: 0, roll: 0, yaw: 0 };
-  const beyond = Math.sign(high) * Math.max(0, Math.abs(high) - 3 * DEG);
-  return { pitch: leaving ? clamp((high - Math.atan2(s.vel.y, Math.max(20, ahead))) * 3, -1, 1) : clamp(beyond / (25 * DEG), -1, 1), roll: clamp(turn * 2, -1, 1) * fast, yaw: clamp(turn * 2.2, -1, 1) };
+/** Tilt that points the nose of a hovering jet along `dir`. */
+const tiltToward = (dir: Vec3): number => clamp((Math.asin(clamp(norm(dir).y, -1, 1)) - 3.5 * DEG) / TIP, -1, 1);
+/** Stick positions that point a hovering jet along `dir` without moving it off its spot. Leaving, they climb and turn that way instead. */
+export function hoverToward(s: FlightState, dir: Vec3, leaving = false): { pitch: number; roll: number; yaw: number; tilt: number } {
+  const want = norm(dir), f = forward(s.rot), off = Math.atan2(want.x, want.z) - Math.atan2(f.x, f.z), turn = Math.atan2(Math.sin(off), Math.cos(off));
+  const high = Math.asin(clamp(want.y, -1, 1)), ahead = s.vel.x * f.x + s.vel.z * f.z, level = Math.hypot(want.x, want.z) > 0.1 && Math.hypot(f.x, f.z) > 0.1;
+  return { pitch: leaving ? clamp((high - Math.atan2(s.vel.y, Math.max(20, ahead))) * 3, -1, 1) : 0, roll: 0, yaw: level ? clamp(turn * 2.2, -1, 1) : 0, tilt: leaving ? 0 : tiltToward(want) };
 }

@@ -12,7 +12,7 @@ export const METHODS: Record<Method, { name: string; about: string }> = {
 
 export type Action =
   | 'faster' | 'slower' | 'burner' | 'noseUp' | 'noseDown' | 'rollLeft' | 'rollRight' | 'yawLeft' | 'yawRight'
-  | 'gun' | 'missile' | 'flare' | 'swap' | 'arm1' | 'arm2' | 'arm3' | 'arm4' | 'arm5' | 'arm6' | 'target' | 'view' | 'lookBack' | 'scores' | 'pause' | 'skip' | 'gear' | 'hook' | 'vtol' | 'launch';
+  | 'gun' | 'missile' | 'flare' | 'swap' | 'arm1' | 'arm2' | 'arm3' | 'arm4' | 'arm5' | 'arm6' | 'target' | 'view' | 'look' | 'lookBack' | 'scores' | 'pause' | 'skip' | 'gear' | 'hook' | 'vtol' | 'launch';
 
 /** Key codes as in KeyboardEvent.code, plus Mouse0..2 for mouse buttons and Wheel. Numbers are standard gamepad buttons. */
 interface Binding { mouse: string[]; keyboard: string[]; pad: number[] }
@@ -27,7 +27,7 @@ export const BINDINGS: Record<Action, Binding> = {
   yawLeft: { mouse: ['KeyQ'], keyboard: ['KeyA'], pad: [] },
   yawRight: { mouse: ['KeyE'], keyboard: ['KeyD'], pad: [] },
   gun: { mouse: ['Mouse0'], keyboard: ['Space'], pad: [5] },
-  missile: { mouse: ['Mouse2', 'Space'], keyboard: ['KeyE', 'Enter'], pad: [0] },
+  missile: { mouse: ['Space'], keyboard: ['KeyE', 'Enter'], pad: [0] },
   flare: { mouse: ['KeyF'], keyboard: ['KeyF'], pad: [1] },
   swap: { mouse: ['Wheel', 'KeyX'], keyboard: ['KeyQ', 'KeyX'], pad: [2] },
   // Pick a carried weapon, from left to right on the weapons panel
@@ -39,6 +39,7 @@ export const BINDINGS: Record<Action, Binding> = {
   arm6: { mouse: ['Digit6'], keyboard: ['Digit6'], pad: [] },
   target: { mouse: ['KeyT', 'KeyR'], keyboard: ['KeyR', 'KeyT'], pad: [3] },
   view: { mouse: ['KeyV'], keyboard: ['KeyV'], pad: [11] },
+  look: { mouse: ['Mouse2', 'AltLeft'], keyboard: ['AltLeft'], pad: [10] },
   lookBack: { mouse: ['KeyC', 'Mouse1'], keyboard: ['KeyC'], pad: [4] },
   scores: { mouse: ['Tab'], keyboard: ['Tab'], pad: [8] },
   pause: { mouse: ['Escape'], keyboard: ['Escape'], pad: [9] },
@@ -55,7 +56,7 @@ const TOUCH: Partial<Record<Action, string>> = {
   gear: 'Gear', hook: 'Hook', vtol: 'Hover', launch: 'Launch', faster: 'the throttle up', slower: 'the throttle down', burner: 'Top of the throttle', skip: 'Skip step',
 };
 const NAMED: Record<string, string> = {
-  Mouse0: 'Left click', Mouse1: 'Middle click', Mouse2: 'Right click', Wheel: 'Mouse wheel', ShiftLeft: 'Shift', Escape: 'Esc',
+  Mouse0: 'Left click', Mouse1: 'Middle click', Mouse2: 'Right click', Wheel: 'Mouse wheel', ShiftLeft: 'Shift', AltLeft: 'Left Alt', Escape: 'Esc',
   ArrowUp: 'Up arrow', ArrowDown: 'Down arrow', ArrowLeft: 'Left arrow', ArrowRight: 'Right arrow',
 };
 const codeName = (c: string): string => NAMED[c] ?? c.replace(/^(Key|Digit)/, '');
@@ -70,12 +71,15 @@ export function label(a: Action, m: Method): string {
 /** The same inside a sentence: "RB", or "the Gun button" on a touch screen. */
 export const say = (a: Action, m: Method): string => (m === 'touch' && a !== 'faster' && a !== 'slower' ? `the ${label(a, m)} button` : label(a, m));
 
+/** The key that lifts or lowers a hovering jet. With a mouse, W and S move it instead. */
+export const liftKey = (rise: boolean, m: Method): Action => (m === 'mouse' ? (rise ? 'yawRight' : 'yawLeft') : rise ? 'faster' : 'slower');
+
 /** What the sticks do while hovering, in one line. */
 export const HOVER_KEYS: Record<Method, string> = {
-  mouse: 'W and S go up and down, A and D slide, aim lower to move forward and level to stop',
+  mouse: 'W and S move forward and back, A and D slide, E goes up and Q goes down. The nose follows the mouse',
   keyboard: 'W and S go up and down, arrows move, A and D turn',
-  touch: 'The slider goes up and down, a thumb on the left moves and turns',
-  gamepad: 'RT and LT go up and down, the left stick moves, the right stick turns',
+  touch: 'The slider goes up and down, a thumb on the left moves and turns, and a full push sideways also slides',
+  gamepad: 'RT and LT go up and down, the left stick moves, the right stick turns and aims the nose',
 };
 
 /** The controls list shown in the menus. */
@@ -89,7 +93,7 @@ export function keyRows(m: Method): [string, string][] {
   };
   const rows: [string, string][] = [
     [all('gun'), 'Gun. Put the nose on the yellow circle'], [all('missile'), 'Fire the chosen weapon. All but rockets need a lock first'], [all('swap'), `Next weapon${m === 'mouse' || m === 'keyboard' ? ', or 1 to 6 to pick one' : ''}`],
-    [all('flare'), 'Flares. Wait until the missile is close'], [all('target'), 'Next target'], [all('gear'), 'Landing gear up or down'], [all('hook'), 'Tail hook, for landing on the carrier'], [all('vtol'), `F-35B: hover on or off. ${HOVER_KEYS[m]}`], [all('launch'), 'Fire the catapult. After stopping on deck, go back to it'], [all('view'), 'Change camera: behind, cockpit in the F-16, Su-27, F-22 and F-35B, nose'], [all('lookBack'), 'Look back'], [all('scores'), 'Scores'], [all('pause'), 'Pause'],
+    [all('flare'), 'Flares. Wait until the missile is close'], [all('target'), 'Next target'], [all('gear'), 'Landing gear up or down'], [all('hook'), 'Tail hook, for landing on the carrier'], [all('vtol'), `F-35B: hover on or off. ${HOVER_KEYS[m]}`], [all('launch'), 'Fire the catapult. After stopping on deck, go back to it'], [all('view'), 'Change camera: behind, cockpit in the F-16, Su-27, F-22 and F-35B, nose'], [{ mouse: 'Right click or Left Alt', keyboard: 'Left Alt and arrows', touch: 'Right half', gamepad: 'Left stick click and right stick' }[m], m === 'touch' ? 'Drag on an empty spot to look around. Let go to look ahead again' : 'Hold to look around while the jet keeps its course'], [all('lookBack'), 'Look back'], [all('scores'), 'Scores'], [all('pause'), 'Pause'],
   ];
   return [...steer[m], ...rows];
 }

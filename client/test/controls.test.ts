@@ -55,8 +55,8 @@ describe('other methods', () => {
     pads = [pad]; r.run(0.1); expect(r.c.method).toBe('mouse'); buttons[5] = { pressed: true, value: 1 }; r.run(0.1); expect(r.c.method).toBe('gamepad'); expect(r.me.input.gun).toBe(true);
     pads = []; r.run(0.1); expect(paused).toBe(1); expect(r.c.method).toBe('mouse');
   });
-  it('mouse: a click fires the gun and the right button the missile', () => {
-    const r = rig('mouse'); emit('mousedown', { button: 0 }); r.run(0.05); expect(r.me.input.gun).toBe(true); emit('mouseup', { button: 0 }); emit('mousedown', { button: 2 }); r.run(0.05); expect(r.me.input.gun).toBe(false); expect(r.me.input.missile).toBe(true);
+  it('mouse: a click fires the gun and Space the missile', () => {
+    const r = rig('mouse'); emit('mousedown', { button: 0 }); r.run(0.05); expect(r.me.input.gun).toBe(true); emit('mouseup', { button: 0 }); r.hold('Space', true); r.run(0.05); expect(r.me.input.gun).toBe(false); expect(r.me.input.missile).toBe(true);
   });
 });
 
@@ -95,14 +95,30 @@ describe('takeoff and landing', () => {
   });
 });
 
+describe('free look', () => {
+  const facing = (r: ReturnType<typeof rig>) => { const s = r.w.snapshot().jets.find((j) => j.id === r.me.id)!; return forward(r.c.camera(s, len(s.vel)).rot); }, nose = (r: ReturnType<typeof rig>) => forward(r.me.flight.rot);
+  it.each(['chase', 'cockpit', 'nose'] as const)('mouse, %s view: the right button turns the view and not the jet, and letting go looks ahead again', (view) => {
+    const r = rig('mouse'); r.c.view = view; r.c.cockpit = true; r.c.jet = 'raptor'; r.run(1); const ahead = nose(r), before = facing(r), aim = { ...r.c.aim };
+    (document as unknown as { pointerLockElement: unknown }).pointerLockElement = canvas; emit('mousedown', { button: 2 }); for (let i = 0; i < 30; i++) { emit('mousemove', { movementX: 14, movementY: 0 }); r.run(DT); } r.run(1);
+    expect(angleBetween(facing(r), before)).toBeGreaterThan(1.1); expect(angleBetween(r.c.aim, aim)).toBeLessThan(0.01); expect(angleBetween(nose(r), ahead)).toBeLessThan(0.05); expect(r.me.input.missile || r.me.input.gun).toBe(false);
+    emit('mouseup', { button: 2 }); r.run(1.2); expect(angleBetween(facing(r), before)).toBeLessThan(0.08); emit('mousemove', { movementX: 60, movementY: 0 }); expect(angleBetween(r.c.aim, aim)).toBeGreaterThan(0.08);
+    (document as unknown as { pointerLockElement: unknown }).pointerLockElement = null;
+  });
+  it('keyboard, gamepad and touch can look around too, without steering', () => {
+    const k = rig('keyboard'); k.run(1); const a = nose(k); k.hold('AltLeft', true); k.hold('ArrowRight', true); k.run(0.7); expect(angleBetween(facing(k), a)).toBeGreaterThan(1); expect(angleBetween(nose(k), a)).toBeLessThan(0.06); expect(up(k.me.flight.rot).y).toBeGreaterThan(0.99);
+    const g = rig('gamepad'), buttons = Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })), axes = [0, 0, 0, 0]; pads = [{ connected: true, id: 'Pad', axes, buttons }]; buttons[10] = { pressed: true, value: 1 }; g.run(1); const b = nose(g); axes[2] = 1; g.run(0.6); expect(angleBetween(facing(g), b)).toBeGreaterThan(1); expect(g.me.input.yaw).toBe(0); expect(angleBetween(nose(g), b)).toBeLessThan(0.06);
+    const t = rig('touch'); t.run(1); const c = nose(t); t.c.touch.held.add('look'); t.c.turnGaze(1.4, 0); t.run(0.5); expect(angleBetween(facing(t), c)).toBeGreaterThan(1.2); expect(angleBetween(nose(t), c)).toBeLessThan(0.06); t.c.touch.held.delete('look'); t.run(1); expect(angleBetween(facing(t), c)).toBeLessThan(0.1);
+  });
+});
+
 describe('hovering in the F-35B', () => {
   /** The same wishes on every method: up or down, forward, and turning. */
   function pilot(method: Method) {
     const r = rig(method, true, 'lightning'), buttons = Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })), axes = [0, 0, 0, 0], pad = { connected: true, id: 'Pad', axes, buttons }; if (method === 'gamepad') { pads = [pad]; buttons[4] = { pressed: true, value: 1 }; }
     const press = (n: number, v: number) => { buttons[n] = { pressed: v > 0, value: v }; };
     const toggle = () => { if (method === 'gamepad') { press(14, 1); r.run(0.05); press(14, 0); } else if (method === 'touch') r.c.pressed.add('vtol'); else { r.hold('KeyB', true); r.hold('KeyB', false); } r.run(0.05); };
-    const lift = (v: number) => { if (method === 'gamepad') { press(7, Math.max(0, v)); press(6, Math.max(0, -v)); } else if (method === 'touch') { r.c.touch.sliding = v !== 0; if (v) r.c.touch.throttle = 0.5 + v / 2; } else { r.hold('KeyW', v > 0); r.hold('KeyS', v < 0); } };
-    const move = (ahead: number) => { if (method === 'gamepad') axes[1] = -ahead; else if (method === 'touch') r.c.touch.y = -ahead; else if (method === 'keyboard') r.hold('ArrowUp', ahead > 0); else { const f = forward(r.me.flight.rot); r.c.aim = norm({ x: f.x, y: -ahead * 0.35, z: f.z }); } };
+    const lift = (v: number) => { if (method === 'gamepad') { press(7, Math.max(0, v)); press(6, Math.max(0, -v)); } else if (method === 'touch') { r.c.touch.sliding = v !== 0; if (v) r.c.touch.throttle = 0.5 + v / 2; } else { r.hold(method === 'mouse' ? 'KeyE' : 'KeyW', v > 0); r.hold(method === 'mouse' ? 'KeyQ' : 'KeyS', v < 0); } };
+    const move = (ahead: number) => { if (method === 'gamepad') axes[1] = -ahead; else if (method === 'touch') r.c.touch.y = -ahead; else if (method === 'keyboard') r.hold('ArrowUp', ahead > 0); else r.hold('KeyW', ahead > 0); };
     const turn = (v: number) => { if (method === 'gamepad') axes[2] = v; else if (method === 'touch') r.c.touch.x = v; else if (method === 'keyboard') r.hold('KeyD', v > 0); else if (v) { const f = forward(r.me.flight.rot); r.c.aim = norm({ x: f.x + f.z * v, y: 0, z: f.z - f.x * v }); } };
     return { ...r, toggle, lift, move, turn };
   }
@@ -121,6 +137,17 @@ describe('hovering in the F-35B', () => {
     const r = pilot(method), f = () => r.me.flight; r.run(0.5); r.me.flight.pos = { x: -7000, y: 700, z: -5000 }; if (method === 'gamepad') r.run(0.1);
     r.toggle(); expect(f().vtol).toBe(0); r.run(45); expect(f().vtol).toBe(1); expect(len(f().vel)).toBeLessThan(3); const high = f().pos.y; expect(high).toBeGreaterThan(400);
     r.toggle(); expect(r.c.hover).toBe(false); r.run(14); expect(f().vtol).toBe(0); expect(len(f().vel)).toBeGreaterThan(110); expect(f().pos.y).toBeGreaterThan(high - 60); expect(r.me.deaths).toBe(0);
+  });
+  it.each(['mouse', 'keyboard', 'gamepad', 'touch'] as Method[])('%s: the picture never jumps while going into the hover, holding it and leaving', (method) => {
+    const r = pilot(method), shot = () => { const s = r.w.snapshot().jets.find((j) => j.id === r.me.id)!, v = r.c.camera(s, len(s.vel)); return { look: forward(v.rot), at: sub(v.pos, s.pos), level: up(v.rot).y }; }; r.run(0.5); r.me.flight.pos = { x: -7000, y: 700, z: -5000 }; r.run(0.1);
+    let last = shot(), turn = 0, move = 0, low = 1; const watch = () => { const now = shot(); turn = Math.max(turn, angleBetween(now.look, last.look)); move = Math.max(move, len(sub(now.at, last.at))); low = Math.min(low, now.look.y); last = now; };
+    r.toggle(); r.run(30, watch); expect(r.me.flight.vtol).toBe(1); expect(low).toBeGreaterThan(-0.3); r.toggle(); r.run(8, watch); expect(turn).toBeLessThan(0.03); expect(move).toBeLessThan(0.9);
+  });
+  it('mouse: the nose follows the circle up and down while the jet stays put, and it moves fast when asked to', () => {
+    const r = pilot('mouse'), f = () => r.me.flight; r.run(0.5); Object.assign(r.me.flight, { pos: { x: -7000, y: 700, z: -5000 }, vel: { x: 0, y: 0, z: 0 }, vtol: 1, engine: 0.7 }); r.toggle(); r.run(4);
+    const at = { ...f().pos }, h = forward(f().rot); r.c.aim = norm({ x: h.x, y: -0.4, z: h.z }); r.run(2); expect(angleBetween(forward(f().rot), r.c.aim)).toBeLessThan(0.04); expect(len(sub(f().pos, at))).toBeLessThan(6);
+    r.move(1); r.run(5); expect(len(f().vel)).toBeGreaterThan(50); r.move(0); r.run(9); expect(len(f().vel)).toBeLessThan(2);
+    r.hold('KeyD', true); r.run(4); r.hold('KeyD', false); expect(len(f().vel)).toBeGreaterThan(30);
   });
   it('does nothing in a jet that cannot hover, and the F-35B has no hook', () => {
     const a = rig('keyboard'); a.hold('KeyB', true); a.run(0.1); expect(a.c.hover).toBe(false); const b = rig('keyboard', true, 'lightning'); b.hold('KeyH', true); b.run(0.1); expect(b.c.hook).toBe(false);

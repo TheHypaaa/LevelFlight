@@ -16,7 +16,7 @@ export class TouchPad {
   constructor(ctl: Controls) {
     this.ctl = ctl; this.root.hidden = true;
     const zone = el('div', { cls: 'zone' }); this.stick(zone); const slider = (this.slider = el('div', { cls: 'slider glass', ariaLabel: 'Throttle' }, el('b'), this.fill)); this.throttle(slider);
-    this.root.append(zone, this.base, slider, el('p', { cls: 'turn' }, 'Turn your phone sideways to see more'));
+    this.root.append(this.lookZone(), zone, this.base, slider, el('p', { cls: 'turn' }, 'Turn your phone sideways to see more'));
     const bar = el('div', { cls: 'tools glass' }); this.root.append(bar); for (const a of ['lookBack', 'scores', 'view', 'pause'] as const) this.button(a, 'tool', bar);
     for (const a of ['gun', 'missile', 'flare', 'swap', 'target'] as const) this.button(a, 'fire glass');
     for (const a of ['gear', 'hook', 'vtol', 'launch'] as const) this.button(a, 'small glass');
@@ -44,6 +44,15 @@ export class TouchPad {
     const up = () => { c.touch.held.delete(a); b.classList.remove('on'); };
     b.addEventListener('pointerdown', (e) => { e.preventDefault(); b.setPointerCapture(e.pointerId); if (a === 'pause') { c.onEscape(); return; } c.touch.held.add(a); c.pressed.add(a); b.classList.add('on'); });
     b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); b.addEventListener('lostpointercapture', up); b.dataset.glass = a; into.append(b);
+  }
+
+  /** Dragging on an empty spot on the right looks around. */
+  private lookZone(): HTMLElement {
+    let id = -1, x = 0, y = 0; const zone = el('div', { cls: 'look' }), held = this.ctl.touch.held;
+    zone.addEventListener('pointerdown', (e) => { if (id >= 0) return; e.preventDefault(); id = e.pointerId; zone.setPointerCapture(id); x = e.clientX; y = e.clientY; held.add('look'); });
+    zone.addEventListener('pointermove', (e) => { if (e.pointerId !== id) return; this.ctl.turnGaze((e.clientX - x) * 0.009, (e.clientY - y) * 0.007); x = e.clientX; y = e.clientY; });
+    const end = (e: PointerEvent) => { if (e.pointerId !== id) return; id = -1; held.delete('look'); };
+    zone.addEventListener('pointerup', end); zone.addEventListener('pointercancel', end); zone.addEventListener('lostpointercapture', end); return zone;
   }
 
   /** The stick appears wherever the thumb lands. */
