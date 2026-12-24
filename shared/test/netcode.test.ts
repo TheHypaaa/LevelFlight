@@ -18,7 +18,7 @@ it('inputs survive the trip, and rounding is stable', () => {
 
 /** Runs a server and one browser joined by ordered messages that arrive late and unevenly, as over a WebSocket. */
 function play(latency: number, jitter: number) {
-  const rand = rng(5), w = new World(terrain, 0, 2), jet = w.addPlayer('A', 'falcon', 0), pre = new Predictor(), view = new Interpolator(); pre.type = 'falcon';
+  const rand = rng(5), w = new World(terrain, 0, 2), jet = w.addPlayer('A', 'falcon', 0), pre = new Predictor(), view = new Interpolator();
   const up: { at: number; b: Uint8Array }[] = [], down: { at: number; b: Uint8Array }[] = [], queue: { seq: number; input: PlayerInput }[] = []; let ack = 0, lastUp = 0, lastDown = 0, errors = 0, worst = 0, n = 0, jump = 0, lastShown: ReturnType<typeof view.sample> = null, out: { seq: number; input: PlayerInput }[] = [];
   const later = (now: number) => now + latency / 2 + rand() * jitter;
   for (let k = 0; k < 60 * 30; k++) {

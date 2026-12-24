@@ -1,4 +1,7 @@
-"""Paints a jet's texture sheets: base colour, roughness, metal, normal, markings and cockpit screens. Usage: python paint.py f15|f16|su27|su57|f35b"""
+"""Paints a jet's texture sheets: base colour, roughness, metal, normal, markings and cockpit screens. Usage: python paint.py f15|f16|su27|su57|f35b [wear]
+
+With "wear" it only writes <jet>_wear.webp, for the paint schemes in client/src/view/paint.ts: panel lines and
+dirt on plain grey in red (half is clean paint), and bare metal in green."""
 import importlib
 import math
 import sys
@@ -6,6 +9,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 JET = sys.argv[1]
+WEAR = sys.argv[2:] == ['wear']
 WEST = JET in ('f15', 'f16', 'f35b')                                          # American markings and lettering
 J = importlib.import_module(JET)
 A = J.ATLAS
@@ -592,6 +596,10 @@ else:
     METALC = C(.40, .385, .37)
 
 
+if WEAR:
+    BASE = RADC = TAPEC = C(.5, .5, .5); TINT = ()
+
+
 def down(k, blur=0):
     im = IM[k].filter(ImageFilter.GaussianBlur(blur)) if blur else IM[k]
     return np.asarray(im.resize((N, N), Image.BOX), np.float32) / 255
@@ -621,8 +629,12 @@ gx = ((p // 5) % 2)[None, :] * ((p // 5) % 2)[:, None]
 rgb *= (1 - gr * (.40 + .35 * gx))[..., None]
 rgb *= (1 - .58 * g)[..., None]
 rgb *= (1 - .32 * dt)[..., None]
-if JET in ('f15', 'f16'):
+if JET in ('f15', 'f16') and not WEAR:
     rgb *= 1.17                                                         # the greys come out too dark in the game's light
+if WEAR:
+    sheet = np.stack([rgb[..., 1], mt, mt * 0], -1)
+    Image.fromarray((np.clip(sheet, 0, 1) * 255).astype(np.uint8)).resize((2048, 2048), Image.LANCZOS).save(f'{JET}_wear.webp', quality=62, method=6)
+    sys.exit()
 Image.fromarray((np.clip(rgb, 0, 1) * 255).astype(np.uint8)).save(f'{JET}_tex_base.png')
 rough = .47 + noise(300, 300, 12, 2) * .09 - .05 * s_ + .18 * g + dirt * .20 + blot * .06 + .05 * rd
 rough = rough * (1 - mt) + mt * (.38 + noise(40, 40, 13, 3) * .12)

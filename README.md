@@ -121,6 +121,16 @@ The F-35B can still use the catapult. It has no tail hook, so it lands on the ca
 
 Coming down with the gear up, too fast or tilted wrecks the jet.
 
+## Points and the hangar
+
+Every match earns points: 100 for a kill, 40 for an assist, more for ships, bombers, carrier landings and wins. Spend them in the **Hangar**, from the menu:
+
+- **Paint.** Twelve schemes. Buy one once and use it on every jet. Pick one to see it on the jet before you buy.
+- **Weapons.** Unlock rockets, extra flares, bombs, ground-attack and anti-ship missiles for every jet and mode. A mode that needs a weapon lends it for free.
+- **Upgrades.** Five small ones for each jet, in three steps.
+
+Every jet is free from the start, and points cannot be bought. They are saved in the browser, so another device or cleared browser data starts from zero.
+
 ## How it is put together
 
 | Folder | What it holds |
@@ -141,6 +151,8 @@ The browser sends only stick and trigger input. It flies its own jet ahead with 
 - Ship health, hit boxes and the length of a carrier battle are in `shared/src/ships.ts`. What a weapon does to a ship is `shipDamage` in `shared/src/combat.ts`.
 - Tune a jet in `shared/src/jets.ts` and weapons in `shared/src/combat.ts`.
 - How ships defend themselves is `SHIP_DEFENCE` in `shared/src/warships.ts`. Their models and how to rebuild them are in `assets/models/ships`.
+- What earns points and what things cost is in `shared/src/progress.ts`. What upgrades do is `UPGRADES` in `shared/src/upgrades.ts`.
+- Paint schemes are in `client/src/view/paint.ts`. The pattern is computed in the shader, so a scheme works on every jet. `*_wear.webp` holds a jet's panel lines and dirt; make it again with `paint.py <jet> wear` when the jet's texture layout changes.
 - To change a jet's model, put a GLB in `client/public/models` and list it in `MODEL_FILES` in `client/src/view/jets.ts`. A jet without a file uses a simple shape made in code.
 
 ## Credits

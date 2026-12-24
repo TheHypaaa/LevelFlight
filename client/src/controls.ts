@@ -1,6 +1,6 @@
 /** Mouse, keyboard, touch and gamepad, turned into stick input and a camera direction. */
 import {
-  type FlightState, type GameMode, type MapId, type SkyId, SHIP_ID, aimPoint, shipsIn, JETS, type JetId, type JetSnap, type JetSpec, type Loadout, MISSILES, MODE, type MissileType, type TargetKind, WEAPONS, loadedSpec, loadoutStats, NO_TARGET, type PlayerInput, type Quat, type Sides, type Snapshot, type Team, type Vec3, add, angleBetween,
+  type FlightState, type GameMode, type MapId, type SkyId, SHIP_ID, aimPoint, shipsIn, JETS, type JetId, type JetSnap, type JetSpec, type Loadout, MISSILES, MODE, type MissileType, type TargetKind, type Upgrades, upgradedSpec, WEAPONS, loadedSpec, loadoutStats, NO_TARGET, type PlayerInput, type Quat, type Sides, type Snapshot, type Team, type Vec3, add, angleBetween,
   CONVERT_SPEED, clamp, climbingAway, dist, dot, forward, len, lerp3, lookRotation, leadPoint, GUN, hoverToward, neutralPlayerInput, norm, qAxis, qMul, right, rotate, scale, steerToward, sub, takeoffInput, turnToward, unrotate, up, v3,
 } from '@levelflight/shared';
 import { type Action, BINDINGS, type Method } from './bindings.ts';
@@ -94,9 +94,9 @@ export class Controls {
     this.aim = norm(rotate(qAxis(up(q), x), this.aim)); this.aim = norm(rotate(qAxis(right(q), iy), this.aim));
   }
   /** Which jet is flown, and what hangs on it. */
-  fit(jet: JetId, loadout: Loadout): void {
-    const key = `${jet} ${loadout}`; if (key === this.fitted) return; this.fitted = key; this.jet = jet;
-    this.spec = loadedSpec(jet, loadout); this.caps = loadoutStats(jet, loadout).caps; this.carried = WEAPONS.filter((w) => this.caps[w] > 0); if (!this.caps[this.weapon]) this.weapon = this.carried[0] ?? 0;
+  fit(jet: JetId, loadout: Loadout, upgrades: Upgrades = {}): void {
+    const key = `${jet} ${loadout} ${JSON.stringify(upgrades)}`; if (key === this.fitted) return; this.fitted = key; this.jet = jet;
+    this.spec = loadedSpec(jet, loadout, upgradedSpec(jet, upgrades)); this.caps = loadoutStats(jet, loadout).caps; this.carried = WEAPONS.filter((w) => this.caps[w] > 0); if (!this.caps[this.weapon]) this.weapon = this.carried[0] ?? 0;
   }
   /** Whether the chosen weapon can lock on to this kind of target. */
   suits(kind: TargetKind): boolean { return MISSILES[this.weapon].targets.includes(kind); }

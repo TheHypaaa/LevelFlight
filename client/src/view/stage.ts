@@ -38,7 +38,7 @@ export const QUALITY: Record<QualityName, Quality & { scale: number; ground: num
   high: { trees: 70000, clouds: 4, rain: 1800, shadows: true, mirror: true, ground: 1024, sharp: 8, scale: 1, msaa: 4, bloom: true },
 };
 
-interface JetView { type: JetId; team: Team; model: JetModel; last: Quat | null; motion: Motion; /** As last seen flying. */ seen: JetSnap | null; /** Shot down, and about to be a wreck. */ doomed: boolean }
+interface JetView { type: JetId; team: Team; paint: string; model: JetModel; last: Quat | null; motion: Motion; /** As last seen flying. */ seen: JetSnap | null; /** Shot down, and about to be a wreck. */ doomed: boolean }
 
 export class Stage {
   readonly engine: Engine; readonly scene: Scene; readonly camera: FreeCamera;
@@ -89,8 +89,8 @@ export class Stage {
     this.ring.setEnabled(true); this.ring.scaling.setAll(radius); this.ring.position.set(at.x, at.y, at.z); this.ring.lookAt(new Vector3(at.x + dir.x, at.y + dir.y, at.z + dir.z));
   }
   /** All jets, and the cockpit of the one chosen. Other cockpits load when their jet is picked. */
-  async loadModels(type: JetId): Promise<void> { 
-    await Promise.all([this.library.load(), this.loadCockpit(type)]); await this.ships.load(this.library);
+  async loadModels(type: JetId, paint = ''): Promise<void> {
+    await Promise.all([this.library.load().then(() => this.library.readyPaint(type, paint)), this.loadCockpit(type)]); await this.ships.load(this.library);
     if (this.shadow) for (const m of this.ships.casters) this.shadow.addShadowCaster(m, false);
   }
   private async loadCockpit(type: JetId): Promise<void> {
@@ -108,10 +108,10 @@ export class Stage {
   }
 
   /** Add, move or replace one jet. */
-  placeJet(id: number, type: JetId, team: Team, pos: Vec3, rot: Quat, visible: boolean, engine = 0, gear = 0, dt = 0, hook = false, vtol = 0): void {
-    let v = this.jets.get(id);
-    if (v && (v.type !== type || v.team !== team)) { this.dropJet(id); v = undefined; }
-    if (!v) { v = { type, team, model: this.library.create(type, team), last: null, motion: { pitch: 0, roll: 0, yaw: 0, engine: 0, gear: 0, hook: false, vtol: 0, bay: 0 }, seen: null, doomed: false }; this.jets.set(id, v); if (this.shadow) for (const m of v.model.meshes) this.shadow.addShadowCaster(m, false); }
+  placeJet(id: number, type: JetId, team: Team, pos: Vec3, rot: Quat, visible: boolean, engine = 0, gear = 0, dt = 0, hook = false, vtol = 0, coat = ''): void {
+    let v = this.jets.get(id); const paint = this.library.painted(type, coat) ? coat : '';
+    if (v && (v.type !== type || v.team !== team || v.paint !== paint)) { this.dropJet(id); v = undefined; }
+    if (!v) { v = { type, team, paint, model: this.library.create(type, team, false, paint), last: null, motion: { pitch: 0, roll: 0, yaw: 0, engine: 0, gear: 0, hook: false, vtol: 0, bay: 0 }, seen: null, doomed: false }; this.jets.set(id, v); if (this.shadow) for (const m of v.model.meshes) this.shadow.addShadowCaster(m, false); }
     const { root } = v.model; root.setEnabled(visible); root.position.set(pos.x, pos.y, pos.z); root.rotationQuaternion!.set(rot.x, rot.y, rot.z, rot.w); if (!visible) { v.last = null; return; }
     if (v.last && dt > 0) { // Turn rates, from how far the jet rotated since the last frame.
       const d = qMul(qInv(v.last), rot), k = (d.w < 0 ? -2 : 2) / dt; v.motion.pitch = -d.x * k; v.motion.yaw = d.y * k; v.motion.roll = -d.z * k;
@@ -121,7 +121,7 @@ export class Stage {
   private dropJet(id: number): void { const v = this.jets.get(id); if (!v) return; if (this.shadow) for (const m of v.model.meshes) this.shadow.removeShadowCaster(m, false); v.model.dispose(); this.jets.delete(id); }
 
   /** Draw the current state of the match. `flight` is set when looking out of the cockpit. */
-  sync(snap: Snapshot, info: Map<number, { type: JetId; team: Team }>, hideId: number, dt: number, flight: Flight | null = null): void {
+  sync(snap: Snapshot, info: Map<number, { type: JetId; team: Team; paint?: string }>, hideId: number, dt: number, flight: Flight | null = null): void {
     const seen = new Set<number>(), seated = flight && info.get(flight.me.id)?.type; for (const [t, c] of this.cockpits) c.show(t === seated);
     // The bomber opens its bay a few seconds before the drop and shuts it afterwards.
     const run = snap.escort, want = run && ((run.state === 'flying' && snap.timeLeft < 5) || (run.state === 'struck' && this.time - this.droppedAt < 3.5)) ? 1 : 0; this.bay += Math.max(-dt / 1.6, Math.min(dt / 1.6, want - this.bay));
@@ -129,7 +129,7 @@ export class Stage {
       if (this.wrecks.has(j.id)) { if (!j.alive) { seen.add(j.id); continue; } this.wrecks.stop(j.id); }
       if (!j.alive && this.fell(j.id)) { seen.add(j.id); continue; }
       const i = info.get(j.id); if (!i) continue; seen.add(j.id);
-      this.placeJet(j.id, i.type, i.team, j.pos, j.rot, j.alive && j.id !== hideId, j.engine, j.gear, dt, j.hook, j.vtol);
+      this.placeJet(j.id, i.type, i.team, j.pos, j.rot, j.alive && j.id !== hideId, j.engine, j.gear, dt, j.hook, j.vtol, i.paint);
       const v = this.jets.get(j.id)!; v.motion.bay = j.id === run?.bomber ? this.bay : 0; if (j.alive) v.seen = j; const inside = j.id === flight?.me.id; if (inside) { v.model.root.setEnabled(false); this.cockpits.get(i.type)?.update(this.camera.position, j.rot, flight!, v.motion, this.library); }
       if (j.alive && j.id !== hideId) this.effects.jet(j, inside ? [] : v.model.exhaust ?? this.library.engines(i.type), SHAPES[i.type].wing.span, dt, this.time, v.model.thrustAngle, !!v.model.exhaust);
       if (j.alive && j.vtol > 0.5 && dt > 0) { const on = footing(j.pos), hill = this.terrain.height(j.pos.x, j.pos.z); this.effects.downwash(j, on?.height ?? Math.max(0, hill), !on && hill <= 0, dt); }

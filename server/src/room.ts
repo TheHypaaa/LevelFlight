@@ -2,7 +2,7 @@ import { randomInt } from 'node:crypto';
 import { type Client, Room, ServerError } from '@colyseus/core';
 import {
   CLOSED, CODE_LENGTH, CODE_LETTERS, JET_IDS, type JetId, MAP_IDS, MATCH, type MapId, type MatchCard, type MatchSetup, MSG, ONLINE, type PlayerInput, SNAPSHOT_EVERY, type Sides, TICK_RATE, Terrain, World,
-  cleanLoadout, cleanSetup, decodeInputs, encodeSnapshot, neutralPlayerInput,
+  cleanFit, cleanLoadout, cleanSetup, decodeInputs, encodeSnapshot, neutralPlayerInput,
 } from '@levelflight/shared';
 
 /** Every map is built before the server opens, and shared by all matches. Building one later would freeze the matches under way. */
@@ -54,15 +54,15 @@ export class MatchRoom extends Room {
       });
       while (p.queue.length > MAX_QUEUE) p.ack = p.queue.shift()!.seq;
     });
-    this.onMessage(MSG.type, (client, m: { jet?: unknown; loadout?: unknown } | null) => { const p = this.pilots.get(client.sessionId), jet = cleanJet(m?.jet); if (p) this.world.setJet(p.id, jet, cleanLoadout(jet, m?.loadout, this.world.mode)); });
+    this.onMessage(MSG.type, (client, m: { jet?: unknown; loadout?: unknown; fit?: unknown } | null) => { const p = this.pilots.get(client.sessionId), jet = cleanJet(m?.jet); if (p) this.world.setJet(p.id, jet, cleanLoadout(jet, m?.loadout, this.world.mode), cleanFit(m?.fit)); });
     this.onMessage(MSG.ping, (client, t: unknown) => { if (typeof t === 'number') client.send(MSG.ping, t); });
 
     this.last = performance.now();
     this.setSimulationInterval(() => this.advance(), 1000 / TICK_RATE);
   }
 
-  onJoin(client: Client, options: { name?: unknown; jet?: unknown; loadout?: unknown }): void {
-    const type = cleanJet(options?.jet), jet = this.world.addPlayer(cleanName(options?.name), type, this.sides === 'together' ? 0 : undefined, cleanLoadout(type, options?.loadout, this.world.mode));
+  onJoin(client: Client, options: { name?: unknown; jet?: unknown; loadout?: unknown; fit?: unknown }): void {
+    const type = cleanJet(options?.jet), jet = this.world.addPlayer(cleanName(options?.name), type, this.sides === 'together' ? 0 : undefined, cleanLoadout(type, options?.loadout, this.world.mode), cleanFit(options?.fit));
     this.pilots.set(client.sessionId, { id: jet.id, queue: [], ack: 0, starved: -1, spare: 0 });
     client.send(MSG.welcome, { id: jet.id, map: this.world.terrain.map, mode: this.world.mode, sky: this.world.weather.sky });
     client.send(MSG.roster, this.world.roster());

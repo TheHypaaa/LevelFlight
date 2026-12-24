@@ -93,7 +93,7 @@ export function castBot(w: World, j: Jet, random: () => number): void {
     const free = ACE_IDS.filter((a) => !others.some((o) => o.bot!.ace === a && o.team === j.team)), pick = free[Math.floor(random() * free.length)];
     if (pick) { m.name = j.name; m.jet = type; m.ace = pick; m.style = ACES[pick].style; j.name = ACES[pick].name; type = ACES[pick].jet; w.rosterDirty = true; }
   }
-  if (!m.assigned) { const loadout = botLoadout(w, j, type); if (type !== j.type || loadout.join() !== j.loadout.join()) j.next = { type, loadout }; }
+  if (!m.assigned) { const loadout = botLoadout(w, j, type); if (type !== j.type || loadout.join() !== j.loadout.join()) j.next = { type, loadout, fit: j.fit }; }
   m.skill = w.rules.skill ?? (m.ace ? level.aceSkill : level.skill[0] + (level.skill[1] - level.skill[0]) * m.talent);
   if (m.lead !== NO_TARGET && w.rules.skill === undefined) m.skill = Math.max(m.skill, WINGMAN_SKILL);
 }

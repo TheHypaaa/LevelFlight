@@ -1,11 +1,13 @@
 """Paints the airframe atlas (base colour, roughness/metal, normal), decal sheet and cockpit screens."""
 import math
+import sys
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
 import shape as S
 
 N, SS = 4096, 2
 K = N * SS / S.ATLAS
+WEAR = sys.argv[1:] == ['wear']                        # only write f22_wear.webp, as fighters/source/paint.py does
 rng = np.random.default_rng(22)
 FONT = '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf'
 
@@ -220,6 +222,8 @@ def noise(cx, cy, seed, octaves=1):
 base = np.array([.462, .492, .515], np.float32)       # light grey, sRGB
 dark = np.array([.345, .372, .400], np.float32)
 edgec = np.array([.520, .545, .560], np.float32)
+if WEAR:
+    base = dark = np.array([.5, .5, .5], np.float32); edgec = base * 1.08
 c = noise(13, 13, 5, 2)
 camo = np.clip((c + .035) / .07, 0, 1)
 camo = camo * camo * (3 - 2 * camo)
@@ -232,7 +236,7 @@ grime = noise(40, 110, 7, 3) * .034 + noise(400, 400, 8, 2) * .030 + noise(1400,
 rgb += grime[..., None]
 lin_blur = np.asarray(Image.fromarray((g * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(9)), np.float32) / 255
 rgb *= (1 - .30 * lin_blur)[..., None]
-rgb += (np.array([.590, .610, .620], np.float32) - rgb) * (s_ * .42)[..., None]
+rgb += ((base * 1.1 if WEAR else np.array([.590, .610, .620], np.float32)) - rgb) * (s_ * .42)[..., None]
 hot = np.array([.36, .345, .335], np.float32) + noise(60, 14, 11, 3)[..., None] * np.array([.10, .085, .07], np.float32)
 rgb += (hot - rgb) * mt[..., None]
 px = np.arange(N)
@@ -240,6 +244,10 @@ gx = ((px // 5) % 2)[None, :] * ((px // 5) % 2)[:, None]
 rgb *= (1 - gr * (.35 + .35 * gx))[..., None]
 rgb *= (1 - .55 * g)[..., None]
 rgb *= (1 - .30 * dt)[..., None]
+if WEAR:
+    sheet = np.stack([rgb[..., 1], mt, mt * 0], -1)
+    Image.fromarray((np.clip(sheet, 0, 1) * 255).astype(np.uint8)).resize((2048, 2048), Image.LANCZOS).save('f22_wear.webp', quality=62, method=6)
+    sys.exit()
 Image.fromarray((np.clip(rgb, 0, 1) * 255).astype(np.uint8)).save('tex_base.png')
 
 rough = .50 + noise(300, 300, 12, 2) * .08 + .10 * camo - .06 * s_ + .15 * g + grime * .8
