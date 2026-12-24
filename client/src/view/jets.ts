@@ -15,7 +15,7 @@ import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Scene } from '@babylonjs/core/scene';
-import { type JetId, isCrewed, type Team, type Turret } from '@levelflight/shared';
+import { type JetId, NOZZLE_TURN, isCrewed, type Team, type Turret } from '@levelflight/shared';
 import { type P3, loft, panel, ring } from './geometry.ts';
 import { GearKit } from './gear.ts';
 import { TEAM_COLOURS } from './palette.ts';
@@ -185,11 +185,11 @@ export const MODEL_FILES: Partial<Record<JetId, ModelFile>> = {
 };
 
 /** What the moving parts follow. Rates are in rad/s: nose up, right wing down, nose right. */
-export interface Motion { pitch: number; roll: number; yaw: number; engine: number; /** 0 up to 1 down. */ gear: number; hook: boolean; /** Lift doors and nozzle, 0 closed to 1 pointing down. */ vtol: number; /** Weapon bay, 0 shut to 1 open. */ bay?: number; /** Seconds it has been in sight, and where the gun points, for a helicopter. */ clock?: number; turret?: Turret }
+export interface Motion { pitch: number; roll: number; yaw: number; engine: number; /** Angle of attack in radians, for jets with turning nozzles. */ aoa?: number; /** 0 up to 1 down. */ gear: number; hook: boolean; /** Lift doors and nozzle, 0 closed to 1 pointing down. */ vtol: number; /** Weapon bay, 0 shut to 1 open. */ bay?: number; /** Seconds it has been in sight, and where the gun points, for a helicopter. */ clock?: number; turret?: Turret }
 export interface JetModel {
   root: TransformNode; meshes: AbstractMesh[];
-  /** How far the engine nozzles are turned, in radians. Positive pushes the exhaust down. */
-  thrustAngle: number;
+  /** How far the left and right engine nozzles are turned, in radians. Positive pushes the exhaust down. */
+  thrustAngle: [number, number];
   /** Where the exhaust leaves when the whole nozzle swings, as on the F-35B. Null while it points straight back. */
   exhaust: Shape['engines'] | null;
   update(distance: number, m: Motion): void; dispose(): void;
@@ -197,7 +197,9 @@ export interface JetModel {
 
 const AHEAD: Turret = { yaw: 0, pitch: 0 };
 const clampTo = (v: number, m: number) => Math.max(-m, Math.min(m, v));
-const nozzle = (m: Motion) => clampTo(-m.pitch * 14, 18);
+/** Turning nozzles push the tail down to raise the nose, hold it there past the stall, and work against each other to roll. `side` is 1 for the left one. */
+export const nozzleTurn = (m: Motion, side: 1 | -1): number => clampTo(clampTo(-m.pitch * 14 - Math.max(0, (m.aoa ?? 0) - 0.2) * 20, NOZZLE_TURN - 4) + side * clampTo(m.roll * 4, 10), NOZZLE_TURN);
+const nozzleL = (m: Motion) => nozzleTurn(m, 1), nozzleR = (m: Motion) => nozzleTurn(m, -1);
 /** Control surfaces by node name: degrees of deflection for a given motion. */
 const SURFACES: [string, (m: Motion) => number][] = [
   ['Stabilator_L', (m) => clampTo(-m.pitch * 16 + m.roll * 2, 22)], ['Stabilator_R', (m) => clampTo(-m.pitch * 16 - m.roll * 2, 22)],
@@ -207,7 +209,7 @@ const SURFACES: [string, (m: Motion) => number][] = [
   ['LEFlap_L', (m) => -clampTo(Math.abs(m.pitch) * 14 + m.gear * 12, 25)], ['LEFlap_R', (m) => -clampTo(Math.abs(m.pitch) * 14 + m.gear * 12, 25)],
   ['Rudder_L', (m) => clampTo(m.yaw * 40, 20)], ['Rudder_R', (m) => clampTo(m.yaw * 40, 20)], ['Rudder', (m) => clampTo(m.yaw * 40, 20)],
   ['Levcon_L', (m) => -clampTo(Math.abs(m.pitch) * 12 + m.gear * 8, 18)], ['Levcon_R', (m) => -clampTo(Math.abs(m.pitch) * 12 + m.gear * 8, 18)],
-  ['Nozzle_L', nozzle], ['Nozzle_R', nozzle], ['Nozzle_Upper_L', nozzle], ['Nozzle_Upper_R', nozzle], ['Nozzle_Lower_L', nozzle], ['Nozzle_Lower_R', nozzle],
+  ['Nozzle_L', nozzleL], ['Nozzle_R', nozzleR], ['Nozzle_Upper_L', nozzleL], ['Nozzle_Upper_R', nozzleR], ['Nozzle_Lower_L', nozzleL], ['Nozzle_Lower_R', nozzleR],
   ...LIFT_PARTS,
 ];
 
@@ -276,7 +278,7 @@ export class JetLibrary {
     if (!master) this.masters.set(key, (master = this.build(id, team)));
     const meshes = master.map((m) => { const i = m.createInstance(m.name); i.parent = root; i.isPickable = false; return i; });
     const under = this.kit.fit(id, root, isCrewed(id));
-    return { root, meshes: [...meshes, ...under.meshes], thrustAngle: 0, exhaust: null, update: (_, m) => under.update(m.gear, m.hook), dispose: () => root.dispose() };
+    return { root, meshes: [...meshes, ...under.meshes], thrustAngle: [0, 0], exhaust: null, update: (_, m) => under.update(m.gear, m.hook), dispose: () => root.dispose() };
   }
 
   private fromFile(id: JetId, spec: ModelFile, root: TransformNode, own: boolean, paint: string): JetModel {
@@ -301,11 +303,11 @@ export class JetLibrary {
     const vectoring = ['Nozzle_Upper_L', 'Nozzle_L'].some((n) => levels[0].nodes.has(n)), swivel = levels[0].nodes.has('Swivel_A'), fan = levels[0].nodes.get('LiftFan'), fanRest = fan?.rotationQuaternion?.clone() ?? Quaternion.Identity(); let spin = 0;
     const doors = [levels[0].nodes.get('BayDoor_L'), levels[0].nodes.get('BayDoor_R')]; let open = -1;
     return {
-      root, meshes: [...levels.flatMap((l) => l.holder.getChildMeshes()), ...(under?.meshes ?? [])], thrustAngle: 0, exhaust: null,
+      root, meshes: [...levels.flatMap((l) => l.holder.getChildMeshes()), ...(under?.meshes ?? [])], thrustAngle: [0, 0], exhaust: null,
       update(distance, m) {
-        if (vectoring) this.thrustAngle += ((nozzle(m) * Math.PI) / 180 - this.thrustAngle) * 0.22;
+        if (vectoring) [nozzleL(m), nozzleR(m)].forEach((to, k) => (this.thrustAngle[k] += ((to * Math.PI) / 180 - this.thrustAngle[k]) * 0.22));
         if (swivel) {
-          const down = nozzleAngle(m.vtol), out = nozzleExit(down); this.thrustAngle = (down * Math.PI) / 180; this.exhaust = down > 0 ? [{ x: 0, ...out, r: SHAPES[id].engines[0].r }] : null;
+          const down = nozzleAngle(m.vtol), out = nozzleExit(down); this.thrustAngle[0] = this.thrustAngle[1] = (down * Math.PI) / 180; this.exhaust = down > 0 ? [{ x: 0, ...out, r: SHAPES[id].engines[0].r }] : null;
           if (fan && m.vtol > 0) { spin += m.vtol * 0.9; turn.set(Math.sin(spin / 2), 0, 0, Math.cos(spin / 2)); fanRest.multiplyToRef(turn, (fan.rotationQuaternion ??= new Quaternion())); }
         }
         let i = levels.length - 1; while (i > 0 && distance < levels[i].beyond) i--; show(i); const l = levels[i];
