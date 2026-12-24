@@ -8,6 +8,7 @@ The game loads the files from `client/public/models/`.
 | File | Use | Triangles | Draw calls |
 |---|---|---|---|
 | `f22.glb` | player and nearby jets, 2K textures | 79,980 | 103 |
+| `f22_cockpit.glb` | detailed cockpit for the view from the pilot's seat | 25,498 | 10 |
 | `f22_raptor_lod1.glb` | medium distance, 1K textures | 15,122 | 36 |
 | `f22_raptor_lod2.glb` | far distance, 1K textures | 2,887 | 4 |
 
@@ -34,6 +35,14 @@ Other nodes: `gear`, `canopy`, `Wheel_*`, `AIM120_1..6`, `AIM9X_L/R`, `Exhaust_L
 Disable the missile nodes while the bays are closed to save draw calls. The `EngineGlow` material is the afterburner ring.
 LOD1 keeps the control surfaces and nozzles. LOD2 is static.
 
+## Cockpit
+
+`f22_cockpit.glb` has its origin at the pilot's eye, which sits at (0, 1.12, 7.08) in the jet model. It replaces the simple
+`Cockpit`, `Pilot` and `CanopyGlass` nodes. `ScreenMain/Left/Right/Low/UpLeft/UpRight` and `HudGlass` are materials whose
+surfaces run from 0 to 1 in both texture directions; the game draws the displays on them. `Throttle` and `Stick` turn about local X.
+Layout after public-domain USAF photos on Wikimedia Commons: "Lockheed Martin F-22A Raptor cockpit" (National Museum of the
+USAF) and "F-22 cockpit close-up".
+
 ## Rebuild
 
 From `source/` (also writes a 4K-texture version and an editable `.blend`, which are not committed):
@@ -42,5 +51,7 @@ From `source/` (also writes a 4K-texture version and an editable `.blend`, which
     python build_f22.py f22.blend && python paint.py && python finish.py f22.blend out --ao
 
 `python check_gear.py out/f22_raptor.blend` fails if any gear part touches a door or the airframe during the clip.
+
+`python build_cockpit.py f22_cockpit.glb` builds the cockpit.
 
 `shape.py` holds the outer shape, `build_f22.py` the parts, `paint.py` the textures, `finish.py` materials, baking, clips and export.

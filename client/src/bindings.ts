@@ -75,7 +75,7 @@ export function keyRows(m: Method): [string, string][] {
   };
   const rows: [string, string][] = [
     [all('gun'), 'Gun. Put the nose on the yellow circle'], [all('missile'), 'Fire a missile once the target is locked'], [all('swap'), 'Swap heat seekers and radar missiles'],
-    [all('flare'), 'Flares. Wait until the missile is close'], [all('target'), 'Next target'], [all('gear'), 'Landing gear up or down'], [all('hook'), 'Tail hook, for landing on the carrier'], [all('launch'), 'Fire the catapult. After stopping on deck, go back to it'], [all('view'), 'Change camera'], [all('lookBack'), 'Look back'], [all('scores'), 'Scores'], [all('pause'), 'Pause'],
+    [all('flare'), 'Flares. Wait until the missile is close'], [all('target'), 'Next target'], [all('gear'), 'Landing gear up or down'], [all('hook'), 'Tail hook, for landing on the carrier'], [all('launch'), 'Fire the catapult. After stopping on deck, go back to it'], [all('view'), 'Change camera: behind, cockpit in the F-22, nose'], [all('lookBack'), 'Look back'], [all('scores'), 'Scores'], [all('pause'), 'Pause'],
   ];
   return [...steer[m], ...rows];
 }

@@ -4,6 +4,8 @@ import { type JetSnap, type MissileSnap, type Vec3, GEAR_HEIGHT, GUN, MODE, add,
 import { PuffSystem } from './puffs.ts';
 
 const rnd = (s: number) => (Math.random() - 0.5) * 2 * s;
+/** Metres from the nozzle flaps' hinge to where the exhaust leaves. */
+const NOZZLE_LENGTH = 1.35;
 
 interface Flare { pos: Vec3; vel: Vec3; life: number; drip: number }
 interface Tracer { pos: Vec3; vel: Vec3; age: number }
@@ -35,18 +37,19 @@ export class Effects {
     this.smoke.update(dt, eye); this.fire.update(dt, eye); this.shake = Math.max(0, this.shake - dt * 2.2);
   }
 
-  /** Per-frame effects for one flying jet. */
-  jet(j: JetSnap, engines: { x: number; y: number; z: number; r: number }[], span: number, dt: number, time: number): void {
-    const f = forward(j.rot), burn = Math.max(0, j.engine - 1);
+  /** Per-frame effects for one flying jet. `thrustAngle` is how far the nozzles push the exhaust down, in radians. */
+  jet(j: JetSnap, engines: { x: number; y: number; z: number; r: number }[], span: number, dt: number, time: number, thrustAngle = 0): void {
+    const f = forward(j.rot), burn = Math.max(0, j.engine - 1), sin = Math.sin(thrustAngle), cos = Math.cos(thrustAngle), thrust = rotate(j.rot, v3(0, sin, cos));
     for (const e of engines) {
-      const at = add(j.pos, rotate(j.rot, v3(e.x, e.y, e.z)));
+      // The flaps turn about a hinge ahead of the exhaust, so its exit moves as well.
+      const at = add(j.pos, rotate(j.rot, v3(e.x, e.y - sin * NOZZLE_LENGTH, e.z + (1 - cos) * NOZZLE_LENGTH)));
       if (j.engine > 0.4) this.fire.add({ ...at, size: e.r * 1.25, life: 0.03, age: 0.01, r: 0.9 * j.engine, g: 0.34 * j.engine, b: 0.12 });
       if (burn > 0.02) {
         // Core, then a flickering tail with shock diamonds.
-        const L = (3.6 + Math.sin(time * 71 + e.x * 9) * 0.35 + rnd(0.3)) * burn, mid = add(at, scale(f, -L)), s = scale(f, -L);
+        const L = (3.6 + Math.sin(time * 71 + e.x * 9) * 0.35 + rnd(0.3)) * burn, mid = add(at, scale(thrust, -L)), s = scale(thrust, -L);
         this.fire.add({ ...mid, size: e.r * 0.95, sx: s.x, sy: s.y, sz: s.z, life: 0.03, age: 0.01, r: 2.6 * burn, g: 1.15 * burn, b: 0.9 * burn });
         this.fire.add({ ...mid, size: e.r * 1.5, sx: s.x * 1.25, sy: s.y * 1.25, sz: s.z * 1.25, life: 0.03, age: 0.01, r: 1.3 * burn, g: 0.42 * burn, b: 0.14 * burn });
-        for (let k = 1; k <= 3; k++) this.fire.add({ ...add(at, scale(f, -k * 1.15 * burn)), size: e.r * (0.62 - k * 0.1), life: 0.03, age: 0.01, r: 2.6, g: 1.9, b: 1.5 });
+        for (let k = 1; k <= 3; k++) this.fire.add({ ...add(at, scale(thrust, -k * 1.15 * burn)), size: e.r * (0.62 - k * 0.1), life: 0.03, age: 0.01, r: 2.6, g: 1.9, b: 1.5 });
       }
     }
     // Wingtip vapour in hard turns.

@@ -54,6 +54,8 @@ Pick a control method in the menu or the pause screen. Touch is picked for you o
 | Camera, look back | V, C | V, C | Right stick click, LB | View, Behind |
 | Scores, pause | Tab, Esc | Tab, Esc | View, Menu | Scores, Pause |
 
+The camera button goes from behind the jet to the cockpit (F-22 only so far) to the nose. Inside the cockpit the displays work, and your head turns toward where you steer.
+
 With **Level out when I let go** on, the keyboard and gamepad bring the jet back to level flight, and the keyboard stops at a steep bank. Turn it off for full rolls.
 
 Flares fool most heat seekers and some radar missiles, but only when the missile is within about 2 km. Hills between you and a missile break its lock. Flying low past your own carrier or runway repairs and rearms the jet slowly. Landing there does it in seconds.

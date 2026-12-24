@@ -4,6 +4,7 @@ import {
   clamp, climbingAway, dist, dot, forward, len, lerp3, lookRotation, neutralPlayerInput, norm, qAxis, right, rotate, scale, steerToward, sub, takeoffInput, up, v3,
 } from '@levelflight/shared';
 import { type Action, BINDINGS, type Method } from './bindings.ts';
+import { COCKPIT_EYE, headTurn } from './view/cockpit.ts';
 
 export interface Settings { sensitivity: number; invert: boolean; volume: number; quality: 'low' | 'medium' | 'high'; name: string; jet: string; server: string; method: Method; autoLevel: boolean; trained: boolean; takeoff: 'manual' | 'automatic' }
 /** What the on-screen controls are doing right now. */
@@ -20,7 +21,9 @@ export class Controls {
   lessons = false;
   /** Which jet is being flown, for automatic takeoff. */
   jet: JetId = 'falcon'; private autopilot = false; private grounded = false; private onSlope = false;
-  view: 'chase' | 'nose' = 'chase';
+  view: 'chase' | 'cockpit' | 'nose' = 'chase';
+  /** Whether the current jet has a cockpit to sit in. */
+  cockpit = false; private head: Quat | null = null;
   scoreboard = false; lookBack = false;
   /** Actions started since the last frame. */
   pressed = new Set<Action>();
@@ -81,7 +84,7 @@ export class Controls {
   release(): void { if (this.locked) document.exitPointerLock(); this.letGo(); }
 
   private turnAim(x: number, y: number): void {
-    const q = this.cameraRotation(), iy = this.settings.invert ? -y : y;
+    const q = this.head ?? this.cameraRotation(), iy = this.settings.invert ? -y : y; // In the cockpit the picture rolls with the jet, so the mouse does too
     this.aim = norm(rotate(qAxis(up(q), x), this.aim)); this.aim = norm(rotate(qAxis(right(q), iy), this.aim));
   }
   /** Point the view along the jet, for spawns. */
@@ -107,7 +110,8 @@ export class Controls {
 
     const p = this.pressed;
     if (p.has('swap')) this.weapon = this.weapon ? 0 : 1; if (p.has('heat')) this.weapon = 0; if (p.has('radar')) this.weapon = 1;
-    if (p.has('view')) this.view = this.view === 'chase' ? 'nose' : 'chase';
+    if (p.has('view')) this.view = this.view === 'chase' ? (this.cockpit ? 'cockpit' : 'nose') : this.view === 'cockpit' ? 'nose' : 'chase';
+    if (this.view === 'cockpit' && !this.cockpit) this.view = 'nose';
     this.triedMissile = p.has('missile'); this.scoreboard = this.held('scores'); this.lookBack = this.held('lookBack');
 
     if (!me?.alive) return;
@@ -194,6 +198,8 @@ export class Controls {
 
   /** Camera position and rotation for this frame. */
   camera(me: JetSnap, speed: number): { pos: Vec3; rot: Quat } {
+    this.head = null;
+    if (this.view === 'cockpit') { const rot = headTurn(me.rot, this.lookBack ? scale(forward(me.rot), -1) : this.aim); this.head = rot; return { pos: add(me.pos, rotate(me.rot, COCKPIT_EYE.raptor!)), rot }; }
     if (this.view === 'nose') { const q = this.lookBack ? lookRotation(scale(forward(me.rot), -1), up(me.rot)) : me.rot; return { pos: add(me.pos, rotate(me.rot, v3(0, 1.5, this.lookBack ? -9 : 6.4))), rot: q }; }
     const dir = this.lookBack ? scale(this.aim, -1) : this.aim, q = lookRotation(dir, this.camUp), far = 25 + clamp((speed - 150) / 300, 0, 1) * 7;
     return { pos: add(add(me.pos, scale(dir, -far)), scale(up(q), 6.2)), rot: q };

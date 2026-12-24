@@ -47,7 +47,8 @@ export class Procedures {
   draw(hud: Hud, me: JetSnap, self: SelfState, type: JetId, team: Team, stage: Stage, ctl: Controls, u: number, W: number, H: number, busy: boolean): void {
     this.follow(me); const flying = me.mode === MODE.air, way = flying ? pickApproach(team, me.pos, me.vel) : null, landing = flying && me.gear > 0 && !this.departing;
     const s = busy ? null : this.step(me, self, type, way, ctl);
-    if (s) { hud.text(s.text, W / 2, H * 0.34, 22 * u, s.colour ?? INK, 'center', FONT, 700); if (s.sub) hud.text(s.sub, W / 2, H * 0.34 + 25 * u, 15 * u, INK, 'center'); }
+    const top = ctl.view === 'cockpit' ? H * 0.1 : H * 0.34; // In the cockpit, above the head-up display instead of over it
+    if (s) { hud.text(s.text, W / 2, top, 22 * u, s.colour ?? INK, 'center', FONT, 700); if (s.sub) hud.text(s.sub, W / 2, top + 25 * u, 15 * u, INK, 'center'); }
 
     // Levers, under the speed
     const lx = W * 0.5 - Math.min(W * 0.27, 390 * u), y = H * 0.5 + 54 * u, moving = me.gear > 0 && me.gear < 1;
