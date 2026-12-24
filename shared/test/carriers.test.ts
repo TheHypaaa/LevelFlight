@@ -5,7 +5,7 @@ import {
 } from '../src/index.ts';
 
 const terrains = { isles: new Terrain('isles'), reef: new Terrain('reef') }, reef = terrains.reef;
-const quiet = () => { const w = new World(reef, 0, 3, false, 'carriers'), me = w.addPlayer('Me', 'eagle', 0); w.takeEvents(); return { w, me }; };
+const quiet = () => { const w = new World(reef, 0, 3, false, 'carriers'); w.shipsFire = false; const me = w.addPlayer('Me', 'eagle', 0); w.takeEvents(); return { w, me }; };
 const sink = (w: World, team: Team, by = 0) => w.damageShip(w.carrier(team), 1e6, by, 'radar', v3());
 const run = (w: World, seconds: number): GameEvent[] => { const all: GameEvent[] = []; for (let i = 0; i < seconds / DT; i++) { w.step(); all.push(...w.takeEvents()); } return all; };
 

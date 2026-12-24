@@ -10,15 +10,22 @@ import { AIRFIELDS, RUNWAY_LENGTH, perMap } from './terrain.ts';
 export const GEAR_HEIGHT = 1.98;
 export const RUNWAY_WIDTH = 62;
 
-/** Deck edge at stations along the ship: z, port (left), starboard. */
-export const DECK_OUTLINE: [number, number, number][] = [[-163, -24, 24], [-140, -33, 28], [-90, -38, 35], [-20, -38, 38], [30, -37, 38], [55, -30, 37], [95, -24, 27], [140, -19, 20], [166, -13, 13]];
-/** Catapult tracks in deck axes. The jet waits at `z` and is let go at `end`. */
-export const CATAPULTS = [{ x: -9, z: -20, end: 150 }, { x: 11, z: 20, end: 150 }];
+/** Deck edge at stations along the ship: z, port (left), starboard. Measured from an overhead photo of USS Gerald R. Ford. */
+export const DECK_OUTLINE: [number, number, number][] = [
+  [-164, -14.6, 20.5], [-161.2, -17.6, 20.5], [-161, -17.8, 34.5], [-137.2, -18, 34.5], [-136, -32.5, 34.5], [-130, -38.2, 34.5], [-63, -38.6, 34.5], [-56, -35, 34.5], [14, -35, 34.5], [31, -40.2, 34.5],
+  [56, -40.2, 34.5], [71, -29, 34.5], [85.4, -18.8, 21.4], [90, -18.6, 17.8], [110, -18, 17.2], [165.6, -12.8, 12],
+];
+/** Catapult tracks in deck axes: two at the bow, two at the waist. A jet waits at x, z and is let go `length` metres further on, `turn` radians to the right of the ship's heading. */
+export interface Catapult { x: number; z: number; turn: number; length: number }
+export const CATAPULTS: Catapult[] = [
+  { x: 15.6, z: 54, turn: -0.071, length: 100 }, { x: -4.3, z: 54, turn: -0.022, length: 100 },
+  { x: -21.2, z: -37.5, turn: -0.063, length: 100 }, { x: -31.4, z: -55, turn: 0, length: 100 },
+];
 /** Centre line of the angled landing deck, from the stern to where it leaves the port side. */
-export const ANGLE = { from: { x: -12.5, z: -158 }, to: { x: -33.5, z: 40 }, halfWidth: 11.5 };
+export const ANGLE = { from: { x: 5.4, z: -163 }, to: { x: -28.7, z: 70.4 }, halfWidth: 11.5 };
 export const DECK_ANGLE = Math.atan2(ANGLE.to.x - ANGLE.from.x, ANGLE.to.z - ANGLE.from.z);
 /** Arresting wires: distance along the angled centre line from its stern end. */
-export const WIRES = [40, 53, 66, 79];
+export const WIRES = [58, 70.5, 83];
 /** Metres a wire pays out before the jet stops. */
 export const RUNOUT = 88;
 /** A hook moving faster than this tears past the wires. */
@@ -58,18 +65,24 @@ export function footing(p: Vec3): Footing | null {
   return null;
 }
 
-/** The catapult closest to a point on a carrier, as the jet's waiting position. */
-export function nearestCatapult(c: Carrier, p: Vec3): Vec3 {
-  const l = toShip(c, p), d = (k: { x: number; z: number }) => Math.hypot(k.x - l.x, k.z - l.z), best = CATAPULTS.reduce((a, b) => (d(b) < d(a) ? b : a));
-  return fromShip(c, v3(best.x, GEAR_HEIGHT, best.z));
+/** The catapult closest to a point on a carrier, as the jet's waiting position and the way it faces there. */
+export function nearestCatapult(c: Carrier, p: Vec3): { pos: Vec3; heading: number } {
+  const l = toShip(c, p), d = (k: Catapult) => Math.hypot(k.x - l.x, k.z - l.z), best = CATAPULTS.reduce((a, b) => (d(b) < d(a) ? b : a));
+  return { pos: fromShip(c, v3(best.x, GEAR_HEIGHT, best.z)), heading: c.heading + best.turn };
+}
+/** Metres of track left for a jet riding a catapult. */
+export function strokeLeft(c: Carrier, p: Vec3): number {
+  const l = toShip(c, p); let near = Infinity, left = 0;
+  for (const k of CATAPULTS) { const r = unrotate(yaw(k.turn), v3(l.x - k.x, 0, l.z - k.z)); if (Math.abs(r.x) < near && r.z > -5 && r.z < k.length + 5) { near = Math.abs(r.x); left = k.length - r.z; } }
+  return left;
 }
 
 /** A way in to land: aim point on the ground and the direction of travel. */
 export interface Approach { kind: 'carrier' | 'airfield'; team: Team; aim: Vec3; heading: number }
 export let APPROACHES: Approach[];
 perMap((): Approach[] => [
-  // Wheels down here put the hook, which trails behind, on the second or third wire.
-  ...CARRIERS.map((c): Approach => ({ kind: 'carrier', team: c.team, aim: fromShip(c, fromAngle(v3(0, 0, WIRES[2] + 5))), heading: c.heading + DECK_ANGLE })),
+  // Wheels down here put the hook, which trails behind, on the second wire.
+  ...CARRIERS.map((c): Approach => ({ kind: 'carrier', team: c.team, aim: fromShip(c, fromAngle(v3(0, 0, WIRES[1] + 5))), heading: c.heading + DECK_ANGLE })),
   ...AIRFIELDS.flatMap((a) => [0, Math.PI].map((turn): Approach => {
     const heading = a.heading + turn, aim = addScaled(v3(a.x, a.elevation + 0.35, a.z), forward(yaw(heading)), -RUNWAY_LENGTH / 2 + 230);
     return { kind: 'airfield', team: a.team, aim, heading };
@@ -109,7 +122,7 @@ export interface LaunchPoint { pos: Vec3; heading: number; from: 'carrier' | 'ai
 export let LAUNCH_POINTS: [LaunchPoint[], LaunchPoint[]];
 perMap(() => {
   const out: [LaunchPoint[], LaunchPoint[]] = [[], []];
-  for (const c of CARRIERS) for (const k of CATAPULTS) out[c.team].push({ pos: fromShip(c, v3(k.x, GEAR_HEIGHT, k.z)), heading: c.heading, from: 'carrier' });
+  for (const c of CARRIERS) for (const k of CATAPULTS) out[c.team].push({ pos: fromShip(c, v3(k.x, GEAR_HEIGHT, k.z)), heading: c.heading + k.turn, from: 'carrier' });
   for (const a of AIRFIELDS) for (const [x, z] of [[-14, 0], [14, -45], [-14, -90], [14, -135]]) {
     const r = rotate(yaw(a.heading), v3(x, 0, z - RUNWAY_LENGTH / 2 + 200));
     out[a.team].push({ pos: v3(a.x + r.x, a.elevation + 0.35 + GEAR_HEIGHT, a.z + r.z), heading: a.heading, from: 'airfield' });

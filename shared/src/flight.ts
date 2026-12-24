@@ -6,7 +6,7 @@
  * sits a fly-by-wire layer that turns stick input into angle of attack and roll rate, and
  * limits both, so the jet can be flown to its edge without departing.
  */
-import { CATAPULTS, type Footing, GEAR_HEIGHT, RUNOUT, WIRES, WIRE_LIMIT, ANGLE, DECK_ANGLE, footing, nearestCatapult, toAngle, toShip } from './deck.ts';
+import { type Footing, GEAR_HEIGHT, RUNOUT, WIRES, WIRE_LIMIT, ANGLE, DECK_ANGLE, footing, nearestCatapult, strokeLeft, toAngle, toShip } from './deck.ts';
 import type { JetSpec } from './jets.ts';
 import {
   type Quat, type Vec3, DEG, addScaled, clamp, dot, forward, len, norm, qAxis, qMul, qNorm, right, scale, smoothstep,
@@ -17,7 +17,7 @@ export const TICK_RATE = 60;
 export const DT = 1 / TICK_RATE;
 export const GRAVITY = 9.81;
 /** Acceleration of a catapult stroke, engines included. */
-export const CATAPULT_ACCEL = 39;
+export const CATAPULT_ACCEL = 50;
 /** Seconds the landing gear takes to travel. */
 export const GEAR_TIME = 3;
 /** Fastest descent the gear survives, m/s, on a flight deck and on a runway. */
@@ -208,12 +208,12 @@ function stepGround(s: FlightState, input: FlightInput, spec: JetSpec, dt: numbe
   }
   if (s.mode === MODE.stroke && c) {
     const f = forward(qAxis(v3(0, 1, 0), heading)); s.vel = scale(f, dot(s.vel, f) + CATAPULT_ACCEL * dt); addScaled(s.pos, s.vel, dt); s.g = 1;
-    if (toShip(c, s.pos).z >= CATAPULTS[0].end) { s.mode = MODE.air; s.vel.y = 7; } // A hop off the bow, so the jet clears the deck edge.
+    if (strokeLeft(c, s.pos) <= 0) { s.mode = MODE.air; s.vel.y = 7; } // A hop off the bow, so the jet clears the deck edge.
     return;
   }
   if (s.mode === MODE.tow && c) {
-    const to = nearestCatapult(c, s.pos), d = v3(to.x - s.pos.x, 0, to.z - s.pos.z), far = len(d), turn = wrap(c.heading - heading), left = Math.max(far / 8, Math.abs(turn) / 0.9);
-    if (left <= dt) { s.pos = to; s.rot = attitude(c.heading, 0, 0); s.vel = v3(); s.mode = MODE.catapult; return; }
+    const { pos: to, heading: face } = nearestCatapult(c, s.pos), d = v3(to.x - s.pos.x, 0, to.z - s.pos.z), far = len(d), turn = wrap(face - heading), left = Math.max(far / 8, Math.abs(turn) / 0.9);
+    if (left <= dt) { s.pos = to; s.rot = attitude(face, 0, 0); s.vel = v3(); s.mode = MODE.catapult; return; }
     s.vel = scale(d, 1 / left); addScaled(s.pos, s.vel, dt); s.rot = attitude(heading + (turn * dt) / left, 0, 0); return;
   }
 

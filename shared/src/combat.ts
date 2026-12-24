@@ -12,6 +12,8 @@ export interface MissileSpec {
   /** Chance that a well-timed flare release fools it. */
   flareChance: number;
   reload: number;
+  /** Seconds of straight climb and sharp tipping over after a vertical launch from a ship. */
+  boost?: number;
 }
 export const MISSILES: Record<MissileType, MissileSpec> = {
   0: { name: 'Heat seeker', short: 'Heat', lockCone: 24, lockRange: 2900, lockTime: 0.9, maxSpeed: 760, accel: 420, burnTime: 3.2, life: 7, turnRate: 0.95, damage: 58, shipDamage: 45, fuse: 14, flareChance: 0.88, reload: 10 },

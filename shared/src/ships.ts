@@ -8,11 +8,16 @@ export type ShipKind = 'carrier' | 'destroyer';
 /** A box in ship axes: x to starboard, y up from the waterline, z to the bow. x, y, z is the middle of its base. */
 export interface ShipBox { x: number; y: number; z: number; w: number; h: number; l: number }
 
-/** Where the destroyers sit, relative to their carrier. */
+/** Where the destroyers sit, relative to their carrier: one ahead to starboard, one astern to port, clear of the landing pattern. */
 export const ESCORT_OFFSETS: { x: number; z: number; turn: number }[] = [{ x: 700, z: 380, turn: 0 }, { x: -620, z: -300, turn: 0 }];
+/** Taken from the models. The hull comes first. */
 export const SHIP_BOXES: Record<ShipKind, ShipBox[]> = {
-  carrier: [{ x: 0, y: 0, z: 0, w: 70, h: 20, l: 332 }, { x: 28, y: 20, z: -30, w: 13, h: 30, l: 46 }],
-  destroyer: [{ x: 0, y: 0, z: 0, w: 17, h: 8, l: 150 }, { x: 0, y: 8, z: 0, w: 13, h: 14, l: 60 }],
+  carrier: [
+    { x: 0, y: 0, z: 0, w: 41, h: 14, l: 318 },
+    { x: -2, y: 14, z: -40, w: 74, h: 6, l: 248 }, { x: -1, y: 14, z: 125, w: 32, h: 6, l: 82 },
+    { x: 23.5, y: 20, z: -90.5, w: 15, h: 24, l: 27 }, { x: 23.5, y: 44, z: -90.5, w: 7, h: 18, l: 7 },
+  ],
+  destroyer: [{ x: 0, y: 0, z: 0, w: 22, h: 9, l: 184 }, { x: 0, y: 9, z: -9, w: 16, h: 20, l: 58 }],
 };
 
 /** Jets and ships share one range of target ids. Ships start here. */
