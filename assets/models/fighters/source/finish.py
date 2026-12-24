@@ -1,6 +1,6 @@
 """Materials, ambient-occlusion bake, landing gear and canopy clips, distance models and GLB export.
 
-Usage: python finish.py f16|su27 outdir [--ao]. Needs the .blend and rig from the build script and the sheets from paint.py in the working folder."""
+Usage: python finish.py f16|su27|su57 outdir [--ao]. Needs the .blend and rig from the build script and the sheets from paint.py in the working folder."""
 import bpy, sys, math, json, os, struct
 import numpy as np
 from PIL import Image
@@ -8,10 +8,10 @@ from PIL import Image
 JET, out = sys.argv[1], sys.argv[2]
 os.makedirs(out, exist_ok=True)
 RIG = json.load(open(f'rig_{JET}.json'))
-ROOT = {'f16': 'F16', 'su27': 'Su27'}[JET]
+ROOT = {'f16': 'F16', 'su27': 'Su27', 'su57': 'Su57'}[JET]
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 A, CG = __import__(JET).ATLAS, __import__(JET).CG
-LIP, YMAX = {'f16': (4.3, .7), 'su27': (7.9, 1.85)}[JET]
+LIP, YMAX = {'f16': (4.3, .7), 'su27': (7.9, 1.85), 'su57': (7.5, 2.3)}[JET]
 
 
 def srgb(c):
@@ -37,6 +37,8 @@ MAT = {
 MAT.update({
     'NozzleOuter': ((.235, .225, .220), .85, .42), 'CockpitTeal': ((.20, .37, .38), .05, .6),
     **({'SkinEdge': ((.37, .395, .415), .2, .6), 'Skin2': ((.40, .425, .445), .2, .52), 'Glass': ((.30, .27, .20), .25, .04, None, .30)} if JET == 'f16' else
+       {'SkinEdge': ((.40, .435, .465), .1, .6), 'Skin2': ((.365, .40, .435), .1, .52), 'Radome': ((.66, .69, .70), .05, .5), 'GearWhite': ((.80, .82, .82), .1, .4), 'Bay': ((.74, .77, .76), 0, .5),
+        'Glass': ((.34, .30, .20), .3, .04, None, .32), 'MissileBody': ((.80, .81, .80), .1, .45), 'MissileNose': ((.86, .86, .84), .05, .5)} if JET == 'su57' else
        {'SkinEdge': ((.44, .54, .60), .1, .6), 'Skin2': ((.52, .62, .67), .1, .52), 'GearWhite': ((.50, .62, .68), .1, .4), 'Bay': ((.42, .53, .56), 0, .5),
         'Glass': ((.24, .28, .30), .2, .04, None, .26), 'MissileBody': ((.74, .76, .76), .1, .45), 'MissileNose': ((.80, .81, .79), .05, .5)}),
 })
@@ -76,7 +78,7 @@ print('unmapped materials:', missing)
 # ---------------------------------------------------------------- ambient occlusion
 AO = f'{JET}_tex_ao.png'
 if (not os.path.exists(AO) or '--ao' in sys.argv) and '--rig' not in sys.argv:
-    skip = ('Gear_', 'Wheel_', 'Missiles', 'CanopyGlass', 'Decals', 'FormationLights', 'Pilot')
+    skip = ('Gear_', 'Wheel_', 'Missiles', 'Store_', 'CanopyGlass', 'Decals', 'FormationLights', 'Pilot')
     dup = []
     for o in [o for o in bpy.data.objects if o.type == 'MESH' and not o.name.startswith(skip)]:
         c = o.copy(); c.data = o.data.copy()
@@ -100,6 +102,8 @@ if (not os.path.exists(AO) or '--ao' in sys.argv) and '--rig' not in sys.argv:
         p.select = p.material_index == si and (p.center.x > 0 or (A.right and A.rows['topR'] <= v * A.ATLAS < A.rows['bot'] and p.normal.z > 0))
         x, y, z = p.center.y + CG, abs(p.center.x), p.center.z               # where two surfaces share a spot on the sheet, bake the one in view
         if z < .1 and ((JET == 'su27' and x > 8 and y < 1.2 and p.normal.x < -.5) or (LIP < x < LIP + 1.6 and z > -.45 and abs(p.normal.z) > .4 and y < YMAX)):
+            p.select = False
+        if JET == 'su57' and 8.95 < x < 13.7 and 2.6 < y < 3.0 and -.07 < z < .1:      # wing hidden by the missile fairing
             p.select = False
     bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.separate(type='SELECTED'); bpy.ops.object.mode_set(mode='OBJECT')
     tgt = [o for o in bpy.context.selected_objects if o != J][0]
@@ -212,6 +216,8 @@ if '--static' not in sys.argv:
     for n, q in RIG.items():
         if n.startswith('GearDoor'):
             key(n, 'Gear', [(0, 0), (1.0, q['open_deg'])])
+        elif n.startswith('WeaponDoor'):
+            key(n, 'WeaponBay', [(0, 0), (.8, q['open_deg'])])
         elif 'track' in q:                                              # legs and braces move once the doors are open
             track(n, 'Gear', 1.0, 3.2 if 'Nose' in n else 3.6, q['track'])
     key('CanopyFrame', 'Canopy', [(0, 0), (3.5, RIG['CanopyFrame']['open_deg'])])
@@ -328,20 +334,20 @@ for o in bpy.data.objects:
     if o.animation_data:
         o.animation_data_clear()
 skin_material('_1k')
-drop(('Gear_', 'Wheel_', 'Cockpit', 'Fittings', 'StabShaft', 'FormationLights'))
+drop(('Gear_', 'Wheel_', 'Store_', 'Cockpit', 'Fittings', 'StabShaft', 'FormationLights'))
 bpy.context.view_layer.update()
 g = bpy.data.objects['CanopyGlass']
 mw = g.matrix_world.copy(); g.parent = bpy.data.objects['Airframe']; g.matrix_world = mw
 bpy.context.view_layer.update()
-join([o for o in bpy.data.objects if o.name.startswith(('Hull', 'GearDoor', 'Wing_', 'Fin', 'Ventral_', 'CanopyFrame', 'Missiles')) and o.type == 'MESH' and o.name != 'CanopyGlass'], 'Hull')
-drop(('GearDoor',))
+join([o for o in bpy.data.objects if o.name.startswith(('Hull', 'GearDoor', 'WeaponDoor', 'Wing_', 'Fin', 'Ventral_', 'CanopyFrame', 'Missiles')) and o.type == 'MESH' and o.name != 'CanopyGlass'], 'Hull')
+drop(('GearDoor', 'WeaponDoor'))
 drop(('canopy', 'gear', 'PilotEye'))
 gm = bpy.data.materials['Glass']; gm.surface_render_method = 'DITHERED'
 gb = gm.node_tree.nodes['Principled BSDF']; gb.inputs['Alpha'].default_value = 1; gb.inputs['Base Color'].default_value = srgb((.16, .14, .10)) + [1]
 drop(('Pilot',))
 for o in [o for o in bpy.data.objects if o.type == 'MESH']:
     purge_faces(o, ('Bay', 'MetalDark', 'Chrome', 'Metal', 'CockpitDark', 'CockpitTeal', 'NavR', 'NavG'))
-    decimate(o, .30 if o.name == 'Hull' else (.12 if o.name.startswith('Engine') else (.5 if o.name not in ('Decals',) else .3)))
+    decimate(o, .30 if o.name == 'Hull' else (.12 if o.name.startswith(('Engine', 'Nozzle')) else (.5 if o.name not in ('Decals',) else .3)))
 print('LOD1 triangles', tris())
 bpy.ops.wm.save_as_mainfile(filepath=f'{JET}_lod1.blend')
 palettize()

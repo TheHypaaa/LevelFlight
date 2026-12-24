@@ -1,10 +1,11 @@
-"""Builds the cockpits used by the in-flight cockpit view: python cockpit.py f16|su27 out.glb
+"""Builds the cockpits used by the in-flight cockpit view: python cockpit.py f16|su27|su57 out.glb
 
 Everything is placed around the pilot's eye, which is the model's origin, and fitted inside the canopy frame of the jet's
 own hull. The seat, consoles, pedals and displays come from the F-22's cockpit script. The game (client/src/view/cockpit.ts)
 draws on the materials Screen*, Dials and HudGlass; GLASS below is written there too and must match. Layouts follow
 photographs: F-16C with two displays, control panel and round dials between them; Su-27 with its blue-green panels,
-round dials, one display upper right and the tall black frame round its sight. Labels are made up for the game."""
+round dials, one display upper right and the tall black frame round its sight. The Su-57 follows published descriptions:
+two large displays side by side, small ones above and below, a wide sight and no dials. Labels are made up for the game."""
 import importlib
 import math
 import os
@@ -23,9 +24,9 @@ from PIL import Image, ImageDraw, ImageFont                             # noqa: 
 
 EX, _, EZ = EYE = J.EYE
 kit.B = lambda p: Vector((p[1], p[0] - EX, p[2] - EZ))
-WEST = JET == 'f16'
+WEST, NEW = JET == 'f16', JET == 'su57'
 # Combiner glass from the eye: lower edge height and distance ahead, upper edge height and distance ahead, half width
-GLASS = (-.215, .98, .088, .765, .138) if WEST else (-.215, .78, .080, .60, .118)
+GLASS = (-.215, .98, .088, .765, .138) if WEST else (-.215, .86, .085, .66, .165) if NEW else (-.215, .78, .080, .60, .118)
 CELLS = (4, 3)                                                          # the sheet of round dials: columns and rows
 SPEED, HORIZON, HEIGHT, CLIMB, LOAD, COMPASS, RPM, RADAR, TEMP_L, TEMP_R, CLOCK, WARNING = range(12)
 
@@ -37,6 +38,8 @@ def paint():
     else:
         C.SWATCH.update(panel=((66, 122, 128), .62, 0), console=((62, 116, 122), .66, 0), wall=((84, 140, 146), .75, 0), floor=((40, 62, 66), .85, 0), rail=((70, 122, 130), .6, 0),
                         cushion=((104, 96, 74), .95, 0), strap=((158, 148, 118), .9, 0), seat=((30, 32, 33), .6, 0), edge=((30, 31, 32), .8, 0), red=((176, 26, 22), .45, 0), grip=((138, 152, 156), .5, 0))
+        if NEW:                                                         # dark grey instead of blue-green
+            C.SWATCH.update(panel=((62, 67, 72), .62, 0), console=((56, 61, 66), .66, 0), wall=((92, 99, 105), .75, 0), floor=((38, 41, 44), .85, 0), rail=((52, 57, 62), .6, 0), seat=((64, 70, 74), .6, 0), cushion=((58, 66, 60), .95, 0), grip=((32, 34, 36), .6, 0))
         C.PANELS = {
             'c0': ('РУД', ['  ', '  ']), 'c1': ('СВЕТ', ['tkt', 'krk']), 'c2': ('ДВИГАТЕЛИ', ['g g', 'ttt']), 'c3': ('ТОПЛИВО', ['r t', 'bbb']), 'c4': ('ЗАПУСК', ['g t', ' r ']),
             'c5': ('ОБОГРЕВ', ['ttt', 'kkk']), 'c6': ('ЭЛЕКТРО', ['ttt', 'ttt']), 'c7': ('КИСЛОРОД', [' r ', 'ttt']), 'c8': ('РАДИО', ['bbb', 'krk']), 'c9': ('СВЯЗЬ', ['r g', 't t']),
@@ -203,7 +206,7 @@ def plate(m, side, y0, y1, faces, mat='black'):
         q = [(x, y, z) for x, z in side]; m.add(q, orient(q, faces, lambda c: np.array([0, d, 0])), mat)
 
 
-# ================================================================= the two cockpits
+# ================================================================= the three cockpits
 def f16(m, t, k):
     tub(m, 2.95, 5.45, -.04, .40)
     P = Plane((3.47, 0, .50), (0, -1, 0), (-math.sin(math.radians(14)), 0, math.cos(math.radians(14))))
@@ -335,9 +338,72 @@ def su27(m, t, k):
     return g
 
 
+def su57(m, t, k):
+    ox, oz = J.DX, J.DZ                                                 # laid out in the Su-27's coordinates, then moved
+    X, Z = (lambda x: x + ox), (lambda z: z + oz)
+    tub(m, X(3.80), X(6.30), Z(.50), Z(.94))
+    P = Plane((X(4.33), 0, Z(1.075)), (0, -1, 0), (-math.sin(math.radians(14)), 0, math.cos(math.radians(14))))
+    W = min(skin(X(4.34), Z(1.10)) - .025, .46)
+    edge = [(-W, .08), (-W + .05, .20), (-.24, .262), (.24, .262), (W - .05, .20), (W, .08), (W, -.17), (.31, -.21), (.17, -.21), (.17, -.35), (-.17, -.35), (-.17, -.21), (-.31, -.21), (-W, -.17)]
+    panel(m, P, edge, [(0, 1, 2, 3, 4, 5, 6, 7, 12, 13), (8, 9, 10, 11), (7, 8, 11, 12)])
+    # two large displays, turned a little towards the pilot
+    for sg, name in ((-1, 'ScreenLeft'), (1, 'ScreenRight')):
+        A = Plane(tuple(P.at(sg * .170, .066, .010)), P.r * math.cos(math.radians(7)) + P.n * sg * math.sin(math.radians(7)), P.h)
+        display(A, m, 0, 0, .272, .213, name, .020, (8, 7))
+    # control panel under the sight, with a small display
+    I = Plane(tuple(P.at(0, .222, .030)), (0, -1, 0), (-math.sin(math.radians(20)), 0, math.cos(math.radians(20))))
+    I.box(m, 0, 0, -.07, .244, .056, .07, 'bezel', .005); I.face(m, 0, 0, .0004, .236, .050, None, 'black')
+    I.box(m, -.050, 0, 0, .112, .050, .005, 'black', .003); I.face(m, -.050, 0, .0055, .104, .0455, None, 'ScreenData')
+    for j in range(2):
+        for i in range(5):
+            I.box(m, .020 + i * .021, .012 - j * .022, 0, .0165, .015, .006, 'button', .002)
+    for s in (-1, 1):
+        P.box(m, s * .206, .222, 0, .140, .050, .006, 'bezel', .003); P.face(m, s * .206, .222, .0065, .132, .044, 'lamps')
+    # stores display between the knees, warning lamps, gear handle and the few switches that are left
+    display(P, m, 0, -.225, .150, .150, 'ScreenLow', .018, (5, 5))
+    for s in (-1, 1):
+        knob(P, m, s * .245, -.115, .011)
+        for i in range(5):
+            toggle(P, m, s * (.275 + i * .030), -.115, 1 if (i + s) % 2 else -1)
+    gear_panel(P, m, -W + .038, .085, .062)
+    P.box(m, W - .036, .070, 0, .052, .100, .006, 'bezel', .003); toggle(P, m, W - .046, .088, 1, True); toggle(P, m, W - .024, .088, -1); knob(P, m, W - .036, .045, .011)
+    hood(m, X(3.72), X(4.45), Z(1.215), EZ - .205, Z(1.02), X(4.300))
+    # wide sight on a low projector, held by two slim posts
+    g, H0, H1, w = glass(m); z = EZ - .205
+    box(m, (X(4.16), 0, z - .004), (.36, .30, .046), 'black', .014); box(m, (X(4.20), 0, z + .021), (.19, .22, .008), 'bezel', .003); box(m, (X(4.20), 0, z + .026), (.15, .18, .004), 'green', .001)
+    for s in (-1, 1):
+        plate(m, [(H0[0] - .05, z - .02), (H0[0] + .13, z - .02), (H0[0] + .11, z + .035), (H1[0] + .014, H1[1] - .10), (H1[0] + .010, H1[1] - .02), (H1[0] - .016, H1[1] - .04), (H0[0] + .01, z + .06)], s * (w + .003), s * (w + .010), [(0, 1, 2, 6), (2, 3, 4, 5, 6)])
+    # helmet sight cameras on the hood
+    for s in (-1, 1):
+        tube(m, [(X(4.24), s * .30, z - .040), (X(4.24), s * .30, z - .008)], [.010, .008], 'black', 10); box(m, (X(4.24), s * .30, z), (.022, .030, .018), 'black', .005); box(m, (X(4.2515), s * .30, z), (.002, .014, .009), 'steel', .0005)
+    # seat, consoles, pedals
+    e = Mesh(); C.consoles(e, side_stick=False); C.pedals(e); C.seat(e); m.extend(shift(e))
+    for s in (-1, 1):
+        tube(m, [(X(5.66), s * .19, Z(1.30)), (X(5.80), s * .19, Z(1.70)), (X(5.803), s * .19, Z(1.71))], [.046, .046, .034], 'black', 18)
+    box(m, (X(6.05), 0, Z(.98)), (.40, .80, .56), 'black', .03)
+    for y in (-.2, .2):
+        box(m, (X(6.02), y, Z(1.27)), (.32, .28, .05), 'panel', .012)
+    # centre stick and two throttles
+    sx, sz = X(4.62), Z(.56)
+    dx, dz = EX - 4.22, EZ - 1.12
+    node('Throttle', 'CockpitView', (3.76 + dx, .385, .40 + dz), (0, 1, 0)); node('Stick', 'CockpitView', (sx, 0, sz), (0, 1, 0))
+    box(m, (sx, 0, sz - .01), (.24, .20, .06), 'black', .02)
+    tube(m, [(sx, 0, sz + .02 + i * .0125) for i in range(9)], [.080 - i * .0055 - (.007 if i % 2 else 0) for i in range(9)], 'rubber', 24)
+    tube(k, [(sx, 0, sz + .08), (sx - .01, 0, sz + .24), (sx - .005, 0, sz + .31)], [.020, .018, .020], 'steel', 14)
+    tube(k, [(sx - .005, 0, sz + .30), (sx - .002, 0, sz + .335), (sx - .006, 0, sz + .37), (sx - .014, 0, sz + .405), (sx - .026, 0, sz + .435), (sx - .034, 0, sz + .45)], [.024, .027, .024, .029, .033, .020], 'grip', 18)
+    box(k, (sx + .002, 0, sz + .308), (.080, .062, .012), 'grip', .005); box(k, (sx - .046, 0, sz + .385), (.014, .014, .046), 'red', .004)
+    for a, y, c, r in ((-.024, .017, 'red', .006), (-.018, -.016, 'button', .007), (-.042, .014, 'steel', .006), (-.040, -.013, 'black', .007)):
+        tube(k, [(sx + a, y, sz + .444), (sx + a, y, sz + .463)], [r, r * .8], c, 12)
+    for y in (.358, .412):
+        box(t, (3.76 + dx, y, .55 + dz), (.022, .010, .09), 'metal', .002); tube(t, [(3.70 + dx, y, .606 + dz), (3.73 + dx, y, .616 + dz), (3.79 + dx, y, .616 + dz), (3.82 + dx, y, .604 + dz)], [.014, .024, .024, .014], 'grip', 16)
+    for x, c in ((3.79, 'button'), (3.765, 'red'), (3.74, 'steel')):
+        box(t, (x + dx, .334, .622 + dz), (.012, .008, .010), c, .002)
+    return g
+
+
 def make():
     bpy.ops.wm.read_factory_settings(use_empty=True); node('CockpitView', None, EYE)
-    m, t, k = Mesh(), Mesh(), Mesh(); g = (f16 if WEST else su27)(m, t, k)
+    m, t, k = Mesh(), Mesh(), Mesh(); g = dict(f16=f16, su27=su27, su57=su57)[JET](m, t, k)
     m.uv = [((lambda *p: (0, 0)) if u is None else u) for u in m.uv]
     return [build('CockpitBody', m, 'CockpitView', 35), build('ThrottleGrip', t, 'Throttle', 40), build('StickGrip', k, 'Stick', 40), build('Hud', g, 'CockpitView')]
 
