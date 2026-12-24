@@ -75,11 +75,12 @@ function haven(w: World, j: Jet): Vec3 | null {
 /** Speed for the tightest turn, m/s. */
 const corner = (j: Jet): number => j.spec.stallSpeed * Math.sqrt(j.spec.maxG) * 1.05;
 
-/** Fly beside and a little behind the leader. */
+/** Fly beside the leader. */
 function formUp(j: Jet, lead: Jet, p: Plan): void {
   const s = lead.flight, d = dist(s.pos, j.flight.pos), f = forward(s.rot), r = right(s.rot), flat = norm(v3(r.x, 0, r.z)), side = j.id % 2 ? 1 : -1, cca = isCca(j);
-  // CCAs keep close, where their leader sees them.
-  const wide = side * (cca ? 46 + j.bot!.slot * 34 : 110), slot = add(add(s.pos, scale(f, cca ? 14 - j.bot!.slot * 26 : -90)), v3(flat.x * wide, cca ? 3 : 25, flat.z * wide)), gap = sub(slot, j.flight.pos);
+  // CCAs keep close and a little ahead, where their leader sees them. Each pair flies further out and back than the one before.
+  const row = cca ? j.bot!.slot >> 1 : 0;
+  const wide = side * (cca ? 42 + row * 34 : 110), slot = add(add(s.pos, scale(f, cca ? 62 - row * 45 : -90)), v3(flat.x * wide, cca ? 3 : 25, flat.z * wide)), gap = sub(slot, j.flight.pos);
   p.goal = norm(add(gap, scale(s.vel, clamp(d / 260, 1.5, 4))));
   // Behind the slot: catch up. Ahead of it: ease off.
   const behind = dot(gap, norm(s.vel)), want = len(s.vel) + clamp(behind * 0.12, -45, 140), speed = len(j.flight.vel);
