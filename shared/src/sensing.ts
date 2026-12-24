@@ -10,7 +10,7 @@ export const SENSE = {
   /** Metres at which radar picks up a jet without stealth. */
   radar: 7500,
   /** Metres at which a jet can be made out by eye in clear daylight. */
-  eyes: 1700,
+  eyes: 2400,
   /** After firing a missile or the gun a stealth jet gives itself away for this many seconds. */
   loudFor: 4,
   /** What is left of its stealth during that time, and with the wheels down. */

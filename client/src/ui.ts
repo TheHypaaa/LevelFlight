@@ -1,5 +1,5 @@
 /** Menus and the scoreboard, as ordinary HTML. */
-import { type GameMode, type Loadout, cleanLoadout, loadoutStats, JETS, JET_IDS, type JetId, MAPS, MAP_IDS, type MapId, type RosterEntry, TEAM_NAMES, type Team } from '@levelflight/shared';
+import { type GameMode, type Loadout, cleanLoadout, loadoutStats, JETS, JET_IDS, type JetId, MAPS, MAP_IDS, type MapId, type RosterEntry, SKIES, SKY_IDS, type SkyId, TEAM_NAMES, type Team } from '@levelflight/shared';
 import { METHODS, type Method, keyRows } from './bindings.ts';
 import type { Settings } from './controls.ts';
 import { MODEL_FILES } from './view/jets.ts';
@@ -62,11 +62,11 @@ export class Ui {
       const about = el('p', { role: 'status' }), row = el('div', { cls: `pick ${cls}`, role: 'group', ariaLabel }), show = () => { about.textContent = info[now()].about; for (const b of row.children) b.setAttribute('aria-pressed', String((b as HTMLElement).dataset.id === now())); row.style.setProperty('--at', String(ids.indexOf(now()))); };
       for (const id of ids) { const b = el('button', { type: 'button' }, info[id].name); b.dataset.id = id; b.onclick = () => { set(id); show(); this.act.changed(); }; row.append(b); } show(); return [row, about];
     };
-    const modes = choice(Object.keys(MODES) as GameMode[], MODES, 'three', 'Game mode', () => s.mode, (m) => { s.mode = m; }), maps = choice<MapId>(MAP_IDS, MAPS, 'two', 'Map', () => s.map, (m) => { s.map = m; });
+    const modes = choice(Object.keys(MODES) as GameMode[], MODES, 'three', 'Game mode', () => s.mode, (m) => { s.mode = m; }), maps = choice<MapId>(MAP_IDS, MAPS, 'two', 'Map', () => s.map, (m) => { s.map = m; }), skies = choice<SkyId>(SKY_IDS, SKIES, 'four', 'Sky', () => s.sky, (k) => { s.sky = k; });
     const solo = el('button', { cls: 'primary', type: 'button' }, 'Fly against bots'), net = el('button', { cls: 'second', type: 'button' }, 'Play with friends');
     const learn = el('button', { cls: 'second learn', type: 'button' }, s.trained ? 'Flying lessons' : 'New here? Learn to fly'); learn.onclick = () => this.act.learn(); solo.onclick = () => this.act.solo(); net.onclick = () => this.act.online();
     const credits = Object.values(MODEL_FILES).filter((m) => m).map((m) => `${m!.credit} (${m!.licence})`);
-    this.set('menu', el('div', { cls: 'menu glass' }, el('div', { cls: 'scroll' }, el('div', {}, el('h1', { cls: 'wordmark' }, 'Level', el('br'), 'Flight')), el('div', { cls: 'methods' }, ...modes, ...maps),
+    this.set('menu', el('div', { cls: 'menu glass' }, el('div', { cls: 'scroll' }, el('div', {}, el('h1', { cls: 'wordmark' }, 'Level', el('br'), 'Flight')), el('div', { cls: 'methods' }, ...modes, ...maps, ...skies),
       el('label', { cls: 'field' }, el('span', {}, 'Callsign'), name), jets, this.controls(false),
       ...(onlineAvailable ? [] : [el('p', {}, 'This copy plays against bots only.')]),
       el('details', {}, el('summary', {}, 'Settings'), this.options()), ...(credits.length ? [el('p', { cls: 'credits' }, `Jet models: ${credits.join(', ')}`)] : [])), el('div', { cls: 'foot' }, el('div', { cls: 'go' }, solo, ...(onlineAvailable ? [net] : []), learn))));

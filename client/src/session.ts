@@ -3,7 +3,7 @@ import { Client, type Room } from '@colyseus/sdk';
 import { REASONS, Refused, findMatch, reach, serverUrl } from './net.ts';
 import {
   CLOSED, DT, type GameMode, type MapId, type MatchSetup, type Sides, type FlightState, type GameEvent, Interpolator, type JetId, type JetSnap, MSG, type PlayerInput, Predictor, ROOM, type RosterEntry,
-  type Loadout, type SelfState, type Snapshot, type Terrain, World, add, blend, copyFlight, decodeSnapshot, encodeInputs, lerp3, loadedSpec, newFlightState, slerp,
+  type Loadout, type SelfState, type SkyId, type Snapshot, type Terrain, Weather, World, add, blend, copyFlight, decodeSnapshot, encodeInputs, lerp3, loadedSpec, newFlightState, slerp,
 } from '@levelflight/shared';
 
 export interface Frame { snap: Snapshot; self: SelfState; me: JetSnap | undefined }
@@ -16,6 +16,9 @@ export interface Session {
   /** The map the match is on. */
   readonly map: MapId;
   readonly mode: GameMode;
+  readonly sky: SkyId;
+  /** Clouds and darkness, the same as on the server. */
+  readonly weather: Weather;
   roster: RosterEntry[];
   /** Round trip in ms, or null offline. */
   readonly ping: number | null;
@@ -34,9 +37,9 @@ export interface Session {
 export class LocalSession implements Session {
   readonly online = false; readonly ping = null; readonly lost = null; readonly reconnecting = false; readonly myId: number;
   roster: RosterEntry[]; paused = false;
-  readonly map: MapId; readonly mode: GameMode; readonly world: World; private owed = 0; private prev: Snapshot; private cur: Snapshot; private events: GameEvent[] = [];
-  constructor(terrain: Terrain, name: string, jet: JetId, teamSize: number, training = false, mode: GameMode = 'dogfight', loadout?: Loadout) {
-    this.map = terrain.map; this.mode = mode; this.world = new World(terrain, teamSize, (Math.random() * 2 ** 31) | 0, training, mode); this.myId = this.world.addPlayer(name, jet, 0, loadout).id;
+  readonly map: MapId; readonly mode: GameMode; readonly sky: SkyId; readonly weather: Weather; readonly world: World; private owed = 0; private prev: Snapshot; private cur: Snapshot; private events: GameEvent[] = [];
+  constructor(terrain: Terrain, name: string, jet: JetId, teamSize: number, training = false, mode: GameMode = 'dogfight', sky: SkyId = 'day', loadout?: Loadout) {
+    this.map = terrain.map; this.mode = mode; this.sky = sky; this.world = new World(terrain, teamSize, (Math.random() * 2 ** 31) | 0, training, mode, sky); this.weather = this.world.weather; this.myId = this.world.addPlayer(name, jet, 0, loadout).id;
     this.roster = this.world.roster(); this.prev = this.cur = this.world.snapshot(); this.events = this.world.takeEvents();
   }
   update(dt: number, pilot: Pilot): Frame {
@@ -67,12 +70,12 @@ export class NetSession implements Session {
   readonly online = true; myId = -1; roster: RosterEntry[] = []; ping: number | null = null; lost: string | null = null; reconnecting = false; /** Seconds in a row without word from the server. */ private quiet = 0;
   private room: Room; private events: GameEvent[] = []; private predictor = new Predictor(); private view = new Interpolator();
   private self: SelfState | null = null; private owed = 0; private before = newFlightState();
-  map: MapId = 'isles'; mode: GameMode = 'dogfight'; private welcomed!: () => void; private readonly welcome = new Promise<void>((r) => { this.welcomed = r; });
+  map: MapId = 'isles'; mode: GameMode = 'dogfight'; sky: SkyId = 'day'; weather = new Weather(null); private welcomed!: () => void; private readonly welcome = new Promise<void>((r) => { this.welcomed = r; });
   private outbox: { seq: number; input: PlayerInput }[] = []; private pingTimer: number;
 
   private constructor(room: Room) {
     this.room = room;
-    room.onMessage(MSG.welcome, (m: { id: number; map: MapId; mode: GameMode }) => { this.myId = m.id; this.map = m.map; this.mode = m.mode; this.welcomed(); });
+    room.onMessage(MSG.welcome, (m: { id: number; map: MapId; mode: GameMode; sky: SkyId }) => { this.myId = m.id; this.map = m.map; this.mode = m.mode; this.sky = m.sky; this.welcomed(); });
     room.onMessage(MSG.roster, (r: RosterEntry[]) => { this.roster = r; const me = r.find((x) => x.id === this.myId); if (me) this.predictor.spec = loadedSpec(me.type, me.loadout); });
     room.onMessage(MSG.events, (e: GameEvent[]) => { if (!document.hidden) this.events.push(...e); });
     room.onMessage(MSG.ping, (t: number) => { const rtt = performance.now() - t; this.ping = this.ping === null ? rtt : this.ping * 0.7 + rtt * 0.3; });

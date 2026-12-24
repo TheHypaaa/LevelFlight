@@ -17,7 +17,7 @@ import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { RenderTargetWrapper } from '@babylonjs/core/Engines/renderTargetWrapper';
 import type { FreeCamera } from '@babylonjs/core/Cameras/freeCamera';
 import type { Scene } from '@babylonjs/core/scene';
-import { SUN_DIR } from './palette.ts';
+import { AIR } from './palette.ts';
 
 /** In CSS pixels. `r` is the corner radius. */
 export interface Panel { x: number; y: number; w: number; h: number; r: number }
@@ -90,7 +90,7 @@ export class Glass {
     const last = step('glass', 'glass', ['px', 'sun', 'solid'], ['sharp', 'map'], 0.25), light = new Vector3();
     last.onApply = (e) => {
       e.setTextureFromPostProcess('sharp', shrink); e.setTexture('map', this.map); e.setFloat2('px', 1 / innerWidth, 1 / innerHeight); e.setFloat('solid', this.opaque.matches ? 0.94 : this.contrast.matches ? 0.7 : 0);
-      Vector3.TransformNormalFromFloatsToRef(SUN_DIR.x, SUN_DIR.y, SUN_DIR.z, camera.getViewMatrix(), light); const l = Math.max(0.4, Math.hypot(light.x, light.y)); e.setFloat2('sun', light.x / l, light.y / l);
+      Vector3.TransformNormalFromFloatsToRef(AIR.dir.x, AIR.dir.y, AIR.dir.z, camera.getViewMatrix(), light); const l = Math.max(0.4, Math.hypot(light.x, light.y)); e.setFloat2('sun', light.x / l, light.y / l);
     };
   }
 

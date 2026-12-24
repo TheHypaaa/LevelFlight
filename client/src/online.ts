@@ -1,5 +1,5 @@
 /** The sheets for playing online: starting a match for friends, joining one, and the invite itself. */
-import { JETS, JET_IDS, MAPS, type RosterEntry, type Sides, readCode } from '@levelflight/shared';
+import { JETS, JET_IDS, MAPS, SKIES, type RosterEntry, type Sides, readCode } from '@levelflight/shared';
 import type { Settings } from './controls.ts';
 import { Refused, REASONS, findMatch, inviteLink, linkIsLocal, reach } from './net.ts';
 import type { Ticket } from './session.ts';
@@ -42,11 +42,11 @@ export class OnlineUi {
     const s = this.settings, status = el('p', { cls: 'status', role: 'status' }), about = el('p'), sides = el('div', { cls: 'pick two', role: 'group', ariaLabel: 'Where friends fly' });
     const paint = () => { about.textContent = SIDES[s.sides].about; for (const b of sides.children) b.setAttribute('aria-pressed', String((b as HTMLElement).dataset.id === s.sides)); sides.style.setProperty('--at', s.sides === 'together' ? '0' : '1'); };
     for (const id of ['together', 'against'] as const) { const b = button('', SIDES[id].name, () => { s.sides = id; paint(); this.act.changed(); }); b.dataset.id = id; sides.append(b); } paint();
-    const setup = { mode: s.mode, map: s.map }, code = el('input', { type: 'text', placeholder: 'Code or link', autocomplete: 'off', autocapitalize: 'characters', spellcheck: false });
+    const setup = { mode: s.mode, map: s.map, sky: s.sky }, code = el('input', { type: 'text', placeholder: 'Code or link', autocomplete: 'off', autocapitalize: 'characters', spellcheck: false });
     const enter = () => { const c = readCode(code.value); if (c) void this.go({ code: c }, status); else { status.textContent = 'A match code has five letters and digits. You can also paste the whole link.'; status.classList.add('error'); } };
     code.onkeydown = (e) => { if (e.key === 'Enter') enter(); };
     this.show('Play online', 'Back',
-      el('p', {}, `${MODES[s.mode].name} on ${MAPS[s.map].name}. Bots fill the empty seats.`), this.callsign(),
+      el('p', {}, `${MODES[s.mode].name} on ${MAPS[s.map].name}, ${SKIES[s.sky].name.toLowerCase()}. Bots fill the empty seats.`), this.callsign(),
       el('div', { cls: 'methods' }, el('span', { cls: 'cap' }, 'Friends fly'), sides, about),
       button('primary', 'Start a match and invite friends', () => void this.go({ friends: s.sides, setup }, status)),
       el('div', { cls: 'field code' }, el('span', {}, 'Have a code?'), code, button('join', 'Join', enter)),

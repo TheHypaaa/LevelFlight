@@ -17,6 +17,7 @@ import { HALF, type Terrain, useMap } from './terrain.ts';
 import { CARRIER_BATTLE, SHIP_ID, type ShipState, aimPoint, newShips, shipHit } from './ships.ts';
 import { SENSE, radarLockReach, senses } from './sensing.ts';
 import { SHIP_DEFENCE, type ShipCrew, stepShipGuns } from './warships.ts';
+import { HIDDEN, type SkyId, Weather } from './weather.ts';
 
 export const NO_TARGET = 255;
 
@@ -151,12 +152,14 @@ export class World {
   private crews = new Map<number, ShipCrew>();
 
   readonly terrain: Terrain;
+  /** Time of day and clouds. Lessons have an empty sky. */
+  readonly weather: Weather;
   /** Bots fill each team up to this many jets. */
   readonly teamSize: number;
   /** Flying lessons: starts in the air, no clock or score, and the player cannot be shot down. */
   readonly training: boolean;
-  constructor(terrain: Terrain, teamSize: number = MATCH.teamSize, seed = 1, training = false, mode: GameMode = 'dogfight') {
-    this.terrain = terrain; this.teamSize = teamSize; this.random = rng(seed); this.training = training; this.mode = mode;
+  constructor(terrain: Terrain, teamSize: number = MATCH.teamSize, seed = 1, training = false, mode: GameMode = 'dogfight', sky: SkyId = 'day') {
+    this.terrain = terrain; this.weather = new Weather(training ? null : terrain, sky); this.teamSize = teamSize; this.random = rng(seed); this.training = training; this.mode = mode;
     useMap(terrain.map); this.ships = newShips(); if (mode === 'carriers') this.timeLeft = CARRIER_BATTLE.length;
     this.fillBots(); if (mode === 'escort') this.startRound(0);
   }
@@ -299,7 +302,7 @@ export class World {
   /** How much of radar's reach a jet takes away right now. Firing and lowered wheels give most of it up. */
   stealthOf(j: Jet): number { return j.spec.stealth * (this.time < j.loudUntil || j.flight.gear > 0 ? SENSE.loud : 1); }
   /** Whether a pilot can see a jet, by radar or by eye. Everybody knows where the bomber of an escort is. */
-  seen(by: Jet, t: Jet): boolean { return !!JETS[t.type].bomber || by.team === t.team || senses(by.flight.pos, t.flight.pos, this.stealthOf(t), by.spec.radarPower); }
+  seen(by: Jet, t: Jet): boolean { return !!JETS[t.type].bomber || by.team === t.team || senses(by.flight.pos, t.flight.pos, this.stealthOf(t), by.spec.radarPower, this.weather.view); }
 
   // --- Ships ----------------------------------------------------------------
   carrier(team: Team): ShipState { return this.ships.find((s) => s.kind === 'carrier' && s.team === team)!; }
@@ -459,7 +462,7 @@ export class World {
     if (spec.skim) return true;
     if ((this.tick + j.id) % 6 === 0) {
       const a = j.flight.pos, b = t.pos;
-      j.losOk = this.terrain.clear(a.x, a.y, a.z, b.x, b.y, b.z);
+      j.losOk = this.terrain.clear(a.x, a.y, a.z, b.x, b.y, b.z) && (w === 1 || this.weather.clear(a, b) > HIDDEN); // Heat does not get through a cloud
     }
     return j.losOk;
   }
@@ -512,10 +515,10 @@ export class World {
           m.lastSalvo = t.flareSalvo;
           if (this.training || this.random() < spec.flareChance) m.decoy = addScaled({ ...t.flight.pos }, up(t.flight.rot), -25);
         }
-        // Hills between the missile and its target break the lock.
+        // Hills between the missile and its target break the lock, and so do clouds for a heat seeker.
         if ((this.tick + m.id) % 6 === 0) {
           const a = m.pos, b = t.flight.pos;
-          m.blind = this.terrain.clear(a.x, a.y, a.z, b.x, b.y, b.z) ? 0 : m.blind + 0.1;
+          m.blind = this.terrain.clear(a.x, a.y, a.z, b.x, b.y, b.z) && (m.type === 1 || this.weather.clear(a, b) > HIDDEN) ? 0 : m.blind + 0.1;
           if (m.blind > 0.5) m.lost = true;
         }
       }

@@ -5,7 +5,7 @@ import '@fontsource/big-shoulders-stencil/700.css';
 import '@fontsource/big-shoulders-stencil/800.css';
 import './style.css';
 import {
-  CARRIERS, CATAPULTS, GAME_MODES, MAPS, MAP_IDS, type GameMode, type MapId, SHIP_ID, SHIPS, onShip, useMap, GEAR_HEIGHT, MODE, type Mishap, MISSILES, cleanLoadout, preset, type GameEvent, JETS, JET_IDS, type JetId, NO_TARGET, type RosterEntry, TEAM_NAMES, type Team, Terrain, type Vec3, add, addScaled, dist, dot, footing, len, lerp3, lookRotation, norm, qAxis, qMul, right, scale, sub, v3,
+  CARRIERS, CATAPULTS, GAME_MODES, MAPS, MAP_IDS, type GameMode, type MapId, SKIES, SKY_IDS, type SkyId, SHIP_ID, SHIPS, onShip, useMap, GEAR_HEIGHT, MODE, type Mishap, MISSILES, cleanLoadout, preset, type GameEvent, JETS, JET_IDS, type JetId, NO_TARGET, type RosterEntry, TEAM_NAMES, type Team, Terrain, type Vec3, add, addScaled, dist, dot, footing, len, lerp3, lookRotation, norm, qAxis, qMul, right, scale, sub, v3,
 } from '@levelflight/shared';
 import { Contacts } from './contacts.ts';
 import { Controls, type Settings } from './controls.ts';
@@ -26,7 +26,7 @@ const saved = (() => { try { return JSON.parse(localStorage.getItem('levelflight
 /** What the pilot hung on the chosen jet for a mode: the one being flown, or the one picked in the menu. */
 const loadout = (mode: GameMode = session?.mode ?? settings.mode) => cleanLoadout(settings.jet as JetId, settings.loadouts[`${settings.jet}:${mode}`], mode);
 const query = new URLSearchParams(location.search);
-const settings: Settings = { sensitivity: 1, invert: false, volume: 0.6, quality: 'medium', name: '', server: '', method: matchMedia('(pointer: coarse)').matches ? 'touch' : 'mouse', autoLevel: true, aimHelp: true, trained: false, takeoff: 'manual', loadouts: {}, ...saved, sides: saved.sides === 'against' ? 'against' : 'together', mode: GAME_MODES.includes(saved.mode!) ? saved.mode! : 'dogfight', map: MAP_IDS.includes(saved.map!) ? saved.map! : 'isles', jet: JET_IDS.includes(saved.jet as JetId) ? saved.jet! : 'raptor' };
+const settings: Settings = { sensitivity: 1, invert: false, volume: 0.6, quality: 'medium', name: '', server: '', method: matchMedia('(pointer: coarse)').matches ? 'touch' : 'mouse', autoLevel: true, aimHelp: true, trained: false, takeoff: 'manual', loadouts: {}, ...saved, sides: saved.sides === 'against' ? 'against' : 'together', mode: GAME_MODES.includes(saved.mode!) ? saved.mode! : 'dogfight', map: MAP_IDS.includes(saved.map!) ? saved.map! : 'isles', sky: SKY_IDS.includes(saved.sky!) ? saved.sky! : 'day', jet: JET_IDS.includes(saved.jet as JetId) ? saved.jet! : 'raptor' };
 if (['low', 'medium', 'high'].includes(query.get('quality') ?? '')) settings.quality = query.get('quality') as Settings['quality'];
 const save = () => { try { localStorage.setItem('levelflight', JSON.stringify(settings)); } catch { /* private browsing */ } };
 
@@ -38,9 +38,9 @@ let session: Session | null = null, stage: Stage, hud: Hud, terrain: Terrain, su
 let paused = false, wasAlive = false, clock = 0, streak = 0, bomberBy = -1, briefedAt = -99, deathCam: { pos: Vec3; vel: Vec3; look: Vec3; away: Vec3; killer: number } | null = null, frame: Frame | null = null;
 
 const ui = new Ui(settings, {
-  learn: () => { sound.start(); controls.capture(); void travel('isles').then(() => { const s = new LocalSession(terrain, settings.name.trim() || 'You', settings.jet as JetId, 0, true); begin(s); lessons = new Tutorial(s.world, s.myId, controls, terrain); hud.training = controls.lessons = true; }).catch(stuck); },
+  learn: () => { sound.start(); controls.capture(); void travel('isles', 'day').then(() => { const s = new LocalSession(terrain, settings.name.trim() || 'You', settings.jet as JetId, 0, true); begin(s); lessons = new Tutorial(s.world, s.myId, controls, terrain); hud.training = controls.lessons = true; }).catch(stuck); },
   skip: () => controls.pressed.add('skip'), padName: () => controls.padName,
-  solo: () => { sound.start(); controls.capture(); void travel(settings.map).then(() => begin(new LocalSession(terrain, settings.name.trim() || 'You', settings.jet as JetId, 5, false, settings.mode, loadout()))).catch(stuck); },
+  solo: () => { sound.start(); controls.capture(); void travel(settings.map, settings.sky).then(() => begin(new LocalSession(terrain, settings.name.trim() || 'You', settings.jet as JetId, 5, false, settings.mode, settings.sky, loadout()))).catch(stuck); },
   online: () => { sound.start(); online.open(); },
   jet: (id) => { if (!session) return; if (lessons) { session.setJet(id, preset(id, 'air')); return; } const waiting = !frame?.me?.alive || frame.me.mode !== MODE.air; session.setJet(id, loadout()); if (!waiting) ui.toast(`Next flight: ${JETS[id].name}, with your loadout for it.`); },
   changed: () => { sound.setVolume(settings.volume); save(); },
@@ -52,7 +52,7 @@ async function joinOnline(ticket: Ticket, status: (text: string) => void, signal
   sound.start(); controls.capture();
   try {
     const s = await NetSession.join(settings.name.trim() || 'Pilot', settings.jet as JetId, loadout, ticket, () => status('The match server is waking up. This can take a minute or two.'), signal);
-    try { await travel(s.map); } catch (e) { s.leave(); throw e; }
+    try { await travel(s.map, s.sky); s.weather = stage.environment.weather; } catch (e) { s.leave(); throw e; }
     if (signal.aborted) { s.leave(); return; }
     online.close(); begin(s); rememberMatch(s.code); if ('friends' in ticket) setPaused(true, true);
   } catch (e) { controls.release(); throw e; }
@@ -64,13 +64,14 @@ function answerInvite(lost = ''): void {
   online.invited(code, lost);
 }
 const stuck = (e: unknown) => { console.error(e); building = false; controls.release(); ui.loading(null); ui.toast('That map could not be loaded. Reload the page and try again.', 7000); };
-/** Build the world for a map, unless it is already there. */
-async function travel(map: MapId): Promise<void> {
-  if (building) return; if (stage?.map === map) { useMap(map); return; }
-  building = true; ui.loading(`Heading for ${MAPS[map].name}`); await new Promise((r) => setTimeout(r, 40));
+/** Build the world for a map under a sky, unless it is already there. */
+async function travel(map: MapId, sky: SkyId): Promise<void> {
+  if (building) return; if (stage?.map === map && stage.sky === sky) { useMap(map); return; }
+  building = true; ui.loading(`Heading for ${MAPS[map].name}${{ day: '', sunset: ' at sunset', night: ' by night', storm: ' in a storm' }[sky]}`); await new Promise((r) => setTimeout(r, 40));
   terrain = terrains.get(map) ?? new Terrain(map); terrains.set(map, terrain); const old = stage as Stage | undefined; old?.dispose();
-  stage = new Stage(canvas, terrain, settings.quality, surfaces, old?.engine); await stage.loadModels(settings.jet as JetId); await stage.warmUp();
+  stage = new Stage(canvas, terrain, settings.quality, surfaces, old?.engine, sky); await stage.loadModels(settings.jet as JetId); await stage.warmUp();
   const st = stage; st.wrecks.onImpact = (kind, at) => { st.effects.boom(kind, at, st.camera.position); sound.boom(dist(at, st.camera.position), kind === 'ground'); };
+  st.environment.onStrike = (path) => { st.effects.bolt(path); if (session && !paused) sound.thunder(Math.hypot(path[0].x - st.camera.position.x, path[0].z - st.camera.position.z)); };
   const net = hud?.showNet ?? (query.has('net') || import.meta.env.DEV); hud = new Hud(document.getElementById('hud') as HTMLCanvasElement, stage.environment.mapImage, terrain); hud.showNet = net;
   menuShot(); await Promise.race([stage.scene.whenReadyAsync(true), new Promise((r) => setTimeout(r, 12000))]); menuShot(); building = false; ui.loading(null);
 }
@@ -80,7 +81,7 @@ function begin(s: Session): void {
   setTimeout(() => { if (session === s && controls.captureFailed && controls.method === 'mouse') ui.toast('Mouse capture is blocked here. Move the cursor away from the middle to steer.', 7000); }, 800);
 }
 function leave(message = '', /** Keep the way back to this match open. */ rejoin = false): void {
-  session?.leave(); session = null; online.crew(null); ui.set('link', null); if (!rejoin) rememberMatch(null); lessons = null; hud.training = false; ui.coach(null); ui.graduate(false); touchPad.show(false); ui.padReset(); frame = null; controls.active = false; controls.release(); ui.pause(false); ui.board(false); ui.menu(true, !soloOnly); hud.reset(); stage.glass.overlay = []; stage.clearJets(); sound.fly(null, 0, null); sound.around(null); if (rejoin) answerInvite(message); else if (message) ui.toast(message, 6000);
+  session?.leave(); session = null; online.crew(null); ui.set('link', null); if (!rejoin) rememberMatch(null); lessons = null; hud.training = false; ui.coach(null); ui.graduate(false); touchPad.show(false); ui.padReset(); frame = null; controls.active = false; controls.release(); ui.pause(false); ui.board(false); ui.menu(true, !soloOnly); hud.reset(); stage.glass.overlay = []; stage.clearJets(); sound.fly(null, 0, null); sound.around(null); sound.rain(false); if (rejoin) answerInvite(message); else if (message) ui.toast(message, 6000);
 }
 function setPaused(on: boolean, fresh = false): void {
   if (!session || paused === on) return; paused = on; controls.active = !on; if (session instanceof LocalSession) session.paused = on;
@@ -177,7 +178,7 @@ function play(s: Session, dt: number): void {
   const f = s.update(dt, (st, alive) => controls.tick(st, alive && !paused)); if (s.lost) { leave(s.lost, true); return; } if (s.online) link(s); if (!f) { stage.render(dt, stage.camera.position); return; }
   frame = f; const team: Team = s.roster.find((r) => r.id === s.myId)?.team ?? 0; { const r = s.roster.find((o) => o.id === s.myId); if (r) controls.fit(r.type, r.loadout); } controls.cockpit = stage.hasCockpit(controls.jet); controls.teamOf = (id) => s.roster.find((r) => r.id === id)?.team ?? 0;
   const me = f.me; if (me?.alive && !wasAlive) { controls.reset(me); deathCam = null; }
-  const roster = new Map(s.roster.map((r) => [r.id, r])), known = contacts.known(f, roster, team, clock); controls.frame(dt, me, known, team);
+  const roster = new Map(s.roster.map((r) => [r.id, r])), known = contacts.known(f, roster, team, clock, s.weather.view); controls.frame(dt, me, known, team);
   if (me?.alive && controls.pressed.has('gear')) { if (me.mode === MODE.air) sound.gear(); else sound.denied(); } if (me?.alive && controls.pressed.has('vtol') && JETS[controls.jet].hovers) sound.gear();
   if (me?.alive && controls.active && controls.triedMissile && ((f.self.lock < 1 && MISSILES[controls.weapon].class !== 'rocket') || f.self.ammo[controls.weapon] === 0)) sound.denied(); if (lessons) teach(lessons, s, f, paused ? 0 : dt); controls.pressed.clear(); if (session !== s) return;
 
@@ -205,15 +206,15 @@ function play(s: Session, dt: number): void {
   const done = f.snap.phase === 'ended', [a, b] = [f.snap.score[team], f.snap.score[team ? 0 : 1]];
   ui.board((done || controls.scoreboard) && !paused && !lessons, s.roster, s.myId, f.snap.score, done ? (a > b ? 'Your team wins' : a < b ? 'Your team loses' : 'Draw') : 'Scores');
   const lockOn = f.self.lockTarget !== NO_TARGET && f.self.ammo[controls.weapon] > 0 && !done ? f.self.lock : 0;
-  sound.around(live ? heard(f, s.myId) : null);
+  sound.around(live ? heard(f, s.myId) : null); sound.rain(live && st.sky === 'storm' && cam.position.y < SKIES.storm.deck![0]);
   sound.fly(me?.alive && live ? { engine: me.engine, speed: len(me.vel), g: me.g, lift: me.vtol } : null, me?.alive && live ? lockOn : 0, live ? nearestThreat(f) : null);
 }
 
 async function boot(): Promise<void> {
   ui.loading('Fetching the ground'); await new Promise((r) => setTimeout(r, 30)); await Promise.allSettled([document.fonts.load('700 40px "Big Shoulders Stencil"'), document.fonts.load('600 20px "Inter Variable"'), document.fonts.load('700 20px "B612 Mono"')]);
-  surfaces = await loadSurfaces(QUALITY[settings.quality].ground); 
+  surfaces = await loadSurfaces(QUALITY[settings.quality].ground);
   const code = soloOnly ? '' : invitedTo(), there = code ? await Promise.race([findMatch(code).catch(() => null), new Promise<null>((r) => setTimeout(() => r(null), 2500))]) : null; // Load the right map at once
-  await travel(there?.map ?? settings.map); ui.menu(true, !soloOnly); answerInvite(); addEventListener('hashchange', () => answerInvite());
+  await travel(there?.map ?? settings.map, there?.sky ?? settings.sky); ui.menu(true, !soloOnly); answerInvite(); addEventListener('hashchange', () => answerInvite());
   // The time the browser gives a frame is evenly spaced; the moment our code happens to run is not, and flying by it shows as judder.
   const beat = () => Number(document.timeline?.currentTime ?? performance.now()); let last = beat();
   stage.engine.runRenderLoop(() => { const now = beat(), dt = Math.min(0.1, (now - last) / 1000); last = now; if (building) return; clock += dt; if (session) play(session, dt); else menuShot(); if (!controls.active) ui.padMenu(); });

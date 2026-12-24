@@ -1,23 +1,23 @@
 /**
  * Plays many matches between bots and compares the jets in each mode.
  *
- *   npm run balance -- [--mode dogfight,escort,carriers] [--map isles,reef] [--matches 24] [--seed 1]
+ *   npm run balance -- [--mode dogfight,escort,carriers] [--map isles,reef] [--sky day,sunset,night,storm] [--matches 24] [--seed 1]
  *
  * Matches are shared out over the processor cores. Every team gets a random mix of jets, a new one each match.
  */
 import { availableParallelism } from 'node:os';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
-import { DT, GAME_MODES, type GameMode, JET_IDS, type JetId, MAP_IDS, type MapId, SHIP_ID, Terrain, World } from '../src/index.ts';
+import { DT, GAME_MODES, type GameMode, JET_IDS, type JetId, MAP_IDS, type MapId, SHIP_ID, SKY_IDS, type SkyId, Terrain, World } from '../src/index.ts';
 
-interface Job { mode: GameMode; map: MapId; seed: number }
+interface Job { mode: GameMode; map: MapId; sky: SkyId; seed: number }
 interface Tally { lives: number; kills: number; deaths: number; crashes: number; damage: number; /** On ships, the bomber or ground targets. */ objective: number; minutes: number; wins: number; played: number }
 interface Result { mode: GameMode; map: MapId; score: [number, number]; seconds: number; jets: Partial<Record<JetId, Tally>> }
 const empty = (): Tally => ({ lives: 0, kills: 0, deaths: 0, crashes: 0, damage: 0, objective: 0, minutes: 0, wins: 0, played: 0 });
 const terrains = new Map<MapId, Terrain>();
 
-function play({ mode, map, seed }: Job): Result {
+function play({ mode, map, sky, seed }: Job): Result {
   let terrain = terrains.get(map); if (!terrain) terrains.set(map, (terrain = new Terrain(map)));
-  const w = new World(terrain, 5, seed, false, mode), jets: Result['jets'] = {}, of = (t: JetId) => (jets[t] ??= empty());
+  const w = new World(terrain, 5, seed, false, mode, sky), jets: Result['jets'] = {}, of = (t: JetId) => (jets[t] ??= empty());
   // Everyone equally good, so that the jet makes the difference.
   for (const j of w.jets.values()) if (j.bot) j.bot.skill = 0.6;
   let score: [number, number] = [0, 0];
@@ -38,8 +38,8 @@ if (!isMainThread) {
   parentPort!.on('message', (job: Job) => parentPort!.postMessage(play(job)));
 } else {
   const arg = (name: string, fallback: string) => { const i = process.argv.indexOf(`--${name}`); return i < 0 ? fallback : process.argv[i + 1]; };
-  const modes = arg('mode', GAME_MODES.join()).split(',') as GameMode[], maps = arg('map', MAP_IDS.join()).split(',') as MapId[], count = Number(arg('matches', '24')), first = Number(arg('seed', '1'));
-  const jobs: Job[] = modes.flatMap((mode) => Array.from({ length: count }, (_, i) => ({ mode, map: maps[i % maps.length], seed: first * 1000 + i }))), done: Result[] = [];
+  const modes = arg('mode', GAME_MODES.join()).split(',') as GameMode[], maps = arg('map', MAP_IDS.join()).split(',') as MapId[], skies = arg('sky', SKY_IDS.join()).split(',') as SkyId[], count = Number(arg('matches', '24')), first = Number(arg('seed', '1'));
+  const jobs: Job[] = modes.flatMap((mode) => Array.from({ length: count }, (_, i) => ({ mode, map: maps[i % maps.length], sky: skies[Math.floor(i / maps.length) % skies.length], seed: first * 1000 + i }))), done: Result[] = [];
   await Promise.all(Array.from({ length: Math.min(availableParallelism(), jobs.length) }, () => new Promise<void>((resolve, reject) => {
     const worker = new Worker(new URL(import.meta.url), { workerData }), next = () => { const job = jobs.shift(); if (job) worker.postMessage(job); else { void worker.terminate(); resolve(); } };
     worker.on('message', (r: Result) => { done.push(r); next(); }); worker.on('error', reject); next();

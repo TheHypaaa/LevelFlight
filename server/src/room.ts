@@ -33,13 +33,13 @@ export class MatchRoom extends Room {
   private owed = 0;
   private emptyFor = 0;
 
-  onCreate(options: { invite?: unknown; sides?: unknown; mode?: unknown; map?: unknown }): void {
+  onCreate(options: { invite?: unknown; sides?: unknown; mode?: unknown; map?: unknown; sky?: unknown }): void {
     if (MatchRoom.open.size >= MatchRoom.most) throw new ServerError(503, 'server full');
     let code = ''; do code = Array.from({ length: CODE_LENGTH }, () => CODE_LETTERS[randomInt(CODE_LETTERS.length)]).join(''); while (MatchRoom.open.has(code));
     this.roomId = code; MatchRoom.open.set(code, this);
     this.setup = cleanSetup(options); this.invited = options?.invite === true; this.sides = this.invited && options.sides === 'together' ? 'together' : 'against';
     if (this.invited) { void this.setPrivate(); this.autoDispose = false; }
-    this.world = new World(terrains[this.setup.map], MATCH.teamSize, (Math.random() * 2 ** 31) | 0, false, this.setup.mode);
+    this.world = new World(terrains[this.setup.map], MATCH.teamSize, (Math.random() * 2 ** 31) | 0, false, this.setup.mode, this.setup.sky);
     this.maxClients = this.world.teamSize * (this.sides === 'together' ? 1 : 2);
 
     this.onMessageBytes(MSG.input, (client: Client, bytes: Uint8Array) => {
@@ -64,7 +64,7 @@ export class MatchRoom extends Room {
   onJoin(client: Client, options: { name?: unknown; jet?: unknown; loadout?: unknown }): void {
     const type = cleanJet(options?.jet), jet = this.world.addPlayer(cleanName(options?.name), type, this.sides === 'together' ? 0 : undefined, cleanLoadout(type, options?.loadout, this.world.mode));
     this.pilots.set(client.sessionId, { id: jet.id, queue: [], ack: 0, starved: -1, spare: 0 });
-    client.send(MSG.welcome, { id: jet.id, map: this.world.terrain.map, mode: this.world.mode });
+    client.send(MSG.welcome, { id: jet.id, map: this.world.terrain.map, mode: this.world.mode, sky: this.world.weather.sky });
     client.send(MSG.roster, this.world.roster());
   }
   /** The connection broke. A bot flies the jet for now, and the browser tries to come back by itself. */
