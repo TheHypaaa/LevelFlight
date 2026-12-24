@@ -1,6 +1,7 @@
 /** Who the computer pilots are: how good each difficulty makes them, the named aces, and who flies as whose wingman. */
 import type { BotMind } from './bots.ts';
 import type { JetId } from './jets.ts';
+import { defaultLoadout, preset } from './loadouts.ts';
 import type { Team } from './map.ts';
 import { MODE } from './flight.ts';
 import { type Jet, NO_TARGET, type World } from './world.ts';
@@ -68,10 +69,10 @@ export function castBot(w: World, j: Jet, random: () => number): void {
   if (!isPilot(w, j)) return;
   const m = j.bot!, level = levelOf(w, j.team), others = [...w.jets.values()].filter((o) => o !== j && o.bot?.ace);
   const wanted = acesFor(w, j.team), have = others.filter((o) => o.team === j.team).length;
-  if (m.ace && have >= wanted) { j.name = m.name; j.type = m.jet; m.ace = null; m.style = 'steady'; w.rosterDirty = true; }
+  if (m.ace && have >= wanted) { j.name = m.name; j.next = { type: m.jet, loadout: defaultLoadout(m.jet, w.mode) }; m.ace = null; m.style = 'steady'; w.rosterDirty = true; }
   else if (!m.ace && have < wanted) {
     const free = ACE_IDS.filter((a) => !others.some((o) => o.bot!.ace === a && o.team === j.team)), pick = free[Math.floor(random() * free.length)];
-    if (pick) { m.name = j.name; m.jet = j.type; m.ace = pick; m.style = ACES[pick].style; j.name = ACES[pick].name; j.type = ACES[pick].jet; w.rosterDirty = true; }
+    if (pick) { m.name = j.name; m.jet = j.type; m.ace = pick; m.style = ACES[pick].style; j.name = ACES[pick].name; j.next = { type: ACES[pick].jet, loadout: preset(ACES[pick].jet, 'air') }; w.rosterDirty = true; }
   }
   m.skill = w.rules.skill ?? (m.ace ? level.aceSkill : level.skill[0] + (level.skill[1] - level.skill[0]) * m.talent);
   if (m.lead !== NO_TARGET && w.rules.skill === undefined) m.skill = Math.max(m.skill, WINGMAN_SKILL);

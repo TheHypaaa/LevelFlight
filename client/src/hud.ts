@@ -1,9 +1,9 @@
 /** Everything drawn over the 3D view while flying. */
 import {
-  SHIP_ID, aimPoint, shipsIn, GUN, HALF, JETS, type JetSnap, MODE, MATCH, MISSILES, type MissileType, NO_TARGET, type RosterEntry, TEAM_NAMES, type Team, type Terrain, targetPoint, type Vec3, WORLD_POINTS, add,
+  SHIP_ID, aimPoint, shipsIn, GUN, HALF, JETS, type JetSnap, MODE, MATCH, MISSILES, NO_TARGET, type RosterEntry, type TargetKind, TEAM_NAMES, type Team, type Terrain, targetPoint, type Vec3, WORLD_POINTS, add,
   airDensity, angleBetween, availableG, clamp, dist, forward, leadPoint, len, norm, scale, sub, v3,
 } from '@levelflight/shared';
-import { label } from './bindings.ts';
+import { type Action, label } from './bindings.ts';
 import type { Controls } from './controls.ts';
 import { DIM, FONT, FRIEND, INK, NUM, RED, YELLOW } from './look.ts';
 import { Procedures } from './procedures.ts';
@@ -70,13 +70,14 @@ export class Hud {
     if (!this.training) { this.top(f, W, u, team); this.run(f, W, u, team, now); this.battle(f, W, u, team, now); } this.drawFeed(W, u, now, touch ? 62 : 28 * u);
     const me = f.me, self = f.self;
     if (me?.alive && mine) {
-      const spec = JETS[mine.type], speed = len(me.vel), flying = me.mode === MODE.air, slow = flying && me.vtol < 0.3 && availableG(spec, speed, airDensity(me.pos.y), me.gear) < (me.gear > 0 ? 1.25 : 1.7);
+      const spec = ctl.spec, speed = len(me.vel), flying = me.mode === MODE.air, slow = flying && me.vtol < 0.3 && availableG(spec, speed, airDensity(me.pos.y), me.gear) < (me.gear > 0 ? 1.25 : 1.7);
       this.others(f, me, stage, roster, team, ctl, u, W, H); this.target(f, me, stage, roster, ctl, u, W, H); this.mission(f, me, stage, team, ctl, u, W, H, now); this.fleet(f, me, stage, team, ctl, u, W, H, now);
       if (this.marker) { const p = stage.project(this.marker), d = dist(this.marker, me.pos); if (this.on(p, W, H, 10)) this.text(this.range(d), p.x, p.y, 14 * u, YELLOW, 'center', NUM, 700); else this.arrow(stage, me.pos, this.marker, W, H, Math.min(W, H) * 0.3, YELLOW, 15 * u); }
 
       // Nose marker and the point the player is steering for.
       const nose = stage.project(add(me.pos, scale(forward(me.rot), 1400))), aim = stage.project(add(me.pos, scale(ctl.aim, 1400)));
       if (nose.front && ctl.view !== 'cockpit') { const s = 9 * u; this.line([[nose.x - s * 2, nose.y], [nose.x - s * 0.7, nose.y]], INK, 2); this.line([[nose.x + s * 0.7, nose.y], [nose.x + s * 2, nose.y]], INK, 2); this.line([[nose.x, nose.y - s * 1.4], [nose.x, nose.y - s * 0.6]], INK, 2); this.circle(nose.x, nose.y, 1.4 * u, INK, 2); }
+      if (nose.front && ctl.carried.length && MISSILES[ctl.weapon].class === 'rocket') this.circle(nose.x, nose.y, 24 * u, self.ammo[ctl.weapon] ? YELLOW : DIM, 1.8); // Rockets go where the nose points
       if (aim.front && ctl.circle) this.circle(aim.x, aim.y, 15 * u, DIM, 1.6);
       const kill = now - this.killAt < 0.55; if ((kill || now - this.hitAt < 0.22) && nose.front) { const a = (kill ? 14 : 13) * u, b = (kill ? 27 : 20) * u; for (const [x, y] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) this.line([[nose.x + x * a, nose.y + y * a], [nose.x + x * b, nose.y + y * b]], kill ? RED : '#ffffff', kill ? 3.6 : 2.4); }
       this.damage(f, stage, u, W, H, now);
@@ -93,12 +94,12 @@ export class Hud {
         // Throttle
         const tw = 92 * u, tx = lx - tw + 34 * u, ty = cy - 32 * u; this.bar(tx, ty, tw, 5 * u, Math.min(1, me.engine), INK); if (me.engine > 1.02) { this.pill(tx, ty, Math.max(5 * u, tw * (me.engine - 1)), 5 * u, YELLOW); this.text('Afterburner', tx, ty - 12 * u, 12 * u, YELLOW); } else this.text(ctl.hovering ? (Math.abs(ctl.throttle - 0.5) < 0.07 ? 'Holding height' : ctl.throttle > 0.5 ? 'Climbing' : 'Sinking') : `Throttle ${Math.round(ctl.throttle * 100)}%`, tx, ty - 12 * u, 12 * u, DIM);
       }
-      this.weapons(f, spec.health, ctl, u, W, H, mine); if (!inside) this.radar(f, me, roster, team, ctl, u, W, H); this.threats(f, me, stage, u, W, H, now, label('flare', ctl.method));
+      this.weapons(f, spec.health, ctl, u, W, H); if (!inside) this.radar(f, me, roster, team, ctl, u, W, H); this.threats(f, me, stage, u, W, H, now, label('flare', ctl.method));
 
       // Warnings, most urgent first
       const vy = me.vel.y, room = alt - Math.max(ground, this.terrain.surface(me.pos.x + me.vel.x * 2.4, me.pos.z + me.vel.z * 2.4)) + vy * 2.4;
       let warn = ''; if (self.outFor > 0) warn = `Turn back. Leaving the combat area in ${Math.ceil(MATCH.outLimit - self.outFor)}`; else if (flying && me.vtol < 0.5 && me.gear < 1 && room < 30 && vy < 6) warn = 'Pull up'; else if (slow) warn = me.gear > 0 ? 'Too slow. Add throttle' : 'Too slow. Lower the nose';
-      if (warn) this.text(warn, W / 2, H * (inside ? 0.58 : 0.68), 24 * u, RED, 'center', FONT, 700); else if (flying && self.repairing && (me.health < 1 || self.flares < spec.flares || self.ammo[0] < spec.heatMissiles || self.ammo[1] < spec.radarMissiles)) this.text('Repairing and rearming', W / 2, H * 0.68, 17 * u, FRIEND, 'center');
+      if (warn) this.text(warn, W / 2, H * (inside ? 0.58 : 0.68), 24 * u, RED, 'center', FONT, 700); else if (flying && self.repairing && (me.health < 1 || self.flares < spec.flares || ctl.carried.some((w) => self.ammo[w] < ctl.caps[w]))) this.text('Repairing and rearming', W / 2, H * 0.68, 17 * u, FRIEND, 'center');
       this.procedures.draw(this, me, self, mine.type, team, stage, ctl, this.terrain, u, W, H, !!warn || this.training || f.snap.missiles.some((m) => m.target === me.id));
       const hurt = clamp(1 - (now - this.hurtAt) / 0.7, 0, 1), low = me.health < 0.3 ? 0.25 + 0.12 * Math.sin(now * 5) : 0;
       if (hurt + low > 0) { const g = c.createRadialGradient(W / 2, H / 2, H * 0.42, W / 2, H / 2, H * 0.95); g.addColorStop(0, 'rgba(190,20,5,0)'); g.addColorStop(1, `rgba(190,20,5,${Math.min(0.7, hurt * 0.6 + low)})`); c.fillStyle = g; c.fillRect(0, 0, W, H); }
@@ -191,11 +192,18 @@ export class Hud {
     const b = this.box(ship ? d * (ship.kind === 'carrier' ? 0.12 : 0.24) : big ? d * 0.45 : d, u, H), k = b * 0.45; for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) this.line([[p.x + x * b, p.y + y * (b - k)], [p.x + x * b, p.y + y * b], [p.x + x * (b - k), p.y + y * b]], RED, 2.2);
     this.text(name, p.x, p.y - b - 25 * u, 13 * u, RED, 'center'); this.bar(p.x - 28 * u, p.y - b - 13 * u, 56 * u, 4 * u, t.health, RED); this.text(this.range(d), p.x, p.y + b + 15 * u, 14 * u, INK, 'center', NUM);
     const on = !!ctl.lead && angleBetween(forward(me.rot), ctl.lead) < (GUN.radius * 0.9) / Math.max(120, d);
-    const spec = MISSILES[ctl.weapon], lock = f.self.lockTarget === ctl.target ? f.self.lock : 0;
+    const lock = f.self.lockTarget === ctl.target ? f.self.lock : 0;
     if (lock > 0) { const s = lock >= 1 ? b * 1.02 : b * (1.02 + (1 - lock) * 2.4); this.line([[p.x, p.y - s], [p.x + s, p.y], [p.x, p.y + s], [p.x - s, p.y]], lock >= 1 ? YELLOW : INK, lock >= 1 ? 3 : 1.8, true); if (lock >= 1) this.text(f.self.ammo[ctl.weapon] ? 'Locked' : 'Reloading', p.x, p.y + b + 34 * u, 15 * u, YELLOW, 'center', FONT, 700); }
-    else if (d > spec.lockRange) this.text('Out of range', p.x, p.y + b + 33 * u, 12 * u, DIM, 'center');
+    else { const why = this.hindrance(ctl, ship ? 'ship' : 'air', me.pos, t.pos); if (why) this.text(why, p.x, p.y + b + 33 * u, 12 * u, DIM, 'center'); }
     // Where to put the nose to hit with the gun
     if (d < 1450) { const l = leadPoint(me.pos, me.vel, t.pos, t.vel, GUN.speed), q = stage.project(add(me.pos, scale(norm(sub(l, me.pos)), 1400))); if (q.front) { this.line([[p.x, p.y], [q.x, q.y]], 'rgba(255,208,46,0.4)', 1); this.circle(q.x, q.y, (on ? 11 : 9) * u, YELLOW, on ? 4 : 2.2); if (!on) this.circle(q.x, q.y, 1.5 * u, YELLOW, 2); } }
+  }
+
+  /** Why the chosen weapon cannot lock on to a target, if there is a plain reason. */
+  hindrance(ctl: Controls, kind: TargetKind, from: Vec3, at: Vec3): string {
+    const spec = MISSILES[ctl.weapon], d = dist(from, at), far = Math.hypot(at.x - from.x, at.z - from.z); if (!ctl.carried.length) return 'Gun only';
+    if (!ctl.suits(kind)) return `${spec.name}s do not lock on to ${{ air: 'jets', ship: 'ships', ground: 'ground targets' }[kind]}`; if (d > spec.lockRange) return 'Out of range';
+    return spec.glide && far > (from.y - at.y) * spec.glide ? 'Too low for a bomb. Climb or get closer' : '';
   }
 
   /** How much each of your hits took off, floating up from the jet it hit. */
@@ -206,10 +214,10 @@ export class Hud {
       this.c.globalAlpha = clamp((1.1 - t) * 3, 0, 1); this.text(String(Math.round(h.amount)), p.x + off, p.y - (10 + t * 26) * u, (h.amount >= 40 ? 24 : 18) * u, YELLOW, 'left', NUM, 700); this.c.globalAlpha = 1;
     }
   }
-  private weapons(f: Frame, hp: number, ctl: Controls, u: number, W: number, H: number, mine: RosterEntry): void {
-    const s = f.self, h = 52 * u, y = H - h - 16 * u, cell = 138 * u, w = cell * 4, x0 = W / 2 - w / 2, spec = JETS[mine.type], gap = 4 * u;
+  private weapons(f: Frame, hp: number, ctl: Controls, u: number, W: number, H: number): void {
+    const s = f.self, h = 52 * u, y = H - h - 16 * u, n = ctl.carried.length + 2, cell = Math.min(138 * u, (W - 470 * u) / n), w = cell * n, x0 = W / 2 - w / 2, spec = ctl.spec, gap = 4 * u, tight = cell < 118 * u ? 0.7 : 1;
     const slot = (i: number, name: string, key: string, count: string, load: number, on: boolean, bad = false) => {
-      const c = this.c, x = x0 + i * cell, left = x + 20 * u, right = x + cell - 18 * u, ink = on ? '#1a1e21' : INK; if (on) this.pill(x + gap, y + gap, cell - gap * 2, h - gap * 2, YELLOW);
+      const c = this.c, x = x0 + i * cell, left = x + 20 * u * tight, right = x + cell - 18 * u * tight, ink = on ? '#1a1e21' : INK; if (on) this.pill(x + gap, y + gap, cell - gap * 2, h - gap * 2, YELLOW);
       c.textBaseline = 'middle'; c.textAlign = 'left'; c.fillStyle = ink; c.font = `600 ${13 * u}px ${FONT}`; c.fillText(name, left, y + 19 * u); c.globalAlpha = on ? 0.75 : 0.8; c.font = `500 ${11 * u}px ${FONT}`; c.fillText(key, left, y + 34 * u); c.globalAlpha = 1;
       c.font = `700 ${18 * u}px ${FONT}`; c.textAlign = 'right'; c.fillStyle = bad ? (on ? '#a31708' : RED) : ink; c.fillText(count, right, y + h / 2 + 1); if (load > 0) this.pill(left, y + h - 9 * u, Math.max(3 * u, (right - left) * load), 3 * u, on ? '#1a1e21' : YELLOW);
     };
@@ -219,8 +227,8 @@ export class Hud {
     }
     this.glass(x0, y, w, h);
     slot(0, 'Gun', label('gun', m), s.jammed ? 'Hot' : `${Math.round((1 - s.gunHeat) * 100)}`, s.gunHeat, false, s.jammed);
-    ([0, 1] as MissileType[]).forEach((w) => slot(1 + w, MISSILES[w].short, ctl.weapon === w ? label('missile', m) : m === 'gamepad' ? label('swap', m) : label(w ? 'radar' : 'heat', m), `${s.ammo[w]}/${w ? spec.radarMissiles : spec.heatMissiles}`, s.reload[w], ctl.weapon === w, s.ammo[w] === 0));
-    slot(3, 'Flares', label('flare', m), `${s.flares}/${spec.flares}`, s.flareReload, false, s.flares === 0);
+    ctl.carried.forEach((w, i) => slot(1 + i, MISSILES[w].short, ctl.weapon === w ? label('missile', m) : m === 'gamepad' ? label('swap', m) : label(`arm${i + 1}` as Action, m), `${s.ammo[w]}/${ctl.caps[w]}`, s.reload[w], ctl.weapon === w, s.ammo[w] === 0));
+    slot(n - 1, 'Flares', label('flare', m), `${s.flares}/${spec.flares}`, s.flareReload, false, s.flares === 0);
     const v = hp01, bx = x0 + h / 2, by = y - 16 * u; this.bar(bx, by, w - h, 6 * u, v, v < 0.3 ? RED : v < 0.6 ? YELLOW : INK); this.text(`${Math.ceil(v * hp)}`, bx - 10 * u, by + 3 * u, 14 * u, v < 0.3 ? RED : INK, 'right', NUM);
   }
 

@@ -5,7 +5,6 @@
  */
 import { MODE, DT, leadPoint } from './flight.ts';
 import type { MissileSpec } from './combat.ts';
-import { JETS } from './jets.ts';
 import { type Vec3, dist, len, norm, scale, sub, v3 } from './math.ts';
 import { SHIP_ID, type ShipKind, onShip } from './ships.ts';
 import type { World } from './world.ts';
@@ -39,7 +38,7 @@ export const SHIP_DEFENCE = {
     intercept: 0.1,
   },
   /** Rises from its hatch, tips over toward the target and chases it. Flares and hard turns beat it. */
-  missile: { name: 'Ship missile', short: 'SAM', lockCone: 180, lockRange: 3800, lockTime: 2.5, maxSpeed: 780, accel: 330, burnTime: 4, life: 9, turnRate: 0.55, damage: 36, fuse: 15, flareChance: 0.75, reload: 16, shipDamage: 0, boost: 1.1 } satisfies MissileSpec,
+  missile: { key: 'radar', class: 'missile', targets: ['air'], groundDamage: 0, blast: 0, boom: 'missile', name: 'Ship missile', short: 'SAM', code: 'SAM', lockCone: 180, lockRange: 3800, lockTime: 2.5, maxSpeed: 780, accel: 330, burnTime: 4, life: 9, turnRate: 0.55, damage: 36, fuse: 15, flareChance: 0.75, reload: 16, shipDamage: 0, boost: 1.1 } satisfies MissileSpec,
   /** Nearer than this the guns take over. */
   missileMin: 700,
   /** Metres from the carrier inside which destroyers fire at jets. */
@@ -90,7 +89,7 @@ export function stepShipGuns(w: World, crews: Map<number, ShipCrew>, random: () 
     if (!arms.cells.length) continue;
     crew.reload -= DT; if (w.tick % 6) continue;
     const lead = w.ships.find((c) => c.kind === 'carrier' && c.team === s.team) ?? s, cell = onShip(s, arms.cells[crew.cell % arms.cells.length]);
-    const good = foes.filter((j) => { const p = j.flight.pos, d = dist(p, cell); return d > D.missileMin && d < M.lockRange * (1 - JETS[j.type].stealth * 0.4) && p.y > 45 && Math.hypot(p.x - lead.x, p.z - lead.z) < D.umbrella; });
+    const good = foes.filter((j) => { const p = j.flight.pos, d = dist(p, cell); return d > D.missileMin && d < M.lockRange * (1 - j.spec.stealth * 0.4) && p.y > 45 && Math.hypot(p.x - lead.x, p.z - lead.z) < D.umbrella; });
     // Whoever is closest to the carrier is the biggest threat.
     const near = (j: (typeof good)[number]) => Math.hypot(j.flight.pos.x - lead.x, j.flight.pos.z - lead.z);
     const t = good.sort((a, b) => near(a) - near(b)).find((j) => !w.missiles.some((m) => m.target === j.id && m.owner >= SHIP_ID && m.owner < 255) && w.terrain.clear(cell.x, cell.y + 30, cell.z, j.flight.pos.x, j.flight.pos.y, j.flight.pos.z));

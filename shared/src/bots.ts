@@ -57,7 +57,7 @@ export function botThink(w: World, j: Jet, random: () => number): void {
   const m = j.bot!, s = j.flight, inp = j.input, pos = s.pos, speed = len(s.vel);
   inp.missile = false; inp.flare = false; inp.gun = false; inp.brake = false;
   if (s.mode !== MODE.air) m.departing = true; else if (climbingAway(s)) m.departing = false;
-  if (m.departing) { Object.assign(inp, takeoffInput(s, JETS[j.type])); return; }
+  if (m.departing) { Object.assign(inp, takeoffInput(s, j.spec)); return; }
   inp.gear = inp.hook = inp.launch = false;
 
   m.rethink -= DT; m.fireWait -= DT;

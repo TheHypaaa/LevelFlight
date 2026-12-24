@@ -28,7 +28,7 @@ export function weigh(w: World, j: Jet, t: Jet, cost: number): number {
   const m = j.bot!, d = dist(t.flight.pos, j.flight.pos), after = w.jets.get(t.input.target);
   // Leave people some room on lower difficulties.
   if (!t.bot && [...w.jets.values()].filter((o) => o !== j && o.team === j.team && o.bot?.target === t.id).length >= levelOf(w, j.team).crowd) cost += 5000;
-  cost -= (1 - t.health / JETS[t.type].health) * 700 * m.skill;
+  cost -= (1 - t.health / t.spec.health) * 700 * m.skill;
   if (after && after !== j && after.team === j.team && after.alive && onTail(t, after, 1800)) cost -= 1100 * m.skill;
   const lead = leadOf(w, m);
   if (lead) {
@@ -54,7 +54,7 @@ export function takeStock(w: World, j: Jet): void {
   if (t && m.ace && !t.bot && m.told !== t.id && dist(t.flight.pos, j.flight.pos) < 5000) { m.told = t.id; w.events.push({ t: 'ace', id: j.id, target: t.id }); }
 
   // Badly hit and with home still there to go to. Beginners fight on, and an attack on a ship is worth more risk.
-  const health = j.health / JETS[j.type].health;
+  const health = j.health / j.spec.health;
   if (m.homing ? health > MENDED : health < (m.target >= SHIP_ID ? HURT * 0.6 : HURT) && m.skill > 0.4) {
     m.homing = !m.homing; if (m.homing && lead) w.events.push({ t: 'radio', from: j.id, to: lead.id, line: 'home' });
   }
@@ -67,7 +67,7 @@ function haven(w: World, j: Jet): Vec3 | null {
 }
 
 /** Speed for the tightest turn, m/s. */
-const corner = (j: Jet): number => JETS[j.type].stallSpeed * Math.sqrt(JETS[j.type].maxG) * 1.05;
+const corner = (j: Jet): number => j.spec.stallSpeed * Math.sqrt(j.spec.maxG) * 1.05;
 
 /** Fly beside and a little behind the leader. */
 function formUp(j: Jet, lead: Jet, p: Plan): void {

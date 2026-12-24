@@ -1,5 +1,5 @@
 /** On-screen controls for phones and tablets. Writes to Controls.touch; the flying itself happens there. */
-import { JETS, MODE, footing, type JetId, type SelfState, clamp } from '@levelflight/shared';
+import { MISSILES, MODE, footing, type SelfState, clamp } from '@levelflight/shared';
 import { type Action, label } from './bindings.ts';
 import type { Controls } from './controls.ts';
 import { el } from './ui.ts';
@@ -27,10 +27,10 @@ export class TouchPad {
   show(on: boolean): void { if (on === this.shown) return; this.shown = on; this.root.hidden = !on; }
 
   /** Counts, lock and throttle, once per frame. */
-  update(self: SelfState, c: Controls, type: JetId): void {
-    if (!this.shown) return; const m = self.flight.mode, spec = JETS[type], w = c.weapon;
-    this.put('missile', `${self.ammo[w]}/${w ? spec.radarMissiles : spec.heatMissiles}`); this.put('swap', w ? 'Radar' : 'Heat'); this.put('flare', `${self.flares}/${spec.flares}`); this.put('gun', self.jammed ? 'Hot' : '');
-    this.buttons.get('missile')!.classList.toggle('ready', self.lock >= 1 && self.ammo[w] > 0);
+  update(self: SelfState, c: Controls): void {
+    if (!this.shown) return; const m = self.flight.mode, spec = c.spec, w = c.weapon, ready = MISSILES[w].class === 'rocket' || self.lock >= 1;
+    this.put('missile', `${self.ammo[w]}/${c.caps[w]}`); this.put('swap', c.carried.length ? MISSILES[w].short : 'Empty'); this.put('flare', `${self.flares}/${spec.flares}`); this.put('gun', self.jammed ? 'Hot' : '');
+    this.buttons.get('missile')!.classList.toggle('ready', ready && self.ammo[w] > 0);
     this.put('gear', c.gear ? 'Down' : 'Up'); this.put('hook', c.hook ? 'Down' : 'Up'); this.put('vtol', c.hover ? 'On' : 'Off');
     this.when('hook', m === MODE.air && c.gear && !spec.hovers); this.when('vtol', !!spec.hovers); this.buttons.get('vtol')!.classList.toggle('ready', c.hover); this.when('launch', m === MODE.catapult || m === MODE.trap || (m === MODE.roll && footing(self.flight.pos)?.kind === 'deck')); this.buttons.get('launch')!.classList.toggle('ready', m !== MODE.catapult || self.flight.engine >= 0.95);
     const t = c.touch, at = c.hovering ? t.throttle : t.burner ? 1 : t.brake ? 0 : BRAKE + t.throttle * (BURNER - BRAKE); this.fill.style.height = `${at * 100}%`; this.fill.className = t.burner ? 'hot' : ''; this.slider.classList.toggle('hover', c.hovering);
