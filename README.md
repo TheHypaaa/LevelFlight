@@ -2,11 +2,23 @@
 
 Arcade jet combat in the browser. Two teams of five fight over a chain of mountain islands, launching from aircraft carriers and air bases, with guns, heat seekers, radar missiles and flares. Bots fill every empty seat.
 
-There are three modes, picked in the menu:
+There are four modes, picked in the menu:
 
 - **Dogfight.** Six minutes, first team to 25 kills.
 - **Bomber escort.** Blue brings a B-21 to Red's air base while Red hunts it, then the teams swap. A bomber that is shot down scores how far it got, from 0 to 99. One that drops its bombs scores 100 plus the health it has left, in percent. The higher score wins.
-- **Carrier battle.** Sink the enemy aircraft carrier before they sink yours. The score is how much of the enemy carrier is gone, in percent, and 100 is sunk. After eight minutes the higher score wins. Target a ship like a jet: radar missiles hurt it most, then heat seekers, then the gun. Destroyers guard the carriers and can be sunk too. Stay more than 1.2 km from enemy ships unless you attack: their guns reach that far, and destroyers also fire missiles.
+- **Carrier battle.** Sink the enemy aircraft carrier before they sink yours. The score is how much of the enemy carrier is gone, in percent, and 100 is sunk. After eight minutes the higher score wins. Target a ship like a jet: anti-ship missiles hurt it most, then guided bombs, then ground-attack missiles. Destroyers guard the carriers and can be sunk too. Stay more than 1.2 km from enemy ships unless you attack: their guns reach that far, and destroyers also fire missiles.
+- **Ground attack.** Destroy the enemy's three bases while your team guards its own. All the targets of a team are worth 100 points together, and the match ends after eight minutes or when one side has nothing left. Missile launchers and flak guns defend the bases. Take out the radar station first, and the launchers of that team see only about half as far. Bombs work best on the command bunker and the depots, air-to-ground missiles and rockets on launchers, guns and trucks. Fuel tanks and ammunition depots blow up and hurt what stands next to them. Kills give no points.
+
+Each jet carries what you hang on it. **Loadout** in the menu, or in the pause sheet for the next flight, sets the weapon on every station, with four ready-made sets. The choice is kept for each jet and mode. Heavy loads cost climb, speed and turning, and anything hung outside a stealth jet makes it easier to see.
+
+| Weapon | Good for |
+| --- | --- |
+| Heat seeker | Jets up close |
+| Radar missile | Jets far away |
+| Anti-ship missile | Ships. It skims the waves from beyond the range of their guns |
+| Ground-attack missile | Vehicles, buildings and ships |
+| Guided bomb | The biggest blast. Drop it from high up |
+| Rockets | Four at a time, straight ahead, with no lock |
 
 And two maps, which work with every mode:
 
@@ -89,8 +101,8 @@ Pick a control method in the menu or the pause screen. Touch is picked for you o
 | Air brake | S at zero | S at zero | LT all the way | Bottom of the slider |
 | Roll, rudder | A / D, Q / E | Arrows, A / D | Left stick, right stick | |
 | Gun | Left click | Space | RB | Gun |
-| Missile, once locked | Right click or Space | E or Enter | A | Missile |
-| Swap missile type | Wheel, X, 1 / 2 | Q, X, 1 / 2 | X | Swap |
+| Fire the weapon, once locked (rockets need no lock) | Right click or Space | E or Enter | A | Missile |
+| Swap weapon | Wheel, X, 1 to 6 | Q, X, 1 to 6 | X | Swap |
 | Flares | F | F | B | Flares |
 | Next target | T or R | R or T | Y | Target |
 | Landing gear | G | G | D-pad down | Gear |
@@ -139,7 +151,7 @@ Coming down with the gear up, too fast or tilted wrecks the jet.
 
 ## Points and the hangar
 
-Every match earns points: 100 for a kill, 40 for an assist, more for ships, bombers, carrier landings and wins. Spend them in the **Hangar**, from the menu:
+Every match earns points: 100 for a kill, 40 for an assist, more for ships, ground targets, bombers, carrier landings and wins. Spend them in the **Hangar**, from the menu:
 
 - **Paint.** Twelve schemes. Buy one once and use it on every jet. Pick one to see it on the jet before you buy.
 - **Weapons.** Unlock rockets, extra flares, bombs, ground-attack and anti-ship missiles for every jet and mode. A mode that needs a weapon lends it for free.
@@ -168,10 +180,11 @@ The browser sends only stick and trigger input. It flies its own jet ahead with 
 - Skies and clouds are in `shared/src/weather.ts`: how many clouds, how high, and what they hide. The browser draws exactly those clouds. How each sky looks is `LOOKS` in `client/src/view/palette.ts`, and every shader reads the light from there.
 - Ship health, hit boxes and the length of a carrier battle are in `shared/src/ships.ts`. What a weapon does to a ship is `shipDamage` in `shared/src/combat.ts`.
 - Difficulty, aces and wingmen are in `shared/src/pilots.ts`, how bots fight is in `shared/src/tactics.ts`, and how they fly is in `shared/src/bots.ts`. `new World(..., { difficulty, aces, skill })` sets them for a match.
-- Tune a jet in `shared/src/jets.ts` and weapons in `shared/src/combat.ts`.
+- Tune a jet in `shared/src/jets.ts` and weapons in `shared/src/combat.ts`. What fits on each station, the ready-made sets and the cost of weight are in `shared/src/loadouts.ts`, and where each weapon hangs on a model is `POINTS` in `client/src/view/stores.ts`.
 - How ships defend themselves is `SHIP_DEFENCE` in `shared/src/warships.ts`. Their models and how to rebuild them are in `assets/models/ships`.
 - What earns points and what things cost is in `shared/src/progress.ts`. What upgrades do is `UPGRADES` in `shared/src/upgrades.ts`.
 - Paint schemes are in `client/src/view/paint.ts`. The pattern is computed in the shader, so a scheme works on every jet. `*_wear.webp` holds a jet's panel lines and dirt; make it again with `paint.py <jet> wear` when the jet's texture layout changes.
+- Ground attack is tuned in `GROUND_ATTACK` in `shared/src/groundwar.ts`: points, health, armour, flak and launchers. How bots fly it is in `shared/src/groundbots.ts`. The bases stand on `CLEARINGS` in `shared/src/terrain.ts`, and `client/src/view/bases.ts` draws them, from parts made in `basekit.ts`.
 - To change a jet's model, put a GLB in `client/public/models` and list it in `MODEL_FILES` in `client/src/view/jets.ts`. A jet without a file uses a simple shape made in code.
 
 ## Credits

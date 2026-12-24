@@ -9,7 +9,6 @@ import type { AssetContainer } from '@babylonjs/core/assetContainer';
 import { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
 import { Color3 } from '@babylonjs/core/Maths/math.color';
 import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
-import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder';
 import { CreateCylinder } from '@babylonjs/core/Meshes/Builders/cylinderBuilder';
 import { CreateSphere } from '@babylonjs/core/Meshes/Builders/sphereBuilder';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
@@ -114,7 +113,7 @@ export interface ModelFile {
 /** Add a GLB to client/public/models and list it here to use it in game. */
 export const MODEL_FILES: Partial<Record<JetId, ModelFile>> = {
   eagle: {
-    file: 'f15.glb', credit: 'F-15C Eagle, made for LevelFlight', licence: 'original work', source: 'assets/models/fighters', exact: true,
+    file: 'f15.glb', credit: 'F-15C Eagle, made for LevelFlight', licence: 'original work', source: 'assets/models/fighters', exact: true, hide: ['Missiles'],
     wear: 'f15_wear.webp', far: [{ file: 'f15_lod1.glb', beyond: 78 }, { file: 'f15_lod2.glb', beyond: 330 }],
   },
   raptor: {
@@ -122,11 +121,11 @@ export const MODEL_FILES: Partial<Record<JetId, ModelFile>> = {
     far: [{ file: 'f22_raptor_lod1.glb', beyond: 75 }, { file: 'f22_raptor_lod2.glb', beyond: 320 }],
   },
   falcon: {
-    file: 'f16.glb', credit: 'F-16C Fighting Falcon, made for LevelFlight', licence: 'original work', source: 'assets/models/fighters', exact: true,
+    file: 'f16.glb', credit: 'F-16C Fighting Falcon, made for LevelFlight', licence: 'original work', source: 'assets/models/fighters', exact: true, hide: ['Missiles'],
     wear: 'f16_wear.webp', far: [{ file: 'f16_lod1.glb', beyond: 70 }, { file: 'f16_lod2.glb', beyond: 300 }],
   },
   flanker: {
-    file: 'su27.glb', credit: 'Su-27 Flanker, made for LevelFlight', licence: 'original work', source: 'assets/models/fighters', exact: true,
+    file: 'su27.glb', credit: 'Su-27 Flanker, made for LevelFlight', licence: 'original work', source: 'assets/models/fighters', exact: true, hide: ['Missiles'],
     wear: 'su27_wear.webp', far: [{ file: 'su27_lod1.glb', beyond: 80 }, { file: 'su27_lod2.glb', beyond: 340 }],
   },
   lightning: {
@@ -304,14 +303,6 @@ export class JetLibrary {
     for (const e of p.engines) {
       metal.push(loft('nozzle', s, [ring(e.z + 1.5, e.x, e.y, e.r * 1.08, e.r * 1.08, 2, 20), ring(e.z + 0.5, e.x, e.y, e.r * 1.05, e.r * 1.05, 2, 20), ring(e.z, e.x, e.y, e.r * 0.8, e.r * 0.8, 2, 20)], false));
       const d = CreateCylinder('burner', { height: 0.1, diameter: e.r * 1.6, tessellation: 20 }, s); d.rotation.x = Math.PI / 2; d.position.set(e.x, e.y, e.z + 0.35); dark.push(d);
-    }
-    // Missiles on the wing rails
-    const w = p.wing; for (const k of [1, -1]) for (const t of [0.5, 0.74]) {
-      const x = (w.x + (w.span - w.x) * t) * k, z = w.root[0] + (w.tip[0] - w.root[0]) * t - 0.2, y = w.y - 0.42, len = 3; if (id === 'raptor' || id === 'felon' || id === 'lightning' || id === 'raider') continue;
-      const m = CreateCylinder('missile', { height: len, diameter: 0.17, tessellation: 8 }, s); m.rotation.x = Math.PI / 2; m.position.set(x, y, z); metal.push(m);
-      const n = CreateCylinder('nose', { height: 0.4, diameterTop: 0.02, diameterBottom: 0.17, tessellation: 8 }, s); n.rotation.x = Math.PI / 2; n.position.set(x, y, z + len / 2 + 0.2); dark.push(n);
-      const py = CreateBox('pylon', { width: 0.08, height: 0.34, depth: 1.5 }, s); py.position.set(x, y + 0.24, z); main.push(py);
-      for (const [fw, fh] of [[0.75, 0.03], [0.03, 0.75]]) { const f = CreateBox('fins', { width: fw, height: fh, depth: 0.32 }, s); f.position.set(x, y, z - len / 2 + 0.2); dark.push(f); }
     }
     const join = (list: Mesh[], name: string, mat: PBRMaterial): Mesh | null => { if (!list.length) return null; const m = Mesh.MergeMeshes(list, true, true)!; m.name = name; m.material = mat; m.isVisible = false; m.isPickable = false; return m; };
     return [
