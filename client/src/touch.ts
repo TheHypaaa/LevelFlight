@@ -1,13 +1,13 @@
 /** On-screen controls for phones and tablets. Writes to Controls.touch; the flying itself happens there. */
 import { MISSILES, MODE, footing, type SelfState, clamp } from '@levelflight/shared';
 import { type Action, label } from './bindings.ts';
-import type { Controls } from './controls.ts';
+import { type Controls, SLIDER } from './controls.ts';
 import { el } from './ui.ts';
 
 /** How far the thumb moves for full deflection, in CSS pixels. */
 const REACH = 62;
-/** The slider's top part is afterburner and its bottom part is the air brake. */
-const BURNER = 0.86, BRAKE = 0.08;
+/** How close to the middle the slider catches on the base speed. */
+const CATCH = 0.08;
 
 export class TouchPad {
   private root = el('div', { cls: 'touch' }); private ctl: Controls; private counts = new Map<Action, HTMLElement>(); private buttons = new Map<Action, HTMLElement>();
@@ -15,7 +15,7 @@ export class TouchPad {
 
   constructor(ctl: Controls) {
     this.ctl = ctl; this.root.hidden = true;
-    const zone = el('div', { cls: 'zone' }); this.stick(zone); const slider = (this.slider = el('div', { cls: 'slider glass', ariaLabel: 'Throttle' }, el('b'), this.fill)); this.throttle(slider);
+    const zone = el('div', { cls: 'zone' }); this.stick(zone); const slider = (this.slider = el('div', { cls: 'slider glass', ariaLabel: 'Speed' }, el('b'), this.fill)); this.throttle(slider);
     this.root.append(this.lookZone(), zone, this.base, slider, el('p', { cls: 'turn' }, 'Turn your phone sideways to see more'));
     const bar = el('div', { cls: 'tools glass' }); this.root.append(bar); for (const a of ['lookBack', 'scores', 'view', 'pause'] as const) this.button(a, 'tool', bar);
     for (const a of ['gun', 'missile', 'flare', 'swap', 'target'] as const) this.button(a, 'fire glass');
@@ -26,7 +26,7 @@ export class TouchPad {
 
   show(on: boolean): void { if (on === this.shown) return; this.shown = on; this.root.hidden = !on; }
 
-  /** Counts, lock and throttle, once per frame. */
+  /** Counts, lock and speed, once per frame. */
   update(self: SelfState, c: Controls): void {
     if (!this.shown) return; const m = self.flight.mode, spec = c.spec, w = c.weapon, ready = MISSILES[w].class === 'rocket' || self.lock >= 1;
     this.put('missile', `${self.ammo[w]}/${c.caps[w]}`); this.put('swap', c.carried.length ? MISSILES[w].short : 'Empty'); this.put('flare', `${self.flares}/${spec.flares}`); this.put('gun', self.jammed ? 'Hot' : '');
@@ -34,7 +34,7 @@ export class TouchPad {
     this.put('gear', c.gear ? 'Down' : 'Up'); this.put('hook', c.hook ? 'Down' : 'Up'); this.put('vtol', c.hover ? 'On' : 'Off');
     for (const a of ['gun', 'missile', 'swap', 'target', 'gear'] as const) this.when(a, !c.racing); // A race has nothing to shoot with
     this.when('hook', !c.racing && m === MODE.air && c.gear && !spec.hovers); this.when('vtol', !!spec.hovers && !c.racing); this.buttons.get('vtol')!.classList.toggle('ready', c.hover); this.when('launch', m === MODE.catapult || m === MODE.trap || (m === MODE.roll && footing(self.flight.pos)?.kind === 'deck')); this.buttons.get('launch')!.classList.toggle('ready', m !== MODE.catapult || self.flight.engine >= 0.95);
-    const t = c.touch, at = c.hovering ? t.throttle : t.burner ? 1 : t.brake ? 0 : BRAKE + t.throttle * (BURNER - BRAKE); this.fill.style.height = `${at * 100}%`; this.fill.className = t.burner ? 'hot' : ''; this.slider.classList.toggle('hover', c.hovering);
+    const at = c.touch.throttle, flying = m === MODE.air || m === MODE.grid; this.fill.style.height = `${at * 100}%`; this.fill.className = !c.hovering && at > SLIDER.burner ? 'hot' : ''; this.slider.classList.toggle('hover', c.hovering); this.slider.classList.toggle('mid', flying && !c.hovering);
   }
   private put(a: Action, text: string): void { const e = this.counts.get(a)!; if (e.textContent !== text) e.textContent = text; }
 
@@ -70,7 +70,7 @@ export class TouchPad {
   }
 
   private throttle(slider: HTMLElement): void {
-    const t = this.ctl.touch, set = (e: PointerEvent) => { const r = slider.getBoundingClientRect(), v = clamp((r.bottom - e.clientY) / r.height, 0, 1); if (this.ctl.hovering) { t.burner = t.brake = false; t.throttle = v; return; } t.burner = v > BURNER; t.brake = v < BRAKE; t.throttle = clamp((v - BRAKE) / (BURNER - BRAKE), 0, 1); };
+    const t = this.ctl.touch, set = (e: PointerEvent) => { const r = slider.getBoundingClientRect(), v = clamp((r.bottom - e.clientY) / r.height, 0, 1); t.throttle = this.slider.classList.contains('mid') && Math.abs(v - 0.5) < CATCH ? 0.5 : v; };
     slider.addEventListener('pointerdown', (e) => { e.preventDefault(); slider.setPointerCapture(e.pointerId); t.sliding = true; set(e); }); slider.addEventListener('lostpointercapture', () => { t.sliding = false; }); slider.addEventListener('pointermove', (e) => { if (slider.hasPointerCapture(e.pointerId)) set(e); });
   }
 }

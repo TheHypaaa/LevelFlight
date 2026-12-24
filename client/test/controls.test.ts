@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { APPROACHES, MODE, approachSpeed, climbingAway, glidePoint, guide, norm, clamp, JETS, DT, type JetId, NO_TARGET, Terrain, World, angleBetween, forward, len, sub, up, right } from '@levelflight/shared';
+import { APPROACHES, MODE, baseSpeed, approachSpeed, climbingAway, glidePoint, guide, norm, clamp, JETS, DT, type JetId, NO_TARGET, Terrain, World, angleBetween, forward, len, sub, up, right } from '@levelflight/shared';
 import { Controls, type Settings } from '../src/controls.ts';
 import type { Method } from '../src/bindings.ts';
 import { Tutorial } from '../src/tutorial.ts';
@@ -14,7 +14,7 @@ set('addEventListener', on); set('document', { addEventListener: on, pointerLock
 const terrain = new Terrain();
 function rig(method: Method, autoLevel = true, jet: JetId = 'raptor') {
   listeners.clear(); pads = []; const settings: Settings = { sensitivity: 1, invert: false, volume: 0, quality: 'low', name: '', jet: 'raptor', server: '', mode: 'dogfight', map: 'isles', method, autoLevel, aimHelp: true, trained: false, takeoff: 'manual' };
-  const c = new Controls(canvas, settings), w = new World(terrain, 0, 5, true), me = w.addPlayer('Me', jet, 0); c.jet = jet; c.active = true; c.reset(me.flight); c.target = NO_TARGET;
+  const c = new Controls(canvas, settings), w = new World(terrain, 0, 5, true), me = w.addPlayer('Me', jet, 0); c.jet = jet; c.spec = JETS[jet]; c.active = true; c.reset(me.flight); c.target = NO_TARGET;
   const run = (seconds: number, each?: () => void) => { for (let i = 0; i < seconds / DT; i++) { each?.(); c.frame(DT, w.snapshot().jets.find((j) => j.id === me.id), w.snapshot(), 0); c.pressed.clear(); me.input = c.tick(me.flight, me.alive); w.step(); } };
   const held = new Set<string>(), hold = (code: string, down: boolean) => { if (down === held.has(code)) return; if (down) held.add(code); else held.delete(code); emit(down ? 'keydown' : 'keyup', { code, repeat: false }); };
   return { c, w, me, run, hold, settings };
@@ -92,6 +92,37 @@ describe('takeoff and landing', () => {
       r.hold('ArrowRight', x > 0); r.hold('ArrowLeft', x < 0); r.hold('ArrowDown', y > 0); r.hold('ArrowUp', y < 0); const wantThrottle = down ? 0 : clamp(0.3 + slow * 0.06, 0, 0.9); r.hold('KeyW', wantThrottle > r.c.throttle + 0.08); r.hold('KeyS', down || wantThrottle < r.c.throttle - 0.08);
     });
     expect(r.me.deaths).toBe(0); expect(len(s.vel)).toBeLessThan(0.5); expect(s.mode).not.toBe(MODE.air); if (a === carrier) expect(r.w.takeEvents().some((e) => e.t === 'trap')).toBe(true);
+  });
+});
+
+describe('speed', () => {
+  const pad = () => { const buttons = Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })); pads = [{ connected: true, id: 'Pad', axes: [0, 0, 0, 0], buttons }]; return (n: number, v: number) => { buttons[n] = { pressed: v > 0, value: v }; }; };
+  it.each(['mouse', 'keyboard', 'touch', 'gamepad'] as Method[])('%s: faster and slower than the base speed, and back to it when let go', (method) => {
+    const r = rig(method), press = method === 'gamepad' ? pad() : null, base = baseSpeed(JETS.raptor), v = () => len(r.me.flight.vel);
+    const ask = (x: number) => { r.me.flight.pos.z = -6000; // Stays on the map
+      if (press) { press(7, Math.max(0, x)); press(6, Math.max(0, -x)); press(5, 0); } else if (method === 'touch') r.c.touch.throttle = 0.5 + x / 2; else { r.hold('KeyW', x > 0); r.hold('KeyS', x < 0); } };
+    if (press) { press(5, 1); r.run(0.1); expect(r.c.method).toBe('gamepad'); }
+    ask(0); r.run(20); expect(Math.abs(v() - base)).toBeLessThan(5); ask(1); r.run(6); expect(v()).toBeGreaterThan(base + 60); expect(r.me.input.burner).toBe(true);
+    ask(0); r.run(0.1); expect(r.me.input.burner).toBe(false); r.run(20); expect(Math.abs(v() - base)).toBeLessThan(5); ask(-1); r.run(0.5); expect(r.me.input.brake).toBe(true); r.run(8); expect(v()).toBeLessThan(150); ask(0); r.run(20); expect(Math.abs(v() - base)).toBeLessThan(5); expect(r.me.deaths).toBe(0);
+  });
+  it('settles on the landing speed with the gear down, and on the base speed with it up again', () => {
+    const r = rig('keyboard'); r.run(5); r.hold('KeyG', true); r.run(0.1); r.hold('KeyG', false); r.run(25); expect(Math.abs(len(r.me.flight.vel) - approachSpeed(JETS.raptor))).toBeLessThan(6); r.hold('KeyG', true); r.run(0.1); r.hold('KeyG', false); r.run(25); expect(Math.abs(len(r.me.flight.vel) - baseSpeed(JETS.raptor))).toBeLessThan(6);
+  });
+  it.each(['catapult', 'runway'] as const)('from the %s, keeps speeding up after W is let go, with the wheels still down', (from) => {
+    const r = rig('keyboard'); r.w.stage(r.me, from); r.c.reset(r.me.flight); r.hold('KeyW', true); r.run(1.5); r.hold('KeyW', false); r.run(25, () => { r.hold('KeyL', r.me.flight.mode === MODE.catapult); r.hold('ArrowDown', r.me.flight.mode === MODE.roll && len(r.me.flight.vel) > 70); });
+    expect(r.me.deaths).toBe(0); expect(r.me.flight.mode).toBe(MODE.air); expect(r.me.flight.gear).toBe(1); expect(len(r.me.flight.vel)).toBeGreaterThan(150);
+  });
+  it.each([carrier, field])('needs no speed keys on the way in to land', (a) => {
+    const r = rig('mouse'); r.w.stage(r.me, a, 2200); r.c.reset(r.me.flight); r.c.gear = r.c.hook = true; let slowest = Infinity;
+    r.run(60, () => { const s = r.me.flight, down = s.mode !== MODE.air, g = guide(a, s.pos); if (!down) { slowest = Math.min(slowest, len(s.vel)); r.c.aim = norm(sub(glidePoint(a, Math.max(-50, g.left - 350)), s.pos)); } r.hold('KeyS', down); });
+    expect(r.me.deaths).toBe(0); expect(slowest).toBeGreaterThan(JETS.raptor.stallSpeed * 1.05); expect(len(r.me.flight.vel)).toBeLessThan(0.5); expect(r.me.flight.mode).not.toBe(MODE.air);
+  });
+  it('touch: the slider goes to the bottom on touchdown and to the middle after takeoff', () => {
+    const r = rig('touch'); r.w.stage(r.me, 'catapult'); r.c.reset(r.me.flight); expect(r.c.touch.throttle).toBe(0); r.c.touch.throttle = 1; r.run(1.5); r.c.touch.held.add('launch'); r.run(5); r.c.touch.held.clear(); expect(r.me.flight.mode).toBe(MODE.air); expect(r.c.touch.throttle).toBe(0.5);
+    r.w.stage(r.me, carrier, 1200); r.c.reset(r.me.flight); r.c.gear = r.c.hook = true; r.run(30, () => { const s = r.me.flight; if (s.mode === MODE.air) r.c.aim = norm(sub(glidePoint(carrier, Math.max(-50, guide(carrier, s.pos).left - 350)), s.pos)); }); expect(r.me.deaths).toBe(0); expect(r.me.flight.mode).not.toBe(MODE.air); expect(r.c.touch.throttle).toBe(0);
+  });
+  it('F-35B: flies off to the base speed after a hover, also with the wheels down', () => {
+    const r = rig('mouse', true, 'lightning'), press = (k: string) => { r.hold(k, true); r.run(0.1); r.hold(k, false); }; press('KeyB'); r.run(25); expect(len(r.me.flight.vel)).toBeLessThan(5); press('KeyG'); r.run(4); press('KeyB'); r.run(25); expect(r.me.deaths).toBe(0); expect(r.me.flight.vtol).toBe(0); expect(len(r.me.flight.vel)).toBeGreaterThan(150);
   });
 });
 

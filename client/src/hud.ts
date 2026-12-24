@@ -1,17 +1,19 @@
 /** Everything drawn over the 3D view while flying. */
 import {
-  HIDDEN, SHIP_ID, aimPoint, shipsIn, GUN, HALF, JETS, type JetSnap, MODE, MATCH, MISSILES, NO_TARGET, type RosterEntry, type TargetKind, TEAM_NAMES, type Team, type Terrain, targetPoint, type Vec3, WORLD_POINTS, add,
-  courseOn, airDensity, radarLockReach, angleBetween, availableG, clamp, dist, forward, leadPoint, len, norm, scale, sub, v3, BASE_NAMES, GROUND_ATTACK, GROUND_BASES, groundIn, isGround, siteCentre,
+  HIDDEN, SHIP_ID, aimPoint, shipsIn, GUN, HALF, JETS, type JetSnap, type JetSpec, MODE, MATCH, MISSILES, NO_TARGET, type RosterEntry, type TargetKind, TEAM_NAMES, type Team, type Terrain, targetPoint, type Vec3, WORLD_POINTS, add,
+  bestTurnBand, bestTurnSpeed, turnShare, courseOn, airDensity, radarLockReach, angleBetween, availableG, clamp, dist, forward, leadPoint, len, norm, scale, sub, v3, BASE_NAMES, GROUND_ATTACK, GROUND_BASES, groundIn, isGround, siteCentre,
 } from '@levelflight/shared';
 import { type Action, label } from './bindings.ts';
 import type { Controls } from './controls.ts';
-import { DIM, FONT, FRIEND, INK, NUM, RED, YELLOW } from './look.ts';
+import { DIM, FONT, FRIEND, GREEN, INK, NUM, RED, YELLOW } from './look.ts';
 import { Procedures } from './procedures.ts';
 import type { Frame, Session } from './session.ts';
 import { raceMap, raceMarks, raceNames, raceTop } from './racehud.ts';
 import type { Panel } from './view/glass.ts';
 import type { Stage } from './view/stage.ts';
 
+/** Right edge of the speed readout, with room for the speed bar on its left. Height mirrors it. */
+export const readoutEdge = (W: number, u: number): number => Math.max(W * 0.5 - Math.min(W * 0.27, 390 * u), 134 * u);
 /** Behind bars and the like, where there is no glass. */
 const PLATE = 'rgba(10,16,22,0.42)';
 
@@ -91,15 +93,16 @@ export class Hud {
       // Looking ahead in the cockpit, the jet's own displays show speed, height, throttle and map. The lesson card covers them, so lessons keep the usual readouts.
       const inside = ctl.view === 'cockpit' && !this.training && nose.front && Math.hypot(nose.x - W / 2, nose.y - H / 2) < H * 0.4;
       // Speed left, height right
-      const cy = H * 0.5, lx = W * 0.5 - Math.min(W * 0.27, 390 * u), rx = W - lx, alt = me.pos.y, ground = Math.max(0, this.terrain.height(me.pos.x, me.pos.z));
+      const cy = H * 0.5, lx = readoutEdge(W, u), rx = W - lx, alt = me.pos.y, ground = Math.max(0, this.terrain.height(me.pos.x, me.pos.z));
       if (!inside) {
         this.text(String(Math.round(speed * 3.6)), lx, cy, 30 * u, slow ? RED : INK, 'right', NUM, 700); this.text('km/h', lx + 8 * u, cy + 5 * u, 13 * u, DIM);
         const high = this.text(String(Math.round(alt)), rx, cy, 30 * u, INK, 'left', NUM, 700); this.text('m', rx + high + 8 * u, cy + 5 * u, 13 * u, DIM);
         this.text(`${me.g.toFixed(1)} g`, lx, cy + 30 * u, 15 * u, me.g > spec.maxG * 0.92 ? YELLOW : DIM, 'right', NUM);
         if (flying && me.vtol < 0.5 && alt - ground < 400) this.text(`${Math.round(alt - ground)} above ground`, rx, cy + 30 * u, 13 * u, alt - ground < 90 ? YELLOW : DIM);
         // Throttle
-        const tw = 92 * u, tx = lx - tw + 34 * u, ty = cy - 32 * u; this.bar(tx, ty, tw, 5 * u, Math.min(1, me.engine), INK); if (me.engine > 1.02) { this.pill(tx, ty, Math.max(5 * u, tw * (me.engine - 1)), 5 * u, YELLOW); this.text('Afterburner', tx, ty - 12 * u, 12 * u, YELLOW); } else this.text(ctl.hovering ? (Math.abs(ctl.throttle - 0.5) < 0.07 ? 'Holding height' : ctl.throttle > 0.5 ? 'Climbing' : 'Sinking') : `Throttle ${Math.round(ctl.throttle * 100)}%`, tx, ty - 12 * u, 12 * u, DIM);
+        const tw = 92 * u, tx = lx - tw + 34 * u, ty = cy - 32 * u; this.bar(tx, ty, tw, 5 * u, Math.min(1, me.engine), INK); if (me.engine > 1.02) { this.pill(tx, ty, Math.max(5 * u, tw * (me.engine - 1)), 5 * u, YELLOW); this.text('Afterburner', tx, ty - 12 * u, 12 * u, YELLOW); } else this.text(ctl.hovering ? (Math.abs(ctl.throttle - 0.5) < 0.07 ? 'Holding height' : ctl.throttle > 0.5 ? 'Climbing' : 'Sinking') : !flying || ctl.hover ? `Throttle ${Math.round(ctl.throttle * 100)}%` : ctl.order > 0.05 ? 'Faster' : ctl.order < -0.05 ? 'Slower' : ctl.base < spec.stallSpeed * 1.3 ? 'Landing speed' : 'Base speed', tx, ty - 12 * u, 12 * u, DIM);
       }
+      if (flying && me.vtol < 0.5 && !ctl.hover) this.speedBar(spec, speed, airDensity(me.pos.y), ctl.base, lx - 106 * u, cy, u);
       if (spec.stealth && flying && !this.training && !race) this.text(this.spotted ? 'Enemies see you' : 'Hidden', W / 2, H - (touch ? 38 : 104 * u), 13 * u, this.spotted ? YELLOW : FRIEND, 'center', FONT, 650);
       this.weapons(f, spec.health, ctl, u, W, H); if (!inside) this.radar(f, me, roster, team, ctl, u, W, H); this.threats(f, me, stage, u, W, H, now, label('flare', ctl.method));
 
@@ -126,6 +129,14 @@ export class Hud {
     this.text(waiting ? '-:--' : `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`, W / 2, mid, 19 * u, !waiting && t < 30 ? RED : INK, 'center', NUM, 600);
     this.text(TEAM_NAMES[team], x + 18 * u, mid, 13 * u, INK); this.text(String(s[team]), x + side - 16 * u, mid, 20 * u, INK, 'right', NUM, 700);
     this.text(TEAM_NAMES[other], x + w - 18 * u, mid, 13 * u, INK, 'right'); this.text(String(s[other]), x + w - side + 16 * u, mid, 20 * u, INK, 'left', NUM, 700);
+  }
+  /** Speed as a bar, with the stretch where the jet turns best in green and a white mark at the base speed. */
+  private speedBar(spec: JetSpec, speed: number, density: number, base: number, x: number, cy: number, u: number): void {
+    const w = 9 * u, h = 170 * u, bottom = cy + h / 2, least = spec.stallSpeed * 0.8, most = Math.max(spec.topSpeed, bestTurnSpeed(spec, density) * 1.2) * 1.08, at = (v: number) => bottom - h * clamp((v - least) / (most - least), 0, 1), [slow, fast] = bestTurnBand(spec, density), best = speed > slow && speed < fast, y = at(speed);
+    this.pill(x - 1, bottom - h - 1, w + 2, h + 2, PLATE); this.pill(x, y, w, bottom - y, 'rgba(255,255,255,0.55)', w / 2);
+    this.pill(x - (best ? 2 * u : 0), at(fast), w + (best ? 4 * u : 0), at(slow) - at(fast), best ? GREEN : 'rgba(125,240,160,0.85)', 2 * u); this.line([[x + w + 3 * u, at(base)], [x + w + 9 * u, at(base)]], INK, 2);
+    const c = this.c, tip = x - 3 * u, k = 7 * u; c.beginPath(); c.moveTo(tip, y); c.lineTo(tip - k * 1.3, y - k * 0.75); c.lineTo(tip - k * 1.3, y + k * 0.75); c.closePath(); c.strokeStyle = 'rgba(8,14,20,0.5)'; c.lineWidth = 2.5; c.stroke(); c.fillStyle = best ? GREEN : INK; c.fill();
+    this.text(best ? 'Best turn' : `Turn ${Math.round(clamp(turnShare(spec, speed, density), 0, 1) * 100)}%`, x + w / 2, bottom - h - 12 * u, 12 * u, best ? GREEN : DIM, 'center', FONT, best ? 700 : 500);
   }
   private tools = { W: 0, x: 0 };
   /** Where the row of touch buttons in the top corner begins. */

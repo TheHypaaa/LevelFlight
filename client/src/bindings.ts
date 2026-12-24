@@ -7,7 +7,7 @@ export const METHODS: Record<Method, { name: string; about: string }> = {
   mouse: { name: 'Mouse', about: 'Point where you want to go and the jet flies there. Easiest on a computer.' },
   keyboard: { name: 'Keyboard only', about: 'Arrow keys are the stick. Good for laptops without a mouse.' },
   touch: { name: 'Touch', about: 'Left thumb steers, right thumb fires. For phones and tablets.' },
-  gamepad: { name: 'Gamepad', about: 'Left stick flies, triggers are throttle and brake.' },
+  gamepad: { name: 'Gamepad', about: 'Left stick flies, triggers speed up and slow down.' },
 };
 
 export type Action =
@@ -53,7 +53,7 @@ export const BINDINGS: Record<Action, Binding> = {
 const PAD = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'View', 'Menu', 'Left stick click', 'Right stick click', 'D-pad up', 'D-pad down', 'D-pad left', 'D-pad right'];
 const TOUCH: Partial<Record<Action, string>> = {
   gun: 'Gun', missile: 'Missile', flare: 'Flares', swap: 'Swap', target: 'Target', view: 'View', lookBack: 'Behind', scores: 'Scores', pause: 'Pause',
-  gear: 'Gear', hook: 'Hook', vtol: 'Hover', launch: 'Launch', faster: 'the throttle up', slower: 'the throttle down', burner: 'Top of the throttle', skip: 'Skip step',
+  gear: 'Gear', hook: 'Hook', vtol: 'Hover', launch: 'Launch', faster: 'the slider up', slower: 'the slider down', burner: 'Top of the slider', skip: 'Skip step',
 };
 const NAMED: Record<string, string> = {
   Mouse0: 'Left click', Mouse1: 'Middle click', Mouse2: 'Right click', Wheel: 'Mouse wheel', ShiftLeft: 'Shift', AltLeft: 'Left Alt', Escape: 'Esc',
@@ -82,14 +82,15 @@ export const HOVER_KEYS: Record<Method, string> = {
   gamepad: 'RT and LT go up and down, the left stick moves, the right stick turns and aims the nose',
 };
 
+const SPEED = 'Hold W to go faster and S to go slower. Let go to return to the base speed. On the ground they set the throttle';
 /** The controls list shown in the menus. */
 export function keyRows(m: Method): [string, string][] {
   const l = (a: Action) => label(a, m), all = (a: Action) => (m === 'mouse' || m === 'keyboard' ? [...new Set(BINDINGS[a][m].map(codeName))].join(' or ') : l(a));
   const steer: Record<Method, [string, string][]> = {
-    mouse: [['Mouse', 'Aim. The jet flies toward the circle'], ['W / S', 'Throttle. Hold W at full for afterburner, S at zero to brake'], ['Shift', 'Afterburner'], ['A / D, Q / E', 'Roll, rudder'], ['Arrow keys', 'Fly by stick instead of mouse']],
-    keyboard: [['Down / Up arrow', 'Nose up, nose down'], ['Left / Right arrow', 'Bank. Bank first, then hold Down to turn'], ['W / S', 'Throttle. Hold W at full for afterburner, S at zero to brake'], ['Shift', 'Afterburner'], ['A / D', 'Rudder, for small corrections']],
-    touch: [['Left half', 'Put a thumb down and drag. The jet flies that way'], ['Throttle', 'Slide up for speed. The yellow top is afterburner, the bottom is brake']],
-    gamepad: [['Left stick', 'Fly. Pull back for nose up'], ['Right stick', 'Rudder, left and right'], ['RT', 'Speed up. All the way for afterburner'], ['LT', 'Slow down. All the way to brake']],
+    mouse: [['Mouse', 'Aim. The jet flies toward the circle'], ['W / S', SPEED], ['Shift', 'Afterburner, the same as W in the air'], ['A / D, Q / E', 'Roll, rudder'], ['Arrow keys', 'Fly by stick instead of mouse']],
+    keyboard: [['Down / Up arrow', 'Nose up, nose down'], ['Left / Right arrow', 'Bank. Bank first, then hold Down to turn'], ['W / S', SPEED], ['Shift', 'Afterburner, the same as W in the air'], ['A / D', 'Rudder, for small corrections']],
+    touch: [['Left half', 'Put a thumb down and drag. The jet flies that way'], ['Speed slider', 'The middle is the base speed. Slide up to go faster and down to go slower. The yellow top is afterburner, the bottom is brake']],
+    gamepad: [['Left stick', 'Fly. Pull back for nose up'], ['Right stick', 'Rudder, left and right'], ['RT', 'Hold to go faster. All the way for afterburner'], ['LT', 'Hold to go slower. All the way to brake. Let go of both to return to the base speed']],
   };
   const rows: [string, string][] = [
     [all('gun'), 'Gun. Put the nose on the yellow circle'], [all('missile'), 'Fire the chosen weapon. All but rockets need a lock first'], [all('swap'), `Next weapon${m === 'mouse' || m === 'keyboard' ? ', or 1 to 6 to pick one' : ''}`],
