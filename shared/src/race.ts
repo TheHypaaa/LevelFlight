@@ -27,15 +27,15 @@ export const RACE = {
   limit: 420, chase: 35,
   /** Seconds from a crash to the next flight, how fast it begins in m/s, and seconds nothing can hurt it. */
   respawn: 2.5, relaunch: 210, protect: 3,
-  /** A gate counts within this share of the limits. Flying past one by this many metres puts the jet back. */
-  slack: 1.25, missed: 260,
+  /** Metres outside the limits, to the side and above, where a gate no longer counts. Closer than that, straying is for the batteries to punish. Flying past a gate by `missed` metres puts the jet back. */
+  astray: { wide: 450, high: 600 }, missed: 200,
   /** Seconds outside the limits until the first missile, until the next, and until the jet is put back. */
-  grace: 2.5, again: 4, lost: 14,
+  grace: 2.5, again: 3.5, lost: 20,
   /** Flares, the same for every jet. */
   flares: 4,
   /** Share of a jet's health that one missile takes. */
-  damage: 0.36,
-  missile: { key: 'radar', class: 'missile', targets: ['air'], groundDamage: 0, blast: 0, boom: 'missile', name: 'Battery missile', short: 'SAM', code: 'SAM', lockCone: 180, lockRange: 9000, lockTime: 2.5, maxSpeed: 780, accel: 420, burnTime: 4, life: 8, turnRate: 0.75, damage: 40, fuse: 15, flareChance: 0.7, reload: 4, shipDamage: 0, boost: 0.5 } satisfies MissileSpec,
+  damage: 0.45,
+  missile: { key: 'radar', class: 'missile', targets: ['air'], groundDamage: 0, blast: 0, boom: 'missile', name: 'Battery missile', short: 'SAM', code: 'SAM', lockCone: 180, lockRange: 9000, lockTime: 2.5, maxSpeed: 720, accel: 420, burnTime: 4, life: 8, turnRate: 1.1, damage: 40, fuse: 15, flareChance: 0.5, reload: 3.5, shipDamage: 0, boost: 0.5 } satisfies MissileSpec,
 };
 /** Owner of every missile that a battery fires. */
 export const BATTERY_ID = 252;
@@ -139,8 +139,8 @@ export class Race {
     for (const j of w.jets.values()) {
       const r = this.racer(j.id); if (!j.alive) { r.out = 0; continue; }
       const at = this.where(j), was = r.s; r.s = at.s; if (!this.started || r.finish) { r.out = 0; continue; }
-      const next = gateAt(c, r.passed), half = courseAt(c, next).half;
-      if (was < next && at.s >= next && Math.abs(at.side) <= half * RACE.slack && at.high < 60) this.pass(w, j, r);
+      const next = gateAt(c, r.passed);
+      if (was < next && at.s >= next && at.wide < RACE.astray.wide && at.high < RACE.astray.high) this.pass(w, j, r);
       else if (at.s > next + RACE.missed) { w.putBack(j, 'missed'); r.clean = false; continue; }
       if (Math.max(at.wide, at.high) > 0) { r.out += DT; r.clean = false; } else r.out = r.out > RACE.grace ? 0 : Math.max(0, r.out - DT * 2);
       if (r.out > RACE.lost) { w.putBack(j, 'strayed'); continue; }

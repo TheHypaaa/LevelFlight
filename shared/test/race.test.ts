@@ -50,12 +50,12 @@ describe('race', () => {
   });
   it('counts gates only when they are flown through', () => {
     const { w, me, c } = flying('grand'), go = (s: number, side: number) => { put(w, me.id, c, s, side, 60); for (let i = 0; i < 12; i++) w.step(); };
-    go(-10, 0); expect(w.race!.racer(me.id).passed).toBe(1); go(c.gates[1] - 10, 500); expect(w.race!.racer(me.id).passed).toBe(1);
+    go(-10, 0); expect(w.race!.racer(me.id).passed).toBe(1); go(c.gates[1] - 10, 720); expect(w.race!.racer(me.id).passed).toBe(1);
     put(w, me.id, c, c.gates[1] + RACE.missed + 20, 0, 60); w.step(); w.step(); expect(me.alive).toBe(false); expect(w.takeEvents().some((e) => e.t === 'back' && e.why === 'missed')).toBe(true);
     for (let i = 0; i < 60; i++) w.step(); expect(me.alive).toBe(true); expect(me.deaths).toBe(0); expect(w.race!.where(me).s).toBeLessThan(c.gates[1]);
   });
   it.each([['above', 0, 260], ['beside', 330, 70]])('shoots at a jet that stays %s the course, and stops once it is back', (_, side, above) => {
-    const { w, me, c } = flying('grand'); me.protectUntil = 0; put(w, me.id, c, -10, 0, 60); for (let i = 0; i < 9; i++) w.step(); const hold = (seconds: number, x: number, y: number) => { for (let i = 0; i < seconds * 60; i++) { put(w, me.id, c, 300, x, y); w.step(); } };
+    const { w, me, c } = flying('grand'); me.protectUntil = 0; put(w, me.id, c, -10, 0, 60); for (let i = 0; i < 9; i++) w.step(); const hold = (seconds: number, x: number, y: number) => { for (let i = 0; i < seconds * 60; i++) { put(w, me.id, c, 300, x, y).flight.vel = v3(); w.step(); } };
     hold(RACE.grace - 0.3, side, above); expect(w.missiles).toHaveLength(0); hold(0.6, side, above); expect(w.missiles).toHaveLength(1); expect(w.missiles[0].target).toBe(me.id);
     hold(6, side, above); expect(me.health).toBeLessThan(me.spec.health); w.missiles = []; w.takeEvents(); me.health = 100; hold(8, 0, 60); expect(w.missiles).toHaveLength(0); expect(w.race!.racer(me.id).out).toBe(0);
   });
