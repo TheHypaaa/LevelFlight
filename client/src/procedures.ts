@@ -5,7 +5,7 @@ import {
 import { type Action, say } from './bindings.ts';
 import type { Controls } from './controls.ts';
 import { DIM, FONT, GREEN, INK, NUM, RED, YELLOW } from './look.ts';
-import type { Hud } from './hud.ts';
+import { type Hud, readoutEdge } from './hud.ts';
 import { HoverHelp } from './hover.ts';
 import type { Stage } from './view/stage.ts';
 
@@ -33,14 +33,14 @@ export class Procedures {
       case MODE.trap: return speed > 1 ? { text: `Caught wire ${me.wire}`, colour: GREEN } : { text: `Press ${K.launch} to go back to the catapult`, sub: self.repairing ? 'Repairing and rearming' : '' };
       case MODE.roll: {
         const deck = footing(me.pos)?.kind === 'deck';
-        if (deck) return speed > 15 ? { text: 'Missed the wires. Full throttle and climb', colour: RED } : { text: `Press ${K.launch} to go to the catapult`, sub: self.repairing ? 'Repairing and rearming' : '' };
-        if (this.arriving) return { text: 'Throttle off and brake', sub: `Hold ${K.throttleDown}` };
+        if (deck) return speed > 15 ? { text: 'Missed the wires. Full throttle and climb', sub: `Hold ${K.throttleUp}`, colour: RED } : { text: `Press ${K.launch} to go to the catapult`, sub: self.repairing ? 'Repairing and rearming' : '' };
+        if (this.arriving) return { text: 'Brake', sub: `Hold ${K.throttleDown}` };
         if (speed < 8 && !full) return { text: 'Full throttle for takeoff', sub: spec.hovers ? straight : self.repairing && me.health < 1 ? `Repairing first, or hold ${K.throttleUp} to go now` : `Hold ${K.throttleUp}` };
         return speed < rotateSpeed(spec) ? { text: `Raise the nose at ${kmh(rotateSpeed(spec))} km/h` } : { text: 'Raise the nose', colour: YELLOW };
       }
     }
     if (this.departing) return me.gear === 1 && me.vel.y > 1 ? { text: `Raise the gear with ${K.gear}` } : null;
-    if (me.gear > 0 && speed > 165) return { text: 'Slow down for the gear', sub: `Raise it again with ${K.gear}`, colour: YELLOW };
+    if (me.gear > 0 && speed > 165) return { text: 'Slowing down for the gear', sub: `Raise it again with ${K.gear}`, colour: YELLOW };
     if (spec.hovers && me.gear > 0 && way?.approach.kind === 'carrier' && way.guide.left < 1500) return { text: `Press ${name('vtol')} to hover, then set down on the deck`, colour: YELLOW };
     if (!spec.hovers && me.gear > 0 && way?.approach.kind === 'carrier' && !me.hook && way.guide.left > 0) return { text: `Lower the hook with ${K.hook}`, colour: YELLOW };
     if (me.gear === 0 && way && way.guide.left > 600 && way.guide.left < 5500 && way.guide.high < 500 && (me.health < 0.5 || self.ammo.every((n) => n === 0))) return { text: `Land to repair and rearm. Lower the gear with ${K.gear}` };
@@ -54,7 +54,7 @@ export class Procedures {
     if (s) { hud.text(s.text, W / 2, top, 22 * u, s.colour ?? INK, 'center', FONT, 700); if (s.sub) hud.text(s.sub, W / 2, top + 25 * u, 15 * u, INK, 'center'); }
 
     // Levers, under the speed
-    const lx = W * 0.5 - Math.min(W * 0.27, 390 * u), y = H * 0.5 + 54 * u, moving = me.gear > 0 && me.gear < 1;
+    const lx = readoutEdge(W, u), y = H * 0.5 + 54 * u, moving = me.gear > 0 && me.gear < 1;
     hud.text(moving ? 'Gear moving' : me.gear ? 'Gear down' : 'Gear up', lx, y, 13 * u, moving ? YELLOW : me.gear ? GREEN : DIM, 'right');
     if (me.hook || ctl.hook) hud.text('Hook down', lx, y + 19 * u, 13 * u, GREEN, 'right');
     if (JETS[type].hovers && (me.vtol > 0 || ctl.hover)) { const turning = me.vtol > 0 && me.vtol < 1; hud.text(turning ? 'Nozzle moving' : me.vtol ? 'Nozzle down' : 'Hover on', lx, y + 19 * u, 13 * u, turning ? YELLOW : GREEN, 'right'); this.hovering.draw(hud, me, terrain, stage, u, W - lx, H, ctl.view === 'chase'); return; }

@@ -92,8 +92,13 @@ export const availableG = (spec: JetSpec, speed: number, density: number, gear =
 export const rotateSpeed = (spec: JetSpec): number => spec.stallSpeed;
 export const approachSpeed = (spec: JetSpec): number => spec.stallSpeed * 1.15;
 
-const thrustOf = (spec: JetSpec, engine: number, density: number): number =>
+/** Forward push of the engine, m/s². `engine` is as in FlightState. */
+export const thrustOf = (spec: JetSpec, engine: number, density: number): number =>
   (engine <= 1 ? spec.dryThrust * engine : spec.dryThrust + (spec.burnerThrust - spec.dryThrust) * (engine - 1)) * (0.35 + 0.65 * density);
+/** Drag in m/s² with the air brake shut. `v2` is speed squared times density, `lift` the wings' pull in m/s². */
+export const dragOf = (spec: JetSpec, v2: number, gear: number, lift: number): number => parasiticDrag(spec, v2, gear) + inducedDrag(spec, v2, lift);
+const parasiticDrag = (spec: JetSpec, v2: number, gear: number): number => (spec.burnerThrust / (spec.topSpeed * spec.topSpeed)) * v2 * (1 + 1.8 * gear);
+const inducedDrag = (spec: JetSpec, v2: number, lift: number): number => (spec.inducedDrag * lift * lift) / Math.max(2500, v2);
 const headingOf = (q: Quat): number => { const f = forward(q); return Math.atan2(f.x, f.z); };
 const pitchOf = (q: Quat): number => Math.asin(clamp(forward(q).y, -1, 1));
 const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
@@ -131,9 +136,9 @@ export function stepFlight(s: FlightState, input: FlightInput, spec: JetSpec, dt
   const liftDir = norm(addScaled({ ...u }, vHat, -dot(u, vHat)));
   const sideDir = norm(addScaled({ ...r }, vHat, -dot(r, vHat)));
   const v2 = speed * speed * density;
-  const parasitic = (spec.burnerThrust / (spec.topSpeed * spec.topSpeed)) * v2 * (input.brake ? 3.4 : 1) * (1 + 1.8 * s.gear);
+  const parasitic = parasiticDrag(spec, v2, s.gear) * (input.brake ? 3.4 : 1);
   const liftAcc = liftG * GRAVITY;
-  const induced = (spec.inducedDrag * liftAcc * liftAcc) / Math.max(2500, v2);
+  const induced = inducedDrag(spec, v2, liftAcc);
   // Past the stall the whole airframe becomes an air brake.
   const separated = Math.max(0, Math.abs(aoa) / aoaMax - 1) * 0.0009 * v2;
   const sideAcc = clamp(-slip * 0.0016 * v2, -35, 35);

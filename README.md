@@ -125,9 +125,9 @@ Pick a control method in the menu or the pause screen. Touch is picked for you o
 | Action | Mouse | Keyboard only | Gamepad | Touch |
 |---|---|---|---|---|
 | Steer | Mouse, the jet flies toward the circle | Left / Right to bank, Down / Up for the nose | Left stick | Drag on the left half |
-| Throttle | W / S | W / S | RT / LT | Slider |
-| Afterburner | Shift, or hold W at full | Shift, or hold W at full | RT all the way | Top of the slider |
-| Air brake | S at zero | S at zero | LT all the way | Bottom of the slider |
+| Faster, slower | Hold W / S | Hold W / S | Hold RT / LT | Slider, middle is the base speed |
+| Afterburner | W or Shift | W or Shift | RT most of the way | Top of the slider |
+| Air brake | S | S | LT most of the way | Bottom of the slider |
 | Roll, rudder | A / D, Q / E | Arrows, A / D | Left stick, right stick | |
 | Gun | Left click | Space | RB | Gun |
 | Fire the weapon, once locked (rockets need no lock) | Space | E or Enter | A | Missile |
@@ -141,6 +141,10 @@ Pick a control method in the menu or the pause screen. Touch is picked for you o
 | Look around, while held | Right click or Left Alt, and move the mouse | Left Alt and the arrows | Left stick click and right stick | Drag on an empty spot on the right |
 | Camera, look back | V, C or middle click | V, C | Right stick click, LB | View, Behind |
 | Scores, pause | Tab, Esc | Tab, Esc | View, Menu | Scores, Pause |
+
+Every jet has a base speed and returns to it by itself. Hold the faster or slower control to leave it, and let go to come back. With the gear down on the way in, the base speed is the landing speed. On the ground the same controls set the throttle, which stays where you leave it with keys and the slider.
+
+The bar beside your speed shows where the jet turns best. The green stretch is the best turning speed, which rises with height, the white mark is the base speed, and the number above says how quickly the jet can turn right now compared with its best. Speeds and the automatic throttle are in `shared/src/pace.ts`.
 
 The camera button goes from behind the jet to the cockpit to the nose. Inside the cockpit the displays work, and your head turns toward where you steer.
 
@@ -160,7 +164,7 @@ The game shows each step as you go. **Settings > Takeoff** can fly the takeoff f
 
 - **Carrier takeoff.** You start on the catapult. Hold W for full throttle, press L, then raise the gear with G.
 - **Runway takeoff.** Hold W, steer with A and D, raise the nose at about 240 km/h, then raise the gear.
-- **Landing.** Lower the gear with G at least a kilometre out, and the hook with H for the carrier. Hold about 270 km/h and fly through the green frames. With the gear down, the jet goes where the circle points, and a stick or the arrow keys move that circle. On the runway, hold S to brake. On the carrier, a wire stops you; if you miss them all, go to full throttle and climb.
+- **Landing.** Lower the gear with G at least a kilometre out, and the hook with H for the carrier. The jet slows to about 270 km/h and holds it while you fly through the green frames. With the gear down, the jet goes where the circle points, and a stick or the arrow keys move that circle. On the runway, hold S to brake. On the carrier, a wire stops you; if you miss them all, go to full throttle and climb.
 - **After a carrier landing.** Press L and the crew moves you back to the catapult.
 
 ### Hovering in the F-35B

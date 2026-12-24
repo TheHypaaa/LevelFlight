@@ -29,10 +29,10 @@ export class Tutorial {
         keyboard: 'Tilt the wings with the Left and Right arrows, then hold the Down arrow to pull round the turn. Let go and the jet levels out.',
         touch: 'Put your left thumb anywhere on the left half and drag toward the ring.',
         gamepad: 'Tilt the wings with the left stick, then pull it back to turn. Let go and the jet levels out.' })}` },
-      { title: 'Afterburner', begin: () => { this.before = this.speed; }, tick: () => (this.speed - this.before) / Math.max(20, 300 - this.before), text: () => `Go faster than 1080 km/h. ${by({
-        mouse: 'Hold W, or Shift, to light the afterburner.', keyboard: 'Hold W, or Shift, to light the afterburner.', touch: 'Slide the throttle on the right all the way up, into the yellow.', gamepad: 'Hold the right trigger all the way in.' })}` },
-      { title: 'Slow down', begin: () => { this.before = this.speed; }, tick: () => (this.before - this.speed) / Math.max(20, this.before - 180), text: () => `Slow to 650 km/h. The jet turns tighter when it is slower. ${by({
-        mouse: 'Hold S. At zero throttle the air brake opens.', keyboard: 'Hold S. At zero throttle the air brake opens.', touch: 'Slide the throttle all the way down. The bottom end is the air brake.', gamepad: 'Hold the left trigger all the way in.' })}` },
+      { title: 'Afterburner', begin: () => { this.before = this.speed; }, tick: () => (this.speed - this.before) / Math.max(20, 300 - this.before), text: () => `Go faster than 1080 km/h. Left alone, the jet flies at its base speed. ${by({
+        mouse: 'Hold W to go faster with the afterburner.', keyboard: 'Hold W to go faster with the afterburner.', touch: 'Slide the speed slider on the right all the way up, into the yellow.', gamepad: 'Hold the right trigger all the way in.' })}` },
+      { title: 'Slow down', begin: () => { this.before = this.speed; }, tick: () => (this.before - this.speed) / Math.max(20, this.before - 180), text: () => `Slow to 650 km/h. ${by({
+        mouse: 'Hold S. Let go, and the jet returns to its base speed.', keyboard: 'Hold S. Let go, and the jet returns to its base speed.', touch: 'Slide the speed slider all the way down. The middle is the base speed.', gamepad: 'Hold the left trigger all the way in. Let go, and the jet returns to its base speed.' })} The jet turns best when the speed bar is in the green.` },
       { title: 'Heat seeker', begin: () => { this.ctl.weapon = 0; this.target(1700, 190, 40); }, tick: () => this.hunt(1700, 190, 40, 0), text: () => `Keep the nose near the red target until it says Locked, then fire with ${k('missile')}. Heat seekers reach about 3 km.${ctl.weapon === 0 ? '' : ` You have radar missiles picked. Press ${k('swap')} to swap.`}` },
       { title: 'Radar missile', begin: () => this.target(4300, 190, 40), tick: () => this.hunt(4300, 190, 40, 1), text: () => (ctl.weapon === 0 ? `This target is too far for a heat seeker. Press ${k('swap')} to swap to radar missiles.` : `Radar missiles reach 6 km but take longer to lock. Point at the target, wait for Locked, and fire with ${k('missile')}.`) },
       { title: 'Gun', begin: () => { this.ctl.weapon = 0; this.target(750, 160, 28); }, tick: () => this.hunt(750, 160, 28, -1), text: () => `Get within 1 km. Put the nose on the small yellow circle ahead of the target and hold ${k('gun')}. Slow down so you stay behind it.` },
@@ -140,13 +140,13 @@ export class Tutorial {
 
   // --- Takeoffs and landings --------------------------------------------------
   private place(at: 'catapult' | 'runway' | Approach, out = OUT): void {
-    this.world.stage(this.me, at, out); this.world.refill(this.me); this.ctl.reset(this.me.flight); if (typeof at === 'object') this.ctl.throttle = this.ctl.touch.throttle = 0.4;
+    this.world.stage(this.me, at, out); this.world.refill(this.me); this.ctl.reset(this.me.flight); if (typeof at === 'object') this.ctl.pace = this.speed; // Stays slow until the gear is down
   }
   private departure(): number { const s = this.me.flight; return climbingAway(s) ? 1 : s.mode === MODE.catapult ? s.engine * 0.3 : s.mode === MODE.air ? 0.7 + (1 - s.gear) * 0.25 : 0.3 + 0.4 * clamp(this.speed / rotateSpeed(this.spec), 0, 1); }
   private get spec() { return JETS[this.me.type]; }
   private departureText(): string {
     const s = this.me.flight, k = (a: Action) => this.name(a), m = this.ctl.method;
-    const power = m === 'touch' ? 'Slide the throttle up' : m === 'gamepad' ? 'Hold the right trigger all the way in' : 'Hold W';
+    const power = m === 'touch' ? 'Push the slider up' : m === 'gamepad' ? 'Hold the right trigger all the way in' : 'Hold W';
     const up = { mouse: 'Move the mouse up a little', keyboard: 'Hold the Down arrow', touch: 'Drag up a little on the left half', gamepad: 'Pull the left stick back' }[m];
     if (s.mode === MODE.catapult) return s.engine < 0.95 ? `${this.note}You are hooked to the catapult. ${power} for full throttle.` : `Full power. Keep it there and press ${k('launch')} to launch.`;
     if (s.mode === MODE.stroke) return 'Hold on.';
@@ -162,10 +162,10 @@ export class Tutorial {
   }
   private arrivalText(a: Approach): string {
     const s = this.me.flight, k = (x: Action) => this.name(x), m = this.ctl.method, deck = a.kind === 'carrier', want = kmh(approachSpeed(this.spec));
-    if (s.mode !== MODE.air) return deck ? 'You are past the wires. Full throttle and climb.' : `You are down. Take the throttle off and brake: ${m === 'gamepad' ? 'hold the left trigger' : m === 'touch' ? 'slide it to the bottom' : 'hold S'}.`;
+    if (s.mode !== MODE.air) return deck ? 'You are past the wires. Go to full throttle and climb.' : `You are down. Now brake: ${m === 'gamepad' ? 'hold the left trigger' : m === 'touch' ? 'slide it to the bottom' : 'hold S'}.`;
     if (!this.ctl.gear) return `${deck ? 'The carrier' : 'The runway'} is straight ahead. Lower the gear with ${k('gear')}.`;
     if (deck && !this.ctl.hook) return `Lower the hook with ${k('hook')}. It catches the wires on deck.`;
     const steer = { mouse: 'Put the circle on the spot where you want to land', keyboard: 'Nudge the circle onto the landing spot with the arrows, then let go', touch: 'Drag the circle onto the landing spot, then let go', gamepad: 'Nudge the circle onto the landing spot with the left stick, then let go' }[m];
-    return `${steer}, and fly through the green frames. Hold about ${want} km/h with the throttle${deck ? '. Do not pull up at the end' : ''}.`;
+    return `${steer}, and fly through the green frames. The jet slows to ${want} km/h by itself and stays there${deck ? '. Do not pull up at the end' : ''}.`;
   }
 }
