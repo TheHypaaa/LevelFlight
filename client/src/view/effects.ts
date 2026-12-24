@@ -154,6 +154,17 @@ export class Effects {
     for (let i = 0; i < 6; i++) { const d = v3(rnd(1), rnd(1), rnd(1)); this.fire.add({ ...p, vx: v.x + d.x * 34 - j.vel.x * 0.12, vy: v.y + d.y * 34, vz: v.z + d.z * 34 - j.vel.z * 0.12, sx: d.x * 0.8, sy: d.y * 0.8, sz: d.z * 0.8, size: 0.16, life: 0.22 + Math.random() * 0.2, r: 6, g: 3.4, b: 1.2 }); }
     this.smoke.add({ ...p, vx: v.x * 0.8, vy: v.y * 0.8, vz: v.z * 0.8, drag: 1.2, size: 0.8, grow: 3.5, life: 0.7, r: 0.3, g: 0.3, b: 0.31, a: 0.5, ragged: 0.8, lit: 0.5 });
   }
+  /** Gunfire striking a ship's side. */
+  impact(p: Vec3): void {
+    this.fire.add({ ...p, size: 4.5, life: 0.09, r: 6, g: 4, b: 2 });
+    for (let i = 0; i < 6; i++) { const d = v3(rnd(1), Math.random(), rnd(1)); this.fire.add({ ...p, vx: d.x * 30, vy: d.y * 30, vz: d.z * 30, sx: d.x, sy: d.y, sz: d.z, size: 0.22, life: 0.25 + Math.random() * 0.2, r: 6, g: 3.4, b: 1.2 }); }
+    this.smoke.add({ ...p, vy: 4, drag: 1.2, size: 1.6, grow: 5, life: 1.1, r: 0.35, g: 0.35, b: 0.36, a: 0.55, ragged: 0.8, lit: 0.5 });
+  }
+  /** A ship on fire: call every frame for each burning spot. `size` 1 is a small deck fire. */
+  shipFire(p: Vec3, size: number, dt: number): void {
+    if (dt <= 0) return; this.fire.add({ x: p.x + rnd(2), y: p.y + 4 * size, z: p.z + rnd(2), size: 13 * size + rnd(3), life: 0.07, age: 0.012, r: 1.3, g: 0.5, b: 0.14 });
+    if (Math.random() < dt * 5) this.smoke.add({ x: p.x + rnd(5), y: p.y + 6, z: p.z + rnd(5), vx: 6 + rnd(2), vy: 15 + rnd(4), vz: 2 + rnd(2), drag: 0.07, size: 7 * size, grow: 6 * size, life: 8 + Math.random() * 3, ...SOOT, a: 0.75, ragged: 0.95, spin: rnd(0.2), lit: 0.8, heat: 1.1, burn: 0.6 });
+  }
   /** Fire and black smoke pouring from a falling wreck. */
   burning(p: Vec3, v: Vec3, dt: number): void {
     this.owed += dt * 42;

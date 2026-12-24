@@ -86,6 +86,7 @@ option { background: #2a3037; color: #fff; }
 .pick { position: relative; display: grid; grid-template-columns: repeat(4, 1fr); padding: 3px; border-radius: 22px; background: var(--fill); }
 .pick::before { content: ''; position: absolute; left: 3px; top: 3px; bottom: 3px; width: calc((100% - 6px) / 4); border-radius: 19px; background: rgba(255, 255, 255, 0.3); box-shadow: 0 1px 6px rgba(0, 0, 0, 0.18), inset 0 0.5px 0 rgba(255, 255, 255, 0.4); translate: calc(100% * var(--at, 0)); transition: translate 0.38s cubic-bezier(0.3, 1.25, 0.5, 1); }
 .pick.two { grid-template-columns: repeat(2, 1fr); } .pick.two::before { width: calc((100% - 6px) / 2); }
+.pick.three { grid-template-columns: repeat(3, 1fr); } .pick.three::before { width: calc((100% - 6px) / 3); }
 .pick button { position: relative; min-height: 38px; padding: 2px 4px; font-size: 13px; font-weight: 550; line-height: 1.15; border-radius: 19px; }
 
 /* Pause and the end of the lessons */

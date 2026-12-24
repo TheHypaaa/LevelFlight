@@ -1,12 +1,12 @@
 /** Mouse, keyboard, touch and gamepad, turned into stick input and a camera direction. */
 import {
-  type FlightState, type GameMode, JETS, type JetId, type JetSnap, MODE, type MissileType, NO_TARGET, type PlayerInput, type Quat, type Snapshot, type Team, type Vec3, add, angleBetween,
+  type FlightState, type GameMode, type MapId, SHIP_ID, aimPoint, shipsIn, JETS, type JetId, type JetSnap, MODE, type MissileType, NO_TARGET, type PlayerInput, type Quat, type Snapshot, type Team, type Vec3, add, angleBetween,
   CONVERT_SPEED, clamp, climbingAway, dist, dot, forward, len, lerp3, lookRotation, leadPoint, GUN, hoverToward, neutralPlayerInput, norm, qAxis, qMul, right, rotate, scale, steerToward, sub, takeoffInput, turnToward, unrotate, up, v3,
 } from '@levelflight/shared';
 import { type Action, BINDINGS, type Method } from './bindings.ts';
 import { SEATS, headTurn } from './view/cockpit.ts';
 
-export interface Settings { sensitivity: number; invert: boolean; volume: number; quality: 'low' | 'medium' | 'high'; name: string; jet: string; server: string; mode: GameMode; method: Method; autoLevel: boolean; aimHelp: boolean; trained: boolean; takeoff: 'manual' | 'automatic' }
+export interface Settings { sensitivity: number; invert: boolean; volume: number; quality: 'low' | 'medium' | 'high'; name: string; jet: string; server: string; mode: GameMode; map: MapId; method: Method; autoLevel: boolean; aimHelp: boolean; trained: boolean; takeoff: 'manual' | 'automatic' }
 /** What the on-screen controls are doing right now. */
 export interface TouchState { x: number; y: number; steering: boolean; throttle: number; burner: boolean; brake: boolean; /** A thumb is on the slider. */ sliding: boolean; held: Set<Action> }
 
@@ -132,13 +132,14 @@ export class Controls {
     else if (p.has('vtol')) this.setHover(!this.hover, me.mode === MODE.air); else if (this.hover && p.has('launch') && me.mode !== MODE.air) this.setHover(false, false);
     if (me.mode === MODE.tow || me.mode === MODE.catapult) { this.hook = false; if (this.automatic) this.autopilot = true; }
     const run = snap.escort, enemies = snap.jets.filter((j) => j.alive && this.teamOf(j.id) !== team && !(j.id === run?.bomber && run.state !== 'flying'));
-    const now = enemies.find((j) => j.id === this.target);
+    const ships = shipsIn(snap).filter((s) => s.team !== team && s.sunkFor < 0).map((s) => ({ id: s.id, pos: aimPoint(s, me.pos) })), all = [...enemies, ...ships];
+    const now = all.find((j) => j.id === this.target);
     if (p.has('target')) {
-      const ranked = enemies.map((j) => ({ j, a: angleBetween(this.aim, sub(j.pos, me.pos)) + dist(j.pos, me.pos) / 14000 })).sort((a, b) => a.a - b.a);
+      const ranked = all.map((j) => ({ j, a: angleBetween(this.aim, sub(j.pos, me.pos)) + dist(j.pos, me.pos) / 14000 })).sort((a, b) => a.a - b.a);
       const next = ranked[0]?.j.id === this.target ? ranked[1] ?? ranked[0] : ranked[0]; if (next) this.target = next.j.id;
     } else if (!now) {
       let best = Infinity; this.target = NO_TARGET;
-      for (const j of enemies) { const c = dist(j.pos, me.pos) * (1 + angleBetween(this.aim, sub(j.pos, me.pos))) * (j.id === run?.bomber ? 0.3 : 1); if (c < best) { best = c; this.target = j.id; } }
+      for (const j of all) { const c = dist(j.pos, me.pos) * (1 + angleBetween(this.aim, sub(j.pos, me.pos))) * (j.id === run?.bomber ? 0.3 : j.id >= SHIP_ID ? 1.4 : 1); if (c < best) { best = c; this.target = j.id; } }
     }
     this.lead = this.findLead(me, snap);
     // Thumbs are less exact than a mouse, so near the mark the circle is drawn onto it. A full push always wins.
@@ -151,7 +152,8 @@ export class Controls {
   /** Direction to point the gun to hit the target, or null when there is nothing in reach. */
   lead: Vec3 | null = null;
   private findLead(me: JetSnap, snap: Snapshot): Vec3 | null {
-    const t = me.mode === MODE.air ? snap.jets.find((j) => j.alive && j.id === this.target) : undefined; if (!t || dist(t.pos, me.pos) > 1250) return null;
+    const ship = this.target >= SHIP_ID ? shipsIn(snap).find((s) => s.id === this.target && s.sunkFor < 0) : undefined;
+    const t = me.mode !== MODE.air ? undefined : ship ? { pos: aimPoint(ship, me.pos), vel: v3() } : snap.jets.find((j) => j.alive && j.id === this.target); if (!t || dist(t.pos, me.pos) > 1250) return null;
     return norm(sub(leadPoint(me.pos, me.vel, t.pos, t.vel, GUN.speed), me.pos));
   }
   /** Shake the gamepad or phone. iPhones do not allow it, so there it does nothing. */

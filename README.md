@@ -2,10 +2,16 @@
 
 Arcade jet combat in the browser. Two teams of five fight over a chain of mountain islands, launching from aircraft carriers and air bases, with guns, heat seekers, radar missiles and flares. Bots fill every empty seat.
 
-There are two modes, picked in the menu:
+There are three modes, picked in the menu:
 
 - **Dogfight.** Six minutes, first team to 25 kills.
 - **Bomber escort.** Blue brings a B-21 to Red's air base while Red hunts it, then the teams swap. A bomber that is shot down scores how far it got, from 0 to 99. One that drops its bombs scores 100 plus the health it has left, in percent. The higher score wins.
+- **Carrier battle.** Sink the enemy aircraft carrier before they sink yours. The score is how much of the enemy carrier is gone, in percent, and 100 is sunk. After eight minutes the higher score wins. Target a ship like a jet: radar missiles hurt it most, then heat seekers, then the gun. Destroyers guard the carriers and can be sunk too.
+
+And two maps, which work with every mode:
+
+- **Mountain Isles.** High peaks, a canyon and snow.
+- **Limestone Reef.** Rock towers in shallow lagoons, and open sea around the carriers.
 
 ## Play it
 
@@ -94,6 +100,8 @@ The browser sends only stick and trigger input. It flies its own jet ahead with 
 - To give a panel the Liquid Glass look, add the class `glass` to its element. `client/src/view/glass.ts` draws the material as the last step of the 3D picture. Keep panel backgrounds see-through and don't put glass on glass.
 - Runways, decks, catapults, wires and glide paths are in `shared/src/deck.ts`. The rolling, launch and arrest physics are in `shared/src/flight.ts`.
 - Bomber routes, speed, bombs and points are in `shared/src/escort.ts`. The bomber's health and flares are in `shared/src/jets.ts` with the other jets.
+- Maps are in `shared/src/terrain.ts` (land and air bases) and `shared/src/map.ts` (names and carriers), with bomber routes in `escort.ts`. `useMap` picks the one that lists such as `CARRIERS` and `STRUCTURES` describe, so read those when you need them and don't keep a copy.
+- Ship health, hit boxes and the length of a carrier battle are in `shared/src/ships.ts`. What a weapon does to a ship is `shipDamage` in `shared/src/combat.ts`.
 - Tune a jet in `shared/src/jets.ts` and weapons in `shared/src/combat.ts`.
 - To change a jet's model, put a GLB in `client/public/models` and list it in `MODEL_FILES` in `client/src/view/jets.ts`. A jet without a file uses a simple shape made in code.
 

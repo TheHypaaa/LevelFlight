@@ -13,7 +13,7 @@ set('addEventListener', on); set('document', { addEventListener: on, pointerLock
 
 const terrain = new Terrain();
 function rig(method: Method, autoLevel = true, jet: JetId = 'raptor') {
-  listeners.clear(); pads = []; const settings: Settings = { sensitivity: 1, invert: false, volume: 0, quality: 'low', name: '', jet: 'raptor', server: '', mode: 'dogfight', method, autoLevel, aimHelp: true, trained: false, takeoff: 'manual' };
+  listeners.clear(); pads = []; const settings: Settings = { sensitivity: 1, invert: false, volume: 0, quality: 'low', name: '', jet: 'raptor', server: '', mode: 'dogfight', map: 'isles', method, autoLevel, aimHelp: true, trained: false, takeoff: 'manual' };
   const c = new Controls(canvas, settings), w = new World(terrain, 0, 5, true), me = w.addPlayer('Me', jet, 0); c.jet = jet; c.active = true; c.reset(me.flight); c.target = NO_TARGET;
   const run = (seconds: number, each?: () => void) => { for (let i = 0; i < seconds / DT; i++) { each?.(); c.frame(DT, w.snapshot().jets.find((j) => j.id === me.id), w.snapshot(), 0); c.pressed.clear(); me.input = c.tick(me.flight, me.alive); w.step(); } };
   const held = new Set<string>(), hold = (code: string, down: boolean) => { if (down === held.has(code)) return; if (down) held.add(code); else held.delete(code); emit(down ? 'keydown' : 'keyup', { code, repeat: false }); };
