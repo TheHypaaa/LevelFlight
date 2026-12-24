@@ -5,9 +5,10 @@ import {
 } from '@levelflight/shared';
 import type { Graphics } from './device.ts';
 import { type Action, BINDINGS, type Method, liftKey } from './bindings.ts';
+import { chase } from './steer.ts';
 import { SEATS, headTurn } from './view/cockpit.ts';
 
-export interface Settings { sensitivity: number; invert: boolean; volume: number; graphics: Graphics; name: string; jet: string; server: string; mode: GameMode; map: MapId; /** For races, instead of the map. */ course: CourseId; sky: SkyId; difficulty: Difficulty; /** Where friends fly in a match you start. */ sides: Sides; method: Method; autoLevel: boolean; aimHelp: boolean; trained: boolean; takeoff: 'manual' | 'automatic'; /** What the pilot hung on each jet for each mode, under `jet:mode`. */ loadouts: Record<string, Loadout> }
+export interface Settings { sensitivity: number; invert: boolean; volume: number; /** How loud wingmen and the carrier are on the radio. 0 leaves only their words on the screen. */ radio: number; graphics: Graphics; name: string; jet: string; server: string; mode: GameMode; map: MapId; /** For races, instead of the map. */ course: CourseId; /** Race against the clock when flying alone, and whether the best lap flies along. */ trial: boolean; ghost: boolean; sky: SkyId; difficulty: Difficulty; /** Where friends fly in a match you start. */ sides: Sides; method: Method; autoLevel: boolean; aimHelp: boolean; trained: boolean; takeoff: 'manual' | 'automatic'; /** What the pilot hung on each jet for each mode, under `jet:mode`. */ loadouts: Record<string, Loadout> }
 /** What the on-screen controls are doing right now. */
 export interface TouchState { x: number; y: number; steering: boolean; /** Where the slider stands, 0 to 1. In the air its middle is the base speed, or holds a hovering jet's height. */ throttle: number; /** A thumb is on the slider. */ sliding: boolean; held: Set<Action> }
 
@@ -15,8 +16,13 @@ export interface TouchState { x: number; y: number; steering: boolean; /** Where
 export const SLIDER = { burner: 0.86, brake: 0.08 };
 /** Seconds to hold the order button to let the wingmen loose. */
 const HOLD = 0.4;
+/** Ticks that the shortest press of the trigger fires for, so that at least one round always leaves. */
+const BURST = 4;
 /** What the slider asks for in the air: 0 is the base speed, 1 as fast as it goes, -1 as slow as it goes. */
 const slideOrder = (v: number): number => (v > SLIDER.burner ? 1 : v < SLIDER.brake ? -1 : v > 0.5 ? ((v - 0.5) / (SLIDER.burner - 0.5)) * FULL : (v - 0.5) / (0.5 - SLIDER.brake));
+
+/** How far a pointer is into the outer 6% of the window on either side, -1 to 1. */
+const intoEdge = (at: number, size: number): number => { const v = (at / size - 0.5) * 2; return Math.sign(v) * clamp((Math.abs(v) - 0.88) / 0.1, 0, 1); };
 
 export class Controls {
   /** Where the player wants the jet to go. The camera follows this, and the jet chases it. */
@@ -29,7 +35,7 @@ export class Controls {
   weapon: MissileType = 0; target = NO_TARGET;
   /** What the wingmen should do, and at whom. */
   wingOrder: Order = ORDER.cover; orderTarget = NO_TARGET;
-  /** How many CCAs fly with this pilot. Set every frame. */
+  /** How many wingmen and CCAs fly with this pilot. Set every frame. */
   wingmen = 0; /** The pilot has just given an order. True for one frame. */ ordered = false; /** Seconds the order button has been down, or -1. */ private orderHeld = -1;
   /** Lever positions, true for down. */
   gear = true; hook = false;
@@ -40,7 +46,7 @@ export class Controls {
   /** Flying lessons: the pilot does the takeoffs, whatever the setting says. */
   lessons = false;
   /** Racing: nothing to shoot with or at, and no wheels, hook or hover. Set every frame. */
-  racing = false;
+  racing = false; /** Racing against the clock. */ trial = false;
   /** Which jet is being flown, for automatic takeoff. */
   jet: JetId = 'falcon'; /** The same jet as it is loaded, how many of each weapon it takes, and the weapons it has at all. */ spec: JetSpec = JETS.falcon; caps: number[] = []; carried: MissileType[] = []; private fitted = ''; private autopilot = false; private grounded = false; private onSlope = false;
   view: 'chase' | 'cockpit' | 'nose' = 'chase';
@@ -59,9 +65,11 @@ export class Controls {
   /** Keys are all or nothing, so the keyboard stick eases in: a tap nudges, a hold pulls hard. */
   private keyStick = { pitch: 0, roll: 0, yaw: 0, push: 0 };
   private canvas: HTMLCanvasElement; private settings: Settings;
-  /** Cursor offset from the centre, used when the browser will not capture the mouse. */
-  private cursor = { x: 0, y: 0 }; captureFailed = false;
+  /** While the browser does not capture the mouse, how far it is pushed into the edge of the window, -1 to 1. There it has no room left to move. */
+  private edge = { x: 0, y: 0 }; private wanted = false; private asking = false; private tries = 0; private wasLocked = false; private retry: ReturnType<typeof setTimeout> | undefined;
   active = false; onEscape: () => void = () => {};
+  /** The browser keeps refusing to capture the mouse. Steering works, but the pointer can leave the window. */
+  onRefused: () => void = () => {};
 
   constructor(canvas: HTMLCanvasElement, settings: Settings) {
     this.canvas = canvas; this.settings = settings;
@@ -73,18 +81,21 @@ export class Controls {
       if (!e.repeat) { this.usingPad = false; this.keys.add(e.code); this.press(e.code); }
     });
     addEventListener('keyup', (e) => { if (this.active && e.code === 'AltLeft') e.preventDefault(); /* Or the browser opens its menu */ this.keys.delete(e.code); });
-    addEventListener('blur', () => this.letGo());
-    canvas.addEventListener('mousedown', (e) => { if (!this.active || this.method !== 'mouse') return; if (e.button === 1) e.preventDefault(); /* No scrolling with the middle button */ if (!this.locked) this.capture(); this.keys.add(`Mouse${e.button}`); this.press(`Mouse${e.button}`); });
+    addEventListener('blur', () => { this.letGo(); this.edge = { x: 0, y: 0 }; });
+    canvas.addEventListener('mousedown', (e) => { if (!this.active || this.settings.method !== 'mouse') return; this.usingPad = false; if (e.button === 1) e.preventDefault(); /* No scrolling with the middle button */ if (!this.locked) this.capture(); this.keys.add(`Mouse${e.button}`); this.press(`Mouse${e.button}`); });
     addEventListener('mouseup', (e) => { this.keys.delete(`Mouse${e.button}`); });
     addEventListener('contextmenu', (e) => { if (this.active) e.preventDefault(); });
     addEventListener('wheel', (e) => { if (this.active && Math.abs(e.deltaY) > 4) this.press('Wheel'); }, { passive: true });
     addEventListener('mousemove', (e) => {
       if (!this.active || this.settings.method !== 'mouse') return; if (Math.abs(e.movementX) + Math.abs(e.movementY) > 2) this.usingPad = false; if (this.method !== 'mouse') return;
       const k = 0.0021 * this.settings.sensitivity;
-      if (this.locked) { if (this.held('look')) this.turnGaze(e.movementX * k * 1.6, e.movementY * k * 1.6); else this.turnAim(e.movementX * k, e.movementY * k); }
-      else this.cursor = { x: (e.clientX / innerWidth - 0.5) * 2, y: (e.clientY / innerHeight - 0.5) * 2 };
+      if (this.held('look')) this.turnGaze(e.movementX * k * 1.6, e.movementY * k * 1.6); else this.turnAim(e.movementX * k, e.movementY * k); // The same with and without capture
+      this.edge = this.locked ? { x: 0, y: 0 } : { x: intoEdge(e.clientX, innerWidth), y: intoEdge(e.clientY, innerHeight) };
     });
-    document.addEventListener('pointerlockchange', () => { if (!this.locked && this.active && !this.captureFailed && this.settings.method === 'mouse') this.onEscape(); });
+    document.addEventListener('pointerlockerror', () => this.refused());
+    document.addEventListener('pointerlockchange', () => { const lost = this.wasLocked && !this.locked; this.wasLocked = this.locked;
+      if (this.locked) { this.asking = false; this.edge = { x: 0, y: 0 }; if (!this.wanted) /* Granted after the pilot has paused or left */ document.exitPointerLock(); }
+      if (lost && this.active && this.settings.method === 'mouse') this.onEscape(); });
   }
   /** The method in use right now. A gamepad takes over as soon as it is touched, whatever was picked in the menu. */
   get method(): Method { return this.usingPad ? 'gamepad' : this.settings.method === 'gamepad' ? 'keyboard' : this.settings.method; }
@@ -96,19 +107,22 @@ export class Controls {
   get circle(): boolean { return this.hovering ? this.method === 'mouse' : !this.byStick || this.onSlope; }
   /** Whether the sticks move a hovering jet right now, instead of flying it on its wings. */
   get hovering(): boolean { return this.hover && this.converted; }
-  private press(code: string): void { for (const a of Object.keys(BINDINGS) as Action[]) if (BINDINGS[a][this.layout].includes(code)) this.pressed.add(a); }
+  private press(code: string): void { for (const a of Object.keys(BINDINGS) as Action[]) if (BINDINGS[a][this.layout].includes(code)) { this.pressed.add(a); if (a === 'gun') this.burst = BURST; } }
   /** Whether an action is held on any device. */
   held(a: Action): boolean { return BINDINGS[a][this.layout].some((c) => this.keys.has(c)) || this.padHeld.has(a) || this.touch.held.has(a); }
-  private letGo(): void { this.keys.clear(); this.padHeld.clear(); this.touch.held.clear(); this.touch.x = this.touch.y = 0; this.touch.steering = this.touch.sliding = false; this.keyStick = { pitch: 0, roll: 0, yaw: 0, push: 0 }; }
+  private letGo(): void { this.burst = 0; this.keys.clear(); this.padHeld.clear(); this.touch.held.clear(); this.touch.x = this.touch.y = 0; this.touch.steering = this.touch.sliding = false; this.keyStick = { pitch: 0, roll: 0, yaw: 0, push: 0 }; }
 
   get locked(): boolean { return document.pointerLockElement === this.canvas; }
-  capture(): void {
-    if (this.captureFailed || this.settings.method !== 'mouse') return;
-    const fail = () => { this.captureFailed = true; };
-    try { const p = this.canvas.requestPointerLock() as unknown as Promise<void> | undefined; p?.catch?.(fail); } catch { fail(); }
-    if (!('requestPointerLock' in this.canvas)) fail();
+  /** Ask for the mouse. For about a second after Escape browsers refuse, so ask again for a while, and later at every click. */
+  capture(tries = 8): void {
+    clearTimeout(this.retry); if (this.settings.method !== 'mouse') return; this.wanted = true; if (this.locked || this.asking) return;
+    this.asking = true; this.tries = tries; try { (this.canvas.requestPointerLock() as unknown as Promise<void> | undefined)?.catch?.(() => this.refused()); } catch { this.refused(); }
   }
-  release(): void { if (this.locked) document.exitPointerLock(); this.letGo(); }
+  private refused(): void {
+    if (!this.asking) return; this.asking = false; if (!this.active || this.locked) return;
+    if (this.tries > 1) this.retry = setTimeout(() => { if (this.active) this.capture(this.tries - 1); }, 300); else this.onRefused();
+  }
+  release(): void { this.wanted = false; clearTimeout(this.retry); if (this.locked) document.exitPointerLock(); this.letGo(); }
 
   /** Look around without steering, x to the right and y down. */
   turnGaze(x: number, y: number): void {
@@ -146,8 +160,8 @@ export class Controls {
 
   /** Once per drawn frame. */
   frame(dt: number, me: JetSnap | undefined, snap: Snapshot, team: Team): void {
-    if (!this.locked && this.captureFailed && this.active && this.method === 'mouse') {
-      const f = (v: number) => Math.sign(v) * Math.max(0, Math.abs(v) - 0.06) ** 1.6, x = f(this.cursor.x) * dt * 2.3, y = f(this.cursor.y) * dt * 1.9; if (this.held('look')) this.turnGaze(x * 1.6, y * 1.6); else this.turnAim(x, y);
+    if ((this.edge.x || this.edge.y) && !this.locked && this.active && this.method === 'mouse') {
+      const x = this.edge.x * dt * 1.8, y = this.edge.y * dt * 1.5; if (this.held('look')) this.turnGaze(x * 1.6, y * 1.6); else this.turnAim(x, y);
     }
     if (this.active && this.method === 'touch' && !this.hovering) { // The thumb pushes the aim circle around; the jet chases it.
       const f = (v: number) => Math.sign(v) * Math.abs(v) ** 1.5 * this.settings.sensitivity; this.turnAim(f(this.touch.x) * dt * 1.9, f(this.touch.y) * dt * 1.5);
@@ -190,14 +204,15 @@ export class Controls {
       if ((gun || push > 0.05) && angleBetween(this.aim, this.lead) < 0.17) this.aim = turnToward(this.aim, this.lead, dt * (gun ? 0.6 : 0.3) * (1 - push * push * 0.85));
     }
   }
-  /** Orders to wingmen: a tap sends them after the target or calls them back, holding the button lets them loose. */
+  /** Orders to wingmen: a tap sends them after the target or has them cover their leader, holding the button lets them loose. Another button calls them back. */
   private command(dt: number, me: JetSnap, there: boolean): void {
     if (this.wingOrder === ORDER.attack && !there) { this.wingOrder = ORDER.cover; this.orderTarget = NO_TARGET; }
     if (!this.wingmen || me.mode !== MODE.air) { this.orderHeld = -1; return; }
     const give = (o: Order) => { this.wingOrder = o; this.orderTarget = o === ORDER.attack ? this.target : NO_TARGET; this.ordered = true; };
+    if (this.pressed.has('regroup') && !this.lessons) { this.orderHeld = -1; give(this.wingOrder === ORDER.regroup ? ORDER.cover : ORDER.regroup); return; }
     if (this.pressed.has('order')) this.orderHeld = 0; if (this.orderHeld < 0) return;
     if (this.held('order')) { if ((this.orderHeld += dt) >= HOLD) { this.orderHeld = -1; give(ORDER.free); } return; }
-    this.orderHeld = -1; give(this.target !== NO_TARGET && (this.wingOrder === ORDER.cover || (this.wingOrder === ORDER.attack && this.orderTarget !== this.target)) ? ORDER.attack : ORDER.cover);
+    this.orderHeld = -1; give(this.target !== NO_TARGET && this.wingOrder !== ORDER.free && !(this.wingOrder === ORDER.attack && this.orderTarget === this.target) ? ORDER.attack : ORDER.cover);
   }
   teamOf: (id: number) => Team = () => 0;
   /** Direction to point the gun to hit the target, or null when there is nothing in reach. */
@@ -280,7 +295,7 @@ export class Controls {
     } else {
       // The nose trails a moving circle, so on a target steer past it by as much as it trails.
       const nose = forward(s.rot), hold = this.method === 'touch' && this.settings.aimHelp && this.lead && this.held('gun') && angleBetween(this.aim, this.lead) < 0.03 && angleBetween(nose, this.lead) < 0.12;
-      Object.assign(i, steerToward(s, hold ? norm(add(this.aim, scale(sub(this.lead!, nose), 1.5))) : this.aim));
+      Object.assign(i, chase(s, hold ? norm(add(this.aim, scale(sub(this.lead!, nose), 1.5))) : this.aim, this.spec));
       if (Math.abs(ks.roll) > 0.01) { i.roll = ks.roll; i.pitch = clamp(i.pitch, -0.2, 1); } if (Math.abs(ks.yaw) > 0.01) i.yaw = ks.yaw;
     }
     if (this.autopilot) {
@@ -308,8 +323,9 @@ export class Controls {
     const landing = this.gear && !this.departing; this.base = this.pace ?? baseSpeed(this.spec, landing);
     Object.assign(i, holdSpeed(s, this.spec, this.base, this.order, landing)); this.throttle = i.throttle;
   }
+  private burst = 0;
   private triggers(i: PlayerInput, alive: boolean): PlayerInput {
-    i.gun = this.held('gun'); i.missile = this.held('missile'); i.flare = this.held('flare'); i.launch = this.held('launch') || (this.racing && this.active); if (this.racing) i.gun = i.missile = false; // In a race, launch means ready
+    const now = (a: Action) => this.held(a) || this.pressed.has(a); /* A tap can be over before the next frame */ i.gun = now('gun') || this.burst > 0; this.burst--; i.missile = now('missile'); i.flare = now('flare'); i.launch = this.held('launch') || (this.racing && this.active); if (this.racing) i.gun = i.missile = false; // In a race, launch means ready
     if (!alive) { i.gun = i.missile = i.flare = false; }
     return i;
   }

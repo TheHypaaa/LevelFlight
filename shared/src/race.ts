@@ -1,6 +1,6 @@
 /**
  * Canyon race: ten jets, no weapons, a set number of laps. A pilot who strays from the course is shot at by missile
- * batteries. This file holds the rules, how bots race, and every number that tunes the mode.
+ * batteries. A time trial is the same course with one jet, no end, and a flying start to every attempt. This file holds the rules, how bots race, and every number that tunes the mode.
  */
 import type { MissileSpec } from './combat.ts';
 import { type Course, type CourseId, COURSES, COURSE_IDS, type Place, beside, courseAt, courseOn, locate } from './courses.ts';
@@ -33,6 +33,8 @@ export const RACE = {
   grace: 2.5, again: 3.5, lost: 20,
   /** Flares, the same for every jet. */
   flares: 4,
+  /** Time trial: metres before the start line where an attempt begins, already at `relaunch` speed. */
+  runUp: 700,
   /** Share of a jet's health that one missile takes. */
   damage: 0.45,
   missile: { key: 'radar', class: 'missile', targets: ['air'], groundDamage: 0, blast: 0, boom: 'missile', name: 'Battery missile', short: 'SAM', code: 'SAM', lockCone: 180, lockRange: 9000, lockTime: 2.5, maxSpeed: 720, accel: 420, burnTime: 4, life: 8, turnRate: 1.1, damage: 40, fuse: 15, flareChance: 0.5, reload: 3.5, shipDamage: 0, boost: 0.5 } satisfies MissileSpec,
@@ -67,19 +69,25 @@ export interface RacerSnap {
   out: number;
   /** When this lap began, the fastest lap, and when it finished. 0 for none. */
   lapFrom: number; best: number; finish: number;
+  /** Nothing went wrong on this lap so far: inside the limits all the way, and not put back. */
+  clean: boolean;
 }
 export interface RaceSnap {
   course: CourseId;
   /** Waiting for pilots to get ready. */
   held: boolean;
+  /** A time trial. It has no last lap, and nobody finishes. */
+  trial?: boolean;
   /** Seconds since "Go". Negative before it. */
   clock: number;
   racers: RacerSnap[];
 }
-interface Racer extends RacerSnap { slot: number; firedAt: number; /** Nothing went wrong on this lap. */ clean: boolean }
+interface Racer extends RacerSnap { slot: number; firedAt: number }
 
 /** Gates in a whole race, the finish line included. */
 export const gatesIn = (c: Course): number => c.gates.length * c.spec.laps + 1;
+/** Gates that are still to come for a racer. */
+export const gatesLeft = (c: Course, q: Pick<RaceSnap, 'trial'>, r: Pick<RacerSnap, 'passed'>): number => (q.trial ? Infinity : gatesIn(c) - r.passed);
 /** The lap somebody is on, from 1. */
 export const lapOf = (c: Course, passed: number): number => clamp(Math.ceil(passed / c.gates.length), 1, c.spec.laps);
 /** Metres from the start line to the gate that comes after `passed` others. */
@@ -88,10 +96,10 @@ export const gateAt = (c: Course, passed: number): number => (passed * c.length)
 export const standings = <T extends RacerSnap>(racers: readonly T[]): T[] => [...racers].sort((a, b) => (a.finish || Infinity) - (b.finish || Infinity) || b.passed - a.passed || b.s - a.s || a.id - b.id);
 
 export class Race {
-  readonly course: Course;
+  readonly course: Course; readonly trial: boolean;
   held = true; clock = -RACE.countdown;
   private racers = new Map<number, Racer>(); private heldFor = 0; private random: () => number;
-  constructor(terrain: Terrain, id: CourseId | undefined, random: () => number) { this.course = courseOn(terrain, courseFor(terrain.map, id)); this.random = random; }
+  constructor(terrain: Terrain, id: CourseId | undefined, random: () => number, trial = false) { this.trial = trial; this.course = courseOn(terrain, courseFor(terrain.map, id)); this.random = random; }
 
   /** Line everybody up again, in a new order. */
   reset(jets: Iterable<Jet>): void {
@@ -103,15 +111,20 @@ export class Race {
   private enter(id: number, slot: number): Racer { const r: Racer = { id, slot, passed: 0, s: this.slotAt(slot), out: 0, lapFrom: 0, best: 0, finish: 0, firedAt: -99, clean: true }; this.racers.set(id, r); return r; }
   /** A pilot's race so far. Whoever takes over a seat takes over its race. */
   racer(id: number): Racer { const r = this.racers.get(id); if (r) return r; const taken = new Set([...this.racers.values()].map((o) => o.slot)); let slot = 0; while (taken.has(slot)) slot++; return this.enter(id, slot); }
+  /** Time trial: back to the run-up for a new attempt, with a fresh jet. */
+  again(w: World, j: Jet): void {
+    if (!this.trial || !this.started) return; const r = this.racer(j.id); Object.assign(r, { passed: 0, s: -RACE.runUp, out: 0, lapFrom: 0, clean: true, firedAt: -99 }); w.missiles = w.missiles.filter((m) => m.target !== j.id); w.spawn(j);
+  }
   private slotAt(slot: number): number { return -(RACE.countdown * RACE.rolling + RACE.grid.line + Math.floor(slot / 2) * RACE.grid.row); }
   get started(): boolean { return this.clock >= 0; }
 
   /** Where a jet begins: on the grid before "Go", at its last gate afterwards. */
   place(w: World, j: Jet): void {
     const c = this.course, r = this.racer(j.id), f = newFlightState();
-    if (this.started) {
-      const s = r.passed ? gateAt(c, r.passed - 1) + 5 : -RACE.grid.line, p = courseAt(c, s), side = (this.random() - 0.5) * 60; r.s = s; r.out = 0;
-      f.pos = beside(c, s, side, p.low + RACE.grid.height + this.random() * 15); f.rot = lookRotation(v3(p.tx, 0.02, p.tz)); f.vel = scale(forward(f.rot), RACE.relaunch); f.engine = 1.6; j.protectUntil = r.finish ? Infinity : w.time + RACE.protect;
+    if (this.started || this.trial) {
+      const s = r.passed ? gateAt(c, r.passed - 1) + 5 : this.trial ? -RACE.runUp : -RACE.grid.line, p = courseAt(c, s), side = this.trial ? 0 : (this.random() - 0.5) * 60; r.s = s; r.out = 0;
+      f.pos = beside(c, s, side, p.low + RACE.grid.height + (this.trial ? 0 : this.random() * 15)); f.rot = lookRotation(v3(p.tx, 0.02, p.tz)); f.vel = scale(forward(f.rot), RACE.relaunch); f.engine = 1.6; j.protectUntil = r.finish ? Infinity : w.time + RACE.protect;
+      if (!this.started) { f.vel = v3(); f.mode = MODE.grid; } // Hangs there until the pilot is ready
     } else {
       // In a straight line from the slot to the start line, so that nobody has to steer.
       const side = (r.slot % 2 ? 1 : -1) * RACE.grid.side, s = this.slotAt(r.slot), a = beside(c, s, side, courseAt(c, s).low + RACE.grid.height), b = beside(c, 0, side, courseAt(c, 0).low + RACE.grid.height), way = norm(sub(b, a)); r.s = s;
@@ -130,7 +143,8 @@ export class Race {
     if (this.held) {
       this.heldFor += DT; const waiting = [...w.jets.values()].some((j) => !j.bot && !j.input.launch);
       if (this.heldFor < 1 || (waiting && this.heldFor < RACE.wait)) return;
-      this.held = false; for (const j of w.jets.values()) if (j.flight.mode === MODE.grid) j.flight.vel = scale(forward(j.flight.rot), RACE.rolling);
+      this.held = false; if (this.trial) { this.clock = 0; for (const j of w.jets.values()) this.place(w, j); return; }
+      for (const j of w.jets.values()) if (j.flight.mode === MODE.grid) j.flight.vel = scale(forward(j.flight.rot), RACE.rolling);
     }
     const before = this.clock; this.clock += DT;
     if (before < 0 && this.clock >= 0) {
@@ -144,19 +158,21 @@ export class Race {
       const r = this.racer(j.id); if (!j.alive) { r.out = 0; continue; }
       const at = this.where(j), was = r.s; r.s = at.s; if (!this.started || r.finish) { r.out = 0; continue; }
       const next = gateAt(c, r.passed);
-      if (was < next && at.s >= next && at.wide < RACE.astray.wide && at.high < RACE.astray.high) this.pass(w, j, r);
+      if (was < next && at.s >= next && at.wide < RACE.astray.wide && at.high < RACE.astray.high) this.pass(w, j, r, this.clock - DT * clamp((at.s - next) / Math.max(1e-6, at.s - was), 0, 1));
       else if (at.s > next + RACE.missed) { w.putBack(j, 'missed'); r.clean = false; continue; }
       if (Math.max(at.wide, at.high) > 0) { r.out += DT; r.clean = false; } else r.out = r.out > RACE.grace ? 0 : Math.max(0, r.out - DT * 2);
       if (r.out > RACE.lost) { w.putBack(j, 'strayed'); continue; }
       if (r.out >= RACE.grace && this.clock - r.firedAt >= RACE.again && w.time >= j.protectUntil) { r.firedAt = this.clock; this.fire(w, j); }
     }
   }
-  private pass(w: World, j: Jet, r: Racer): void {
-    const c = this.course; r.passed++; const line = (r.passed - 1) % c.gates.length === 0; if (!line || r.passed === 1) return;
-    const time = this.clock - r.lapFrom; r.lapFrom = this.clock; r.best = r.best ? Math.min(r.best, time) : time;
+  /** `now` is when the jet crossed the gate, which is a little before the end of this step. */
+  private pass(w: World, j: Jet, r: Racer, now: number): void {
+    const c = this.course; r.passed++; const line = (r.passed - 1) % c.gates.length === 0; if (!line) return;
+    if (r.passed === 1) { if (this.trial) { r.lapFrom = now; r.clean = true; } return; }
+    const time = now - r.lapFrom; r.lapFrom = now; r.best = r.best ? Math.min(r.best, time) : time;
     w.events.push({ t: 'lap', id: j.id, lap: (r.passed - 1) / c.gates.length, time, clean: r.clean }); r.clean = true;
-    if (r.passed < gatesIn(c)) return;
-    const first = ![...this.racers.values()].some((o) => o.finish); r.finish = this.clock; j.protectUntil = Infinity; w.rosterDirty = true;
+    if (this.trial || r.passed < gatesIn(c)) return;
+    const first = ![...this.racers.values()].some((o) => o.finish); r.finish = now; j.protectUntil = Infinity; w.rosterDirty = true;
     w.events.push({ t: 'finished', id: j.id, place: [...this.racers.values()].filter((o) => o.finish).length, time: r.finish });
     if (first) w.timeLeft = Math.min(w.timeLeft, RACE.chase); if ([...this.racers.values()].every((o) => o.finish)) w.timeLeft = Math.min(w.timeLeft, 3);
   }
@@ -167,7 +183,7 @@ export class Race {
   }
   /** Leaves the race lap a mark for the points of a clean one. */
   spoil(id: number): void { this.racer(id).clean = false; }
-  snapshot(): RaceSnap { return { course: this.course.id, held: this.held, clock: this.clock, racers: [...this.racers.values()].map(({ id, passed, s, out, lapFrom, best, finish }) => ({ id, passed, s, out, lapFrom, best, finish })) }; }
+  snapshot(): RaceSnap { return { course: this.course.id, held: this.held, ...(this.trial ? { trial: true } : {}), clock: this.clock, racers: [...this.racers.values()].map(({ id, passed, s, out, lapFrom, best, finish, clean }) => ({ id, passed, s, out, lapFrom, best, finish, clean })) }; }
 }
 
 /** Fly the course: aim at a point some way ahead, and slow down in time for the curves. */

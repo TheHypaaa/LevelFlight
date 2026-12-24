@@ -9,9 +9,17 @@ import { type Hud, readoutEdge } from './hud.ts';
 import { HoverHelp } from './hover.ts';
 import type { Stage } from './view/stage.ts';
 
+/** How an approach is going: where the jet is beside the ideal path, and whether its speed fits. The picture and the radio both go by this. */
+export function approachAdvice(g: Guide, speed: number, want: number): { path: 'low' | 'high' | 'left' | 'right' | 'on'; pace: 'fast' | 'slow' | 'good' } {
+  const v = clamp(g.highAngle / 0.03, -1, 1), h = clamp(g.acrossAngle / 0.06, -1, 1);
+  return { path: v < -0.6 ? 'low' : v > 0.6 ? 'high' : h > 0.35 ? 'left' : h < -0.35 ? 'right' : 'on', pace: speed > want * 1.2 ? 'fast' : speed < want * 0.93 ? 'slow' : 'good' };
+}
+const TIPS = { low: 'Too low', high: 'Too high', left: 'Go left', right: 'Go right', on: 'On the path' };
 const kmh = (v: number): number => Math.round((v * 3.6) / 10) * 10;
 
 export class Procedures {
+  /** The way in that the pilot is following, or null when they are not about to land. */
+  way: { approach: Approach; guide: Guide } | null = null;
   /** Since when the jet has been leaving or arriving, so the advice fits. */
   private arriving = false; private departing = true; private wasDown = true; private hovering = new HoverHelp();
 
@@ -49,6 +57,7 @@ export class Procedures {
 
   draw(hud: Hud, me: JetSnap, self: SelfState, type: JetId, team: Team, stage: Stage, ctl: Controls, terrain: Terrain, u: number, W: number, H: number, busy: boolean): void {
     this.follow(me); const flying = me.mode === MODE.air, way = flying ? pickApproach(team, me.pos, me.vel) : null, landing = flying && me.gear > 0 && !this.departing;
+    this.way = landing ? way : null;
     const s = busy ? null : this.step(me, self, type, way, ctl);
     const top = ctl.view === 'cockpit' ? H * 0.1 : H * 0.34; // In the cockpit, above the head-up display instead of over it
     if (s) { hud.text(s.text, W / 2, top, 22 * u, s.colour ?? INK, 'center', FONT, 700); if (s.sub) hud.text(s.sub, W / 2, top + 25 * u, 15 * u, INK, 'center'); }
@@ -77,12 +86,11 @@ export class Procedures {
     const aim = stage.project(a.aim); if (aim.front) { const r = 6 * u; hud.line([[aim.x - r, aim.y], [aim.x, aim.y - r], [aim.x + r, aim.y], [aim.x, aim.y + r]], GREEN, 2, true); }
 
     // Landing light: amber ball against the green row, and a line for left and right.
-    const x = lx - 34 * u, y = H * 0.5 + 162 * u, R = 34 * u, v = clamp(g.highAngle / 0.03, -1, 1), h = clamp(g.acrossAngle / 0.06, -1, 1), low = v < -0.6;
+    const x = lx - 34 * u, y = H * 0.5 + 162 * u, R = 34 * u, v = clamp(g.highAngle / 0.03, -1, 1), h = clamp(g.acrossAngle / 0.06, -1, 1), { path, pace } = approachAdvice(g, speed, want), low = path === 'low';
     hud.line([[x - R * 1.35, y], [x - R * 0.45, y]], GREEN, 4); hud.line([[x + R * 0.45, y], [x + R * 1.35, y]], GREEN, 4); hud.circle(x, y - v * R, 6 * u, low ? RED : YELLOW, 5 * u);
     hud.line([[x - h * R * 1.35, y + R * 1.25], [x - h * R * 1.35, y + R * 1.6]], Math.abs(h) > 0.35 ? YELLOW : GREEN, 3); hud.line([[x, y + R * 1.32], [x, y + R * 1.52]], DIM, 1.5);
-    const tip = low ? 'Too low' : v > 0.6 ? 'Too high' : h > 0.35 ? 'Go left' : h < -0.35 ? 'Go right' : 'On the path';
-    hud.text(tip, x, y + R * 2.05, 14 * u, tip === 'On the path' ? GREEN : low ? RED : YELLOW, 'center');
-    const fast = speed > want * 1.2, slow = speed < want * 0.93;
+    hud.text(TIPS[path], x, y + R * 2.05, 14 * u, path === 'on' ? GREEN : low ? RED : YELLOW, 'center');
+    const fast = pace === 'fast', slow = pace === 'slow';
     hud.text(fast ? `Slow to ${kmh(want)}` : slow ? 'Too slow' : 'Good speed', x, y + R * 2.05 + 19 * u, 14 * u, fast ? YELLOW : slow ? RED : GREEN, 'center');
     hud.text(g.left > 1000 ? `${(g.left / 1000).toFixed(1)} km` : `${Math.round(g.left / 10) * 10} m`, x, y - R * 1.7, 14 * u, INK, 'center', NUM);
   }
