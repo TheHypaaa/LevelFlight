@@ -17,7 +17,7 @@ import type { InstancedMesh } from '@babylonjs/core/Meshes/instancedMesh';
 import { RenderingGroup } from '@babylonjs/core/Rendering/renderingGroup';
 import { DefaultRenderingPipeline } from '@babylonjs/core/PostProcesses/RenderPipeline/Pipelines/defaultRenderingPipeline';
 import { Scene } from '@babylonjs/core/scene';
-import { MODE, type BombDrop, type MapId, useMap, shipsIn, lerp3, lookRotation, qInv, qMul, v3, type JetId, type JetSnap, type MissileSnap, type Quat, type Snapshot, type Team, type Terrain, type Vec3 } from '@levelflight/shared';
+import { MODE, type BombDrop, type MapId, SHIPS, useMap, shipsIn, lerp3, lookRotation, qInv, qMul, v3, type JetId, type JetSnap, type MissileSnap, type Quat, type Snapshot, type Team, type Terrain, type Vec3 } from '@levelflight/shared';
 import { Cockpit, type Flight, SEATS } from './cockpit.ts';
 import { Effects } from './effects.ts';
 import { Environment, type Quality } from './environment.ts';
@@ -131,7 +131,7 @@ export class Stage {
     }
     for (const id of [...this.jets.keys()]) if (!seen.has(id) && !this.wrecks.has(id) && !this.fell(id)) this.dropJet(id);
     this.wrecks.update(dt); this.moveBombs(dt);
-    this.fates.update(shipsIn(snap), dt);
+    const ships = shipsIn(snap); this.fates.update(ships, dt); if (ships.length) this.environment.wakes(ships.map((s) => s.sunkFor < 8));
     this.deck.update(snap.jets, dt, this.camera.position, this.effects);
     const live = new Set<number>();
     for (const m of snap.missiles) { live.add(m.id); this.placeMissile(m); }
@@ -162,7 +162,7 @@ export class Stage {
   /** Frees everything drawn, but keeps the engine for the next map. */
   dispose(): void { this.clearJets(); this.scene.dispose(); }
   jetIds(): number[] { return [...this.jets.keys()]; }
-  clearJets(): void { this.fates.update([], 0); this.placeRing(null); this.wrecks.clear(); for (const c of this.cockpits.values()) c.show(false); for (const id of this.jetIds()) this.dropJet(id); for (const n of this.missiles.values()) n.dispose(); this.missiles.clear(); for (const b of this.bombs) b.mesh.dispose(); this.bombs = []; this.bay = 0; this.effects.clear(); }
+  clearJets(): void { this.fates.update([], 0); this.environment.wakes(SHIPS.map(() => true)); this.placeRing(null); this.wrecks.clear(); for (const c of this.cockpits.values()) c.show(false); for (const id of this.jetIds()) this.dropJet(id); for (const n of this.missiles.values()) n.dispose(); this.missiles.clear(); for (const b of this.bombs) b.mesh.dispose(); this.bombs = []; this.bay = 0; this.effects.clear(); }
 
   /**
    * Draw one of everything that can turn up in a fight, far out over the sea. The browser prepares each

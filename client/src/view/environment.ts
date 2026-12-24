@@ -217,6 +217,7 @@ export class Environment {
     // Clouds barely move; re-sorting them a few times a second is plenty.
     if (this.cloudTick-- <= 0) { this.cloudTick = 12; this.clouds.update(0, eye); }
   }
+  wakes(on: boolean[]): void { this.ocean.wakes(on); }
   get skyMesh(): Mesh { return this.sky; }
   /** Turn off the costliest part of the sea. */
   simplify(): void { this.ocean.mirror = false; }

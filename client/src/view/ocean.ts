@@ -127,12 +127,12 @@ void main() {
 }`;
 
 export class Ocean {
-  readonly mesh: Mesh; private mat: ShaderMaterial; private time = 0;
+  readonly mesh: Mesh; private mat: ShaderMaterial; private time = 0; private wakeKey = '';
   /** `heights` is metres above the sea. `land` is the lit map picture, with sunlight in its alpha. */
   constructor(scene: Scene, heights: BaseTexture, land: BaseTexture, mirror: boolean) {
     const mat = (this.mat = new ShaderMaterial('ocean', scene, 'ocean', { attributes: ['position'], uniforms: ['viewProjection', 'eye', 'time', 'mirror', 'ships', 'hulls'], samplers: ['waves', 'foamTex', 'heights', 'land'], defines: mirror ? ['#define MIRROR'] : [] }));
     mat.backFaceCulling = false; mat.setFloat('mirror', 1); mat.setTexture('waves', waveTexture(scene, 512)); mat.setTexture('foamTex', foamTexture(scene)); mat.setTexture('heights', heights); mat.setTexture('land', land);
-    mat.setArray4('ships', SHIPS.flatMap((s) => [s.x, s.z, Math.cos(s.heading), Math.sin(s.heading)])); mat.setArray4('hulls', SHIPS.flatMap((s) => [s.length / 2, s.beam / 2, 0, 0]));
+    this.wakes(SHIPS.map(() => true)); mat.setArray4('hulls', SHIPS.flatMap((s) => [s.length / 2, s.beam / 2, 0, 0]));
 
     // Rings that follow the camera, fine underneath and huge at the horizon.
     const R = 150, S = 160, pos: number[] = [0, 0, 0], idx: number[] = [];
@@ -143,5 +143,10 @@ export class Ocean {
   }
   /** Mountains reflected in the water, where the quality setting has them. */
   set mirror(on: boolean) { this.mat.setFloat('mirror', on ? 1 : 0); }
+  /** Which ships still leave foam, in the order of `SHIPS`. A sunk one's is moved far away. */
+  wakes(on: boolean[]): void {
+    const key = on.join(); if (key === this.wakeKey) return; this.wakeKey = key;
+    this.mat.setArray4('ships', SHIPS.flatMap((s, i) => [on[i] ? s.x : 1e7, s.z, Math.cos(s.heading), Math.sin(s.heading)]));
+  }
   update(dt: number, eye: Vector3): void { this.time += dt; this.mat.setFloat('time', this.time); this.mat.setVector3('eye', eye); }
 }
