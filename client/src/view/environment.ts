@@ -213,7 +213,7 @@ export class Environment {
           const p = this.plot(terrain, x, z), [gu, gv] = toStreets(x, z), near = (q: number, size: number) => { const k = Math.round(q / size); return Math.abs(q - k * size) < (k % STREETS.every === 0 ? 17 : 6); };
           if (p) { c = p === PLOT.park ? [84, 110, 58] : p === PLOT.homes ? [142, 134, 112] : p === PLOT.port ? [136, 132, 126] : [152, 148, 140]; if (near(gu, STREETS.x) || near(gv, STREETS.z)) c = [92, 94, 98]; } const roof = terrain.skyline.roof(x, z); if (roof) c = roof > 90 ? [150, 160, 170] : [172, 164, 152];
         }
-        for (const a of AIRFIELDS) { const dx = Math.max(0, Math.abs(x - a.x) - 830), dz = Math.max(0, Math.abs(z - a.z) - 330), d = Math.hypot(dx, dz); if (d < 60) mix(c, FIELD, smoothstep(60, 0, d) * 0.85); }
+        for (const a of AIRFIELDS) { const dx = Math.max(0, Math.abs(x - a.x) - 830), dz = Math.max(0, Math.abs(z - a.z) - 330), d = Math.hypot(dx, dz); if (d < 60) mix(c, terrain.map === 'fjords' ? [206, 210, 206] : FIELD, smoothstep(60, 0, d) * 0.85); }
         for (const a of CLEARINGS[terrain.map]) { const d = Math.hypot(x - a.x, z - a.z) - CLEARING_RADIUS; if (d < 60) mix(c, FIELD, smoothstep(60, 0, d) * 0.7); }
         const k = 0.9 + n2 * 0.2; c = [c[0] * k, c[1] * k, c[2] * k];
       }

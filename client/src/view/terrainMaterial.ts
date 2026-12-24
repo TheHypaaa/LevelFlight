@@ -83,14 +83,14 @@ class GroundPlugin extends MaterialPluginBase {
           #ifdef SNOWFIELD
           // Snow lies wherever it can hold on. Bare ground shows low down and on ledges, and the shore is dark stones. Level ice is swept half clean.
           float ice = step(abs(P.y - ${n(ICE)}), 0.4) * smoothstep(0.992, 0.999, G.y), hold = smoothstep(0.50, 0.63, steep + (n1 - 0.44) * 0.35 + smoothstep(100.0, 1200.0, P.y) * 0.07), drift = texture(gColour, vec3(P.zx / 1700.0, 2.0)).g * 0.5 + texture(gColour, vec3(P.xz / 4300.0, 1.0)).g * 0.5, low = smoothstep(150.0, 20.0, P.y) * smoothstep(0.52, 0.80, n) * 0.55; wSand *= 1.0 - ice;
-          wSnow = hold * (1.0 - low) * smoothstep(2.0, 5.0, P.y + n * 2.0); wSnow = max(wSnow * (1.0 - field * (0.45 + 0.4 * n)), ice * smoothstep(0.34, 0.47, drift + (n - 0.5) * 0.06) * 0.9); left = 1.0 - wSnow; wSand = min(wSand, left) * (1.0 - ice); left -= wSand; wRock = min(rock, left); left -= wRock; wScree = left * 0.6 * (1.0 - field) * (1.0 - ice); left -= wScree; wGrass = left * field; wHeath = (left - wGrass) * (1.0 - ice); 
+          wSnow = hold * (1.0 - low) * smoothstep(2.0, 5.0, P.y + n * 2.0); wSnow = max(wSnow * (1.0 - field * (0.06 + 0.26 * n)), ice * smoothstep(0.34, 0.47, drift + (n - 0.5) * 0.06) * 0.9); left = 1.0 - wSnow; wSand = min(wSand, left) * (1.0 - ice); left -= wSand; wRock = min(rock, left); left -= wRock; wScree = left * 0.6 * (1.0 - field) * (1.0 - ice); left -= wScree; wGrass = left * field; wHeath = (left - wGrass) * (1.0 - ice); 
           #endif
           gFlat(0.0, P.xz, mix(74.0, 23.0, field), wGrass, 0.9 - field * 0.4, far); gFlat(1.0, P.xz, 26.0, wHeath, 0.8, far); gFlat(2.0, P.xz, 58.0, wScree, 1.2, far); gFlat(4.0, P.xz, 19.0, wSand, 0.6, far); gFlat(5.0, P.xz, 37.0, wSnow, 0.8, far);
           float lush = gAmbient.w > 0.5 ? 0.0 : wGrass + wHeath * 0.6 + wScree * 0.3; gC *= mix(vec3(1.0), vec3(0.50, 0.60, 0.46), smoothstep(0.3, 0.8, sh.b + (n - 0.5) * 0.3) * lush); gC *= mix(1.0, 0.97 + 0.06 * step(0.5, fract(dot(P.xz, vec2(0.94, 0.34)) / 34.0)), field * wGrass);
           gC = mix(gC, vec3(dot(gC, vec3(0.3, 0.59, 0.11))) * vec3(1.0, 0.98, 0.84), 0.32 * field * wGrass);
           if (gAmbient.w > 0.5) gC *= mix(vec3(1.12, 0.74, 0.52), vec3(1.16, 0.90, 0.68), smoothstep(0.30, 0.52, n1));
           #ifdef SNOWFIELD
-          gC *= mix(vec3(1.0), vec3(0.50, 0.52, 0.56), wSand); gC = mix(gC, gC * vec3(0.80, 0.84, 0.92), wHeath + wGrass);
+          gC *= mix(vec3(1.0), vec3(0.50, 0.52, 0.56), wSand); gC = mix(gC, gC * vec3(0.80, 0.84, 0.92), wHeath + wGrass); gC = mix(gC, vec3(dot(gC, vec3(0.3, 0.59, 0.11))) * vec3(1.45, 1.38, 1.22), 0.75 * field * wGrass); // Frozen, straw-coloured grass on the airfields
           if (ice > 0.0) { float crack = smoothstep(0.06, 0.0, abs(fract(drift * 23.0 + n2 * 0.8) - 0.5)) * (1.0 - far); gC += ice * (1.0 - wSnow) * (mix(vec3(0.55, 0.68, 0.74), vec3(0.78, 0.87, 0.91), smoothstep(0.30, 0.55, drift)) + crack * 0.22); }
           #endif
           #ifdef STREETS
