@@ -15,11 +15,11 @@ export class TouchPad {
 
   constructor(ctl: Controls) {
     this.ctl = ctl; this.root.hidden = true;
-    const zone = el('div', { cls: 'zone' }); this.stick(zone); const slider = el('div', { cls: 'slider', ariaLabel: 'Throttle' }, el('b'), this.fill); this.throttle(slider);
+    const zone = el('div', { cls: 'zone' }); this.stick(zone); const slider = el('div', { cls: 'slider glass', ariaLabel: 'Throttle' }, el('b'), this.fill); this.throttle(slider);
     this.root.append(zone, this.base, slider, el('p', { cls: 'turn' }, 'Turn your phone sideways to see more'));
-    for (const a of ['pause', 'view', 'scores', 'lookBack'] as const) this.button(a, 'small');
-    for (const a of ['gun', 'missile', 'flare', 'swap', 'target'] as const) this.button(a, 'fire');
-    for (const a of ['gear', 'hook', 'launch'] as const) this.button(a, 'small');
+    const bar = el('div', { cls: 'tools glass' }); this.root.append(bar); for (const a of ['lookBack', 'scores', 'view', 'pause'] as const) this.button(a, 'tool', bar);
+    for (const a of ['gun', 'missile', 'flare', 'swap', 'target'] as const) this.button(a, 'fire glass');
+    for (const a of ['gear', 'hook', 'launch'] as const) this.button(a, 'small glass');
     // Before the menus, so they open on top.
     document.getElementById('ui')!.before(this.root);
   }
@@ -38,11 +38,11 @@ export class TouchPad {
   private put(a: Action, text: string): void { const e = this.counts.get(a)!; if (e.textContent !== text) e.textContent = text; }
 
   private when(a: Action, on: boolean): void { this.buttons.get(a)!.hidden = !on; }
-  private button(a: Action, kind: string): void {
+  private button(a: Action, kind: string, into: HTMLElement = this.root): void {
     const count = el('small'), b = el('button', { type: 'button', cls: `${kind} ${a}` }, label(a, 'touch'), count), c = this.ctl; this.counts.set(a, count); this.buttons.set(a, b);
     const up = () => { c.touch.held.delete(a); b.classList.remove('on'); };
     b.addEventListener('pointerdown', (e) => { e.preventDefault(); b.setPointerCapture(e.pointerId); if (a === 'pause') { c.onEscape(); return; } c.touch.held.add(a); c.pressed.add(a); b.classList.add('on'); });
-    b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); b.addEventListener('lostpointercapture', up); this.root.append(b);
+    b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); b.addEventListener('lostpointercapture', up); b.dataset.glass = a; into.append(b);
   }
 
   /** The stick appears wherever the thumb lands. */
