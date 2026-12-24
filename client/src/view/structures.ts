@@ -25,7 +25,15 @@ export class Structures {
 
   constructor(scene: Scene, surfaces: Surfaces) {
     this.scene = scene; this.surfaces = surfaces;
-    for (const a of AIRFIELDS) this.airfield(a);
+    for (const a of AIRFIELDS) { const from = this.casters.length; this.airfield(a); this.merge(this.casters.splice(from)); }
+  }
+  /** Join everything of one airfield that stands still and has the same surface. A hundred small boxes cost a phone far more than one mesh. */
+  private merge(parts: Mesh[]): void {
+    const still = new Map<PBRMaterial, Mesh[]>(); for (const m of parts) { if (this.spinners.some((s) => m.parent === s.node)) { this.casters.push(m); continue; } const k = m.material as PBRMaterial; still.set(k, [...(still.get(k) ?? []), m]); }
+    for (const [mat, list] of still) {
+      for (const m of list) if (!m.isVerticesDataPresent('uv')) m.setVerticesData('uv', new Float32Array(m.getTotalVertices() * 2)); // Only parts with the same data can be joined
+      const m = list.length > 1 ? Mesh.MergeMeshes(list, true, true)! : list[0]; m.name = 'airfield'; m.material = mat; m.isPickable = false; m.receiveShadows = true; m.freezeWorldMatrix(); this.casters.push(m);
+    }
   }
   update(dt: number): void { for (const s of this.spinners) s.node.rotation.y += s.speed * dt; }
 

@@ -109,7 +109,7 @@ export class Bases {
       const root = new TransformNode(`base-${base.index}`, scene); root.position.set(base.pos.x, base.pos.y, base.pos.z); root.rotation.y = base.heading; const d: Drawn = { base, root, pieces: [] }; this.drawn.push(d);
       const own = GROUND_SITES.filter((s) => s.base === base.index); let floor = grounds.get(base.kind); if (!floor) grounds.set(base.kind, (floor = this.floor(base, own, surfaces)));
       const slab = CreateGround('basefloor', { width: FLOOR, height: FLOOR, subdivisions: 1 }, scene); slab.material = floor; slab.parent = root; slab.position.y = 0.12; slab.isPickable = false; slab.receiveShadows = true;
-      const extras = build((k) => furnish(k, base.kind)); for (const { mesh, skin } of extras.meshes(`base${base.index}`, scene)) { mesh.material = this.skin(skin, base.team); mesh.parent = root; mesh.isPickable = false; mesh.receiveShadows = true; this.casters.push(mesh); }
+      const extras = build((k) => furnish(k, base.kind)); for (const { mesh, skin } of extras.meshes(`base${base.index}`, scene)) { mesh.material = this.skin(skin, base.team); mesh.parent = root; mesh.isPickable = false; mesh.receiveShadows = true; mesh.freezeWorldMatrix(); this.casters.push(mesh); }
       for (const site of own) {
         const s = shapes.get(site.kind)!, whole = new TransformNode(`target-${site.id}`, scene), wreck = new TransformNode(`wreck-${site.id}`, scene), turn = TURNING[site.kind]; let turret: TransformNode | null = null;
         for (const n of [whole, wreck]) { n.position.set(site.pos.x, site.pos.y + 0.1, site.pos.z); n.rotation.y = site.heading; } wreck.setEnabled(false);
@@ -130,7 +130,7 @@ export class Bases {
   private masters(k: Kit, name: string): { skin: Skin; mesh: Mesh[] }[] {
     return k.meshes(name, this.scene).map(({ skin, mesh }) => { mesh.isVisible = false; mesh.material = this.skin(skin, 0); mesh.receiveShadows = true; const all = [mesh]; if (skin === 'team') { const red = mesh.clone(`${name}-red`); red.makeGeometryUnique(); red.isVisible = false; red.material = this.teams[1]; red.receiveShadows = true; all.push(red); } return { skin, mesh: all }; });
   }
-  private copy(from: { skin: Skin; mesh: Mesh[] }[], parent: TransformNode, team: Team): void { for (const { skin, mesh } of from) { const c = mesh[skin === 'team' ? team : 0].createInstance(parent.name); c.parent = parent; c.isPickable = false; this.casters.push(c); } }
+  private copy(from: { skin: Skin; mesh: Mesh[] }[], parent: TransformNode, team: Team): void { for (const { skin, mesh } of from) { const c = mesh[skin === 'team' ? team : 0].createInstance(parent.name); c.parent = parent; c.isPickable = false; if (parent.name !== 'turret') c.freezeWorldMatrix(); this.casters.push(c); } }
 
   private scorch(): Mesh {
     const S = 256, t = new DynamicTexture('scorch', { width: S, height: S }, this.scene, true), c = t.getContext() as unknown as CanvasRenderingContext2D, r = rng(6); c.clearRect(0, 0, S, S);
@@ -183,6 +183,8 @@ export class Bases {
   firing(): Vec3[] { return this.bursts.map((b) => b.piece.site.pos); }
   /** Lets the loading screen draw what only shows once something has burned. */
   wreckAll(on: boolean, effects: Effects): void { this.sync(on ? GROUND_SITES.map((s) => ({ id: s.id, health: 0 })) : [], effects, 0); }
+  /** Hold all fire. */
+  still(): void { this.bursts = []; }
   clear(effects: Effects): void { this.bursts = []; this.sync([], effects, 0); }
 }
 /** Size of the fire on a wreck. Kinds that are not listed get a small one. */
