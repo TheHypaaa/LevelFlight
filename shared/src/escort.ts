@@ -6,8 +6,8 @@ import type { Team } from './map.ts';
 import { type Quat, type Vec3, clamp, dist, lerp, lerp3, norm, qAxis, qMul, sub, v3 } from './math.ts';
 import { AIRFIELDS, type MapId, activeMap } from './terrain.ts';
 
-export type GameMode = 'dogfight' | 'escort' | 'carriers' | 'ground';
-export const GAME_MODES: GameMode[] = ['dogfight', 'escort', 'carriers', 'ground'];
+export type GameMode = 'dogfight' | 'escort' | 'carriers' | 'ground' | 'race';
+export const GAME_MODES: GameMode[] = ['dogfight', 'escort', 'carriers', 'ground', 'race'];
 export const ESCORT = {
   /** Bomber speed, m/s. */
   speed: 142,
@@ -31,7 +31,7 @@ const ROUTES: Record<MapId, Route[]> = { isles: [
   { name: 'south', points: [[-7600, -4300], [-5300, -4100], [-2600, -4300], [200, -5000], [2700, -4700], [4300, -3900]], height: 900 },
   { name: 'middle', points: [[-7600, 800], [-5400, 700], [-3000, 1700], [-600, 700], [1600, -900], [3800, -2300]], height: 1000 },
   { name: 'north', points: [[-7600, 5400], [-5600, 5700], [-2600, 4400], [200, 3200], [2600, 1200], [4600, -1300]], height: 950 },
-] };
+], canyon: [] };
 export const ROUTE_COUNT = ROUTES.isles.length;
 export const routeName = (route: number): string => ROUTES[activeMap()][route].name;
 

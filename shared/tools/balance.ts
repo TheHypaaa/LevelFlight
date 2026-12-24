@@ -6,6 +6,8 @@
  *   npm run balance -- --compare loadouts   A whole team with one ready-made loadout, against the same jet with what bots usually carry.
  *   Add --jet eagle,flanker to compare only those.
  *
+ * Races have a tool of their own, laps.ts.
+ *
  * Matches are shared out over the processor cores. Without --compare, every team gets a random mix of jets, a new one each match.
  */
 import { availableParallelism } from 'node:os';
@@ -41,7 +43,7 @@ if (!isMainThread) {
   parentPort!.on('message', (job: Job) => parentPort!.postMessage(play(job)));
 } else {
   const arg = (name: string, fallback: string) => { const i = process.argv.indexOf(`--${name}`); return i < 0 ? fallback : process.argv[i + 1]; };
-  const modes = arg('mode', GAME_MODES.join()).split(',') as GameMode[], maps = arg('map', MAP_IDS.join()).split(',') as MapId[], skies = arg('sky', SKY_IDS.join()).split(',') as SkyId[], count = Number(arg('matches', '24')), first = Number(arg('seed', '1'));
+  const modes = arg('mode', GAME_MODES.filter((m) => m !== 'race').join()).split(',') as GameMode[], maps = arg('map', MAP_IDS.join()).split(',') as MapId[], skies = arg('sky', SKY_IDS.join()).split(',') as SkyId[], count = Number(arg('matches', '24')), first = Number(arg('seed', '1'));
   const compare = arg('compare', ''), tests: (Omit<NonNullable<Job['test']>, 'team'> | undefined)[] = !compare ? [undefined] : (arg('jet', JET_IDS.join()).split(',') as JetId[]).filter((id) => !JETS[id].bomber).flatMap((jet) => (compare === 'jets' ? [{ jet }] : (Object.keys(PRESET_NAMES) as PresetId[]).map((arms) => ({ jet, arms }))));
   const jobs: Job[] = modes.flatMap((mode) => tests.flatMap((t) => Array.from({ length: count }, (_, i) => ({ test: t && { ...t, team: (i >> 3) % 2 as 0 | 1 }, mode, map: maps[i % maps.length], sky: skies[Math.floor(i / maps.length) % skies.length], seed: Math.imul(first * 1000 + i + 1, 2654435761) >>> 0 })))), done: Result[] = [];
   await Promise.all(Array.from({ length: Math.min(availableParallelism(), jobs.length) }, () => new Promise<void>((resolve, reject) => {

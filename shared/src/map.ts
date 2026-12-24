@@ -9,6 +9,7 @@ export interface Carrier { x: number; z: number; heading: number; team: Team; na
 const FLEETS: Record<MapId, [x: number, z: number, heading: number]> = {
   isles: [-5600, -4300, Math.PI / 2 - 0.35],
   reef: [-5700, -2300, Math.PI / 2 - 0.2],
+  canyon: [-6750, 1200, 0.25],
 };
 /** One for each team, on opposite sides of the map. */
 export let CARRIERS: Carrier[];
@@ -16,6 +17,7 @@ perMap((id) => { const [x, z, heading] = FLEETS[id]; return [{ x, z, heading, te
 export const MAPS: Record<MapId, { name: string; about: string }> = {
   isles: { name: 'Mountain Isles', about: 'High peaks, a canyon and snow. Hills to hide behind.' },
   reef: { name: 'Limestone Reef', about: 'Rock towers in shallow lagoons, and open sea around the carriers.' },
+  canyon: { name: 'Red Canyon', about: 'A desert plateau cut by winding rivers. For races only.' },
 };
 export const DECK_HEIGHT = 20;
 export const CARRIER_LENGTH = 333;

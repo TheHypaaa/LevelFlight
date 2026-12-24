@@ -3,6 +3,7 @@ import type { BotMind } from './bots.ts';
 import type { JetId } from './jets.ts';
 import { ANTISHIP } from './combat.ts';
 import { type Loadout, defaultLoadout, preset } from './loadouts.ts';
+import type { CourseId } from './courses.ts';
 import type { Team } from './map.ts';
 import { MODE } from './flight.ts';
 import { SHIP_ID } from './ships.ts';
@@ -33,6 +34,8 @@ export interface MatchRules {
   aces?: number;
   /** The same skill for every bot, 0..1. For tuning jets and modes. */
   skill?: number;
+  /** Which course to race on, in a race. */
+  course?: CourseId;
 }
 
 /** How a pilot likes to fight. `steady` is everybody who is not an ace. */
@@ -48,7 +51,7 @@ export const ACES: Record<AceId, AceSpec> = {
 export const ACE_IDS = Object.keys(ACES) as AceId[];
 
 /** Bots that fly with each person. Where a team has a job to do, more of them are left to do it. */
-const wingmenEach = (w: World, people: number): number => (w.mode === 'dogfight' && people === 1 ? 2 : 1);
+const wingmenEach = (w: World, people: number): number => (w.mode === 'race' ? 0 : w.mode === 'dogfight' && people === 1 ? 2 : 1);
 /** Wingmen are at least this good, so that they are some help. */
 const WINGMAN_SKILL = 0.6;
 
@@ -57,6 +60,7 @@ const isPilot = (w: World, j: Jet): boolean => !!j.bot && !j.bot.drone && w.team
 
 /** The difficulty is about the enemy, so bots that only have people beside them, not against them, fly at normal. */
 export function levelOf(w: World, t: Team): DifficultySpec {
+  if (w.mode === 'race') return DIFFICULTY[w.rules.difficulty ?? 'normal']; // Everybody is a rival
   const beside = people(w, t).length > 0, against = people(w, t === 0 ? 1 : 0).length > 0;
   return DIFFICULTY[beside && !against ? 'normal' : w.rules.difficulty ?? 'normal'];
 }
@@ -73,11 +77,13 @@ const canStrike = (j: Jet): boolean => j.caps.some((n, i) => i >= ANTISHIP && n 
 /** What a bot carries: the mode's own weapons for those who attack, air combat for the rest. */
 function botLoadout(w: World, j: Jet, type: JetId): Loadout {
   const l = j.bot!.lead !== NO_TARGET ? w.jets.get(j.bot!.lead) : undefined;
+  if (w.mode === 'race') return defaultLoadout(type, w.mode);
   return (l ? siege(w) && canStrike(l) : isStriker(w, j)) ? defaultLoadout(type, w.mode) : preset(type, 'air');
 }
 
 /** Aces fly only against people, or for both sides when nobody is watching. */
 function acesFor(w: World, t: Team): number {
+  if (w.mode === 'race') return w.rules.aces ?? (t === 1 ? levelOf(w, t).aces : 0);
   if (people(w, t).length > 0) return 0;
   return w.rules.aces ?? Math.min(levelOf(w, t).aces, siege(w) ? 2 : 3);
 }

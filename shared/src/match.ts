@@ -48,7 +48,7 @@ export class Match {
   private out: Outbox; private pilots = new Map<string, Pilot>(); private owed = 0;
   constructor(terrain: Terrain, setup: MatchSetup, sides: Sides, out: Outbox) {
     this.setup = setup; this.sides = sides; this.out = out;
-    this.world = new World(terrain, MATCH.teamSize, (Math.random() * 2 ** 31) | 0, false, setup.mode, setup.sky, { difficulty: setup.difficulty }); this.most = MATCH.teamSize * (sides === 'together' ? 1 : 2);
+    this.world = new World(terrain, MATCH.teamSize, (Math.random() * 2 ** 31) | 0, false, setup.mode, setup.sky, { difficulty: setup.difficulty, course: setup.course }); this.most = MATCH.teamSize * (sides === 'together' && setup.mode !== 'race' ? 1 : 2);
   }
   /** Seats still free. A seat that is kept for someone who dropped out is not. */
   get seats(): number { return Math.max(0, this.most - this.pilots.size); }
@@ -57,7 +57,7 @@ export class Match {
   card(code: string): MatchCard { return { code, ...this.setup, sides: this.sides, pilots: [...this.pilots.values()].map((p) => this.world.jets.get(p.id)?.name ?? ''), seats: this.seats }; }
 
   join(key: string, o: Untrusted): void {
-    const card = cleanPilot(o, this.setup.mode), jet = this.world.addPlayer(card.name, card.jet, this.sides === 'together' ? 0 : undefined, card.loadout, card.fit);
+    const card = cleanPilot(o, this.setup.mode), jet = this.world.addPlayer(card.name, card.jet, this.most === MATCH.teamSize ? 0 : undefined, card.loadout, card.fit);
     this.pilots.set(key, { id: jet.id, queue: [], ack: 0, here: true, starved: -1, spare: 0 }); this.greet(key);
   }
   private greet(key: string): void { this.out.send(MSG.welcome, { id: this.pilots.get(key)!.id, match: this.id, ...this.setup } satisfies Welcome, key); this.out.send(MSG.roster, this.world.roster(), key); }
