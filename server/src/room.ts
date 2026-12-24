@@ -74,7 +74,7 @@ export class MatchRoom extends Room {
       const next = p.queue.shift();
       if (next) { jet.input = next.input; p.ack = next.seq; p.starved = 0; }
       // No input for half a second: let go of the stick and the trigger.
-      else if (++p.starved > 30) jet.input = { ...neutralPlayerInput(), throttle: jet.input.throttle };
+      else if (++p.starved > 30) jet.input = { ...neutralPlayerInput(), throttle: jet.input.throttle, gear: jet.input.gear, hook: jet.input.hook };
     }
     this.world.step();
     const events = this.world.takeEvents();

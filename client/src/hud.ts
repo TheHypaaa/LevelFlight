@@ -1,9 +1,11 @@
 /** Everything drawn over the 3D view while flying. */
 import {
-  GUN, HALF, JETS, type JetSnap, MATCH, MISSILES, type MissileType, NO_TARGET, type RosterEntry, TEAM_NAMES, type Team, type Terrain, type Vec3, WORLD_POINTS, add,
+  GUN, HALF, JETS, type JetSnap, MODE, MATCH, MISSILES, type MissileType, NO_TARGET, type RosterEntry, TEAM_NAMES, type Team, type Terrain, type Vec3, WORLD_POINTS, add,
   airDensity, availableG, clamp, dist, forward, leadPoint, len, norm, scale, sub, v3,
 } from '@levelflight/shared';
+import { label } from './bindings.ts';
 import type { Controls } from './controls.ts';
+import { Procedures } from './procedures.ts';
 import type { Frame, Session } from './session.ts';
 import type { Stage } from './view/stage.ts';
 
@@ -13,9 +15,15 @@ const FONT = '"B612", "Segoe UI", sans-serif', NUM = '"B612 Mono", monospace';
 export interface FeedLine { text: [string, string][]; until: number }
 
 export class Hud {
+  /** Width of a phone's camera notch on the left, in CSS pixels. */
+  inset = 0;
   private c: CanvasRenderingContext2D; private canvas: HTMLCanvasElement; private map: HTMLCanvasElement; private terrain: Terrain;
   feed: FeedLine[] = []; private hitAt = -9; private hurtAt = -9; private hurtFrom: Vec3 | null = null; private notice: { text: string; sub: string; until: number; colour: string } | null = null;
-  showNet = false; fps = 60;
+  private procedures = new Procedures(); showNet = false; fps = 60;
+  /** Hides the match clock and score. */
+  training = false;
+  /** A place to fly to, pointed at by an arrow when it is out of view. */
+  marker: Vec3 | null = null;
 
   constructor(canvas: HTMLCanvasElement, map: HTMLCanvasElement, terrain: Terrain) { this.canvas = canvas; this.c = canvas.getContext('2d')!; this.map = map; this.terrain = terrain; }
   hit(t: number): void { this.hitAt = t; }
@@ -23,15 +31,15 @@ export class Hud {
   say(text: string, sub: string, until: number, colour = INK): void { this.notice = { text, sub, until, colour }; }
   push(line: [string, string][], t: number): void { this.feed.unshift({ text: line, until: t + 6 }); this.feed.length = Math.min(5, this.feed.length); }
   clear(): void { const d = window.devicePixelRatio || 1; this.c.setTransform(d, 0, 0, d, 0, 0); this.c.clearRect(0, 0, innerWidth, innerHeight); }
-  reset(): void { this.feed = []; this.notice = null; this.hitAt = this.hurtAt = -9; this.clear(); }
+  reset(): void { this.marker = null; this.feed = []; this.notice = null; this.hitAt = this.hurtAt = -9; this.clear(); }
 
-  private text(s: string, x: number, y: number, size: number, colour = INK, align: CanvasTextAlign = 'left', font = FONT, weight = 400): void {
+  text(s: string, x: number, y: number, size: number, colour = INK, align: CanvasTextAlign = 'left', font = FONT, weight = 400): void {
     const c = this.c; c.font = `${weight} ${size}px ${font}`; c.textAlign = align; c.textBaseline = 'middle'; c.lineJoin = 'round'; c.strokeStyle = 'rgba(8,14,20,0.55)'; c.lineWidth = Math.max(2, size * 0.17); c.strokeText(s, x, y); c.fillStyle = colour; c.fillText(s, x, y);
   }
-  private line(pts: [number, number][], colour: string, w = 1.6, close = false): void {
+  line(pts: [number, number][], colour: string, w = 1.6, close = false): void {
     const c = this.c; c.beginPath(); pts.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); if (close) c.closePath(); c.lineCap = 'round'; c.strokeStyle = 'rgba(8,14,20,0.4)'; c.lineWidth = w + 2; c.stroke(); c.strokeStyle = colour; c.lineWidth = w; c.stroke();
   }
-  private circle(x: number, y: number, r: number, colour: string, w = 1.6, a0 = 0, a1 = Math.PI * 2): void {
+  circle(x: number, y: number, r: number, colour: string, w = 1.6, a0 = 0, a1 = Math.PI * 2): void {
     const c = this.c; c.beginPath(); c.arc(x, y, r, a0, a1); c.strokeStyle = 'rgba(8,14,20,0.4)'; c.lineWidth = w + 2; c.stroke(); c.strokeStyle = colour; c.lineWidth = w; c.stroke();
   }
   private bar(x: number, y: number, w: number, h: number, v: number, colour: string): void { const c = this.c; c.fillStyle = PLATE; c.fillRect(x, y, w, h); c.fillStyle = colour; c.fillRect(x, y, w * clamp(v, 0, 1), h); }
@@ -40,37 +48,40 @@ export class Hud {
   draw(f: Frame, session: Session, stage: Stage, ctl: Controls, now: number): void {
     const d = window.devicePixelRatio || 1, W = innerWidth, H = innerHeight; if (this.canvas.width !== Math.round(W * d) || this.canvas.height !== Math.round(H * d)) { this.canvas.width = Math.round(W * d); this.canvas.height = Math.round(H * d); }
     this.clear(); const c = this.c, u = clamp(H / 900, 0.72, 1.25), roster = new Map(session.roster.map((r) => [r.id, r])), mine = roster.get(session.myId), team: Team = mine?.team ?? 0;
-    this.top(f, W, u, team); this.drawFeed(W, u, now);
+    const touch = ctl.method === 'touch';
+    if (!this.training) this.top(f, W, u, team); this.drawFeed(W, u, now, touch ? 62 : 28 * u);
     const me = f.me, self = f.self;
     if (me?.alive && mine) {
-      const spec = JETS[mine.type], speed = len(me.vel);
+      const spec = JETS[mine.type], speed = len(me.vel), flying = me.mode === MODE.air, slow = flying && availableG(spec, speed, airDensity(me.pos.y), me.gear) < (me.gear > 0 ? 1.25 : 1.7);
       this.others(f, me, stage, roster, team, ctl, u, W, H); this.target(f, me, stage, roster, ctl, u, W, H);
+      if (this.marker) { const p = stage.project(this.marker), d = dist(this.marker, me.pos); if (this.on(p, W, H, 10)) this.text(this.range(d), p.x, p.y, 14 * u, YELLOW, 'center', NUM, 700); else this.arrow(stage, me.pos, this.marker, W, H, Math.min(W, H) * 0.3, YELLOW, 15 * u); }
 
       // Nose marker and the point the player is steering for.
       const nose = stage.project(add(me.pos, scale(forward(me.rot), 1400))), aim = stage.project(add(me.pos, scale(ctl.aim, 1400)));
       if (nose.front) { const s = 9 * u; this.line([[nose.x - s * 2, nose.y], [nose.x - s * 0.7, nose.y]], INK, 2); this.line([[nose.x + s * 0.7, nose.y], [nose.x + s * 2, nose.y]], INK, 2); this.line([[nose.x, nose.y - s * 1.4], [nose.x, nose.y - s * 0.6]], INK, 2); this.circle(nose.x, nose.y, 1.4 * u, INK, 2); }
-      if (aim.front && !ctl.usingPad) this.circle(aim.x, aim.y, 15 * u, DIM, 1.6);
+      if (aim.front && ctl.circle) this.circle(aim.x, aim.y, 15 * u, DIM, 1.6);
       if (now - this.hitAt < 0.22 && nose.front) { const a = 8 * u, b = 16 * u; for (const [x, y] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) this.line([[nose.x + x * a, nose.y + y * a], [nose.x + x * b, nose.y + y * b]], '#ffffff', 2.4); }
 
       // Speed left, height right
       const cy = H * 0.5, lx = W * 0.5 - Math.min(W * 0.27, 390 * u), rx = W - lx, alt = me.pos.y, ground = Math.max(0, this.terrain.height(me.pos.x, me.pos.z));
-      this.text(String(Math.round(speed * 3.6)), lx, cy, 30 * u, speed < spec.stallSpeed * 1.35 && !me.launching ? RED : INK, 'right', NUM, 700); this.text('km/h', lx + 8 * u, cy + 5 * u, 13 * u, DIM);
+      this.text(String(Math.round(speed * 3.6)), lx, cy, 30 * u, slow ? RED : INK, 'right', NUM, 700); this.text('km/h', lx + 8 * u, cy + 5 * u, 13 * u, DIM);
       this.text(String(Math.round(alt)), rx, cy, 30 * u, INK, 'left', NUM, 700); this.text('m', rx + c.measureText(String(Math.round(alt))).width * 1 + 8 * u, cy + 5 * u, 13 * u, DIM);
       this.text(`${me.g.toFixed(1)} g`, lx, cy + 30 * u, 15 * u, me.g > spec.maxG * 0.92 ? YELLOW : DIM, 'right', NUM);
-      if (alt - ground < 400) this.text(`${Math.round(alt - ground)} above ground`, rx, cy + 30 * u, 13 * u, alt - ground < 90 ? YELLOW : DIM);
+      if (flying && alt - ground < 400) this.text(`${Math.round(alt - ground)} above ground`, rx, cy + 30 * u, 13 * u, alt - ground < 90 ? YELLOW : DIM);
       // Throttle
       const tw = 92 * u, tx = lx - tw + 34 * u, ty = cy - 32 * u; this.bar(tx, ty, tw, 5 * u, Math.min(1, me.engine), INK); if (me.engine > 1.02) { c.fillStyle = YELLOW; c.fillRect(tx, ty, tw * (me.engine - 1), 5 * u); this.text('Afterburner', tx, ty - 12 * u, 12 * u, YELLOW); } else this.text(`Throttle ${Math.round(ctl.throttle * 100)}%`, tx, ty - 12 * u, 12 * u, DIM);
 
-      this.weapons(f, spec.health, ctl, u, W, H, mine); this.radar(f, me, roster, team, ctl, u, W, H); this.threats(f, me, stage, u, W, H, now);
+      this.weapons(f, spec.health, ctl, u, W, H, mine); this.radar(f, me, roster, team, ctl, u, W, H); this.threats(f, me, stage, u, W, H, now, label('flare', ctl.method));
 
       // Warnings, most urgent first
       const vy = me.vel.y, room = alt - Math.max(ground, this.terrain.surface(me.pos.x + me.vel.x * 2.4, me.pos.z + me.vel.z * 2.4)) + vy * 2.4;
-      let warn = ''; if (self.outFor > 0) warn = `Turn back. Leaving the combat area in ${Math.ceil(MATCH.outLimit - self.outFor)}`; else if (!me.launching && room < 30 && vy < 6) warn = 'Pull up'; else if (!me.launching && availableG(spec, speed, airDensity(alt)) < 1.7) warn = 'Too slow. Lower the nose';
-      if (warn) this.text(warn, W / 2, H * 0.68, 24 * u, RED, 'center', FONT, 700); else if (self.repairing && (me.health < 1 || self.flares < spec.flares || self.ammo[0] < spec.heatMissiles || self.ammo[1] < spec.radarMissiles)) this.text('Repairing and rearming', W / 2, H * 0.68, 17 * u, FRIEND, 'center');
+      let warn = ''; if (self.outFor > 0) warn = `Turn back. Leaving the combat area in ${Math.ceil(MATCH.outLimit - self.outFor)}`; else if (flying && me.gear < 1 && room < 30 && vy < 6) warn = 'Pull up'; else if (slow) warn = me.gear > 0 ? 'Too slow. Add throttle' : 'Too slow. Lower the nose';
+      if (warn) this.text(warn, W / 2, H * 0.68, 24 * u, RED, 'center', FONT, 700); else if (flying && self.repairing && (me.health < 1 || self.flares < spec.flares || self.ammo[0] < spec.heatMissiles || self.ammo[1] < spec.radarMissiles)) this.text('Repairing and rearming', W / 2, H * 0.68, 17 * u, FRIEND, 'center');
+      this.procedures.draw(this, me, self, mine.type, team, stage, ctl, u, W, H, !!warn || this.training || f.snap.missiles.some((m) => m.target === me.id));
       const hurt = clamp(1 - (now - this.hurtAt) / 0.7, 0, 1), low = me.health < 0.3 ? 0.25 + 0.12 * Math.sin(now * 5) : 0;
       if (hurt + low > 0) { const g = c.createRadialGradient(W / 2, H / 2, H * 0.42, W / 2, H / 2, H * 0.95); g.addColorStop(0, 'rgba(190,20,5,0)'); g.addColorStop(1, `rgba(190,20,5,${Math.min(0.7, hurt * 0.6 + low)})`); c.fillStyle = g; c.fillRect(0, 0, W, H); }
       if (hurt > 0 && this.hurtFrom) this.arrow(stage, me.pos, this.hurtFrom, W, H, 120 * u, RED, 11 * u);
-    } else if (!self.alive && f.snap.phase === 'live') this.text(self.respawnIn > 0.1 ? `Back in the air in ${Math.ceil(self.respawnIn)}` : 'Launching', W / 2, H * 0.62, 20 * u, INK, 'center');
+    } else if (!self.alive && f.snap.phase === 'live') this.text(self.respawnIn > 0.1 ? `Next jet in ${Math.ceil(self.respawnIn)}` : 'Getting your jet ready', W / 2, H * 0.62, 20 * u, INK, 'center');
 
     if (this.notice && now < this.notice.until) { const a = clamp((this.notice.until - now) * 2.5, 0, 1); c.globalAlpha = a; this.text(this.notice.text, W / 2, H * 0.24, 30 * u, this.notice.colour, 'center', FONT, 700); if (this.notice.sub) this.text(this.notice.sub, W / 2, H * 0.24 + 31 * u, 16 * u, DIM, 'center'); c.globalAlpha = 1; }
     if (this.showNet) this.text(`${Math.round(this.fps)} fps${session.ping !== null ? `   ${Math.round(session.ping)} ms` : ''}`, 14, H - 14, 12, DIM);
@@ -83,13 +94,13 @@ export class Hud {
     this.text(String(s[team]), W / 2 - 62 * u, y + h / 2 + 1, 22 * u, INK, 'right', NUM, 700); this.text(TEAM_NAMES[team], W / 2 - 42 * u - w + 6 * u, y + h / 2 + 1, 13 * u, INK);
     this.text(String(s[other]), W / 2 + 62 * u, y + h / 2 + 1, 22 * u, INK, 'left', NUM, 700); this.text(TEAM_NAMES[other], W / 2 + 42 * u + w - 6 * u, y + h / 2 + 1, 13 * u, INK, 'right');
   }
-  private drawFeed(W: number, u: number, now: number): void {
+  private drawFeed(W: number, u: number, now: number, top: number): void {
     const c = this.c; this.feed = this.feed.filter((l) => l.until > now);
-    this.feed.forEach((l, i) => { c.globalAlpha = clamp(l.until - now, 0, 1); let x = W - 18 * u; const y = 28 * u + i * 23 * u; for (const [s, col] of [...l.text].reverse()) { this.text(s, x, y, 14 * u, col, 'right'); x -= c.measureText(s).width + 7 * u; } }); c.globalAlpha = 1;
+    this.feed.forEach((l, i) => { c.globalAlpha = clamp(l.until - now, 0, 1); let x = W - 18 * u; const y = top + i * 23 * u; for (const [s, col] of [...l.text].reverse()) { this.text(s, x, y, 14 * u, col, 'right'); x -= c.measureText(s).width + 7 * u; } }); c.globalAlpha = 1;
   }
 
   /** Arrow around the middle of the screen pointing at something out of view. */
-  private arrow(stage: Stage, from: Vec3, at: Vec3, W: number, H: number, r: number, colour: string, size: number): void {
+  arrow(stage: Stage, from: Vec3, at: Vec3, W: number, H: number, r: number, colour: string, size: number): void {
     const p = stage.project(at); let dx = p.x - W / 2, dy = p.y - H / 2; if (!p.front) { dx = -dx; dy = -dy; } if (dist(from, at) < 1) return;
     const a = Math.atan2(dy, dx), x = W / 2 + Math.cos(a) * r, y = H / 2 + Math.sin(a) * r, c = this.c; c.save(); c.translate(x, y); c.rotate(a); c.beginPath(); c.moveTo(size, 0); c.lineTo(-size * 0.6, -size * 0.75); c.lineTo(-size * 0.2, 0); c.lineTo(-size * 0.6, size * 0.75); c.closePath(); c.fillStyle = colour; c.strokeStyle = 'rgba(8,14,20,0.55)'; c.lineWidth = 3; c.stroke(); c.fill(); c.restore();
   }
@@ -121,14 +132,18 @@ export class Hud {
       const x = x0 + i * cell; c.fillStyle = on ? 'rgba(248,201,39,0.92)' : PLATE; c.fillRect(x, y, cell - 5 * u, h); const ink = on ? '#1a1e21' : INK; c.font = `400 ${13 * u}px ${FONT}`; c.textAlign = 'left'; c.textBaseline = 'middle'; c.fillStyle = ink; c.fillText(name, x + 9 * u, y + 14 * u); c.globalAlpha = 0.65; c.font = `400 ${11 * u}px ${FONT}`; c.fillText(key, x + 9 * u, y + 30 * u); c.globalAlpha = 1;
       c.font = `700 ${21 * u}px ${NUM}`; c.textAlign = 'right'; c.fillStyle = bad ? RED : ink; c.fillText(count, x + cell - 14 * u, y + h / 2 + 1); if (load > 0) { c.fillStyle = on ? '#1a1e21' : YELLOW; c.fillRect(x, y + h - 3 * u, (cell - 5 * u) * load, 3 * u); }
     };
-    slot(0, 'Gun', 'Left click', s.jammed ? 'Hot' : `${Math.round((1 - s.gunHeat) * 100)}`, s.gunHeat, false, s.jammed);
-    ([0, 1] as MissileType[]).forEach((w) => slot(1 + w, MISSILES[w].short, `Key ${w + 1}`, `${s.ammo[w]}/${w ? spec.radarMissiles : spec.heatMissiles}`, s.reload[w], ctl.weapon === w, s.ammo[w] === 0));
-    slot(3, 'Flares', 'F', `${s.flares}/${spec.flares}`, s.flareReload, false, s.flares === 0);
-    const v = clamp(f.me!.health, 0, 1), w = cell * 4 - 5 * u, by = y - 13 * u; this.bar(x0, by, w, 7 * u, v, v < 0.3 ? RED : v < 0.6 ? YELLOW : INK); this.text(`${Math.ceil(v * hp)}`, x0 - 9 * u, by + 4 * u, 14 * u, v < 0.3 ? RED : INK, 'right', NUM);
+    const m = ctl.method, hp01 = clamp(f.me!.health, 0, 1);
+    if (m === 'touch') { // The buttons carry the counts, so only health is drawn, small and out of the thumbs' way.
+      const bw = Math.min(200, W * 0.24), bx = W / 2 - bw / 2; this.bar(bx, H - 20, bw, 7, hp01, hp01 < 0.3 ? RED : hp01 < 0.6 ? YELLOW : INK); this.text(`${Math.ceil(hp01 * hp)}`, bx - 8, H - 16, 12, hp01 < 0.3 ? RED : INK, 'right', NUM); return;
+    }
+    slot(0, 'Gun', label('gun', m), s.jammed ? 'Hot' : `${Math.round((1 - s.gunHeat) * 100)}`, s.gunHeat, false, s.jammed);
+    ([0, 1] as MissileType[]).forEach((w) => slot(1 + w, MISSILES[w].short, ctl.weapon === w ? label('missile', m) : m === 'gamepad' ? label('swap', m) : label(w ? 'radar' : 'heat', m), `${s.ammo[w]}/${w ? spec.radarMissiles : spec.heatMissiles}`, s.reload[w], ctl.weapon === w, s.ammo[w] === 0));
+    slot(3, 'Flares', label('flare', m), `${s.flares}/${spec.flares}`, s.flareReload, false, s.flares === 0);
+    const v = hp01, w = cell * 4 - 5 * u, by = y - 13 * u; this.bar(x0, by, w, 7 * u, v, v < 0.3 ? RED : v < 0.6 ? YELLOW : INK); this.text(`${Math.ceil(v * hp)}`, x0 - 9 * u, by + 4 * u, 14 * u, v < 0.3 ? RED : INK, 'right', NUM);
   }
 
   private radar(f: Frame, me: JetSnap, roster: Map<number, RosterEntry>, team: Team, ctl: Controls, u: number, W: number, H: number): void {
-    const c = this.c, R = 92 * u, x = W - R - 20 * u, y = H - R - 20 * u, span = 4200, k = R / span, head = Math.atan2(ctl.aim.x, ctl.aim.z);
+    const touch = ctl.method === 'touch', c = this.c, R = (touch ? 78 : 92) * u, x = touch ? R + 14 + this.inset : W - R - 20 * u, y = touch ? R + 12 : H - R - 20 * u, span = 4200, k = R / span, head = Math.atan2(ctl.aim.x, ctl.aim.z);
     c.save(); c.beginPath(); c.arc(x, y, R, 0, 7); c.fillStyle = '#16384c'; c.fill(); c.clip(); c.translate(x, y); c.rotate(-head); const m = HALF * 2 * k; c.globalAlpha = 0.85; c.drawImage(this.map, -me.pos.x * k - m / 2, me.pos.z * k - m / 2, m, m); c.globalAlpha = 1;
     c.strokeStyle = 'rgba(255,90,67,0.8)'; c.lineWidth = 2; c.strokeRect(-me.pos.x * k - m / 2, me.pos.z * k - m / 2, m, m);
     for (const p of WORLD_POINTS) { const px = (p.x - me.pos.x) * k, py = -(p.z - me.pos.z) * k; c.save(); c.translate(px, py); c.rotate(p.heading); c.fillStyle = p.team === team ? FRIEND : RED; c.globalAlpha = 0.9; c.fillRect(-2 * u, -(p.kind === 'carrier' ? 6 : 9) * u, 4 * u, (p.kind === 'carrier' ? 12 : 18) * u); c.restore(); }
@@ -139,10 +154,10 @@ export class Hud {
     for (const mi of f.snap.missiles) { c.fillStyle = mi.target === me.id ? YELLOW : '#ffffff'; c.fillRect((mi.pos.x - me.pos.x) * k - 1.5 * u, -(mi.pos.z - me.pos.z) * k - 1.5 * u, 3 * u, 3 * u); }
     c.restore(); this.circle(x, y, R, 'rgba(234,244,251,0.5)', 1.5); const nose = forward(me.rot), a = Math.atan2(nose.x, nose.z) - head; c.save(); c.translate(x, y); c.rotate(a); c.fillStyle = INK; c.beginPath(); c.moveTo(0, -7 * u); c.lineTo(5 * u, 6 * u); c.lineTo(0, 3 * u); c.lineTo(-5 * u, 6 * u); c.closePath(); c.strokeStyle = 'rgba(8,14,20,0.8)'; c.lineWidth = 2.5; c.stroke(); c.fill(); c.restore();
   }
-  private threats(f: Frame, me: JetSnap, stage: Stage, u: number, W: number, H: number, now: number): void {
+  private threats(f: Frame, me: JetSnap, stage: Stage, u: number, W: number, H: number, now: number, flare: string): void {
     const inc = f.snap.missiles.filter((m) => m.target === me.id).map((m) => ({ m, d: dist(m.pos, me.pos) })).sort((a, b) => a.d - b.d); if (!inc.length) return;
     for (const { m, d } of inc.slice(0, 4)) { const p = stage.project(m.pos); if (this.on(p, W, H, 20)) { this.circle(p.x, p.y, 11 * u, RED, 2.6); this.text(this.range(d), p.x, p.y - 20 * u, 12 * u, RED, 'center'); } else this.arrow(stage, me.pos, m.pos, W, H, 150 * u, RED, clamp(17 - d / 260, 9, 17) * u); }
-    const d = inc[0].d, blink = Math.sin(now * (d < 800 ? 26 : 13)) > -0.3; if (blink) this.text(d < 1700 && f.self.flares > 0 ? 'Missile close. Flares now (F)' : 'Missile incoming. Turn hard', W / 2, H * 0.35, 21 * u, RED, 'center', FONT, 700);
+    const d = inc[0].d, blink = Math.sin(now * (d < 800 ? 26 : 13)) > -0.3; if (blink) this.text(d < 1700 && f.self.flares > 0 ? 'Missile close. Flares now (' + flare + ')' : 'Missile incoming. Turn hard', W / 2, this.training && H < 500 ? 172 : H * 0.35, 21 * u, RED, 'center', FONT, 700);
   }
 }
 /** Whether a missile is chasing this jet, and how far away the nearest one is. */

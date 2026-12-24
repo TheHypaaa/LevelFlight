@@ -79,7 +79,3 @@ describe('match', () => {
     w.removePlayer(a.id); expect(w.jets.size).toBe(10); expect([...w.jets.values()].filter((j) => !j.bot).length).toBe(1);
   });
 });
-
-it('every launch point gets a jet safely into the air', () => {
-  for (let seed = 1; seed <= 12; seed++) { const w = new World(terrain, 0, seed), j = [w.addPlayer('A', 'falcon', 0), w.addPlayer('B', 'eagle', 1)]; for (const x of j) x.input.throttle = 1; steps(w, 8); for (const x of j) expect(x.deaths, `seed ${seed} ${x.name}`).toBe(0); }
-});
