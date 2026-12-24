@@ -1,6 +1,6 @@
 /** How a player's jet chases the aim circle. Bots keep the calmer `steerToward`, so that they are no harder to fight. */
 import {
-  type FlightState, GRAVITY, type JetSpec, MODE, type Vec3, add, airDensity, availableG, clamp, dot, forward, len, norm, right, scale, steerToward, sub, thrustOf, unrotate, up, v3,
+  type FlightState, GRAVITY, type JetSpec, MODE, type Vec3, add, airDensity, askedAoa, availableG, clamp, dot, forward, len, nozzleGrip, norm, right, scale, smoothstep, steerToward, sub, thrustOf, unrotate, up, v3,
 } from '@levelflight/shared';
 
 /** How fast the nose closes on the circle: turn rate asked for, per radian still to go. */
@@ -27,7 +27,14 @@ export function chase(s: FlightState, dir: Vec3, spec: JetSpec): { pitch: number
   const roll = clamp((bank - s.rates.z * 0.25) * weight, -1, 1);
   // Turn the pull into stick: the flight computer adds stick to the lift that holds the present path.
   const hold = clamp(u.y - (thrustOf(spec, s.engine, density) * Math.max(0, Math.sin(s.aoa))) / GRAVITY, -1, 1), want = y / GRAVITY;
-  const pitch = want >= hold ? (want - hold) / (spec.maxG - hold) : (want - hold) / (hold + 3);
+  let pitch = want >= hold ? (want - hold) / (spec.maxG - hold) : (want - hold) / (hold + 3);
+  // Turning nozzles can point the nose where the path does not go yet, so pull as hard as it takes to keep it on the circle.
+  const grip = nozzleGrip(spec, speed, density, s.engine, s.gear);
+  if (grip > 0 && d.z > 0 && y > 0) {
+    const need = s.aoa + Math.atan2(d.y, d.z), able = availableG(spec, speed, density); let low = 0, high = 1;
+    for (let i = 0; i < 8; i++) { const mid = (low + high) / 2; if (askedAoa(spec, mid, hold, able, grip) < need) low = mid; else high = mid; }
+    pitch += Math.max(0, high - pitch) * smoothstep(0.1, 0.45, high) * Math.min(1, grip * 2) * clamp(1.25 - Math.abs(bank) / 1.1, 0, 1);
+  }
   const yaw = clamp(Math.atan2(d.x, Math.max(0.05, d.z)) * 12 - s.rates.y * 0.8, -1, 1) * (off < 0.35 ? 1 : 0.2);
   return { pitch: clamp(pitch, -1, 1), roll, yaw };
 }

@@ -57,9 +57,11 @@ Once the winner is home, the others have 35 seconds to finish. Your best lap on 
 | F-16 Falcon | Rolls quickest and has the most flares |
 | F-15 Eagle | Fastest, carries the most missiles, and its radar finds stealth jets sooner |
 | Su-27 Flanker | Points its nose anywhere and locks heat seekers far off to the side |
-| F-22 Raptor | Hides best from radar, but takes the least damage |
-| Su-57 Felon | Hides from radar and still turns tight |
+| F-22 Raptor | Hides best from radar and swings its nose round with its engines, but takes the least damage |
+| Su-57 Felon | Hides from radar, and with its turning nozzles points its nose further off its path than any other jet |
 | F-35B Lightning | Hides from radar, hovers and lands vertically |
+
+The F-22 and Su-57 have **thrust vectoring**: engine nozzles that turn. Slow down to about the green stretch of the speed bar or below it, then pull hard. The nose swings through 90° in about a second and a half, half the time other jets need, and can stay far off the path. It costs a lot of speed, so do it when it wins the shot. When fast, both fly like other jets.
 
 A stealth jet that radar cannot find is missing from your map, your markers and your missile locks until it comes close. Firing, lowering the wheels or hanging weapons outside gives it away. Cloud and darkness hide any jet from eyes and heat seekers, but never from radar. Each pilot sees only what their own jet finds. A line on the screen says whether enemies see you.
 

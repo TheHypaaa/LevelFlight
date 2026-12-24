@@ -2,6 +2,7 @@ export * from './math.ts';
 export * from './jets.ts';
 export * from './upgrades.ts';
 export * from './flight.ts';
+export * from './vectoring.ts';
 export * from './pace.ts';
 export * from './vtol.ts';
 export * from './terrain.ts';

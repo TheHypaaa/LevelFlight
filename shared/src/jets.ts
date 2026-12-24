@@ -33,6 +33,8 @@ export interface JetSpec {
   radarPower?: number;
   /** Half angle in degrees in which its heat seekers can lock, if wider than the missile's own. */
   heatCone?: number;
+  /** Has turning engine nozzles: how far past its usual angle of attack they can swing the nose, in degrees. See `vectoring.ts`. */
+  vectoring?: number;
   /** Can hover, take off and land vertically. Such a jet has no tail hook. */
   hovers?: boolean;
   /** Flown by the match itself along a fixed path, never by a pilot. */
@@ -68,13 +70,13 @@ export const JETS: Record<JetId, JetSpec> = {
     rollRate: 230, health: 112, flares: 4, stealth: 0,
   },
   raptor: {
-    id: 'raptor', name: 'F-22 Raptor', role: 'Stealth. Radar only finds it up close. Fires first, but carries fewer missiles.',
-    stallSpeed: 66, maxG: 9.3, aoaMax: 30, dryThrust: 16, burnerThrust: 26.5, topSpeed: 440, inducedDrag: 124,
+    id: 'raptor', name: 'F-22 Raptor', role: 'Stealth. Radar only finds it up close, and thrust vectoring swings its nose round when slow. Carries fewer missiles.', vectoring: 26,
+    stallSpeed: 66, maxG: 8.8, aoaMax: 30, dryThrust: 16, burnerThrust: 25, topSpeed: 440, inducedDrag: 124,
     rollRate: 240, health: 83, flares: 3, stealth: 0.8,
   },
   felon: {
-    id: 'felon', name: 'Su-57 Felon', role: 'Stealthy brawler. Turns tight and halves the reach of radar, but bleeds speed.',
-    stallSpeed: 65, maxG: 9.2, aoaMax: 34, dryThrust: 15, burnerThrust: 26.5, topSpeed: 435, inducedDrag: 138,
+    id: 'felon', name: 'Su-57 Felon', role: 'Stealthy brawler. Halves the reach of radar and points its nose anywhere with thrust vectoring, but bleeds speed.', vectoring: 34,
+    stallSpeed: 65, maxG: 8.7, aoaMax: 34, dryThrust: 15, burnerThrust: 25, topSpeed: 435, inducedDrag: 138,
     rollRate: 235, health: 95, flares: 3, stealth: 0.6,
   },
   lightning: {

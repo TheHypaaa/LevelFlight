@@ -53,10 +53,11 @@ export class Effects {
     this.smoke.update(dt, eye); this.fire.update(dt, eye); this.shake = Math.max(0, this.shake - dt * 2.2);
   }
 
-  /** Per-frame effects for one flying jet. `thrustAngle` is how far the nozzles push the exhaust down, in radians; `atExit` when the positions already allow for that. */
-  jet(j: JetSnap, engines: { x: number; y: number; z: number; r: number }[], span: number, dt: number, time: number, thrustAngle = 0, atExit = false, /** A gun that aims on its own. */ gun?: { at: Vec3; dir: Vec3 }): void {
-    const f = forward(j.rot), hinge = atExit ? 0 : NOZZLE_LENGTH, burn = Math.max(0, j.engine - 1), sin = Math.sin(thrustAngle), cos = Math.cos(thrustAngle), thrust = rotate(j.rot, v3(0, sin, cos));
+  /** Per-frame effects for one flying jet. `thrustAngle` is how far the left and right nozzles push the exhaust down, in radians; `atExit` when the positions already allow for that. */
+  jet(j: JetSnap, engines: { x: number; y: number; z: number; r: number }[], span: number, dt: number, time: number, thrustAngle: readonly [number, number] = [0, 0], atExit = false, /** A gun that aims on its own. */ gun?: { at: Vec3; dir: Vec3 }): void {
+    const f = forward(j.rot), hinge = atExit ? 0 : NOZZLE_LENGTH, burn = Math.max(0, j.engine - 1);
     for (const e of engines) {
+      const turned = thrustAngle[e.x < 0 ? 0 : 1], sin = Math.sin(turned), cos = Math.cos(turned), thrust = rotate(j.rot, v3(0, sin, cos));
       // The flaps turn about a hinge ahead of the exhaust, so its exit moves as well.
       const at = add(j.pos, rotate(j.rot, v3(e.x, e.y - sin * hinge, e.z + (1 - cos) * hinge)));
       if (j.engine > 0.4) this.fire.add({ ...at, size: e.r * 1.25, life: 0.03, age: 0.01, r: 0.9 * j.engine, g: 0.34 * j.engine, b: 0.12 });

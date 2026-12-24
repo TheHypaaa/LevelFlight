@@ -53,7 +53,7 @@ describe('vertical landing', () => {
   it('sets down gently on the deck with the throttle held at the bottom, gets serviced, and can go up again', () => {
     const { w, j } = jet(), s = j.flight; cruise(j, 1); s.pos = fromShip(CARRIERS[0], v3(-10, 60, -60)); s.vtol = 1; s.gear = 1; s.engine = 0.8; j.health = 30; let sink = 0;
     const events = fly(w, j, 40, { throttle: 0 }, () => { if (s.mode === MODE.air) sink = -s.vel.y; });
-    expect(j.alive).toBe(true); expect(events.some((e) => e.t === 'touch' && e.deck)).toBe(true); expect(sink).toBeLessThan(1.6); expect(s.pos.y).toBeCloseTo(DECK_HEIGHT + GEAR_HEIGHT, 3); expect(j.health).toBe(100);
+    expect(j.alive).toBe(true); expect(events.some((e) => e.t === 'touch' && e.deck)).toBe(true); expect(sink).toBeLessThan(1.6); expect(s.pos.y).toBeCloseTo(DECK_HEIGHT + GEAR_HEIGHT, 3); expect(j.health).toBe(j.spec.health);
     fly(w, j, 4, { throttle: 1 }); expect(s.mode).toBe(MODE.air);
   });
   it('waits above the ground until the gear is down, and never settles on the sea', () => {
