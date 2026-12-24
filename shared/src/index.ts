@@ -12,4 +12,5 @@ export * from './warships.ts';
 export * from './world.ts';
 export * from './online.ts';
 export * from './protocol.ts';
+export * from './match.ts';
 export * from './netcode.ts';

@@ -29,7 +29,7 @@ class Tester {
   static async join(code: string, name: string) { return new Tester(await new Client(web).joinById(code, { name, jet: 'viper' })); }
 }
 /** As if everyone had taken off. Only then does a bot stand in for them. */
-const airborne = (code: string) => { for (const j of MatchRoom.open.get(code)!['world'].jets.values()) j.flown = true; };
+const airborne = (code: string) => { for (const j of MatchRoom.open.get(code)!.match.world.jets.values()) j.flown = true; };
 const ready = (...t: Tester[]) => until('everyone to be in the match', () => t.every((x) => x.id >= 0 && x.self && x.me));
 
 it('reads codes and links, and distrusts settings', () => {
