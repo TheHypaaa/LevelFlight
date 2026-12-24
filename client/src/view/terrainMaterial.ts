@@ -10,7 +10,9 @@ import { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
 import { Color3 } from '@babylonjs/core/Maths/math.color';
 import type { Scene } from '@babylonjs/core/scene';
 import { HALF } from '@levelflight/shared';
-import { AIR } from './palette.ts';
+import { ShaderStore } from '@babylonjs/core/Engines/shaderStore';
+import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial';
+import { AIR, AIR_GLSL, AIR_UNIFORMS } from './palette.ts';
 
 export interface GroundMaps {
   colour: BaseTexture; normal: BaseTexture;
@@ -89,4 +91,19 @@ class GroundPlugin extends MaterialPluginBase {
 export function groundMaterial(scene: Scene, maps: GroundMaps): PBRMaterial {
   const m = new PBRMaterial('terrain', scene); m.metallic = 0; m.roughness = 0.96; m.specularIntensity = 0.25; m.environmentIntensity = 0.95; m.albedoColor = Color3.White(); m.backFaceCulling = false;
   new GroundPlugin(m, maps); return m;
+}
+
+ShaderStore.ShadersStore.plainlandVertexShader = `
+precision highp float; attribute vec3 position; attribute vec3 normal; uniform mat4 viewProjection; varying vec3 vP; varying vec3 vN;
+void main() { vP = position; vN = normal; gl_Position = viewProjection * vec4(position, 1.0); }`;
+ShaderStore.ShadersStore.plainlandFragmentShader = `
+precision highp float; varying vec3 vP; varying vec3 vN; ${AIR_GLSL} uniform vec3 eye; uniform sampler2D land;
+void main() {
+  vec4 c = texture2D(land, vP.xz / ${(2 * HALF).toFixed(1)} + 0.5); vec3 N = normalize(vN), D = vP - eye;
+  vec3 col = pow(c.rgb, vec3(2.2)) * (aAmbient * mix(1.9, 1.05, N.y) + aSun * 0.45 * max(dot(N, aDir), 0.0) * smoothstep(0.1, 0.9, c.a) + flashFrom(vP.xz) * 0.4);
+  gl_FragColor = vec4(mix(hazeAt(normalize(D)), col, clearTo(length(D))), 1.0);
+}`;
+/** The land from the map picture alone. Its shader is tiny, so it draws at once while a graphics card is still busy with the full one. */
+export function plainLand(scene: Scene, land: BaseTexture): ShaderMaterial {
+  const m = new ShaderMaterial('plainland', scene, 'plainland', { attributes: ['position', 'normal'], uniforms: ['viewProjection', 'eye', ...AIR_UNIFORMS], samplers: ['land'] }); m.backFaceCulling = false; m.setTexture('land', land); return m;
 }
