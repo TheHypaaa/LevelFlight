@@ -15,7 +15,7 @@ import type { InstancedMesh } from '@babylonjs/core/Meshes/instancedMesh';
 import { RenderingGroup } from '@babylonjs/core/Rendering/renderingGroup';
 import { DefaultRenderingPipeline } from '@babylonjs/core/PostProcesses/RenderPipeline/Pipelines/defaultRenderingPipeline';
 import { Scene } from '@babylonjs/core/scene';
-import { type CourseId, COURSES, COURSE_IDS, courseOn, MODE, WEAPONS, type Loadout, preset, footing, type BombDrop, type MapId, type SkyId, SHIPS, useMap, groundIn, shipsIn, lerp3, lookRotation, qInv, qMul, v3, type JetId, type JetSnap, type MissileSnap, type Quat, type Snapshot, type Team, type Terrain, type Vec3 } from '@levelflight/shared';
+import { type CourseId, COURSES, COURSE_IDS, courseOn, MODE, WEAPONS, type Loadout, preset, footing, type BombDrop, type MapId, type SkyId, SHIPS, useMap, groundIn, shipsIn, lerp3, lookRotation, qInv, qMul, v3, type JetId, isCrewed, type JetSnap, type MissileSnap, type Quat, type Snapshot, type Team, type Terrain, type Vec3 } from '@levelflight/shared';
 import { Bases } from './bases.ts';
 import { CourseView } from './course.ts';
 import { Cockpit, type Flight, SEATS } from './cockpit.ts';
@@ -186,7 +186,7 @@ export class Stage {
     const c = this.camera, at = v3(0, 4000, -9000), face = lookRotation(v3(0, 0, 1)), types = Object.keys(SHAPES) as JetId[]; let id = 200;
     c.position.set(at.x, at.y, at.z); c.rotationQuaternion!.set(0, 0, 0, 1);
     for (const z of [40, 160, 480]) types.forEach((t, i) => { if (z === 40 || MODEL_FILES[t]?.far) for (const team of (z === 40 ? [0, 1] : [0]) as Team[]) this.placeJet(id++, t, team, v3((i * 2 + team - types.length + 0.5) * z * 0.12, at.y, at.z + z), face, true, 2, 1, 0, true, 1); });
-    for (const [n, v] of this.jets) if (v.type !== 'raider') this.arm(n, v.type, preset(v.type, n % 2 ? 'ground' : 'ship'), 0); for (const w of WEAPONS) this.placeMissile({ id: 2 + w, type: w, owner: 0, target: 0, pos: v3(w * 3 - 8, at.y - 5, at.z + 30), dir: v3(0, 0, 1) });
+    for (const [n, v] of this.jets) if (isCrewed(v.type)) this.arm(n, v.type, preset(v.type, n % 2 ? 'ground' : 'ship'), 0); for (const w of WEAPONS) this.placeMissile({ id: 2 + w, type: w, owner: 0, target: 0, pos: v3(w * 3 - 8, at.y - 5, at.z + 30), dir: v3(0, 0, 1) });
     this.placeMissile({ id: 1, type: 0, owner: 0, target: 0, pos: v3(0, at.y + 3, at.z + 30), dir: v3(0, 0, 1) }); this.placeRing(v3(0, at.y, at.z + 300), v3(0, 0, 1), 40);
     this.wrecks.start(200, { id: 200, alive: false, pos: v3(0, at.y, at.z + 40), vel: v3(0, 0, 1), rot: face, engine: 0, g: 1, health: 0, firing: false, protected: false, mode: MODE.air, gear: 0, hook: false, vtol: 0, wire: 0, stealth: 0 }, this.jets.get(200)!.model.root);
     for (const id of COURSE_IDS) if (COURSES[id].map === this.map) { this.showCourse(id); this.course!.update(at, undefined, undefined, 0); }

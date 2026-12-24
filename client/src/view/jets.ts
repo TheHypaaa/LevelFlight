@@ -15,7 +15,7 @@ import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Scene } from '@babylonjs/core/scene';
-import { JETS, type JetId, type Team } from '@levelflight/shared';
+import { type JetId, isCrewed, type Team } from '@levelflight/shared';
 import { type P3, loft, panel, ring } from './geometry.ts';
 import { GearKit } from './gear.ts';
 import { TEAM_COLOURS } from './palette.ts';
@@ -229,7 +229,7 @@ export class JetLibrary {
     const key = `${id}${team}`; let master = this.masters.get(key);
     if (!master) this.masters.set(key, (master = this.build(id, team)));
     const meshes = master.map((m) => { const i = m.createInstance(m.name); i.parent = root; i.isPickable = false; return i; });
-    const under = this.kit.fit(id, root, !JETS[id].bomber);
+    const under = this.kit.fit(id, root, isCrewed(id));
     return { root, meshes: [...meshes, ...under.meshes], thrustAngle: 0, exhaust: null, update: (_, m) => under.update(m.gear, m.hook), dispose: () => root.dispose() };
   }
 
@@ -250,7 +250,7 @@ export class JetLibrary {
       const found = [...levels[0].nodes].filter(([n]) => n.startsWith('Exhaust')).map(([, n]) => { n.computeWorldMatrix(true); const p = n.getAbsolutePosition(); return { x: p.x, y: p.y, z: p.z, r: SHAPES[id].engines[0].r }; });
       this.exhausts.set(id, spec.engines ?? (found.length ? found : SHAPES[id].engines));
     }
-    const clip = levels[0].gear, under = own ? null : this.kit.fit(id, root, !clip && !JETS[id].bomber); let shown = -1, gear = -1; const turn = new Quaternion();
+    const clip = levels[0].gear, under = own ? null : this.kit.fit(id, root, !clip && isCrewed(id)); let shown = -1, gear = -1; const turn = new Quaternion();
     const show = (i: number) => { if (i !== shown) { shown = i; levels.forEach((l, k) => l.holder.setEnabled(k === i)); } }; show(0);
     const vectoring = ['Nozzle_Upper_L', 'Nozzle_L'].some((n) => levels[0].nodes.has(n)), swivel = levels[0].nodes.has('Swivel_A'), fan = levels[0].nodes.get('LiftFan'), fanRest = fan?.rotationQuaternion?.clone() ?? Quaternion.Identity(); let spin = 0;
     const doors = [levels[0].nodes.get('BayDoor_L'), levels[0].nodes.get('BayDoor_R')]; let open = -1;

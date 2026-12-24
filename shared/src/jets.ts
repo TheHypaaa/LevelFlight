@@ -1,5 +1,9 @@
 /** Per-jet tuning. Every number a designer would want to change lives here. */
-export type JetId = 'falcon' | 'eagle' | 'flanker' | 'raptor' | 'felon' | 'lightning' | 'raider';
+export type JetId = 'falcon' | 'eagle' | 'flanker' | 'raptor' | 'felon' | 'lightning' | SupportId;
+/** Aircraft that a match adds beside the pilots. They take no seat, and nobody can pick one. */
+export type SupportId = 'raider';
+/** The jets a pilot can fly. */
+export type PilotJet = Exclude<JetId, SupportId>;
 
 export interface JetSpec {
   id: JetId;
@@ -32,6 +36,12 @@ export interface JetSpec {
   hovers?: boolean;
   /** Flown by the match itself along a fixed path, never by a pilot. */
   bomber?: boolean;
+  /** Flown by the match itself on rotors, see `helicopters.ts`. */
+  helicopter?: boolean;
+  /** How many of each weapon an aircraft without a loadout carries, by weapon number. Pilots choose theirs in `loadouts.ts`. */
+  arms?: number[];
+  /** Seconds until the next one after a loss, if not the usual wait. */
+  respawn?: number;
   /** Middles of the 8 m balls that gunfire can hit, in metres from the centre: x right, z forward. Without it there is one, at the centre. */
   hitPoints?: [number, number][];
 }
@@ -74,4 +84,6 @@ export const JETS: Record<JetId, JetSpec> = {
   },
 };
 /** The jets a pilot can fly. */
-export const JET_IDS = (Object.keys(JETS) as JetId[]).filter((id) => !JETS[id].bomber);
+export const JET_IDS = (Object.keys(JETS) as JetId[]).filter(isCrewed);
+/** Whether people can fly this and it takes one of a team's seats. */
+export function isCrewed(id: JetId): id is PilotJet { return !JETS[id].bomber && !JETS[id].helicopter; }

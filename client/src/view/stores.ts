@@ -6,7 +6,7 @@ import type { InstancedMesh } from '@babylonjs/core/Meshes/instancedMesh';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Scene } from '@babylonjs/core/scene';
-import { type JetId, type Loadout, MISSILES, type MissileType, type PilotJet, STORES, type StoreId, stationsOf } from '@levelflight/shared';
+import { type JetId, type Loadout, MISSILES, type MissileType, type PilotJet, isCrewed, STORES, type StoreId, stationsOf } from '@levelflight/shared';
 import { type P3, loft, ring, solid } from './geometry.ts';
 
 /**
@@ -49,7 +49,7 @@ export class Armoury {
   hang(jet: JetId, loadout: Loadout, onto: TransformNode, own = false): Rack {
     const holder = new TransformNode('stores', this.scene), meshes: AbstractMesh[] = [], hung: { w: MissileType; mesh: AbstractMesh; share: number }[] = []; holder.parent = onto;
     const put = (kind: string, x: number, y: number, z: number): AbstractMesh => { const master = this.master(kind), m = own ? master.clone('store', holder) : master.createInstance('store'); m.parent = holder; m.position.set(x, y, z); m.isVisible = true; m.isPickable = false; meshes.push(m); return m; };
-    if (jet !== 'raider') stationsOf(jet).forEach((s, i) => {
+    if (isCrewed(jet)) stationsOf(jet).forEach((s, i) => {
       const p = POINTS[jet][i], id = loadout[i], n = s.fits[id] ?? 0; if (!p || id === 'empty' || !n) return;
       const [x, y, z] = p.at, r = GIRTH[id], pods = id === 'rockets' || id === 'flares', sides = x ? [1, -1] : [1], weapon = STORES[id].weapon;
       for (const side of sides) {

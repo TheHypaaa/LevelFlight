@@ -12,7 +12,7 @@
  */
 import { availableParallelism } from 'node:os';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
-import { DT, GAME_MODES, type GameMode, JETS, JET_IDS, type JetId, MAP_IDS, type MapId, SHIP_ID, SKY_IDS, type SkyId, PRESET_NAMES, type PresetId, Terrain, World, defaultLoadout, preset } from '../src/index.ts';
+import { DT, GAME_MODES, type GameMode, JETS, JET_IDS, isCrewed, type JetId, MAP_IDS, type MapId, SHIP_ID, SKY_IDS, type SkyId, PRESET_NAMES, type PresetId, Terrain, World, defaultLoadout, preset } from '../src/index.ts';
 import { isStriker } from '../src/pilots.ts';
 
 interface Job { mode: GameMode; map: MapId; sky: SkyId; seed: number; /** What the team under test flies, and which team that is. */ test?: { jet: JetId; arms?: PresetId; team: 0 | 1 } }
@@ -25,7 +25,7 @@ function play({ mode, map, sky, seed, test }: Job): Result {
   let terrain = terrains.get(map); if (!terrain) terrains.set(map, (terrain = new Terrain(map)));
   const w = new World(terrain, 5, seed, false, mode, sky, { aces: 0, skill: 0.6 }), jets: Result['jets'] = {}, of = (t: JetId) => (jets[t] ??= empty());
   let score: [number, number] = [0, 0];
-  if (test) for (const j of w.jets.values()) if (!JETS[j.type].bomber && (j.team === test.team || test.arms)) w.setJet(j.id, test.jet, j.team === test.team && test.arms ? preset(test.jet, test.arms) : isStriker(w, j) ? defaultLoadout(test.jet, mode) : preset(test.jet, 'air'));
+  if (test) for (const j of w.jets.values()) if (isCrewed(j.type) && (j.team === test.team || test.arms)) w.setJet(j.id, test.jet, j.team === test.team && test.arms ? preset(test.jet, test.arms) : isStriker(w, j) ? defaultLoadout(test.jet, mode) : preset(test.jet, 'air'));
   while (w.phase === 'live' && w.time < 1500) {
     w.step(); score = [...w.score];
     for (const e of w.takeEvents()) {

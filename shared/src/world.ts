@@ -6,7 +6,7 @@ import { botThink, newBotMind, type BotMind } from './bots.ts';
 import { FLARE, GUN, MATCH, MISSILES, type MissileSpec, type MissileType, type TargetKind, WEAPONS, type WeaponKey } from './combat.ts';
 import { DT, type FlightInput, type FlightState, neutralInput, type Mishap, MODE, type Mode, newFlightState, stepFlight, leadPoint, approachSpeed } from './flight.ts';
 import { ESCORT, type EscortState, type GameMode, ROUTE_COUNT, bombPoints, bomberPath } from './escort.ts';
-import { JETS, JET_IDS, type JetId, type JetSpec } from './jets.ts';
+import { JETS, JET_IDS, type JetId, type JetSpec, isCrewed } from './jets.ts';
 import { RACE, BATTERY_ID, Race, type RaceSnap, flownSpec } from './race.ts';
 import { type Loadout, cleanLoadout, defaultLoadout, loadoutStats } from './loadouts.ts';
 import { type Approach, LAUNCH_POINTS, footing, glidePoint, overDeck, toShip } from './deck.ts';
@@ -208,7 +208,7 @@ export class World {
     const j = this.addJet(name, type, t, null, loadout, fit); pairUp(this);
     if (this.race && this.race.clock < RACE.rejoin && this.phase === 'live') this.restart();
     // Before the match starts, work out again who is an ace and how good each bot is, since that depends on who plays.
-    if (this.tick === 0) for (const b of this.jets.values()) if (b.bot && !JETS[b.type].bomber) this.spawn(b);
+    if (this.tick === 0) for (const b of this.jets.values()) if (b.bot && isCrewed(b.type)) this.spawn(b);
     return j;
   }
   removePlayer(id: number): void { this.jets.delete(id); this.rosterDirty = true; this.fillBots(); }
@@ -227,8 +227,8 @@ export class World {
     if (j.next) { j.type = j.next.type; j.loadout = j.next.loadout; j.fit = j.next.fit; j.next = null; this.rosterDirty = true; }
     j.spec = flownSpec(this.mode, j.type, j.loadout, j.fit.upgrades); j.tune = tuning(j.fit.upgrades); j.caps = loadoutStats(j.type, j.loadout).caps;
   }
-  /** The pilots of a team. A bomber is not one of them. */
-  team(t: Team): Jet[] { return [...this.jets.values()].filter((j) => j.team === t && !JETS[j.type].bomber); }
+  /** The pilots of a team. Bombers and support aircraft are not among them. */
+  team(t: Team): Jet[] { return [...this.jets.values()].filter((j) => j.team === t && isCrewed(j.type)); }
 
   private fillBots(): void {
     for (const t of [0, 1] as Team[]) while (this.team(t).length < this.teamSize) {
@@ -239,8 +239,9 @@ export class World {
     }
     pairUp(this);
   }
-  private addJet(name: string, type: JetId, team: Team, bot: BotMind | null, loadout: Loadout = defaultLoadout(type, bot && !this.race ? 'dogfight' : this.mode), fit: Fit = cleanFit(null)): Jet {
-    let id = 0; while (this.jets.has(id)) id++;
+  /** Put another aircraft into the match. `spawn` decides where it starts, and its id is the first free one counting up from `from`. */
+  addJet(name: string, type: JetId, team: Team, bot: BotMind | null, loadout: Loadout = defaultLoadout(type, bot && !this.race ? 'dogfight' : this.mode), fit: Fit = cleanFit(null), from = 0): Jet {
+    let id = from; while (this.jets.has(id)) id++;
     const j: Jet = {
       id, name, team, type, bot, loadout: cleanLoadout(type, loadout, this.mode), caps: [], spec: JETS[type], fit, tune: tuning(), next: null, alive: false, flight: newFlightState(), input: neutralPlayerInput(), prev: { missile: false, flare: false },
       health: 0, firing: false, gunHeat: 0, jammed: false, ammo: [], reload: [], missileCooldown: 0, salvo: 0, salvoWait: 0,
@@ -673,7 +674,7 @@ export class World {
     this.kill(j, 'ground', why);
   }
   private kill(j: Jet, weapon: WeaponName, why?: Mishap): void {
-    j.alive = false; j.health = 0; j.firing = false; j.deaths++; j.respawnAt = this.time + (this.race ? RACE.respawn : MATCH.respawn); this.race?.spoil(j.id);
+    j.alive = false; j.health = 0; j.firing = false; j.deaths++; j.respawnAt = this.time + (this.race ? RACE.respawn : JETS[j.type].respawn ?? MATCH.respawn); this.race?.spoil(j.id);
     // Flying into the ground while being chased still counts for the chaser.
     const by = this.time - j.lastHitAt < 8 ? this.jets.get(j.lastHitBy) : undefined;
     if (this.phase === 'live' && !this.training) {
