@@ -37,7 +37,7 @@ describe('takeoff', () => {
     j.input.throttle = 0.3; run(1); j.input.launch = true; run(2); expect(j.flight.mode).toBe(MODE.catapult);
     j.input.throttle = 1; run(1.5); expect(j.flight.mode).toBe(MODE.stroke); expect(w.takeEvents().filter((e) => e.t === 'catapult').length).toBe(1);
   });
-  it('keeps the gear down while the jet stands on it', () => { const { w, j } = alone(); start(j, 3); j.input.gear = false; j.input.throttle = 0; for (let i = 0; i < 300; i++) w.step(); expect(j.flight.gear).toBe(1); expect(len(j.flight.vel)).toBe(0); });
+  it('keeps the gear down while the jet stands on it', () => { const { w, j } = alone(); start(j, 5); j.input.gear = false; j.input.throttle = 0; for (let i = 0; i < 300; i++) w.step(); expect(j.flight.gear).toBe(1); expect(len(j.flight.vel)).toBe(0); });
   it('protects a jet until it has taken off', () => { const { w, j } = alone(); start(j, 0); j.input.throttle = 0; for (let i = 0; i < 20 / DT; i++) w.step(); w.damage(j, 999, 255, 'gun'); expect(j.alive).toBe(true); expect(MATCH.protect).toBeLessThan(20); });
 });
 
@@ -66,7 +66,7 @@ describe('landing', () => {
     let why; for (let i = 0; i < 120 && j.alive; i++) { f.vel.y = -16; w.step(); } why = w.takeEvents().find((e) => e.t === 'kill'); expect(why).toMatchObject({ why: 'sink' });
   });
   it('repairs a parked jet much faster than a passing one', () => {
-    const { w, j } = alone(); start(j, 3); j.input.throttle = 0; j.health = 10; j.ammo = [0, 0]; for (let i = 0; i < 3 / DT; i++) w.step(); expect(j.health).toBe(JETS.raptor.health); expect(j.ammo).toEqual([2, 3]);
+    const { w, j } = alone(); start(j, 5); j.input.throttle = 0; j.health = 10; j.ammo = [0, 0]; for (let i = 0; i < 3 / DT; i++) w.step(); expect(j.health).toBe(JETS.raptor.health); expect(j.ammo).toEqual([2, 3]);
   });
 });
 

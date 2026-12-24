@@ -3,7 +3,7 @@
  * these per room. Offline play runs the same class inside the browser.
  */
 import { botThink, newBotMind, type BotMind } from './bots.ts';
-import { FLARE, GUN, MATCH, MISSILES, type MissileType } from './combat.ts';
+import { FLARE, GUN, MATCH, MISSILES, type MissileSpec, type MissileType } from './combat.ts';
 import { DT, type FlightInput, type FlightState, neutralInput, type Mishap, MODE, type Mode, newFlightState, stepFlight, leadPoint, approachSpeed } from './flight.ts';
 import { ESCORT, type EscortState, type GameMode, ROUTE_COUNT, bombPoints, bomberPath } from './escort.ts';
 import { JETS, JET_IDS, type JetId } from './jets.ts';
@@ -13,6 +13,7 @@ import {
   DEG, type Vec3, add, addScaled, clamp, dist, dot, forward, len, norm, qAxis, right, rng, scale, segmentDistance, rotate, sub, turnToward, up, v3,
 } from './math.ts';
 import { HALF, type Terrain } from './terrain.ts';
+import { type FleetShip, SHIP_DEFENCE, type ShipCrew, fleet, stepShipGuns } from './warships.ts';
 
 export const NO_TARGET = 255;
 
@@ -44,6 +45,8 @@ export interface Missile {
   id: number; type: MissileType; owner: number; team: Team; target: number;
   pos: Vec3; dir: Vec3; speed: number; age: number;
   decoy: Vec3 | null; lastSalvo: number; lost: boolean; blind: number;
+  /** Numbers of its own, for a missile that no jet carries. */
+  spec?: MissileSpec;
 }
 interface Bullet { owner: number; team: Team; pos: Vec3; vel: Vec3; age: number; rewind: number }
 
@@ -61,6 +64,9 @@ export type GameEvent =
   | { t: 'touch'; id: number; sink: number; deck: boolean }
   | { t: 'catapult'; id: number }
   | { t: 'trap'; id: number; wire: number }
+  /** A ship's close-in gun fires a burst for `time` seconds at a jet, or at a missile when `target` is NO_TARGET. */
+  | { t: 'shipGun'; ship: number; gun: number; target: number; at: Vec3; vel: Vec3; time: number }
+  | { t: 'shipLaunch'; ship: number; target: number; pos: Vec3 }
   | { t: 'match'; phase: Phase }
   /** Bomber escort: a round is under way, the bombs are falling, or the round is over. */
   | { t: 'round'; round: number; team: Team; route: number }
@@ -112,6 +118,7 @@ export class World {
   /** Metres flown by the bomber, and when the round began and ended. */
   private flownBy = 0; private roundAt = 0; private roundOverAt = 0;
   private falling: { pos: Vec3; at: number }[] = [];
+  private crews = new Map<number, ShipCrew>(); private navy = fleet();
 
   readonly terrain: Terrain;
   /** Bots fill each team up to this many jets. */
@@ -233,6 +240,7 @@ export class World {
       if (j.bot) botThink(this, j, this.random);
       this.stepJet(j);
     }
+    stepShipGuns(this, this.navy, this.crews, this.random);
     this.stepMissiles();
     this.stepBullets();
   }
@@ -397,9 +405,18 @@ export class World {
     this.events.push({ t: 'launch', id: j.id, weapon: w, target: j.lockTarget });
   }
 
+  /** A missile leaves a ship straight up. */
+  launchShipMissile(s: FleetShip, pos: Vec3, t: Jet): void {
+    this.missiles.push({
+      id: this.nextMissile, type: 1, owner: s.id, team: s.team, target: t.id, pos: { ...pos }, dir: v3(0, 1, 0), speed: 45, age: 0,
+      decoy: null, lastSalvo: t.flareUntil > this.time ? t.flareSalvo : 0, lost: false, blind: 0, spec: SHIP_DEFENCE.missile,
+    });
+    this.nextMissile = (this.nextMissile % 65000) + 1; this.events.push({ t: 'shipLaunch', ship: s.id, target: t.id, pos: { ...pos } });
+  }
+
   private stepMissiles(): void {
     this.missiles = this.missiles.filter((m) => {
-      const spec = MISSILES[m.type]; m.age += DT;
+      const spec = m.spec ?? MISSILES[m.type], boost = spec.boost ?? 0; m.age += DT;
       if (m.age > spec.life) { this.events.push({ t: 'boom', kind: 'missile', pos: m.pos }); return false; }
       const burning = m.age < spec.burnTime;
       m.speed = burning ? Math.min(spec.maxSpeed, m.speed + spec.accel * DT) : Math.max(260, m.speed - 95 * DT);
@@ -420,10 +437,10 @@ export class World {
         }
       }
       if (m.decoy) { m.decoy.y -= 22 * DT; }
-      if (!m.lost && m.age > 0.25) {
+      if (!m.lost && m.age > (boost ? 0.45 : 0.25)) {
         const aim = m.decoy ?? leadPoint(m.pos, v3(), t!.flight.pos, scale(t!.flight.vel, 0.92), m.speed);
         const energy = burning ? 1 : clamp(m.speed / spec.maxSpeed, 0.35, 0.8);
-        m.dir = turnToward(m.dir, norm(sub(aim, m.pos)), spec.turnRate * energy * DT);
+        m.dir = turnToward(m.dir, norm(sub(aim, m.pos)), (m.age < boost + 0.6 && boost ? 2.6 : spec.turnRate * energy) * DT);
       }
       const from = { ...m.pos };
       addScaled(m.pos, m.dir, m.speed * DT);
@@ -444,7 +461,7 @@ export class World {
           return false;
         }
         const rel = sub(t.flight.pos, m.pos);
-        if (m.age > 0.6 && dot(rel, m.dir) < 0) m.lost = true;
+        if (m.age > 0.6 + boost * 1.5 && dot(rel, m.dir) < 0) m.lost = true;
       }
       return true;
     });

@@ -11,7 +11,7 @@ export const CARRIERS: Carrier[] = [
   { x: 5600, z: 4300, heading: -Math.PI / 2 - 0.35, team: 1, name: 'Vanguard' },
 ];
 export const DECK_HEIGHT = 20;
-export const CARRIER_LENGTH = 332;
+export const CARRIER_LENGTH = 333;
 
 export type StructureKind = 'hangar' | 'tower' | 'tank' | 'radar' | 'bunker' | 'hull' | 'island';
 /** A box that destroys jets on contact; a hull only does below its deck. Size is the full width, height and length; pos is the base centre. */
@@ -27,7 +27,7 @@ export const STRUCTURES: Structure[] = [];
 for (const c of CARRIERS) {
   const o = v3(c.x, 0, c.z);
   STRUCTURES.push({ kind: 'hull', team: c.team, pos: o, size: v3(70, DECK_HEIGHT, CARRIER_LENGTH), heading: c.heading });
-  STRUCTURES.push({ kind: 'island', team: c.team, pos: place(o, c.heading, 28, DECK_HEIGHT, -30), size: v3(13, 30, 46), heading: c.heading });
+  STRUCTURES.push({ kind: 'island', team: c.team, pos: place(o, c.heading, 23.5, DECK_HEIGHT, -90.5), size: v3(15, 30, 27), heading: c.heading });
 }
 for (const a of AIRFIELDS) {
   const o = v3(a.x, a.elevation, a.z);
