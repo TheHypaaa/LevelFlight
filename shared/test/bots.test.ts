@@ -27,6 +27,10 @@ describe('aces', () => {
     for (const j of bots(w, 1)) if (j.bot!.ace) { const a = ACES[j.bot!.ace]; expect(j.name).toBe(a.name); expect(j.type).toBe(a.jet); expect(j.bot!.style).toBe(a.style); seen.add(j.name); }
     expect(seen.size).toBe(3); expect(w.roster().filter((r) => r.ace).length).toBe(3);
   });
+  it('announce themselves to the person they go for', () => {
+    const { w, me } = match('normal'), ace = bots(w, 1).find((j) => j.bot!.ace)!; for (const j of [...w.jets.values()]) if (j !== me && j !== ace) w.jets.delete(j.id);
+    place(me, 0, 3000, 0); place(ace, 0, 3000, 3500, v3(0, 0, -1)); expect(run(w, 3).filter((e) => e.t === 'ace')).toEqual([{ t: 'ace', id: ace.id, target: me.id }]);
+  });
   it('step down when a person joins their team', () => {
     const w = new World(terrain, 5, 3, false, 'dogfight', { difficulty: 'elite' }); expect(bots(w, 0).filter((j) => j.bot!.ace).length).toBe(3);
     w.addPlayer('Me', 'falcon', 0); expect(bots(w, 0).some((j) => j.bot!.ace)).toBe(false); expect(w.roster().filter((r) => r.team === 0).every((r) => !Object.values(ACES).some((a) => a.name === r.name))).toBe(true);

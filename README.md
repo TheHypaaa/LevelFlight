@@ -13,6 +13,17 @@ And two maps, which work with every mode:
 - **Mountain Isles.** High peaks, a canyon and snow.
 - **Limestone Reef.** Rock towers in shallow lagoons, and open sea around the carriers.
 
+### Bots
+
+Pick how good the enemy is in the menu. Bots on your own team always fly at Normal, and online the person who opens the match decides.
+
+- **Easy.** Enemies react slowly, miss often and never gang up on you.
+- **Normal.** An even fight, with one ace against you.
+- **Hard.** Sharp enemies and two aces.
+- **Elite.** Hardly any mistakes and three aces. In carrier battle and ground attack there are two at most.
+
+**Wingmen** fly beside you and go for whoever is after you. You have two in a dogfight and one in the other modes, marked with a double arrow. **Aces** have their own jet and way of fighting: Reaper shoots from far away, Cobra wants a close gunfight, Comet dives from above, and Wraith sneaks up low from behind.
+
 ## Play it
 
 https://thehypaaa.github.io/LevelFlight/ plays against bots, straight in the browser. It is published from `main` by `.github/workflows/pages.yml`.
@@ -119,6 +130,7 @@ The browser sends only stick and trigger input. It flies its own jet ahead with 
 - Bomber routes, speed, bombs and points are in `shared/src/escort.ts`. The bomber's health and flares are in `shared/src/jets.ts` with the other jets.
 - Maps are in `shared/src/terrain.ts` (land and air bases) and `shared/src/map.ts` (names and carriers), with bomber routes in `escort.ts`. `useMap` picks the one that lists such as `CARRIERS` and `STRUCTURES` describe, so read those when you need them and don't keep a copy.
 - Ship health, hit boxes and the length of a carrier battle are in `shared/src/ships.ts`. What a weapon does to a ship is `shipDamage` in `shared/src/combat.ts`.
+- Difficulty, aces and wingmen are in `shared/src/pilots.ts`, how bots fight is in `shared/src/tactics.ts`, and how they fly is in `shared/src/bots.ts`. `new World(..., { difficulty, aces, skill })` sets them for a match.
 - Tune a jet in `shared/src/jets.ts` and weapons in `shared/src/combat.ts`.
 - How ships defend themselves is `SHIP_DEFENCE` in `shared/src/warships.ts`. Their models and how to rebuild them are in `assets/models/ships`.
 - To change a jet's model, put a GLB in `client/public/models` and list it in `MODEL_FILES` in `client/src/view/jets.ts`. A jet without a file uses a simple shape made in code.

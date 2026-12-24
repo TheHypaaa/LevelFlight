@@ -1,5 +1,5 @@
 /** Menus and the scoreboard, as ordinary HTML. */
-import { type GameMode, type Loadout, cleanLoadout, loadoutStats, JETS, JET_IDS, type JetId, MAPS, MAP_IDS, type MapId, type RosterEntry, TEAM_NAMES, type Team } from '@levelflight/shared';
+import { DIFFICULTIES, DIFFICULTY, type GameMode, type Loadout, cleanLoadout, loadoutStats, JETS, JET_IDS, type JetId, MAPS, MAP_IDS, type MapId, type RosterEntry, TEAM_NAMES, type Team } from '@levelflight/shared';
 import { METHODS, type Method, keyRows } from './bindings.ts';
 import type { Settings } from './controls.ts';
 import { MODEL_FILES } from './view/jets.ts';
@@ -63,11 +63,11 @@ export class Ui {
       const about = el('p', { role: 'status' }), row = el('div', { cls: `pick ${cls}`, role: 'group', ariaLabel }), show = () => { about.textContent = info[now()].about; for (const b of row.children) b.setAttribute('aria-pressed', String((b as HTMLElement).dataset.id === now())); row.style.setProperty('--at', String(ids.indexOf(now()))); };
       for (const id of ids) { const b = el('button', { type: 'button' }, info[id].name); b.dataset.id = id; b.onclick = () => { set(id); show(); this.act.changed(); }; row.append(b); } show(); return [row, about];
     };
-    const modes = choice(Object.keys(MODES) as GameMode[], MODES, 'three', 'Game mode', () => s.mode, (m) => { s.mode = m; }), maps = choice<MapId>(MAP_IDS, MAPS, 'two', 'Map', () => s.map, (m) => { s.map = m; });
+    const modes = choice(Object.keys(MODES) as GameMode[], MODES, 'three', 'Game mode', () => s.mode, (m) => { s.mode = m; }), maps = choice<MapId>(MAP_IDS, MAPS, 'two', 'Map', () => s.map, (m) => { s.map = m; }), levels = choice(DIFFICULTIES, DIFFICULTY, 'four', 'Difficulty', () => s.difficulty, (d) => { s.difficulty = d; });
     const solo = el('button', { cls: 'primary', type: 'button' }, 'Fly against bots'), net = el('button', { cls: 'second', type: 'button' }, 'Join online match'), code = el('input', { type: 'text', placeholder: 'Optional', autocomplete: 'off', spellcheck: false }), err = el('p', { cls: 'error', id: 'join-error', role: 'alert' });
     const learn = el('button', { cls: 'second learn', type: 'button' }, s.trained ? 'Flying lessons' : 'New here? Learn to fly'); learn.onclick = () => this.act.learn(); solo.onclick = () => this.act.solo(); net.onclick = () => this.act.online(code.value.trim());
     const credits = Object.values(MODEL_FILES).filter((m) => m).map((m) => `${m!.credit} (${m!.licence})`);
-    this.set('menu', el('div', { cls: 'menu glass' }, el('div', { cls: 'scroll' }, el('div', {}, el('h1', { cls: 'wordmark' }, 'Level', el('br'), 'Flight')), el('div', { cls: 'methods' }, ...modes, ...maps),
+    this.set('menu', el('div', { cls: 'menu glass' }, el('div', { cls: 'scroll' }, el('div', {}, el('h1', { cls: 'wordmark' }, 'Level', el('br'), 'Flight')), el('div', { cls: 'methods' }, ...modes, ...maps, ...levels),
       el('label', { cls: 'field' }, el('span', {}, 'Callsign'), name), jets, this.controls(false),
       ...(onlineAvailable ? [el('label', { cls: 'field code' }, el('span', {}, 'Match code'), code)] : [el('p', {}, 'This copy plays against bots only.')]),
       el('details', {}, el('summary', {}, 'Settings'), this.options()), ...(credits.length ? [el('p', { cls: 'credits' }, `Jet models: ${credits.join(', ')}`)] : [])), el('div', { cls: 'foot' }, ...(onlineAvailable ? [err] : []), el('div', { cls: 'go' }, solo, ...(onlineAvailable ? [net] : []), learn))));
@@ -116,7 +116,7 @@ export class Ui {
     const key = JSON.stringify([roster, score, title]); if (key === this.boardKey) return; this.boardKey = key;
     const mine = roster.find((r) => r.id === myId)?.team ?? 0;
     const table = (t: Team) => el('table', { cls: t === mine ? 'blue' : 'red' }, el('caption', {}, `${TEAM_NAMES[t]}  ${score[t]}`), el('thead', {}, el('tr', {}, el('th', {}, 'Pilot'), el('th', {}, 'Kills'), el('th', {}, 'Deaths'))),
-      el('tbody', {}, ...roster.filter((r) => r.team === t && !JETS[r.type].bomber).sort((a, b) => b.kills - a.kills || a.deaths - b.deaths).map((r) => el('tr', { cls: r.id === myId ? 'you' : '' }, el('td', {}, `${r.name} `, el('span', { cls: 'jet' }, JETS[r.type].name + (r.bot ? ', bot' : ''))), el('td', {}, String(r.kills)), el('td', {}, String(r.deaths))))));
+      el('tbody', {}, ...roster.filter((r) => r.team === t && !JETS[r.type].bomber).sort((a, b) => b.kills - a.kills || a.deaths - b.deaths).map((r) => el('tr', { cls: r.id === myId ? 'you' : '' }, el('td', {}, `${r.name} `, el('span', { cls: 'jet' }, JETS[r.type].name + (r.ace ? ', ace' : r.wing === myId ? ', your wingman' : r.bot ? ', bot' : ''))), el('td', {}, String(r.kills)), el('td', {}, String(r.deaths))))));
     this.set('board', el('div', { cls: 'board glass' }, el('h2', {}, title), el('div', { cls: 'teams' }, table(mine), table(mine ? 0 : 1))));
   }
 }

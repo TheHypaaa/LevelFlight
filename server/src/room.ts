@@ -1,6 +1,6 @@
 import { type Client, Room } from '@colyseus/core';
 import {
-  GAME_MODES, type GameMode, JET_IDS, type JetId, MAP_IDS, type MapId, MSG, type PlayerInput, SNAPSHOT_EVERY, TICK_RATE, Terrain, World, cleanLoadout, decodeInputs, encodeSnapshot, neutralPlayerInput,
+  DIFFICULTIES, type Difficulty, GAME_MODES, type GameMode, JET_IDS, type JetId, MAP_IDS, type MapId, MSG, type PlayerInput, SNAPSHOT_EVERY, TICK_RATE, Terrain, World, cleanLoadout, decodeInputs, encodeSnapshot, neutralPlayerInput,
 } from '@levelflight/shared';
 
 /** Each map is built once, when a match first needs it, and shared by every match on this server. */
@@ -23,10 +23,10 @@ export class MatchRoom extends Room {
   private last = 0;
   private owed = 0;
 
-  onCreate(options: { teamSize?: unknown; mode?: unknown; map?: unknown }): void {
+  onCreate(options: { teamSize?: unknown; mode?: unknown; map?: unknown; difficulty?: unknown }): void {
     const size = Math.floor(Number(options?.teamSize));
-    const map = MAP_IDS.includes(options?.map as MapId) ? (options.map as MapId) : 'isles', mode = GAME_MODES.includes(options?.mode as GameMode) ? (options.mode as GameMode) : 'dogfight';
-    this.world = new World(terrainOf(map), size >= 1 && size <= 5 ? size : 5, (Math.random() * 2 ** 31) | 0, false, mode);
+    const map = MAP_IDS.includes(options?.map as MapId) ? (options.map as MapId) : 'isles', mode = GAME_MODES.includes(options?.mode as GameMode) ? (options.mode as GameMode) : 'dogfight', difficulty = DIFFICULTIES.includes(options?.difficulty as Difficulty) ? (options.difficulty as Difficulty) : 'normal';
+    this.world = new World(terrainOf(map), size >= 1 && size <= 5 ? size : 5, (Math.random() * 2 ** 31) | 0, false, mode, { difficulty });
     this.maxClients = this.world.teamSize * 2;
 
     this.onMessageBytes(MSG.input, (client: Client, bytes: Uint8Array) => {

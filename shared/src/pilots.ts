@@ -43,7 +43,7 @@ export const ACES: Record<AceId, AceSpec> = {
   reaper: { name: 'Reaper', style: 'sniper', jet: 'felon', warning: 'Fires radar missiles from far away. Get close' },
   cobra: { name: 'Cobra', style: 'brawler', jet: 'flanker', warning: 'Deadly with the gun up close. Keep your distance' },
   comet: { name: 'Comet', style: 'diver', jet: 'eagle', warning: 'Dives from above and is gone. Turn into the attack' },
-  wraith: { name: 'Wraith', style: 'stalker', jet: 'raptor', warning: 'Creeps up low from behind. Check behind you' },
+  wraith: { name: 'Wraith', style: 'stalker', jet: 'raptor', warning: 'Creeps up on you from behind, close to the ground. Look back often' },
 };
 export const ACE_IDS = Object.keys(ACES) as AceId[];
 

@@ -1,7 +1,7 @@
 /** Where the match comes from: a simulation in this tab, or a server. The rest of the game cannot tell. */
 import { Client, type Room } from '@colyseus/sdk';
 import {
-  DT, type GameMode, type MapId, type FlightState, type GameEvent, Interpolator, type JetId, type JetSnap, MSG, type PlayerInput, Predictor, ROOM, type RosterEntry,
+  DT, type Difficulty, type GameMode, type MatchRules, type MapId, type FlightState, type GameEvent, Interpolator, type JetId, type JetSnap, MSG, type PlayerInput, Predictor, ROOM, type RosterEntry,
   type Loadout, type SelfState, type Snapshot, type Terrain, World, add, blend, copyFlight, decodeSnapshot, encodeInputs, lerp3, loadedSpec, newFlightState, slerp,
 } from '@levelflight/shared';
 
@@ -31,8 +31,8 @@ export class LocalSession implements Session {
   readonly online = false; readonly ping = null; readonly lost = null; readonly myId: number;
   roster: RosterEntry[]; paused = false;
   readonly map: MapId; readonly world: World; private owed = 0; private prev: Snapshot; private cur: Snapshot; private events: GameEvent[] = [];
-  constructor(terrain: Terrain, name: string, jet: JetId, teamSize: number, training = false, mode: GameMode = 'dogfight', loadout?: Loadout) {
-    this.map = terrain.map; this.world = new World(terrain, teamSize, (Math.random() * 2 ** 31) | 0, training, mode); this.myId = this.world.addPlayer(name, jet, 0, loadout).id;
+  constructor(terrain: Terrain, name: string, jet: JetId, teamSize: number, training = false, mode: GameMode = 'dogfight', loadout?: Loadout, rules: MatchRules = {}) {
+    this.map = terrain.map; this.world = new World(terrain, teamSize, (Math.random() * 2 ** 31) | 0, training, mode, rules); this.myId = this.world.addPlayer(name, jet, 0, loadout).id;
     this.roster = this.world.roster(); this.prev = this.cur = this.world.snapshot(); this.events = this.world.takeEvents();
   }
   update(dt: number, pilot: Pilot): Frame {
@@ -71,8 +71,8 @@ export class NetSession implements Session {
     room.onLeave((code: number) => { this.lost ??= code === 1000 ? 'You left the match.' : 'The connection to the server dropped.'; });
     this.pingTimer = window.setInterval(() => { if (!this.lost) room.send(MSG.ping, performance.now()); }, 1000);
   }
-  static async join(url: string, name: string, jet: JetId, loadout: Loadout, code: string, mode: GameMode, map: MapId): Promise<NetSession> {
-    const client = new Client(url), options = { name, jet, loadout, teamSize: 5, mode, map };
+  static async join(url: string, name: string, jet: JetId, loadout: Loadout, code: string, mode: GameMode, map: MapId, difficulty: Difficulty): Promise<NetSession> {
+    const client = new Client(url), options = { name, jet, loadout, teamSize: 5, mode, map, difficulty };
     const join = code ? client.joinById(code, options) : client.joinOrCreate(ROOM, options);
     const late = new Promise<never>((_, no) => { setTimeout(() => no(new Error('timeout')), 9000); });
     const s = new NetSession(await Promise.race([join, late])); await Promise.race([s.welcome, late]); return s; // A match code can lead to any map
