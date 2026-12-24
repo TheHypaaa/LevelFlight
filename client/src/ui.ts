@@ -79,7 +79,7 @@ export class Ui {
     const learn = el('button', { cls: 'second learn', type: 'button' }, s.trained ? 'Flying lessons' : 'New here? Learn to fly'); learn.onclick = () => this.act.learn(); solo.onclick = () => this.act.solo(); net.onclick = () => this.act.online(code.value.trim());
     const credits = Object.values(MODEL_FILES).filter((m) => m).map((m) => `${m!.credit} (${m!.licence})`);
     this.set('menu', el('div', { cls: 'menu glass' }, el('div', { cls: 'scroll' }, el('div', {}, el('h1', { cls: 'wordmark' }, 'Level', el('br'), 'Flight')), el('div', { cls: 'methods' }, ...modes, ...maps),
-      el('label', { cls: 'field' }, el('span', {}, 'Callsign'), name), hangar, jets, load.row, this.controls(false),
+      el('label', { cls: 'field' }, el('span', {}, 'Callsign'), name), hangar, load.row, jets, this.controls(false),
       ...(onlineAvailable ? [el('label', { cls: 'field code' }, el('span', {}, 'Match code'), code)] : [el('p', {}, 'This copy plays against bots only.')]),
       el('details', {}, el('summary', {}, 'Settings'), this.options()), ...(credits.length ? [el('p', { cls: 'credits' }, `Jet models: ${credits.join(', ')}`)] : [])), el('div', { cls: 'foot' }, ...(onlineAvailable ? [err] : []), el('div', { cls: 'go' }, solo, ...(onlineAvailable ? [net] : []), learn))));
   }
