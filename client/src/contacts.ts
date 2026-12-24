@@ -16,8 +16,8 @@ export class Contacts {
     const foe = (id: number) => (roster.get(id)?.team ?? team) !== team, bomber = f.snap.escort?.bomber; this.spotted = false;
     const jets = f.snap.jets.filter((j) => {
       if (!foe(j.id) || j.id === bomber || !j.alive) return true;
-      if (senses(j.pos, me.pos, me.stealth)) this.spotted = true;
-      if (senses(me.pos, j.pos, j.stealth)) this.seenAt.set(j.id, now);
+      if (senses(j.pos, me.pos, me.stealth, JETS[roster.get(j.id)!.type].radarPower)) this.spotted = true;
+      if (senses(me.pos, j.pos, j.stealth, JETS[roster.get(me.id)?.type ?? 'falcon'].radarPower)) this.seenAt.set(j.id, now);
       return now - (this.seenAt.get(j.id) ?? -99) < MEMORY;
     });
     if (!JETS[roster.get(me.id)?.type ?? 'falcon'].stealth) this.spotted = true;

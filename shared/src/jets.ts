@@ -25,6 +25,10 @@ export interface JetSpec {
   flares: number;
   /** 0..1, how much of radar's reach the jet takes away. See `sensing.ts`. */
   stealth: number;
+  /** How much further than usual its own radar finds and locks jets. 1 if left out. */
+  radarPower?: number;
+  /** Half angle in degrees in which its heat seekers can lock, if wider than the missile's own. */
+  heatCone?: number;
   /** Can hover, take off and land vertically. Such a jet has no tail hook. */
   hovers?: boolean;
   /** Flown by the match itself along a fixed path, never by a pilot. */
@@ -35,19 +39,19 @@ export interface JetSpec {
 
 export const JETS: Record<JetId, JetSpec> = {
   falcon: {
-    id: 'falcon', name: 'F-16 Falcon', role: 'Dogfighter. Quick to roll, light and forgiving.',
-    stallSpeed: 66, maxG: 9.5, aoaMax: 24, dryThrust: 13.5, burnerThrust: 24, topSpeed: 410, inducedDrag: 118,
-    rollRate: 270, health: 95, heatMissiles: 4, radarMissiles: 2, flares: 4, stealth: 0,
+    id: 'falcon', name: 'F-16 Falcon', role: 'Dogfighter. Quickest to roll, hard to pin down, most flares.',
+    stallSpeed: 66, maxG: 9.5, aoaMax: 24, dryThrust: 13.5, burnerThrust: 24, topSpeed: 410, inducedDrag: 108,
+    rollRate: 280, health: 115, heatMissiles: 4, radarMissiles: 2, flares: 6, stealth: 0,
   },
   eagle: {
-    id: 'eagle', name: 'F-15 Eagle', role: 'Interceptor. Fastest climb, most missiles, wide turns.',
-    stallSpeed: 73, maxG: 9, aoaMax: 23, dryThrust: 15, burnerThrust: 28, topSpeed: 450, inducedDrag: 128,
-    rollRate: 220, health: 110, heatMissiles: 4, radarMissiles: 4, flares: 4, stealth: 0,
+    id: 'eagle', name: 'F-15 Eagle', role: 'Interceptor. Fastest, with the most missiles and a radar that finds stealth jets sooner. Wide turns.', radarPower: 1.3,
+    stallSpeed: 73, maxG: 9, aoaMax: 23, dryThrust: 15, burnerThrust: 29, topSpeed: 460, inducedDrag: 128,
+    rollRate: 220, health: 130, heatMissiles: 4, radarMissiles: 6, flares: 4, stealth: 0,
   },
   flanker: {
-    id: 'flanker', name: 'Su-27 Flanker', role: 'Brawler. Points its nose anywhere, but bleeds speed.',
+    id: 'flanker', name: 'Su-27 Flanker', role: 'Brawler. Points its nose anywhere and locks heat seekers far off to the side, but bleeds speed.', heatCone: 38,
     stallSpeed: 64, maxG: 9, aoaMax: 32, dryThrust: 13.5, burnerThrust: 25, topSpeed: 420, inducedDrag: 142,
-    rollRate: 230, health: 110, heatMissiles: 4, radarMissiles: 3, flares: 4, stealth: 0,
+    rollRate: 230, health: 120, heatMissiles: 6, radarMissiles: 3, flares: 4, stealth: 0,
   },
   raptor: {
     id: 'raptor', name: 'F-22 Raptor', role: 'Stealth. Radar only finds it up close. Fires first, but carries fewer missiles.',

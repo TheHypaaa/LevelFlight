@@ -14,7 +14,7 @@ import {
 } from './math.ts';
 import { HALF, type Terrain, useMap } from './terrain.ts';
 import { CARRIER_BATTLE, SHIP_ID, type ShipState, aimPoint, newShips, shipHit } from './ships.ts';
-import { SENSE, radarReach, senses } from './sensing.ts';
+import { SENSE, radarLockReach, senses } from './sensing.ts';
 import { SHIP_DEFENCE, type ShipCrew, stepShipGuns } from './warships.ts';
 
 export const NO_TARGET = 255;
@@ -279,7 +279,7 @@ export class World {
   /** How much of radar's reach a jet takes away right now. Firing and lowered wheels give most of it up. */
   stealthOf(j: Jet): number { return JETS[j.type].stealth * (this.time < j.loudUntil || j.flight.gear > 0 ? SENSE.loud : 1); }
   /** Whether a pilot can see a jet, by radar or by eye. Everybody knows where the bomber of an escort is. */
-  seen(by: Jet, t: Jet): boolean { return !!JETS[t.type].bomber || by.team === t.team || senses(by.flight.pos, t.flight.pos, this.stealthOf(t)); }
+  seen(by: Jet, t: Jet): boolean { return !!JETS[t.type].bomber || by.team === t.team || senses(by.flight.pos, t.flight.pos, this.stealthOf(t), JETS[by.type].radarPower); }
 
   // --- Ships ----------------------------------------------------------------
   carrier(team: Team): ShipState { return this.ships.find((s) => s.kind === 'carrier' && s.team === team)!; }
@@ -433,8 +433,8 @@ export class World {
   /** Whether the target is inside the seeker's cone and range with nothing in the way. */
   canLock(j: Jet, t: Mark, w: MissileType): boolean {
     const spec = MISSILES[w], rel = sub(t.pos, j.flight.pos), d = len(rel);
-    const range = w === 1 ? Math.min(spec.lockRange, radarReach(t.stealth) * SENSE.lock) : spec.lockRange;
-    if (d > range || (t.jet && !this.seen(j, t.jet)) || dot(rel, forward(j.flight.rot)) < d * Math.cos(spec.lockCone * DEG)) return false;
+    const range = w === 1 ? radarLockReach(spec.lockRange, t.stealth, JETS[j.type].radarPower) : spec.lockRange;
+    if (d > range || (t.jet && !this.seen(j, t.jet)) || dot(rel, forward(j.flight.rot)) < d * Math.cos((w === 0 ? JETS[j.type].heatCone ?? spec.lockCone : spec.lockCone) * DEG)) return false;
     if ((this.tick + j.id) % 6 === 0) {
       const a = j.flight.pos, b = t.pos;
       j.losOk = this.terrain.clear(a.x, a.y, a.z, b.x, b.y, b.z);

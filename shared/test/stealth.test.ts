@@ -22,7 +22,7 @@ describe('stealth', () => {
     steps(w, SENSE.loudFor + 0.2); expect(w.seen(me, foe)).toBe(false);
   });
   it('does not help against eyes, which cloud stops', () => {
-    const a = v3(), b = v3(0, 0, 1500); expect(senses(a, b, 0.95)).toBe(true); expect(senses(a, b, 0.95, () => 0)).toBe(false); expect(senses(a, b, 0, () => 0)).toBe(true);
+    const a = v3(), b = v3(0, 0, 1500); expect(senses(a, b, 0.95)).toBe(true); expect(senses(a, b, 0.95, 1, () => 0)).toBe(false); expect(senses(a, b, 0, 1, () => 0)).toBe(true);
   });
   it('leaves every jet visible before it can be locked, and reaches the browser', () => {
     expect(radarReach(0) * SENSE.lock).toBeGreaterThanOrEqual(MISSILES[1].lockRange);
