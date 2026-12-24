@@ -279,7 +279,7 @@ def main():
 
     for sd in (1, -1):
         T, s = left_right(sd)
-        w = side_mesh(wing, s)
+        w = Mesh().extend(side_mesh(wing, s))
         w.m = [('NavG' if s < 0 else 'NavR') if q == 'NavL' else q for q in w.m]
         build(f'Wing_{T}', w, 'Airframe', 40)
         m = side_mesh(fin, s); build(f'Fin_{T}', m, 'Airframe', 40)

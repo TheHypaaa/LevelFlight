@@ -313,7 +313,7 @@ def main():
     noz = petals(Mesh(), END + .28, YN, ZE, [(0, .600), (.26, .592), (.55, .565), (.92, .505), (1.20, .455)], [(-.04, .50), (.25, .40), (.42, .375), (1.20, .435)], 18)
     for sd in (1, -1):
         T, s = left_right(sd)
-        w = side_mesh(wing, s)
+        w = Mesh().extend(side_mesh(wing, s))
         w.m = [('NavG' if s < 0 else 'NavR') if q == 'NavL' else q for q in w.m]
         build(f'Wing_{T}', w, 'Airframe', 40)
         build(f'Fin_{T}', side_mesh(fin, s), 'Airframe', 40)
