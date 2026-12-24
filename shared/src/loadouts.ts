@@ -87,15 +87,15 @@ export const PRESET_NAMES: Record<PresetId, string> = { air: 'Air combat', ship:
 /** Ready-made loadouts. `air` is what the numbers in `jets.ts` are tuned for: it neither slows a jet down nor speeds it up. */
 export const PRESETS: Record<PresetId, Record<PilotJet, Loadout>> = {
   air: {
-    falcon: ['radar', 'heat', 'heat', 'empty', 'empty'], eagle: ['heat', 'heat', 'radar', 'radar', 'empty', 'empty'], flanker: ['heat', 'heat', 'radar', 'empty', 'radar'],
+    falcon: ['radar', 'radar', 'heat', 'empty', 'empty'], eagle: ['heat', 'heat', 'radar', 'radar', 'empty', 'empty'], flanker: ['heat', 'heat', 'radar', 'empty', 'radar'],
     raptor: ['heat', 'radar', 'empty', 'empty'], felon: ['heat', 'radar', 'radar', 'empty', 'empty'], lightning: ['heat', 'radar', 'empty', 'empty'],
   },
   ship: {
-    falcon: ['radar', 'heat', 'empty', 'antiship', 'empty'], eagle: ['heat', 'empty', 'radar', 'empty', 'antiship', 'bomb'], flanker: ['heat', 'empty', 'antiship', 'empty', 'antiship'],
+    falcon: ['radar', 'heat', 'radar', 'antiship', 'empty'], eagle: ['heat', 'empty', 'radar', 'empty', 'antiship', 'bomb'], flanker: ['heat', 'empty', 'antiship', 'empty', 'antiship'],
     raptor: ['heat', 'radar', 'antiship', 'empty'], felon: ['heat', 'antiship', 'antiship', 'radar', 'empty'], lightning: ['heat', 'radar', 'antiship', 'empty'],
   },
   ground: {
-    falcon: ['heat', 'rockets', 'agm', 'bomb', 'empty'], eagle: ['heat', 'empty', 'radar', 'bomb', 'agm', 'bomb'], flanker: ['heat', 'rockets', 'agm', 'empty', 'bomb'],
+    falcon: ['heat', 'rockets', 'agm', 'bomb', 'empty'], eagle: ['heat', 'empty', 'agm', 'bomb', 'agm', 'bomb'], flanker: ['heat', 'rockets', 'agm', 'bomb', 'bomb'],
     raptor: ['heat', 'bomb', 'agm', 'empty'], felon: ['heat', 'agm', 'bomb', 'empty', 'rockets'], lightning: ['heat', 'bomb', 'agm', 'empty'],
   },
   mixed: {
@@ -108,7 +108,7 @@ export const MODE_PRESET: Record<string, PresetId> = { dogfight: 'air', escort: 
 
 export const LOAD = {
   /** Share of performance lost for each unit of load beyond the `air` loadout, and how well each jet bears it. Lower is stronger. */
-  cost: 0.011, bears: { falcon: 0.95, eagle: 0.75, flanker: 0.85, raptor: 1, felon: 0.95, lightning: 1 } satisfies Record<PilotJet, number>,
+  cost: 0.011, bears: { falcon: 0.95, eagle: 0.65, flanker: 0.85, raptor: 1, felon: 0.95, lightning: 1 } satisfies Record<PilotJet, number>,
   /** The most that can be lost, or won back by flying lighter. */
   most: 0.24, least: -0.05,
   /** Share of stealth lost for each station with something hanging outside, and the least that is kept. */

@@ -54,7 +54,7 @@ export interface JetSpec {
 export const JETS: Record<JetId, JetSpec> = {
   falcon: {
     id: 'falcon', name: 'F-16 Falcon', role: 'Dogfighter. Quickest to roll, hard to pin down, most flares.',
-    stallSpeed: 66, maxG: 9.5, aoaMax: 24, dryThrust: 13.5, burnerThrust: 25, topSpeed: 410, inducedDrag: 108,
+    stallSpeed: 66, maxG: 9.5, aoaMax: 24, dryThrust: 13.5, burnerThrust: 25, topSpeed: 425, inducedDrag: 108,
     rollRate: 280, health: 120, flares: 6, stealth: 0,
   },
   eagle: {
@@ -79,8 +79,8 @@ export const JETS: Record<JetId, JetSpec> = {
   },
   lightning: {
     id: 'lightning', name: 'F-35B Lightning', role: 'Stealth. Hides well from radar, hovers and lands vertically, but is no dogfighter.', hovers: true,
-    stallSpeed: 69, maxG: 8, aoaMax: 28, dryThrust: 13, burnerThrust: 23.5, topSpeed: 395, inducedDrag: 126,
-    rollRate: 225, health: 100, flares: 4, stealth: 0.7,
+    stallSpeed: 69, maxG: 8, aoaMax: 28, dryThrust: 13, burnerThrust: 25, topSpeed: 410, inducedDrag: 126,
+    rollRate: 225, health: 94, flares: 4, stealth: 0.7,
   },
   raider: {
     id: 'raider', name: 'B-21 Raider', role: 'Stealth bomber. Flies itself, and needs an escort.', bomber: true, hitPoints: [[0, 1], [7, 0], [-7, 0], [14, -3], [-14, -3], [19, -6], [-19, -6]],
