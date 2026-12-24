@@ -72,7 +72,7 @@ export class Tutorial {
   }
   tips(): string[] {
     const k = (a: Action) => { const n = this.name(a); return n[0].toUpperCase() + n.slice(1); };
-    return [`In a match you lead two or more CCAs. ${k('order')} sends them after your target or calls them back.`, `${k('target')} picks the next target. Go for the ones a teammate is already fighting.`, 'Hills block missiles. Put one between you and the missile when you run out of flares.', 'Fly low past your own carrier or runway to repair and rearm.', `${k('pause')} pauses and lists every control.`];
+    return [`In a match you lead wingmen and CCAs. ${k('order')} sends them after your target or has them cover you, ${k('regroup')} calls them back beside you.`, `${k('target')} picks the next target. Go for the ones a teammate is already fighting.`, 'Hills block missiles. Put one between you and the missile when you run out of flares.', 'Fly low past your own carrier or runway to repair and rearm.', `${k('pause')} pauses and lists every control.`];
   }
 
   // --- Rings ------------------------------------------------------------------

@@ -81,8 +81,10 @@ export class Interpolator {
 }
 
 export function blend(a: Snapshot, b: Snapshot, t: number): Snapshot {
+  const q = a.race, r = b.race;
   return {
     ...b,
+    ...(q && r && r.clock > q.clock ? { race: { ...r, clock: lerp(q.clock, r.clock, t) } } : {}), // Keeps the clock in step with where the jets are drawn
     jets: b.jets.map((j) => {
       const p = a.jets.find((o) => o.id === j.id);
       if (!p || !p.alive || !j.alive || dist(p.pos, j.pos) > 200) return t < 1 && p && p.alive !== j.alive ? p : j;
