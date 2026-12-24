@@ -7,7 +7,7 @@ import { Matrix, Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import type { Scene } from '@babylonjs/core/scene';
-import { AIRFIELDS, HALF, STRUCTURES, type Terrain, insideStructure, rng } from '@levelflight/shared';
+import { AIRFIELDS, CLEARINGS, CLEARING_RADIUS, HALF, STRUCTURES, type Terrain, insideStructure, rng } from '@levelflight/shared';
 
 /** Left half a spruce, right half a broadleaf, each drawn as light needles over dark ones. */
 function paint(c: CanvasRenderingContext2D, W: number, H: number): void {
@@ -38,7 +38,7 @@ export function plantForest(scene: Scene, terrain: Terrain, count: number, woode
     const x = (r() - 0.5) * 2 * (HALF - 200), z = (r() - 0.5) * 2 * (HALF - 200), y = terrain.height(x, z); if (y < 7 || y > 780) continue;
     if (wooded(x, z, y) < 0.12 + r() * 0.45 && r() > 0.035) continue;
     if (Math.hypot(terrain.height(x + 12, z) - y, terrain.height(x, z + 12) - y) > 13) continue;
-    if (AIRFIELDS.some((a) => Math.abs(x - a.x) < 880 && Math.abs(z - a.z) < 330) || STRUCTURES.some((s) => insideStructure(s, { x, y: s.pos.y + 1, z }, 12))) continue;
+    if (AIRFIELDS.some((a) => Math.abs(x - a.x) < 880 && Math.abs(z - a.z) < 330) || CLEARINGS[terrain.map].some((c) => Math.hypot(x - c.x, z - c.z) < CLEARING_RADIUS + 8) || STRUCTURES.some((s) => insideStructure(s, { x, y: s.pos.y + 1, z }, 12))) continue;
     const kind = r() < Math.max(0, 0.6 - y / 420) ? 1 : 0, s = 0.65 + r() * 0.75, key = `${kind}:${Math.floor((x + HALF) / 1100)}:${Math.floor((z + HALF) / 1100)}`, l = (0.62 + r() * 0.45) * (kind ? 0.72 : 1) * (0.4 + 0.6 * sunAt(x, z)), warm = r() * 0.18;
     Matrix.ComposeToRef(new Vector3(s, s * (0.85 + r() * 0.35), s), Quaternion.RotationYawPitchRollToRef(r() * 6.28, 0, 0, Q), new Vector3(x, y, z), M);
     let cell = cells.get(key); if (!cell) cells.set(key, (cell = { m: [], c: [] })); M.copyToArray(cell.m, cell.m.length); cell.c.push(l * (1 + warm), l, l * (1 - warm), 1); made++;

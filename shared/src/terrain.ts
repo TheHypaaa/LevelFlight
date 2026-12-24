@@ -53,6 +53,9 @@ export function perMap<T>(build: (id: MapId) => T, set: (value: T) => void): voi
   followers.push(follow); follow();
 }
 
+/** Adds the partner of each place, turned half a circle about the middle of the map. */
+function turned<T extends { x: number; z: number }>(l: T[]): T[] { return [...l, ...l.map((i) => ({ ...i, x: -i.x, z: -i.z }))]; }
+
 interface Island { x: number; z: number; r: number; peak: number }
 /** Every map is symmetrical in play: each island has a partner turned 180° about the centre. */
 const HALF_ISLANDS: Island[] = [
@@ -123,6 +126,23 @@ function flatten(fields: Airfield[], x: number, z: number, h: number): number {
   return h;
 }
 
+/** Level ground for the bases of ground attack. The first half is blue's, and red's are the same turned half a circle. */
+export interface Clearing { x: number; z: number; elevation: number }
+/** Metres of level ground around the middle of a clearing. */
+export const CLEARING_RADIUS = 150;
+export const CLEARINGS: Record<MapId, Clearing[]> = {
+  isles: turned([{ x: -2700, z: 2000, elevation: 230 }, { x: -1550, z: -6550, elevation: 93 }, { x: -2900, z: 5650, elevation: 108 }]),
+  reef: turned([{ x: -1600, z: 900, elevation: 7 }, { x: -1500, z: -3900, elevation: 7 }, { x: -3500, z: 5600, elevation: 7 }]),
+};
+const BLEND: Record<MapId, number> = { isles: 330, reef: 150 };
+function clearGround(map: MapId, x: number, z: number, h: number): number {
+  for (const c of CLEARINGS[map]) {
+    const far = Math.hypot(x - c.x, z - c.z); if (far > CLEARING_RADIUS + BLEND[map] + 60) continue;
+    const d = far - CLEARING_RADIUS + (fbm(x / 130, z / 130, 3, 401) - 0.5) * 110 * smoothstep(0, 70, far - CLEARING_RADIUS), t = smoothstep(BLEND[map], 0, d); h = h * (1 - t) + c.elevation * t;
+  }
+  return h;
+}
+
 /** Limestone reef: steep-sided rock towers standing in shallow lagoons, with open sea between them. */
 interface Tower { x: number; z: number; r: number; h: number; lean: number }
 /** Where towers crowd together. `lagoon` leaves the middle open, which makes a ring. */
@@ -133,7 +153,6 @@ const HALF_CLUSTERS: { x: number; z: number; r: number; lagoon: number; towers: 
   { x: -3700, z: 5300, r: 1150, lagoon: 0, towers: 13, tall: 300 },
   { x: -3900, z: -900, r: 620, lagoon: 0, towers: 6, tall: 210 },
 ];
-const turned = <T extends { x: number; z: number }>(l: T[]): T[] => l.flatMap((i) => [i, { ...i, x: -i.x, z: -i.z }]);
 const CLUSTERS = turned(HALF_CLUSTERS);
 function raiseTowers(): Tower[] {
   const r = rng(2026), out: Tower[] = [];
@@ -189,7 +208,7 @@ export class Terrain {
       const x = -HALF + i * CELL, z = -HALF + j * CELL;
       // Slope away into deep water near the border, so there is no cliff at the edge of the world.
       const edge = smoothstep(HALF - 700, HALF - 100, Math.max(Math.abs(x), Math.abs(z)));
-      this.heights[j * GRID + i] = rawHeight(x, z) * (1 - edge) - 70 * edge;
+      this.heights[j * GRID + i] = clearGround(map, x, z, rawHeight(x, z)) * (1 - edge) - 70 * edge;
     }
   }
   /** Ground height, bilinear between grid points. Returns the sea bed under water. */

@@ -2,6 +2,7 @@
 import { JETS, JET_IDS, type JetId } from './jets.ts';
 import { type Loadout, type StoreId, defaultLoadout, stationsOf } from './loadouts.ts';
 import type { Team } from './map.ts';
+import { GROUND_ATTACK, GROUND_SITES, isGround } from './groundwar.ts';
 import { SHIPS, SHIP_ID } from './ships.ts';
 import { UPGRADE_IDS, UPGRADE_LEVELS, type Fit, type UpgradeId, type Upgrades } from './upgrades.ts';
 import type { GameEvent, RosterEntry } from './world.ts';
@@ -12,6 +13,8 @@ export const AWARDS = {
   round: 100, destroyer: 150, carrier: 250,
   /** For each point of damage to a ship. */
   shipDamage: 0.25,
+  /** For each point of damage to a ground target, and for each point a destroyed one is worth to the team. */
+  groundDamage: 0.12, razed: 6,
   /** For each carrier landing, up to `trapLimit` a match. */
   trap: 40, trapLimit: 3,
   /** At the end of a match, in full after `fullTime` seconds in it. */
@@ -61,7 +64,7 @@ export class Tally {
   readonly lines = new Map<string, { count: number; points: number }>();
   /** Seconds in this match. */
   time = 0;
-  private hurt = new Map<number, number>(); private traps = 0; private owed = 0; closed = false;
+  private hurt = new Map<number, number>(); private traps = 0; private owed = 0; private strafed = 0; closed = false;
 
   get total(): number { let n = 0; for (const l of this.lines.values()) n += l.points; return n; }
   private give(label: string, points: number): Award[] {
@@ -74,6 +77,7 @@ export class Tally {
       case 'hit': {
         if (e.by !== me) return [];
         if (e.victim < SHIP_ID) { this.hurt.set(e.victim, (this.hurt.get(e.victim) ?? 0) + e.damage); return []; }
+        if (isGround(e.victim)) { this.strafed += e.damage * AWARDS.groundDamage; const whole = Math.floor(this.strafed); this.strafed -= whole; return this.give('Ground damage', whole); }
         if (SHIPS.find((s) => s.id === e.victim)?.team === team) return [];
         this.owed += e.damage * AWARDS.shipDamage; const whole = Math.floor(this.owed); this.owed -= whole; return this.give('Ship damage', whole);
       }
@@ -88,6 +92,7 @@ export class Tally {
         const s = SHIPS.find((o) => o.id === e.id); if (e.by !== me || !s || s.team === team) return [];
         return s.kind === 'carrier' ? this.give('Carrier sunk', AWARDS.carrier) : this.give('Destroyers sunk', AWARDS.destroyer);
       }
+      case 'razed': { const s = GROUND_SITES.find((o) => o.id === e.id); return e.by === me && s && s.team !== team ? this.give('Ground targets', AWARDS.razed * GROUND_ATTACK.targets[s.kind].points) : []; }
       case 'roundOver': return e.team === team ? (e.struck ? this.give('Bomber escorted', AWARDS.round) : []) : e.struck ? [] : this.give('Bomber stopped', AWARDS.round);
       case 'trap': return e.id === me && this.traps++ < AWARDS.trapLimit ? this.give('Carrier landings', AWARDS.trap) : [];
     }

@@ -114,7 +114,7 @@ export interface ModelFile {
 export const MODEL_FILES: Partial<Record<JetId, ModelFile>> = {
   eagle: {
     file: 'f15.glb', credit: 'F-15C Eagle, made for LevelFlight', licence: 'original work', source: 'assets/models/fighters', exact: true, hide: ['Missiles'],
-    far: [{ file: 'f15_lod1.glb', beyond: 78 }, { file: 'f15_lod2.glb', beyond: 330 }],
+    wear: 'f15_wear.webp', far: [{ file: 'f15_lod1.glb', beyond: 78 }, { file: 'f15_lod2.glb', beyond: 330 }],
   },
   raptor: {
     file: 'f22.glb', credit: 'F-22 Raptor, made for LevelFlight', licence: 'original work', source: 'assets/models/f22', exact: true, wear: 'f22_wear.webp', hide: ['AIM'],

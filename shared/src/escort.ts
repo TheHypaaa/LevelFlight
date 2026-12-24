@@ -6,8 +6,8 @@ import type { Team } from './map.ts';
 import { type Quat, type Vec3, clamp, dist, lerp, lerp3, norm, qAxis, qMul, sub, v3 } from './math.ts';
 import { AIRFIELDS, type MapId, activeMap } from './terrain.ts';
 
-export type GameMode = 'dogfight' | 'escort' | 'carriers';
-export const GAME_MODES: GameMode[] = ['dogfight', 'escort', 'carriers'];
+export type GameMode = 'dogfight' | 'escort' | 'carriers' | 'ground';
+export const GAME_MODES: GameMode[] = ['dogfight', 'escort', 'carriers', 'ground'];
 export const ESCORT = {
   /** Bomber speed, m/s. */
   speed: 142,

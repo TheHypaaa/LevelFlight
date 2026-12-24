@@ -24,11 +24,40 @@ And two maps, which work with every mode:
 - **Mountain Isles.** High peaks, a canyon and snow.
 - **Limestone Reef.** Rock towers in shallow lagoons, and open sea around the carriers.
 
+And four skies, which work on both maps:
+
+- **Day**, **Sunset** and **Night.** Scattered clouds at 1 to 2 km. At night the runways and carrier decks are lit.
+- **Storm.** Rain, lightning, rough sea and many low clouds under a closed layer. Climb above 2,600 m and you are in the sun.
+
+Heat seekers cannot see through clouds. Fly into one, or put it between you and the enemy, and they cannot lock you, and one already chasing you loses you after half a second. Radar missiles see through clouds. The rule is the same for players and bots.
+
+### Bots
+
+Pick how good the enemy is in the menu. Bots on your own team always fly at Normal, and online the person who opens the match decides.
+
+- **Easy.** Enemies react slowly, miss often and never gang up on you.
+- **Normal.** An even fight, with one ace against you.
+- **Hard.** Sharp enemies and two aces.
+- **Elite.** Hardly any mistakes and three aces. In carrier battle and ground attack there are two at most.
+
+**Wingmen** fly beside you and go for whoever is after you. You have two in a dogfight and one in the other modes, marked with a double arrow. **Aces** have their own jet and way of fighting: Reaper shoots from far away, Cobra wants a close gunfight, Comet dives from above, and Wraith sneaks up low from behind.
+
 ## Play it
 
 https://thehypaaa.github.io/LevelFlight/ plays against bots, straight in the browser. It is published from `main` by `.github/workflows/pages.yml`.
 
-GitHub Pages cannot run the match server. To add online matches there, host the server elsewhere and set the repository variable `MATCH_SERVER` to its `wss://` address.
+## Play with friends
+
+**Play with friends** in the menu starts a match and gives you a link. Whoever opens it lands in your match, on your team or spread over both, and bots fill the empty seats. Friends can join at any time, and a reload leads back into the match. The five-character match code works too.
+
+If someone's connection breaks, a bot flies their jet until they are back, for up to a minute and a half. A match you invited people to stays open for ten minutes after the last person leaves.
+
+GitHub Pages cannot run the match server, so the live game shows this button only once a server is set up:
+
+1. Host the server. `render.yaml` describes it for [Render](https://render.com), and the `Dockerfile` works on any host that runs containers. It needs one process, WebSockets and about 200 MB of memory.
+2. Set the repository variable `MATCH_SERVER` to its address, such as `wss://levelflight.onrender.com`, and run the **Publish game** workflow.
+
+The game and the server must come from the same commit of `shared`. The browser compares the two and asks for a reload when they differ, so let the host deploy every push to `main`. `MAX_MATCHES` limits how many matches run at once (8 unless set). One match with four people held 60 steps a second on a tenth of a processor core, with a hitch now and then, and three matches ran smoothly on half a core.
 
 ## Run it yourself
 
@@ -39,7 +68,7 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:5173. **Fly against bots** runs entirely in the browser. **Join online match** uses the match server that `npm run dev` also starts.
+Open http://localhost:5173. **Fly against bots** runs entirely in the browser. **Play with friends** uses the match server that `npm run dev` also starts.
 
 To play with other people, run the built game from one computer or server:
 
@@ -48,7 +77,7 @@ npm run build
 npm start
 ```
 
-Everyone opens `http://<that computer's address>:2567`. The match code, shown when you press Esc, brings friends into the same match. Set `PORT` to use another port.
+Everyone opens `http://<that computer's address>:2567`. Open it at that address yourself too, so that your invite links work for others. Set `PORT` to use another port.
 
 `npm test` runs the automatic tests and `npm run typecheck` checks the types.
 
@@ -134,12 +163,15 @@ Every jet is free from the start, and points cannot be bought. They are saved in
 
 The browser sends only stick and trigger input. It flies its own jet ahead with the same flight model and corrects itself when the server answers. Other jets are shown a moment in the past so they move smoothly, and the server allows for that delay when it judges gun hits.
 
+- What is chosen for an online match is `MatchSetup` in `shared/src/online.ts`. A new choice goes there, in `SETUP_KEYS` and in `cleanSetup`, and the server then uses it for new matches.
 - Add or change a control in `client/src/bindings.ts`. Key hints, the controls list, touch buttons and lessons read from it.
 - To give a panel the Liquid Glass look, add the class `glass` to its element. `client/src/view/glass.ts` draws the material as the last step of the 3D picture. Keep panel backgrounds see-through and don't put glass on glass.
 - Runways, decks, catapults, wires and glide paths are in `shared/src/deck.ts`. The rolling, launch and arrest physics are in `shared/src/flight.ts`. Hovering is in `shared/src/vtol.ts`, and any jet with `hovers` set can do it.
 - Bomber routes, speed, bombs and points are in `shared/src/escort.ts`. The bomber's health and flares are in `shared/src/jets.ts` with the other jets.
 - Maps are in `shared/src/terrain.ts` (land and air bases) and `shared/src/map.ts` (names and carriers), with bomber routes in `escort.ts`. `useMap` picks the one that lists such as `CARRIERS` and `STRUCTURES` describe, so read those when you need them and don't keep a copy.
+- Skies and clouds are in `shared/src/weather.ts`: how many clouds, how high, and what they hide. The browser draws exactly those clouds. How each sky looks is `LOOKS` in `client/src/view/palette.ts`, and every shader reads the light from there.
 - Ship health, hit boxes and the length of a carrier battle are in `shared/src/ships.ts`. What a weapon does to a ship is `shipDamage` in `shared/src/combat.ts`.
+- Difficulty, aces and wingmen are in `shared/src/pilots.ts`, how bots fight is in `shared/src/tactics.ts`, and how they fly is in `shared/src/bots.ts`. `new World(..., { difficulty, aces, skill })` sets them for a match.
 - Tune a jet in `shared/src/jets.ts` and weapons in `shared/src/combat.ts`. What fits on each station, the ready-made sets and the cost of weight are in `shared/src/loadouts.ts`, and where each weapon hangs on a model is `POINTS` in `client/src/view/stores.ts`.
 - How ships defend themselves is `SHIP_DEFENCE` in `shared/src/warships.ts`. Their models and how to rebuild them are in `assets/models/ships`.
 - What earns points and what things cost is in `shared/src/progress.ts`. What upgrades do is `UPGRADES` in `shared/src/upgrades.ts`.

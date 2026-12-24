@@ -159,6 +159,13 @@ body:has(.board) .touch :is(.fire, .small, .slider) { display: none; }
 @media (prefers-reduced-motion: reduce) { * { transition-duration: 0.01ms !important; } }
 @media (prefers-contrast: more) { :root { --soft: #fff; --line: rgba(255, 255, 255, 0.5); } .glass { box-shadow: 0 0 0 1px #fff; } }
 
+/* Playing online */
+.online > button { min-height: 48px; padding: 0 14px; font-weight: 620; border-radius: 24px; } .online > [hidden] { display: none; }
+.sheet .status { min-height: 1.4em; color: var(--soft); text-align: center; } .sheet .status:empty { display: none; } .sheet .status.error { padding-bottom: 0; }
+.field .join { flex: none; margin-right: -10px; min-height: 34px; padding: 0 16px; border-radius: 17px; font-weight: 620; background: var(--fill-2); } .field .join:hover { background: rgba(255, 255, 255, 0.28); }
+.code input { text-transform: uppercase; } .code input::placeholder { text-transform: none; }
+.invite { display: grid; gap: 8px; } .invite strong { flex: 1; padding: 11px 0; text-align: right; font-size: 20px; font-weight: 700; letter-spacing: 0.12em; line-height: 24px; user-select: all; } .invite .link input { text-align: left; font-size: 13.5px; color: var(--soft); }
+.toast.link { bottom: 210px; } @media (max-height: 500px) { .toast.link { bottom: 146px; } }
 /* The hangar, in the menu's place */
 .menu .open { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 18px; text-align: left; } .menu .open span { font-size: 13px; font-weight: 500; }
 .stack { display: grid; gap: 10px; } .stack p { padding: 0 8px; font-size: 13.5px; }

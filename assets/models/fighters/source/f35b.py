@@ -377,7 +377,7 @@ def main():
 
     for sd in (1, -1):
         T, s = left_right(sd)
-        w = side_mesh(wing, s); w.m = [('NavG' if s < 0 else 'NavR') if q == 'NavL' else q for q in w.m]
+        w = Mesh().extend(side_mesh(wing, s)); w.m = [('NavG' if s < 0 else 'NavR') if q == 'NavL' else q for q in w.m]
         build(f'Wing_{T}', w, 'Airframe', 40); build(f'Fin_{T}', side_mesh(fin, s), 'Airframe', 40)
 
         def control(name, a, b, mesh, lim, note, up=(0, 0, 1)):
