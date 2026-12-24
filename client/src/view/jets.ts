@@ -20,6 +20,8 @@ import { JETS, type JetId, type Team } from '@levelflight/shared';
 import { type P3, loft, panel, ring } from './geometry.ts';
 import { GearKit } from './gear.ts';
 import { TEAM_COLOURS } from './palette.ts';
+import { Texture } from '@babylonjs/core/Materials/Textures/texture';
+import { Paint, markRest, schemeOf } from './paint.ts';
 import { LIFT_PARTS, nozzleAngle, nozzleExit } from './swivel.ts';
 
 interface Shape {
@@ -104,31 +106,36 @@ export interface ModelFile {
   /** Turn applied after loading so the nose points along +Z, in degrees. */
   yaw?: number; pitch?: number; roll?: number; lift?: number;
   engines?: Shape['engines'];
+  /** Panel lines and dirt for paint schemes, see paint.ts. Without it the paint is clean. */
+  wear?: string;
   /** Leave out nodes whose name starts with one of these. */
   hide?: string[];
 }
 /** Add a GLB to client/public/models and list it here to use it in game. */
 export const MODEL_FILES: Partial<Record<JetId, ModelFile>> = {
-  eagle: { file: 'f15.glb', credit: 'F-15 by MNDV.ecb', licence: 'OGA-BY 3.0', source: 'https://opengameart.org/content/f-15', yaw: 180, lift: 1.3, engines: [{ x: 0.78, y: -0.1, z: -7, r: 0.64 }, { x: -0.78, y: -0.1, z: -7, r: 0.64 }] },
+  eagle: {
+    file: 'f15.glb', credit: 'F-15C Eagle, made for LevelFlight', licence: 'original work', source: 'assets/models/fighters', exact: true,
+    wear: 'f15_wear.webp', far: [{ file: 'f15_lod1.glb', beyond: 78 }, { file: 'f15_lod2.glb', beyond: 330 }],
+  },
   raptor: {
-    file: 'f22.glb', credit: 'F-22 Raptor, made for LevelFlight', licence: 'original work', source: 'assets/models/f22', exact: true, hide: ['AIM'],
+    file: 'f22.glb', credit: 'F-22 Raptor, made for LevelFlight', licence: 'original work', source: 'assets/models/f22', exact: true, wear: 'f22_wear.webp', hide: ['AIM'],
     far: [{ file: 'f22_raptor_lod1.glb', beyond: 75 }, { file: 'f22_raptor_lod2.glb', beyond: 320 }],
   },
   falcon: {
     file: 'f16.glb', credit: 'F-16C Fighting Falcon, made for LevelFlight', licence: 'original work', source: 'assets/models/fighters', exact: true,
-    far: [{ file: 'f16_lod1.glb', beyond: 70 }, { file: 'f16_lod2.glb', beyond: 300 }],
+    wear: 'f16_wear.webp', far: [{ file: 'f16_lod1.glb', beyond: 70 }, { file: 'f16_lod2.glb', beyond: 300 }],
   },
   flanker: {
     file: 'su27.glb', credit: 'Su-27 Flanker, made for LevelFlight', licence: 'original work', source: 'assets/models/fighters', exact: true,
-    far: [{ file: 'su27_lod1.glb', beyond: 80 }, { file: 'su27_lod2.glb', beyond: 340 }],
+    wear: 'su27_wear.webp', far: [{ file: 'su27_lod1.glb', beyond: 80 }, { file: 'su27_lod2.glb', beyond: 340 }],
   },
   lightning: {
     file: 'f35b.glb', credit: 'F-35B Lightning II, made for LevelFlight', licence: 'original work', source: 'assets/models/fighters', exact: true,
-    far: [{ file: 'f35b_lod1.glb', beyond: 75 }, { file: 'f35b_lod2.glb', beyond: 320 }],
+    wear: 'f35b_wear.webp', far: [{ file: 'f35b_lod1.glb', beyond: 75 }, { file: 'f35b_lod2.glb', beyond: 320 }],
   },
   felon: {
     file: 'su57.glb', credit: 'Su-57 Felon, made for LevelFlight', licence: 'original work', source: 'assets/models/fighters', exact: true, hide: ['Store'],
-    far: [{ file: 'su57_lod1.glb', beyond: 78 }, { file: 'su57_lod2.glb', beyond: 330 }],
+    wear: 'su57_wear.webp', far: [{ file: 'su57_lod1.glb', beyond: 78 }, { file: 'su57_lod2.glb', beyond: 330 }],
   },
   raider: { file: 'b21.glb', credit: 'B-21 Raider, made for LevelFlight', licence: 'original work', source: 'assets/models/b21', exact: true },
 };
@@ -151,6 +158,7 @@ const SURFACES: [string, (m: Motion) => number][] = [
   ['Stabilator_L', (m) => clampTo(-m.pitch * 16 + m.roll * 2, 22)], ['Stabilator_R', (m) => clampTo(-m.pitch * 16 - m.roll * 2, 22)],
   ['Aileron_L', (m) => clampTo(m.roll * 7, 22)], ['Aileron_R', (m) => clampTo(-m.roll * 7, 22)],
   ['Flaperon_L', (m) => clampTo(m.roll * 4 + m.gear * 18, 25)], ['Flaperon_R', (m) => clampTo(-m.roll * 4 + m.gear * 18, 25)],
+  ['Flap_L', (m) => m.gear * 28], ['Flap_R', (m) => m.gear * 28],
   ['LEFlap_L', (m) => -clampTo(Math.abs(m.pitch) * 14 + m.gear * 12, 25)], ['LEFlap_R', (m) => -clampTo(Math.abs(m.pitch) * 14 + m.gear * 12, 25)],
   ['Rudder_L', (m) => clampTo(m.yaw * 40, 20)], ['Rudder_R', (m) => clampTo(m.yaw * 40, 20)], ['Rudder', (m) => clampTo(m.yaw * 40, 20)],
   ['Levcon_L', (m) => -clampTo(Math.abs(m.pitch) * 12 + m.gear * 8, 18)], ['Levcon_R', (m) => -clampTo(Math.abs(m.pitch) * 12 + m.gear * 8, 18)],
@@ -183,10 +191,42 @@ export class JetLibrary {
   }
   engines(id: JetId): Shape['engines'] { return this.exhausts.get(id) ?? SHAPES[id].engines; }
 
+  // --- Paint schemes ---------------------------------------------------------
+  private coats = new Map<string, PBRMaterial>(); private wear = new Map<JetId, Texture>(); private readying = new Map<JetId, Promise<void>>(); private paintable = new Set<JetId>();
+  /** Whether a jet can be shown in this scheme right now. Starts getting it ready if not, which takes a moment the first time. */
+  painted(id: JetId, paint: string | undefined): boolean { if (!schemeOf(paint)) return false; if (!this.paintable.has(id)) void this.readyPaint(id, paint!); return this.paintable.has(id); }
+  /** Load the wear sheet and build the shader, so that a painted jet never appears half drawn. All schemes share both. */
+  readyPaint(id: JetId, paint: string): Promise<void> {
+    const spec = MODEL_FILES[id]; if (!schemeOf(paint) || !spec || !this.loaded.has(spec.file)) return Promise.resolve();
+    let p = this.readying.get(id); if (p) return p;
+    p = (async () => {
+      const m = this.create(id, 0, false, paint, true);
+      try { await Promise.all([...new Map(m.meshes.filter((x) => x.material?.name.startsWith('coat')).map((x) => [x.material!, x])).entries()].map(([mat, mesh]) => mat.forceCompilationAsync(mesh))); this.paintable.add(id); }
+      catch (e) { console.warn('Could not prepare the paint', e); } finally { m.dispose(); }
+    })(); this.readying.set(id, p); return p;
+  }
+  /** Repaint the outer skin of a model that stands at the origin. */
+  private repaint(id: JetId, file: string, paint: string, holder: TransformNode): void {
+    const scheme = schemeOf(paint)!, spec = MODEL_FILES[id]!; for (const n of [holder, ...holder.getDescendants()]) (n as TransformNode).computeWorldMatrix(true);
+    for (const m of holder.getChildMeshes() as Mesh[]) {
+      const from = m.material as PBRMaterial | null; if (!from || !(from.name.startsWith('Skin') || from.name === 'paint') || !m.geometry) continue;
+      const key = `coat ${file} ${paint}`; let coat = this.coats.get(key);
+      if (!coat) {
+        coat = from.clone(key) as PBRMaterial; const s = SHAPES[id], z = s.body.map((b) => b[0]);
+        if (spec.wear) {
+          let t = this.wear.get(id); if (!t) { t = new Texture(`${import.meta.env.BASE_URL}models/${spec.wear}`, this.scene, false, false); t.gammaSpace = false; t.anisotropicFilteringLevel = 8; this.wear.set(id, t); }
+          coat.albedoTexture = t; coat.albedoColor = Color3.White();
+        } else coat.albedoColor = new Color3(0.5, 0, 0); // Clean, with no bare metal
+        new Paint(coat, scheme, [Math.max(...z), -Math.min(...z), s.wing.span]); this.coats.set(key, coat);
+      }
+      markRest(m); m.material = coat;
+    }
+  }
+
   /** `own` gives the jet meshes of its own instead of shared copies, and only the closest detail level. The tail hook is left out, since the pilot cannot see it. */
-  create(id: JetId, team: Team, own = false): JetModel {
+  create(id: JetId, team: Team, own = false, paint = '', early = false): JetModel {
     const root = new TransformNode(`jet-${id}`, this.scene); root.rotationQuaternion = Quaternion.Identity();
-    const spec = MODEL_FILES[id]; if (spec && this.loaded.has(spec.file)) return this.fromFile(id, spec, root, own);
+    const spec = MODEL_FILES[id]; if (spec && this.loaded.has(spec.file)) return this.fromFile(id, spec, root, own, early || this.painted(id, paint) ? paint : '');
     const key = `${id}${team}`; let master = this.masters.get(key);
     if (!master) this.masters.set(key, (master = this.build(id, team)));
     const meshes = master.map((m) => { const i = m.createInstance(m.name); i.parent = root; i.isPickable = false; return i; });
@@ -194,13 +234,14 @@ export class JetLibrary {
     return { root, meshes: [...meshes, ...under.meshes], thrustAngle: 0, exhaust: null, update: (_, m) => under.update(m.gear, m.hook), dispose: () => root.dispose() };
   }
 
-  private fromFile(id: JetId, spec: ModelFile, root: TransformNode, own: boolean): JetModel {
+  private fromFile(id: JetId, spec: ModelFile, root: TransformNode, own: boolean, paint: string): JetModel {
     const levels = [{ file: spec.file, beyond: 0 }, ...((!own && spec.far) || [])].filter((l) => this.loaded.has(l.file)).map((l) => {
-      const inst = this.loaded.get(l.file)!.instantiateModelsToScene((n) => n, false, { doNotInstantiate: own }), holder = new TransformNode('model', this.scene);
+      const inst = this.loaded.get(l.file)!.instantiateModelsToScene((n) => n, false, { doNotInstantiate: own || !!paint }), holder = new TransformNode('model', this.scene);
       for (const n of inst.rootNodes) n.parent = holder;
       for (const g of inst.animationGroups) g.stop();
       for (const n of holder.getDescendants()) if (spec.hide?.some((h) => n.name.startsWith(h))) n.setEnabled(false);
       if (!spec.exact) this.fit(id, spec, holder);
+      if (paint) this.repaint(id, l.file, paint, holder);
       holder.parent = root;
       const nodes = new Map(holder.getDescendants().map((n) => [n.name, n as TransformNode]));
       const moving = SURFACES.flatMap(([name, by]) => { const n = nodes.get(name); return n ? [{ n, by, rest: n.rotationQuaternion?.clone() ?? Quaternion.Identity(), at: 0 }] : []; });

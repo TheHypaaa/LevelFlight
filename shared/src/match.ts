@@ -7,14 +7,15 @@ import { CLOSED, CODE_LENGTH, CODE_LETTERS, type MatchCard, type MatchSetup, ONL
 import { MSG, SNAPSHOT_EVERY, decodeInputs, encodeSnapshot } from './protocol.ts';
 import { TICK_RATE } from './flight.ts';
 import type { Terrain } from './terrain.ts';
+import { type Fit, cleanFit } from './upgrades.ts';
 import { type PlayerInput, World, neutralPlayerInput } from './world.ts';
 
 /** What someone brings along when they join. Anything a pilot chooses for themselves belongs here. */
-export interface PilotCard { name: string; jet: JetId; loadout: Loadout }
+export interface PilotCard { name: string; jet: JetId; loadout: Loadout; fit: Fit }
 type Untrusted = Partial<Record<keyof PilotCard, unknown>> | null | undefined;
 const cleanName = (v: unknown): string => (typeof v === 'string' ? v.replace(/[^\p{L}\p{N} _.\-]/gu, '').trim().slice(0, 16) : '') || 'Pilot';
 const cleanJet = (v: unknown): JetId => (JET_IDS.includes(v as JetId) ? (v as JetId) : 'falcon');
-const cleanPilot = (o: Untrusted, mode: GameMode): PilotCard => { const jet = cleanJet(o?.jet); return { name: cleanName(o?.name), jet, loadout: cleanLoadout(jet, o?.loadout, mode) }; };
+const cleanPilot = (o: Untrusted, mode: GameMode): PilotCard => { const jet = cleanJet(o?.jet); return { name: cleanName(o?.name), jet, loadout: cleanLoadout(jet, o?.loadout, mode), fit: cleanFit(o?.fit) }; };
 
 /** How a match reaches its players. `key` is whatever the caller named them when they joined. */
 export interface Outbox {
@@ -47,7 +48,7 @@ export class Match {
   private out: Outbox; private pilots = new Map<string, Pilot>(); private owed = 0;
   constructor(terrain: Terrain, setup: MatchSetup, sides: Sides, out: Outbox) {
     this.setup = setup; this.sides = sides; this.out = out;
-    this.world = new World(terrain, MATCH.teamSize, (Math.random() * 2 ** 31) | 0, false, setup.mode, setup.sky); this.most = MATCH.teamSize * (sides === 'together' ? 1 : 2);
+    this.world = new World(terrain, MATCH.teamSize, (Math.random() * 2 ** 31) | 0, false, setup.mode, setup.sky, { difficulty: setup.difficulty }); this.most = MATCH.teamSize * (sides === 'together' ? 1 : 2);
   }
   /** Seats still free. A seat that is kept for someone who dropped out is not. */
   get seats(): number { return Math.max(0, this.most - this.pilots.size); }
@@ -56,7 +57,7 @@ export class Match {
   card(code: string): MatchCard { return { code, ...this.setup, sides: this.sides, pilots: [...this.pilots.values()].map((p) => this.world.jets.get(p.id)?.name ?? ''), seats: this.seats }; }
 
   join(key: string, o: Untrusted): void {
-    const card = cleanPilot(o, this.setup.mode), jet = this.world.addPlayer(card.name, card.jet, this.sides === 'together' ? 0 : undefined, card.loadout);
+    const card = cleanPilot(o, this.setup.mode), jet = this.world.addPlayer(card.name, card.jet, this.sides === 'together' ? 0 : undefined, card.loadout, card.fit);
     this.pilots.set(key, { id: jet.id, queue: [], ack: 0, here: true, starved: -1, spare: 0 }); this.greet(key);
   }
   private greet(key: string): void { this.out.send(MSG.welcome, { id: this.pilots.get(key)!.id, match: this.id, ...this.setup } satisfies Welcome, key); this.out.send(MSG.roster, this.world.roster(), key); }
@@ -64,7 +65,7 @@ export class Match {
   drop(key: string): void { const p = this.pilots.get(key); if (p) { p.here = false; p.queue = []; this.standIn(p); } }
   back(key: string): void { const p = this.pilots.get(key); if (p) { p.here = true; p.starved = -1; this.greet(key); } }
   leave(key: string): void { const p = this.pilots.get(key); if (p) { this.pilots.delete(key); this.world.removePlayer(p.id); } }
-  setJet(key: string, o: Untrusted): void { const p = this.pilots.get(key), c = cleanPilot(o, this.setup.mode); if (p) this.world.setJet(p.id, c.jet, c.loadout); }
+  setJet(key: string, o: Untrusted): void { const p = this.pilots.get(key), c = cleanPilot(o, this.setup.mode); if (p) this.world.setJet(p.id, c.jet, c.loadout, c.fit); }
 
   /** Input may come twice or with gaps, since not every connection delivers everything. */
   input(key: string, bytes: Uint8Array): void {

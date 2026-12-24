@@ -41,7 +41,7 @@ perMap(() => CARRIERS.flatMap((c, t): ShipSite[] => {
 export const CARRIER_BATTLE = {
   /** Seconds in a match. When they run out, the carrier in better shape wins. */
   length: 480,
-  health: { carrier: 2350, destroyer: 600 } satisfies Record<ShipKind, number>,
+  health: { carrier: 5200, destroyer: 600 } satisfies Record<ShipKind, number>,
   /** Seconds from the sinking to the final scores. */
   linger: 9,
 };
@@ -61,16 +61,18 @@ export function aimPoint(s: ShipSite, from: Vec3): Vec3 {
 export function shipHit(s: ShipSite, a: Vec3, b: Vec3, pad = 0): Vec3 | null {
   const reach = SHIP_BOXES[s.kind][0].l / 2 + 40 + pad + dist(a, b); if (Math.abs(a.x - s.x) > reach || Math.abs(a.z - s.z) > reach) return null;
   const p = local(s, a), q = local(s, b); let first = Infinity;
-  for (const k of SHIP_BOXES[s.kind]) {
-    let t0 = 0, t1 = 1;
-    for (const [from, to, lo, hi] of [[p.x, q.x, k.x - k.w / 2, k.x + k.w / 2], [p.y, q.y, k.y, k.y + k.h], [p.z, q.z, k.z - k.l / 2, k.z + k.l / 2]]) {
-      const d = to - from, low = lo - pad, high = hi + pad;
-      if (Math.abs(d) < 1e-9) { if (from < low || from > high) t1 = -1; continue; }
-      t0 = Math.max(t0, Math.min((low - from) / d, (high - from) / d)); t1 = Math.min(t1, Math.max((low - from) / d, (high - from) / d));
-    }
-    if (t0 <= t1) first = Math.min(first, t0);
-  }
+  for (const k of SHIP_BOXES[s.kind]) first = Math.min(first, boxEntry(p, q, k, pad) ?? Infinity);
   return first <= 1 ? lerp3(a, b, first) : null;
+}
+/** How far along the way from `p` to `q`, 0 to 1, a box grown by `pad` is entered, or null. All in the axes of the box. */
+export function boxEntry(p: Vec3, q: Vec3, k: ShipBox, pad: number): number | null {
+  let t0 = 0, t1 = 1;
+  for (const [from, to, lo, hi] of [[p.x, q.x, k.x - k.w / 2, k.x + k.w / 2], [p.y, q.y, k.y, k.y + k.h], [p.z, q.z, k.z - k.l / 2, k.z + k.l / 2]]) {
+    const d = to - from, low = lo - pad, high = hi + pad;
+    if (Math.abs(d) < 1e-9) { if (from < low || from > high) return null; continue; }
+    t0 = Math.max(t0, Math.min((low - from) / d, (high - from) / d)); t1 = Math.min(t1, Math.max((low - from) / d, (high - from) / d));
+  }
+  return t0 <= t1 ? t0 : null;
 }
 /** The ships of a carrier battle as a snapshot shows them. Empty in other modes. */
 export const shipsIn = (snap: Snapshot): (ShipSite & ShipSnap)[] => (snap.ships ? SHIPS.map((s, i) => ({ ...s, ...snap.ships![i] })) : []);

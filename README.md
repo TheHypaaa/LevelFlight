@@ -20,9 +20,20 @@ And four skies, which work on both maps:
 
 Heat seekers cannot see through clouds. Fly into one, or put it between you and the enemy, and they cannot lock you, and one already chasing you loses you after half a second. Radar missiles see through clouds. The rule is the same for players and bots.
 
+### Bots
+
+Pick how good the enemy is in the menu. Bots on your own team always fly at Normal, and online the person who opens the match decides.
+
+- **Easy.** Enemies react slowly, miss often and never gang up on you.
+- **Normal.** An even fight, with one ace against you.
+- **Hard.** Sharp enemies and two aces.
+- **Elite.** Hardly any mistakes and three aces. In carrier battle and ground attack there are two at most.
+
+**Wingmen** fly beside you and go for whoever is after you. You have two in a dogfight and one in the other modes, marked with a double arrow. **Aces** have their own jet and way of fighting: Reaper shoots from far away, Cobra wants a close gunfight, Comet dives from above, and Wraith sneaks up low from behind.
+
 ## Play it
 
-https://thehypaaa.github.io/LevelFlight/ plays against bots, straight in the browser. It is published from `main` by `.github/workflows/pages.yml`.
+https://thehypaaa.github.io/LevelFlight/ runs straight in the browser, against bots or with friends. It is published from `main` by `.github/workflows/pages.yml`.
 
 ## Play with friends
 
@@ -89,7 +100,7 @@ Pick a control method in the menu or the pause screen. Touch is picked for you o
 | Camera, look back | V, C | V, C | Right stick click, LB | View, Behind |
 | Scores, pause | Tab, Esc | Tab, Esc | View, Menu | Scores, Pause |
 
-The camera button goes from behind the jet to the cockpit (not in the F-15 yet) to the nose. Inside the cockpit the displays work, and your head turns toward where you steer.
+The camera button goes from behind the jet to the cockpit to the nose. Inside the cockpit the displays work, and your head turns toward where you steer.
 
 With **Level out when I let go** on, the keyboard and gamepad bring the jet back to level flight, and the keyboard stops at a steep bank. Turn it off for full rolls.
 
@@ -126,6 +137,16 @@ The F-35B can still use the catapult. It has no tail hook, so it lands on the ca
 
 Coming down with the gear up, too fast or tilted wrecks the jet.
 
+## Points and the hangar
+
+Every match earns points: 100 for a kill, 40 for an assist, more for ships, bombers, carrier landings and wins. Spend them in the **Hangar**, from the menu:
+
+- **Paint.** Twelve schemes. Buy one once and use it on every jet. Pick one to see it on the jet before you buy.
+- **Weapons.** Unlock rockets, extra flares, bombs, ground-attack and anti-ship missiles for every jet and mode. A mode that needs a weapon lends it for free.
+- **Upgrades.** Five small ones for each jet, in three steps.
+
+Every jet is free from the start, and points cannot be bought. They are saved in the browser, so another device or cleared browser data starts from zero.
+
 ## How it is put together
 
 | Folder | What it holds |
@@ -146,10 +167,13 @@ The browser sends only stick and trigger input. It flies its own jet ahead with 
 - Maps are in `shared/src/terrain.ts` (land and air bases) and `shared/src/map.ts` (names and carriers), with bomber routes in `escort.ts`. `useMap` picks the one that lists such as `CARRIERS` and `STRUCTURES` describe, so read those when you need them and don't keep a copy.
 - Skies and clouds are in `shared/src/weather.ts`: how many clouds, how high, and what they hide. The browser draws exactly those clouds. How each sky looks is `LOOKS` in `client/src/view/palette.ts`, and every shader reads the light from there.
 - Ship health, hit boxes and the length of a carrier battle are in `shared/src/ships.ts`. What a weapon does to a ship is `shipDamage` in `shared/src/combat.ts`.
+- Difficulty, aces and wingmen are in `shared/src/pilots.ts`, how bots fight is in `shared/src/tactics.ts`, and how they fly is in `shared/src/bots.ts`. `new World(..., { difficulty, aces, skill })` sets them for a match.
 - Tune a jet in `shared/src/jets.ts` and weapons in `shared/src/combat.ts`.
 - How ships defend themselves is `SHIP_DEFENCE` in `shared/src/warships.ts`. Their models and how to rebuild them are in `assets/models/ships`.
+- What earns points and what things cost is in `shared/src/progress.ts`. What upgrades do is `UPGRADES` in `shared/src/upgrades.ts`.
+- Paint schemes are in `client/src/view/paint.ts`. The pattern is computed in the shader, so a scheme works on every jet. `*_wear.webp` holds a jet's panel lines and dirt; make it again with `paint.py <jet> wear` when the jet's texture layout changes.
 - To change a jet's model, put a GLB in `client/public/models` and list it in `MODEL_FILES` in `client/src/view/jets.ts`. A jet without a file uses a simple shape made in code.
 
 ## Credits
 
-The F-16, Su-27, Su-57, F-22, F-35B, B-21, aircraft carrier and destroyer models are original work made for this project. The F-15 is by [MNDV.ecb on OpenGameArt](https://opengameart.org/content/f-15), used under [OGA-BY 3.0](https://static.opengameart.org/OGA-BY-3.0.txt), recoloured and converted to GLB. Ground, rock, runway and building textures are photo scans from [Poly Haven](https://polyhaven.com), CC0. Sounds, the shape of the land, trees, sky and water are generated in code. Fonts: Inter, B612 Mono and Big Shoulders Stencil, all under the SIL Open Font License.
+The F-15, F-16, Su-27, Su-57, F-22, F-35B, B-21, aircraft carrier and destroyer models are original work made for this project. Ground, rock, runway and building textures are photo scans from [Poly Haven](https://polyhaven.com), CC0. Sounds, the shape of the land, trees, sky and water are generated in code. Fonts: Inter, B612 Mono and Big Shoulders Stencil, all under the SIL Open Font License.

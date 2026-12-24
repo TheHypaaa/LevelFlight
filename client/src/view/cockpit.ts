@@ -12,7 +12,7 @@ import { Dials, SHEET } from './dials.ts';
 import type { JetLibrary, JetModel, Motion } from './jets.ts';
 import { nozzleAngle } from './swivel.ts';
 import {
-  HALF, JETS, type JetId, type JetSnap, MISSILES, type MissileType, type Quat, WEAPONS, loadoutStats, preset, type RosterEntry, type SelfState, type Snapshot, type Vec3, WORLD_POINTS,
+  HALF, JETS, type JetId, type JetSnap, MISSILES, type MissileType, type Quat, WEAPONS, loadoutStats, preset, type RosterEntry, type SelfState, type Snapshot, type Vec3, WORLD_POINTS, GROUND_ATTACK, groundIn, siteCentre,
   clamp, dist, forward, len, qAxis, qMul, right, rotate, scale, sub, unrotate, up, v3,
 } from '@levelflight/shared';
 
@@ -27,6 +27,7 @@ interface Seat {
 export const SEATS: Partial<Record<JetId, Seat>> = {
   raptor: { file: 'f22_cockpit.glb', eye: v3(0, 1.12, 7.08), glass: { y0: -0.225, z0: 1.07, y1: 0.105, z1: 0.81, half: 0.165 } },
   falcon: { file: 'f16_cockpit.glb', eye: v3(0, 1.02, 4.62), glass: { y0: -0.215, z0: 0.98, y1: 0.088, z1: 0.765, half: 0.138 } },
+  eagle: { file: 'f15_cockpit.glb', eye: v3(0, 1.24, 5.18), glass: { y0: -0.215, z0: 0.98, y1: 0.088, z1: 0.765, half: 0.138 } },
   flanker: { file: 'su27_cockpit.glb', eye: v3(0, 1.56, 6.98), glass: { y0: -0.215, z0: 0.78, y1: 0.08, z1: 0.6, half: 0.118 } },
   lightning: { file: 'f35b_cockpit.glb', eye: v3(0, 0.9, 5.12), glass: { y0: -0.2, z0: 0.78, y1: 0.1, z1: 0.56, half: 0.17 } }, // No glass in the real jet: the helmet shows the symbols, drawn here on a plane without a frame
   felon: { file: 'su57_cockpit.glb', eye: v3(0, 1.24, 6.68), glass: { y0: -0.215, z0: 0.86, y1: 0.085, z1: 0.66, half: 0.165 } },
@@ -39,7 +40,7 @@ const SCALE = 12;
 /** Drawn after the world, with a fresh depth buffer. */
 const GROUP = 1;
 /** Parts of the jet's outside model that this cockpit replaces. */
-const REPLACED = ['Cockpit', 'Pilot', 'CanopyGlass'];
+const REPLACED = ['Cockpit', 'Pilot', 'CanopyGlass', 'Windscreen'];
 
 export interface Flight { me: JetSnap; self: SelfState; snap: Snapshot; roster: Map<number, RosterEntry>; target: number; weapon: MissileType; throttle: number }
 
@@ -54,7 +55,7 @@ export class Cockpit {
   private screens: Screen[] = []; private hud: Screen | null = null; private turn = 0;
   private throttle: TransformNode | null = null; private stick: TransformNode | null = null; private rest = { throttle: Quaternion.Identity(), stick: Quaternion.Identity() };
   /** The jet's own nose, wings and tail, as seen from inside. */
-  private shell: JetModel | null = null; private type: JetId; private seat: Seat;
+  private shell: JetModel | null = null; /** Paint scheme on the shell. */ private coat = ''; private type: JetId; private seat: Seat;
   meshes: AbstractMesh[] = [];
 
   constructor(scene: Scene, map: HTMLCanvasElement, type: JetId) { this.type = type; this.seat = SEATS[type]!; this.scene = scene; this.map = map; this.root = new TransformNode('cockpit', scene); this.root.rotationQuaternion = Quaternion.Identity(); this.root.scaling.setAll(SCALE); this.root.setEnabled(false); }
@@ -109,8 +110,10 @@ export class Cockpit {
 
   /** Put the cockpit around the eye and refresh the displays. */
   update(eye: Vector3, rot: Quat, f: Flight, motion: Motion, jets: JetLibrary): void {
+    const wants = f.roster.get(f.me.id)?.paint, paint = wants && jets.painted(this.type, wants) ? wants : '';
+    if (this.shell && this.coat !== paint) { this.shell.dispose(); this.shell = null; }
     if (!this.shell) {
-      const model = this.shell = jets.create(this.type, f.roster.get(f.me.id)?.team ?? 0, true); model.root.scaling.setAll(SCALE);
+      const model = this.shell = jets.create(this.type, f.roster.get(f.me.id)?.team ?? 0, true, this.coat = paint); model.root.scaling.setAll(SCALE);
       for (const m of model.meshes) { m.renderingGroupId = GROUP; m.applyFog = false; } for (const n of model.root.getDescendants()) if (REPLACED.includes(n.name)) n.setEnabled(false);
     }
     const model = this.shell, o = rotate(rot, scale(this.seat.eye, -SCALE)); model.root.position.set(eye.x + o.x, eye.y + o.y, eye.z + o.z); model.root.rotationQuaternion!.set(rot.x, rot.y, rot.z, rot.w); model.update(0, motion);
@@ -144,6 +147,7 @@ export class Cockpit {
     c.save(); c.translate(cx, cy); c.rotate(-head); const m = HALF * 2 * k; c.globalAlpha = 0.5; c.drawImage(this.map, -me.pos.x * k - m / 2, me.pos.z * k - m / 2, m, m); c.globalAlpha = 1; c.strokeStyle = RED; c.lineWidth = 3; c.strokeRect(-me.pos.x * k - m / 2, me.pos.z * k - m / 2, m, m);
     const team = f.roster.get(me.id)?.team ?? 0;
     for (const p of WORLD_POINTS) { c.save(); c.translate((p.x - me.pos.x) * k, -(p.z - me.pos.z) * k); c.rotate(p.heading); c.fillStyle = p.team === team ? CYAN : RED; c.fillRect(-4, -14, 8, 28); c.restore(); }
+    for (const s of groundIn(f.snap)) if (s.health > 0) { const x = (s.pos.x - me.pos.x) * k, y = -(s.pos.z - me.pos.z) * k; c.fillStyle = s.team === team ? CYAN : RED; c.fillRect(x - 4, y - 4, 8, 8); if (s.id === f.target) this.ring(c, x, y, 22, AMBER, 5); }
     c.restore();
     for (const r of [0.33, 0.66, 1]) this.ring(c, cx, cy, h * 0.56 * r, BLUE, 3);
     const at = (p: Vec3): [number, number] => { const dx = (p.x - me.pos.x) * k, dy = -(p.z - me.pos.z) * k, s = Math.sin(-head), o = Math.cos(-head); return [cx + dx * o - dy * s, cy + dx * s + dy * o]; };
@@ -162,12 +166,17 @@ export class Cockpit {
       const d = unrotate(me.rot, sub(j.pos, me.pos)), az = Math.atan2(d.x, d.z), r = len(d); if (Math.abs(az) > 1.05 || r > reach) continue;
       const x = x0 + W * (0.5 + az / 2.1), y = y0 + H * (1 - r / reach); this.contact(c, x, y, this.heading(j.rot) - this.heading(me.rot), foe, f.self.lockTarget === j.id && f.self.lock >= 1); if (j.id === f.target) this.ring(c, x, y, 29, AMBER, 5);
     }
-    const t = this.others(f).find((o) => o.j.id === f.target); if (!t) { this.text(c, 'NO TARGET', w / 2, 420, 48, DIM, 'center'); return; }
+    const t = this.others(f).find((o) => o.j.id === f.target); const site = groundIn(f.snap).find((s) => s.id === f.target && s.health > 0);
+    if (!t && !site) { this.text(c, 'NO TARGET', w / 2, 420, 48, DIM, 'center'); return; }
+    if (!t) { this.text(c, GROUND_ATTACK.targets[site!.kind].name.split(' ').at(-1)!.toUpperCase(), 24, 370, 46, RED); this.text(c, `${(dist(site!.pos, me.pos) / 1000).toFixed(1)} KM`, w - 24, 370, 46, WHITE, 'right'); this.text(c, `ALT ${Math.round(site!.pos.y)}`, 24, 418, 34, GREEN); this.text(c, `${Math.ceil(site!.health * 100)}%`, w - 24, 418, 34, GREEN, 'right'); this.lockBar(c, f, w, W); return; }
     const closing = -((t.j.vel.x - me.vel.x) * (t.j.pos.x - me.pos.x) + (t.j.vel.y - me.vel.y) * (t.j.pos.y - me.pos.y) + (t.j.vel.z - me.vel.z) * (t.j.pos.z - me.pos.z)) / Math.max(1, dist(t.j.pos, me.pos));
     this.text(c, JETS[t.r.type].name.split(' ')[0].toUpperCase(), 24, 370, 46, RED); this.text(c, `${(dist(t.j.pos, me.pos) / 1000).toFixed(1)} KM`, w - 24, 370, 46, WHITE, 'right');
     this.text(c, `ALT ${Math.round(t.j.pos.y)}`, 24, 418, 34, GREEN); this.text(c, `${closing >= 0 ? '+' : '-'}${Math.round(Math.abs(closing) * 3.6)}`, w - 24, 418, 34, GREEN, 'right');
-    const lock = f.self.lockTarget === f.target ? f.self.lock : 0; c.strokeStyle = DIM; c.strokeRect(24, 446, W, 52); c.fillStyle = lock >= 1 ? AMBER : GREEN; c.fillRect(27, 449, (W - 6) * lock, 46); this.text(c, lock >= 1 ? 'LOCKED' : 'LOCK', w / 2, 474, 40, lock >= 1 ? '#1a1300' : WHITE, 'center');
+    this.lockBar(c, f, w, W);
   };
+  private lockBar(c: Pen, f: Flight, w: number, W: number): void {
+    const lock = f.self.lockTarget === f.target ? f.self.lock : 0; c.strokeStyle = DIM; c.strokeRect(24, 446, W, 52); c.fillStyle = lock >= 1 ? AMBER : GREEN; c.fillRect(27, 449, (W - 6) * lock, 46); this.text(c, lock >= 1 ? 'LOCKED' : 'LOCK', w / 2, 474, 40, lock >= 1 ? '#1a1300' : WHITE, 'center');
+  }
 
   /** Right: what is coming for this jet. */
   private defence = (c: Pen, f: Flight, w: number, h: number): void => {
@@ -184,7 +193,7 @@ export class Cockpit {
   /** Between the knees: the jet from above with what is left in each bay. */
   private stores = (c: Pen, f: Flight, w: number, h: number): void => {
     this.clear(c, w, h, ''); const type = f.roster.get(f.me.id)?.type ?? 'raptor', cx = w / 2, own = type === 'lightning', s = own ? 26.5 : 22.5, y = (z: number) => 44 + z * s;
-    const half: [number, number][] = own ? [[0, 0], [0.9, 3.5], [1.45, 4.4], [1.7, 6.8], [5.33, 9.2], [5.33, 10.8], [1.7, 11.6], [1.4, 12.4], [3.33, 13.7], [3.33, 15.2], [1.9, 15.6], [1.4, 14.5], [0.5, 14.4], [0, 14.5]] : type === 'felon' ? [[0, 0], [0.7, 2.3], [1, 4.6], [1.05, 5.7], [2.08, 7.4], [2.45, 8.4], [7.05, 13.9], [7.05, 14.5], [2.6, 15.8], [5.1, 18.8], [5.1, 19.4], [2.6, 19.8], [2.1, 18.8], [0.6, 18.4], [0, 20.1]] : [[0, 0], [1, 2.6], [1.1, 4.6], [2.05, 7], [2.2, 8.3], [6.78, 13.4], [6.78, 14.4], [2.6, 14.9], [4.4, 17], [4.4, 17.6], [2.6, 18.9], [1.9, 18], [1.6, 17.6], [0, 17.8]];
+    const half: [number, number][] = own ? [[0, 0], [0.9, 3.5], [1.45, 4.4], [1.7, 6.8], [5.33, 9.2], [5.33, 10.8], [1.7, 11.6], [1.4, 12.4], [3.33, 13.7], [3.33, 15.2], [1.9, 15.6], [1.4, 14.5], [0.5, 14.4], [0, 14.5]] : type === 'eagle' ? [[0, 0], [0.5, 1.8], [0.72, 4], [0.75, 5.4], [1.5, 5.4], [1.55, 7.4], [6.1, 12], [6.52, 13.3], [6.52, 14.2], [1.65, 13.2], [2.05, 14.4], [2.1, 15.4], [4.3, 18], [4.3, 19.4], [2.1, 18.6], [1.9, 18.3], [1.5, 16.8], [1, 17.9], [0, 17.9]] : type === 'felon' ? [[0, 0], [0.7, 2.3], [1, 4.6], [1.05, 5.7], [2.08, 7.4], [2.45, 8.4], [7.05, 13.9], [7.05, 14.5], [2.6, 15.8], [5.1, 18.8], [5.1, 19.4], [2.6, 19.8], [2.1, 18.8], [0.6, 18.4], [0, 20.1]] : [[0, 0], [1, 2.6], [1.1, 4.6], [2.05, 7], [2.2, 8.3], [6.78, 13.4], [6.78, 14.4], [2.6, 14.9], [4.4, 17], [4.4, 17.6], [2.6, 18.9], [1.9, 18], [1.6, 17.6], [0, 17.8]];
     this.path(c, [...half.map(([a, b]): [number, number] => [cx + a * s, y(b)]), ...half.slice().reverse().map(([a, b]): [number, number] => [cx - a * s, y(b)])], '#7f969c', 3);
     const missile = (x: number, z: number, l: number, full: boolean, sel: boolean) => { const col = full ? (sel ? AMBER : GREEN) : '#24423a', X = cx + x * s; this.path(c, [[X, y(z)], [X + 5, y(z + 0.5)], [X + 5, y(z + l)], [X - 5, y(z + l)], [X - 5, y(z + 0.5)]], col, 2.5, full); if (!full) this.path(c, [[X - 6, y(z + l / 2) - 6], [X + 6, y(z + l / 2) + 6]], '#5a2a26', 3); };
     // Everything it took off with, side by side under the wings. What is used up is dimmed.
@@ -250,7 +259,7 @@ export class Cockpit {
     }
     const gun = this.onGlass(v3(0, 0, 1), w, h)!; this.path(c, [[gun[0] - 24, gun[1]], [gun[0] - 8, gun[1]]], G, 6); this.path(c, [[gun[0] + 8, gun[1]], [gun[0] + 24, gun[1]]], G, 6); this.path(c, [[gun[0], gun[1] - 22], [gun[0], gun[1] - 8]], G, 6);
     const path = speed > 20 ? at(me.vel) : null; if (path) { this.ring(c, path[0], path[1], 16, G, 5); this.path(c, [[path[0] - 40, path[1]], [path[0] - 16, path[1]]], G, 5); this.path(c, [[path[0] + 16, path[1]], [path[0] + 40, path[1]]], G, 5); this.path(c, [[path[0], path[1] - 32], [path[0], path[1] - 16]], G, 5); }
-    const t = f.snap.jets.find((j) => j.id === f.target && j.alive), box = t ? at(sub(t.pos, me.pos)) : null; if (box) { const s = 36; c.strokeStyle = G; c.lineWidth = 5; c.strokeRect(box[0] - s, box[1] - s, s * 2, s * 2); if (f.self.lockTarget === f.target && f.self.lock >= 1) this.path(c, [[box[0], box[1] - s * 1.5], [box[0] + s * 1.5, box[1]], [box[0], box[1] + s * 1.5], [box[0] - s * 1.5, box[1]], [box[0], box[1] - s * 1.5]], G, 5); }
+    const t = f.snap.jets.find((j) => j.id === f.target && j.alive), site = t ? undefined : groundIn(f.snap).find((s) => s.id === f.target && s.health > 0), spot = t?.pos ?? (site && siteCentre(site)), box = spot ? at(sub(spot, me.pos)) : null; if (box) { const s = 36; c.strokeStyle = G; c.lineWidth = 5; c.strokeRect(box[0] - s, box[1] - s, s * 2, s * 2); if (f.self.lockTarget === f.target && f.self.lock >= 1) this.path(c, [[box[0], box[1] - s * 1.5], [box[0] + s * 1.5, box[1]], [box[0], box[1] + s * 1.5], [box[0] - s * 1.5, box[1]], [box[0], box[1] - s * 1.5]], G, 5); }
     // Speed and height near the top corners, clear of the target; heading along the bottom.
     this.text(c, String(Math.round(speed * 3.6)), 14, 60, 62, G); this.text(c, String(Math.round(me.pos.y)), w - 14, 60, 62, G, 'right'); this.text(c, `${me.g.toFixed(1)}G`, 14, 116, 40, G); this.text(c, `${MISSILES[f.weapon].code} ${f.self.ammo[f.weapon]}`, w - 14, 116, 40, G, 'right');
     const hy = h - 78, step = w / 26; for (let i = -14; i <= 14; i++) { const deg = Math.round(head / D) + i; if (deg % 5) continue; const x = w / 2 + (deg - head / D) * step; if (x < 40 || x > w - 40) continue; this.path(c, [[x, hy], [x, hy - (deg % 10 ? 12 : 22)]], G, 5); if (!(deg % 10)) this.text(c, String((((deg % 360) + 360) % 360) / 10).padStart(2, '0'), x, hy + 30, 40, G, 'center'); }

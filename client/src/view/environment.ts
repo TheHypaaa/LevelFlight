@@ -16,7 +16,7 @@ import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import { CreateSphere } from '@babylonjs/core/Meshes/Builders/sphereBuilder';
 import { ReflectionProbe } from '@babylonjs/core/Probes/reflectionProbe';
 import { Scene } from '@babylonjs/core/scene';
-import { AIRFIELDS, CELL, GRID, HALF, type SkyId, type Terrain, type Vec3, Weather, clamp, fbm, noise, smoothstep, v3 } from '@levelflight/shared';
+import { AIRFIELDS, CELL, CLEARINGS, CLEARING_RADIUS, GRID, HALF, type SkyId, type Terrain, type Vec3, Weather, clamp, fbm, noise, smoothstep, v3 } from '@levelflight/shared';
 import { CloudField } from './clouds.ts';
 import { Lamps } from './lamps.ts';
 import { AIR, AIR_GLSL, AIR_UNIFORMS, LOOKS, type Rgb, light, mixLook, setSky } from './palette.ts';
@@ -121,6 +121,7 @@ export class Environment {
     for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
       const o = j * N + i, x = -HALF + i * CELL, z = -HALF + j * CELL; let field = 0;
       for (const a of AIRFIELDS) { const d = Math.hypot(Math.max(0, Math.abs(x - a.x) - 830), Math.max(0, Math.abs(z - a.z) - 330)); field = Math.max(field, smoothstep(70, 0, d)); }
+      for (const c of CLEARINGS[terrain.map]) field = Math.max(field, 0.5 * smoothstep(60, 0, Math.hypot(x - c.x, z - c.z) - CLEARING_RADIUS));
       shape[o * 4] = normals[o * 3] * 127.5 + 127.5; shape[o * 4 + 1] = normals[o * 3 + 2] * 127.5 + 127.5; shape[o * 4 + 2] = h[o] > 0 ? wood(x, z, h[o]) * (1 - field) * 255 : 0; shape[o * 4 + 3] = 255 * (field > 0 ? 0.6 + field * 0.4 : 0.6 * smoothstep(0.72, 0.4, noise(x / 900, z / 900, 209)));
     }
     for (let o = 0; o < W * W; o++) { shade[o * 4] = light.sun[o] * 255; shade[o * 4 + 1] = light.open[o] * 255; shade[o * 4 + 3] = 255; }
@@ -196,6 +197,7 @@ export class Environment {
         mix(c, SNOW, smoothstep(980, 1160, y + (n1 - 0.5) * 420) * smoothstep(0.6, 0.78, ny));
         mix(c, SAND, smoothstep(11, 4, y + n2 * 5) * smoothstep(0.6, 0.85, ny));
         for (const a of AIRFIELDS) { const dx = Math.max(0, Math.abs(x - a.x) - 830), dz = Math.max(0, Math.abs(z - a.z) - 330), d = Math.hypot(dx, dz); if (d < 60) mix(c, FIELD, smoothstep(60, 0, d) * 0.85); }
+        for (const a of CLEARINGS[terrain.map]) { const d = Math.hypot(x - a.x, z - a.z) - CLEARING_RADIUS; if (d < 60) mix(c, FIELD, smoothstep(60, 0, d) * 0.7); }
         const k = 0.9 + n2 * 0.2; c = [c[0] * k, c[1] * k, c[2] * k];
       }
       const sun = sample(light.sun, W, u, v), l = Math.pow((0.34 + 0.66 * sun) * sample(light.open, W, u, v), 1 / 2.2);
