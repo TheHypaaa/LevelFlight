@@ -34,6 +34,8 @@ export interface MatchRules {
   aces?: number;
   /** The same skill for every bot, 0..1. For tuning jets and modes. */
   skill?: number;
+  /** Leave out the helicopters. For tests, and for tuning jets without them. */
+  noHelicopters?: boolean;
   /** Which course to race on, in a race. */
   course?: CourseId;
 }

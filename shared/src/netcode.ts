@@ -86,7 +86,7 @@ export function blend(a: Snapshot, b: Snapshot, t: number): Snapshot {
     jets: b.jets.map((j) => {
       const p = a.jets.find((o) => o.id === j.id);
       if (!p || !p.alive || !j.alive || dist(p.pos, j.pos) > 200) return t < 1 && p && p.alive !== j.alive ? p : j;
-      return { ...j, pos: lerp3(p.pos, j.pos, t), vel: lerp3(p.vel, j.vel, t), rot: slerp(p.rot, j.rot, t), engine: lerp(p.engine, j.engine, t), g: lerp(p.g, j.g, t), gear: lerp(p.gear, j.gear, t), vtol: lerp(p.vtol, j.vtol, t) };
+      return { ...j, pos: lerp3(p.pos, j.pos, t), vel: lerp3(p.vel, j.vel, t), rot: slerp(p.rot, j.rot, t), engine: lerp(p.engine, j.engine, t), g: lerp(p.g, j.g, t), gear: lerp(p.gear, j.gear, t), vtol: lerp(p.vtol, j.vtol, t), ...(j.turret && p.turret ? { turret: { yaw: lerp(p.turret.yaw, j.turret.yaw, t), pitch: lerp(p.turret.pitch, j.turret.pitch, t) } } : {}) };
     }),
     missiles: b.missiles.map((m) => {
       const p = a.missiles.find((o) => o.id === m.id);
