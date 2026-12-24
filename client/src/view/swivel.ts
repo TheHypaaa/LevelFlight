@@ -19,10 +19,10 @@ function bend(angle: number, column: number): number { const at = Math.min(BENDS
 /** Where the exhaust leaves a nozzle turned this far down. */
 export const nozzleExit = (angle: number): { y: number; z: number } => ({ y: bend(angle, 2), z: bend(angle, 3) });
 
-/** Degrees about each part's own hinge, in the form of the list in jets.ts. */
+/** Degrees from each part's place in the model file, about its own hinge, in the form of the list in jets.ts. The file has the first bearing already turned as for a straight nozzle. */
 export const LIFT_PARTS: [string, (m: Motion) => number][] = [
   ['FanDoor', (m) => doors(m) * 66], ['AuxDoor_L', (m) => doors(m) * 82], ['AuxDoor_R', (m) => doors(m) * -82],
   ['FanDoor_Lower_L', (m) => doors(m) * -96], ['FanDoor_Lower_R', (m) => doors(m) * 96], ['SwivelDoor_L', (m) => doors(m) * -88], ['SwivelDoor_R', (m) => doors(m) * 88],
   ['RollDoor_L', (m) => doors(m) * 95], ['RollDoor_R', (m) => doors(m) * -95],
-  ['Swivel_A', (m) => bend(nozzleAngle(m.vtol), 0)], ['Swivel_B', (m) => bend(nozzleAngle(m.vtol), 1)], ['Swivel_C', (m) => -bend(nozzleAngle(m.vtol), 1)],
+  ['Swivel_A', (m) => bend(nozzleAngle(m.vtol), 0) - BENDS[0][0]], ['Swivel_B', (m) => bend(nozzleAngle(m.vtol), 1)], ['Swivel_C', (m) => -bend(nozzleAngle(m.vtol), 1)],
 ];
