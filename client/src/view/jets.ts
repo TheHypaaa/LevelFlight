@@ -108,7 +108,10 @@ export interface ModelFile {
 }
 /** Add a GLB to client/public/models and list it here to use it in game. */
 export const MODEL_FILES: Partial<Record<JetId, ModelFile>> = {
-  eagle: { file: 'f15.glb', credit: 'F-15 by MNDV.ecb', licence: 'OGA-BY 3.0', source: 'https://opengameart.org/content/f-15', yaw: 180, lift: 1.3, engines: [{ x: 0.78, y: -0.1, z: -7, r: 0.64 }, { x: -0.78, y: -0.1, z: -7, r: 0.64 }] },
+  eagle: {
+    file: 'f15.glb', credit: 'F-15C Eagle, made for LevelFlight', licence: 'original work', source: 'assets/models/fighters', exact: true,
+    far: [{ file: 'f15_lod1.glb', beyond: 78 }, { file: 'f15_lod2.glb', beyond: 330 }],
+  },
   raptor: {
     file: 'f22.glb', credit: 'F-22 Raptor, made for LevelFlight', licence: 'original work', source: 'assets/models/f22', exact: true, hide: ['AIM'],
     far: [{ file: 'f22_raptor_lod1.glb', beyond: 75 }, { file: 'f22_raptor_lod2.glb', beyond: 320 }],
@@ -150,6 +153,7 @@ const SURFACES: [string, (m: Motion) => number][] = [
   ['Stabilator_L', (m) => clampTo(-m.pitch * 16 + m.roll * 2, 22)], ['Stabilator_R', (m) => clampTo(-m.pitch * 16 - m.roll * 2, 22)],
   ['Aileron_L', (m) => clampTo(m.roll * 7, 22)], ['Aileron_R', (m) => clampTo(-m.roll * 7, 22)],
   ['Flaperon_L', (m) => clampTo(m.roll * 4 + m.gear * 18, 25)], ['Flaperon_R', (m) => clampTo(-m.roll * 4 + m.gear * 18, 25)],
+  ['Flap_L', (m) => m.gear * 28], ['Flap_R', (m) => m.gear * 28],
   ['LEFlap_L', (m) => -clampTo(Math.abs(m.pitch) * 14 + m.gear * 12, 25)], ['LEFlap_R', (m) => -clampTo(Math.abs(m.pitch) * 14 + m.gear * 12, 25)],
   ['Rudder_L', (m) => clampTo(m.yaw * 40, 20)], ['Rudder_R', (m) => clampTo(m.yaw * 40, 20)], ['Rudder', (m) => clampTo(m.yaw * 40, 20)],
   ['Levcon_L', (m) => -clampTo(Math.abs(m.pitch) * 12 + m.gear * 8, 18)], ['Levcon_R', (m) => -clampTo(Math.abs(m.pitch) * 12 + m.gear * 8, 18)],

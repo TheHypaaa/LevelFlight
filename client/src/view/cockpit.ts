@@ -28,6 +28,7 @@ interface Seat {
 export const SEATS: Partial<Record<JetId, Seat>> = {
   raptor: { file: 'f22_cockpit.glb', eye: v3(0, 1.12, 7.08), glass: { y0: -0.225, z0: 1.07, y1: 0.105, z1: 0.81, half: 0.165 } },
   falcon: { file: 'f16_cockpit.glb', eye: v3(0, 1.02, 4.62), glass: { y0: -0.215, z0: 0.98, y1: 0.088, z1: 0.765, half: 0.138 } },
+  eagle: { file: 'f15_cockpit.glb', eye: v3(0, 1.24, 5.18), glass: { y0: -0.215, z0: 0.98, y1: 0.088, z1: 0.765, half: 0.138 } },
   flanker: { file: 'su27_cockpit.glb', eye: v3(0, 1.56, 6.98), glass: { y0: -0.215, z0: 0.78, y1: 0.08, z1: 0.6, half: 0.118 } },
   lightning: { file: 'f35b_cockpit.glb', eye: v3(0, 0.9, 5.12), glass: { y0: -0.2, z0: 0.78, y1: 0.1, z1: 0.56, half: 0.17 } }, // No glass in the real jet: the helmet shows the symbols, drawn here on a plane without a frame
   felon: { file: 'su57_cockpit.glb', eye: v3(0, 1.24, 6.68), glass: { y0: -0.215, z0: 0.86, y1: 0.085, z1: 0.66, half: 0.165 } },
@@ -40,7 +41,7 @@ const SCALE = 12;
 /** Drawn after the world, with a fresh depth buffer. */
 const GROUP = 1;
 /** Parts of the jet's outside model that this cockpit replaces. */
-const REPLACED = ['Cockpit', 'Pilot', 'CanopyGlass'];
+const REPLACED = ['Cockpit', 'Pilot', 'CanopyGlass', 'Windscreen'];
 
 export interface Flight { me: JetSnap; self: SelfState; snap: Snapshot; roster: Map<number, RosterEntry>; target: number; weapon: MissileType; throttle: number }
 
@@ -187,7 +188,7 @@ export class Cockpit {
   /** Between the knees: the jet from above with what is left in each bay. */
   private stores = (c: Pen, f: Flight, w: number, h: number): void => {
     this.clear(c, w, h, ''); const type = f.roster.get(f.me.id)?.type ?? 'raptor', cx = w / 2, own = type === 'lightning', s = own ? 26.5 : 22.5, y = (z: number) => 44 + z * s;
-    const half: [number, number][] = own ? [[0, 0], [0.9, 3.5], [1.45, 4.4], [1.7, 6.8], [5.33, 9.2], [5.33, 10.8], [1.7, 11.6], [1.4, 12.4], [3.33, 13.7], [3.33, 15.2], [1.9, 15.6], [1.4, 14.5], [0.5, 14.4], [0, 14.5]] : type === 'felon' ? [[0, 0], [0.7, 2.3], [1, 4.6], [1.05, 5.7], [2.08, 7.4], [2.45, 8.4], [7.05, 13.9], [7.05, 14.5], [2.6, 15.8], [5.1, 18.8], [5.1, 19.4], [2.6, 19.8], [2.1, 18.8], [0.6, 18.4], [0, 20.1]] : [[0, 0], [1, 2.6], [1.1, 4.6], [2.05, 7], [2.2, 8.3], [6.78, 13.4], [6.78, 14.4], [2.6, 14.9], [4.4, 17], [4.4, 17.6], [2.6, 18.9], [1.9, 18], [1.6, 17.6], [0, 17.8]];
+    const half: [number, number][] = own ? [[0, 0], [0.9, 3.5], [1.45, 4.4], [1.7, 6.8], [5.33, 9.2], [5.33, 10.8], [1.7, 11.6], [1.4, 12.4], [3.33, 13.7], [3.33, 15.2], [1.9, 15.6], [1.4, 14.5], [0.5, 14.4], [0, 14.5]] : type === 'eagle' ? [[0, 0], [0.5, 1.8], [0.72, 4], [0.75, 5.4], [1.5, 5.4], [1.55, 7.4], [6.1, 12], [6.52, 13.3], [6.52, 14.2], [1.65, 13.2], [2.05, 14.4], [2.1, 15.4], [4.3, 18], [4.3, 19.4], [2.1, 18.6], [1.9, 18.3], [1.5, 16.8], [1, 17.9], [0, 17.9]] : type === 'felon' ? [[0, 0], [0.7, 2.3], [1, 4.6], [1.05, 5.7], [2.08, 7.4], [2.45, 8.4], [7.05, 13.9], [7.05, 14.5], [2.6, 15.8], [5.1, 18.8], [5.1, 19.4], [2.6, 19.8], [2.1, 18.8], [0.6, 18.4], [0, 20.1]] : [[0, 0], [1, 2.6], [1.1, 4.6], [2.05, 7], [2.2, 8.3], [6.78, 13.4], [6.78, 14.4], [2.6, 14.9], [4.4, 17], [4.4, 17.6], [2.6, 18.9], [1.9, 18], [1.6, 17.6], [0, 17.8]];
     this.path(c, [...half.map(([a, b]): [number, number] => [cx + a * s, y(b)]), ...half.slice().reverse().map(([a, b]): [number, number] => [cx - a * s, y(b)])], '#7f969c', 3);
     const missile = (x: number, z: number, l: number, full: boolean, sel: boolean) => { const col = full ? (sel ? AMBER : GREEN) : '#24423a', X = cx + x * s; this.path(c, [[X, y(z)], [X + 5, y(z + 0.5)], [X + 5, y(z + l)], [X - 5, y(z + l)], [X - 5, y(z + 0.5)]], col, 2.5, full); if (!full) this.path(c, [[X - 6, y(z + l / 2) - 6], [X + 6, y(z + l / 2) + 6]], '#5a2a26', 3); };
     // Everything it took off with, side by side under the wings. What is used up is dimmed.

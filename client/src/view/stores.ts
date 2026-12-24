@@ -11,13 +11,13 @@ import { type P3, loft, ring, solid } from './geometry.ts';
 
 /**
  * Where each station is on the model, in the order of `STATIONS`, on the right side: x right, y up, z forward from the centre.
- * `at` is where the top of the store sits, or its middle on a wingtip. `pylon` is how far it hangs below the wing, when the model has no pylon of its own.
+ * `at` is where the top of the store sits, or its middle on a wingtip or side rail (`tip`). `pylon` is how far it hangs below the wing, when the model has no pylon of its own.
  * A station carried inside is null: the bay doors hide it.
  */
 interface Point { at: P3; pylon?: number; tip?: boolean }
 export const POINTS: Record<PilotJet, (Point | null)[]> = {
   falcon: [{ at: [4.82, 0, -1.68], tip: true }, { at: [3.92, -0.33, -1.45] }, { at: [3.05, -0.33, -0.65] }, { at: [1.95, -0.42, -0.75], pylon: 0.36 }, { at: [0, -1.06, -0.6], pylon: 0.2 }],
-  eagle: [{ at: [4.9, -0.13, -3.2], pylon: 0.32 }, { at: [3.9, -0.12, -2.8], pylon: 0.34 }, { at: [1.5, -0.42, 0.8], pylon: 0.08 }, { at: [1.5, -0.52, -3.4], pylon: 0.08 }, { at: [2.9, -0.9, -2.2], pylon: 0.1 }, { at: [0, -0.86, -1.5], pylon: 0.14 }],
+  eagle: [{ at: [3.21, 0.206, -1.06], tip: true }, { at: [2.6, 0.206, -1.06], tip: true }, { at: [0.66, -0.845, 1.32] }, { at: [0.66, -0.845, -2.98] }, { at: [2.95, 0.026, -1] }, { at: [0, -0.7, -0.3], pylon: 0.12 }],
   flanker: [{ at: [7.2, 0.15, -2.5], tip: true }, { at: [5.55, -0.22, -2] }, { at: [4.1, -0.27, -0.95] }, { at: [1.3, -1.16, -1.2], pylon: 0.12 }, { at: [0, -0.47, -0.25], pylon: 0.2 }],
   raptor: [null, null, { at: [3.2, -0.48, -1], pylon: 0.42 }, { at: [4.75, -0.46, -1.5], pylon: 0.38 }],
   felon: [null, null, null, { at: [3.9, -0.38, -1.2], pylon: 0.4 }, { at: [5.3, -0.3, -2], pylon: 0.36 }],
