@@ -72,6 +72,8 @@ export interface JetSnap {
   id: number; alive: boolean; pos: Vec3; vel: Vec3; rot: { x: number; y: number; z: number; w: number };
   engine: number; g: number; health: number; firing: boolean; protected: boolean;
   mode: Mode; gear: number; hook: boolean; wire: number;
+  /** Doors and nozzle for vertical flight, 0 to 1. */
+  vtol: number;
 }
 export interface MissileSnap { id: number; type: MissileType; owner: number; target: number; pos: Vec3; dir: Vec3 }
 export interface Snapshot {
@@ -504,7 +506,7 @@ export class World {
       jets: [...this.jets.values()].map((j) => ({
         id: j.id, alive: j.alive, pos: { ...j.flight.pos }, vel: { ...j.flight.vel }, rot: { ...j.flight.rot }, engine: j.flight.engine, g: j.flight.g,
         health: clamp(j.health / JETS[j.type].health, 0, 1), firing: j.firing, protected: this.time < j.protectUntil,
-        mode: j.flight.mode, gear: j.flight.gear, hook: j.flight.hook, wire: j.flight.wire,
+        mode: j.flight.mode, gear: j.flight.gear, hook: j.flight.hook, wire: j.flight.wire, vtol: j.flight.vtol,
       })),
       missiles: this.missiles.map((m) => ({ id: m.id, type: m.type, owner: m.owner, target: m.decoy || m.lost ? NO_TARGET : m.target, pos: { ...m.pos }, dir: { ...m.dir } })),
     };

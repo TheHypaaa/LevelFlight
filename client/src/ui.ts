@@ -62,6 +62,7 @@ export class Ui {
       el('label', { cls: 'field' }, el('span', {}, 'Callsign'), name), jets, this.controls(false),
       ...(onlineAvailable ? [el('label', { cls: 'field code' }, el('span', {}, 'Match code'), code)] : [el('p', {}, 'This copy plays against bots only.')]),
       el('details', {}, el('summary', {}, 'Settings'), this.options()), ...(credits.length ? [el('p', { cls: 'credits' }, `Jet models: ${credits.join(', ')}`)] : [])), el('div', { cls: 'foot' }, ...(onlineAvailable ? [err] : []), el('div', { cls: 'go' }, solo, ...(onlineAvailable ? [net] : []), learn))));
+    jets.querySelector('[aria-pressed=true]')?.scrollIntoView({ block: 'nearest' }); // The chosen jet can be below the edge of the list
   }
   joining(on: boolean, error = ''): void { const m = this.layers.get('menu'); if (!m) return; for (const b of m.querySelectorAll<HTMLButtonElement>('.go button')) b.disabled = on; const e = m.querySelector('#join-error'); if (e) e.textContent = on ? 'Finding a match' : error; }
 

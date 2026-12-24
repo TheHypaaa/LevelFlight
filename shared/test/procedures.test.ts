@@ -42,7 +42,7 @@ describe('takeoff', () => {
 });
 
 describe('landing', () => {
-  it.each(JET_IDS)('%s stops on a wire, is towed to a catapult and flies again', (type) => {
+  it.each(JET_IDS.filter((id) => !JETS[id].hovers))('%s stops on a wire, is towed to a catapult and flies again', (type) => {
     const { w, j } = alone(type), events = land(w, j, carrier, { hook: true });
     expect(j.alive, JSON.stringify(events)).toBe(true); const trap = events.find((e) => e.t === 'trap'); expect(trap).toBeDefined(); expect(events.some((e) => e.t === 'touch' && e.deck)).toBe(true);
     expect(footing(j.flight.pos)?.kind).toBe('deck'); expect(j.flight.pos.y).toBeCloseTo(DECK_HEIGHT + GEAR_HEIGHT, 3);

@@ -265,7 +265,7 @@ def blob(m, c, r, mat, n=20, k=12, rot=None, cut=None):
 
 
 
-def crew(eye, screens=True):
+def crew(eye, screens=True, hud=True):
     """Simple cockpit fittings, seat and pilot for the outside view, placed so the pilot's eyes sit at `eye`."""
     ck = Mesh()
     # side consoles with panels, knobs and switches
@@ -315,12 +315,13 @@ def crew(eye, screens=True):
     screen(.13, .175, .085, .06, 'ScreenUp')
     screen(-.13, .175, .085, .06, 'ScreenUp')
     # HUD: projector body, frame, combiner
-    box(cock, (3.22, 0, .84), (.30, .19, .10), 'CockpitDark', .02)
-    hud = [(3.14, -.105, .87), (3.14, .105, .87), (3.34, .10, 1.10), (3.34, -.10, 1.10)]
-    cock.add(hud, [(0, 1, 2, 3), (3, 2, 1, 0)], 'HudGlass')
-    for sgn in (1, -1):
-        tube(cock, [(3.14, sgn * .108, .85), (3.34, sgn * .103, 1.10)], [.008, .006], 'CockpitDark', 6)
-    tube(cock, [(3.34, -.103, 1.10), (3.34, .103, 1.10)], [.006, .006], 'CockpitDark', 6)
+    if hud:
+        box(cock, (3.22, 0, .84), (.30, .19, .10), 'CockpitDark', .02)
+        pane = [(3.14, -.105, .87), (3.14, .105, .87), (3.34, .10, 1.10), (3.34, -.10, 1.10)]
+        cock.add(pane, [(0, 1, 2, 3), (3, 2, 1, 0)], 'HudGlass')
+        for sgn in (1, -1):
+            tube(cock, [(3.14, sgn * .108, .85), (3.34, sgn * .103, 1.10)], [.008, .006], 'CockpitDark', 6)
+        tube(cock, [(3.34, -.103, 1.10), (3.34, .103, 1.10)], [.006, .006], 'CockpitDark', 6)
     # stick, throttle, centre pedestal, pedals
     box(cock, (3.62, 0, .27), (.45, .16, .34), 'CockpitDark', .02)
     tube(cock, [(3.92, -.33, .48), (3.92, -.33, .53), (3.905, -.325, .60), (3.90, -.32, .66)], [.030, .016, .022, .026], 'Rubber', 10)

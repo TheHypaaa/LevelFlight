@@ -135,7 +135,7 @@ function play(s: Session, dt: number): void {
   const f = s.update(dt, (st, alive) => controls.tick(st, alive && !paused)); if (s.lost) { leave(s.lost); return; } if (!f) { stage.render(dt, stage.camera.position); return; }
   frame = f; const team: Team = s.roster.find((r) => r.id === s.myId)?.team ?? 0; controls.jet = s.roster.find((r) => r.id === s.myId)?.type ?? 'falcon'; controls.cockpit = stage.hasCockpit(controls.jet); controls.teamOf = (id) => s.roster.find((r) => r.id === id)?.team ?? 0;
   const me = f.me; if (me?.alive && !wasAlive) { controls.reset(me); deathCam = null; } controls.frame(dt, me, f.snap, team);
-  if (me?.alive && controls.pressed.has('gear')) { if (me.mode === MODE.air) sound.gear(); else sound.denied(); }
+  if (me?.alive && controls.pressed.has('gear')) { if (me.mode === MODE.air) sound.gear(); else sound.denied(); } if (me?.alive && controls.pressed.has('vtol') && JETS[controls.jet].hovers) sound.gear();
   if (me?.alive && controls.active && controls.triedMissile && (f.self.lock < 1 || f.self.ammo[controls.weapon] === 0)) sound.denied(); if (lessons) teach(lessons, s, f, paused ? 0 : dt); controls.pressed.clear(); if (session !== s) return;
 
   const cam = stage.camera, st = stage;
@@ -163,7 +163,7 @@ function play(s: Session, dt: number): void {
   ui.board((done || controls.scoreboard) && !paused && !lessons, s.roster, s.myId, f.snap.score, done ? (a > b ? 'Your team wins' : a < b ? 'Your team loses' : 'Draw') : 'Scores');
   const lockOn = f.self.lockTarget !== NO_TARGET && f.self.ammo[controls.weapon] > 0 && !done ? f.self.lock : 0;
   sound.around(live ? heard(f, s.myId) : null);
-  sound.fly(me?.alive && live ? { engine: me.engine, speed: len(me.vel), g: me.g } : null, me?.alive && live ? lockOn : 0, live ? nearestThreat(f) : null);
+  sound.fly(me?.alive && live ? { engine: me.engine, speed: len(me.vel), g: me.g, lift: me.vtol } : null, me?.alive && live ? lockOn : 0, live ? nearestThreat(f) : null);
 }
 
 async function boot(): Promise<void> {

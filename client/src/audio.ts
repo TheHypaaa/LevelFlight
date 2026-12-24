@@ -36,10 +36,10 @@ export class Sound {
   setVolume(v: number): void { this.volume = v; if (this.ctx) this.master.gain.setTargetAtTime(v, this.ctx.currentTime, 0.05); }
 
   /** Continuous sounds, once per frame. Pass null when not flying. */
-  fly(s: { engine: number; speed: number; g: number } | null, lock: number, threat: number | null): void {
+  fly(s: { engine: number; speed: number; g: number; /** Lift fan, 0 to 1. */ lift: number } | null, lock: number, threat: number | null): void {
     const c = this.ctx, e = this.engine; if (!c || !e || !this.tone) return; const t = c.currentTime, set = (p: AudioParam, v: number, k = 0.08) => p.setTargetAtTime(v, t, k);
-    const dry = s ? Math.min(1, s.engine) : 0, ab = s ? Math.max(0, s.engine - 1) : 0;
-    set(e.roar.gain, s ? 0.12 + dry * 0.26 : 0); set(e.roarF.frequency, 220 + dry * 420 + ab * 500); set(e.whine.gain, s ? 0.006 + dry * 0.012 : 0); set(e.osc.frequency, 420 + dry * 620); set(e.burn.gain, ab * 0.95); set(e.wind.gain, s ? Math.min(0.3, (s.speed / 420) ** 2 * 0.16 + Math.max(0, s.g - 3) * 0.025) : 0);
+    const dry = s ? Math.min(1, s.engine) : 0, ab = s ? Math.max(0, s.engine - 1) : 0, fan = s?.lift ?? 0;
+    set(e.roar.gain, s ? 0.12 + dry * 0.26 + fan * 0.16 : 0); set(e.roarF.frequency, 220 + dry * 420 + ab * 500); set(e.whine.gain, s ? 0.006 + dry * 0.012 + fan * 0.022 : 0); set(e.osc.frequency, 420 + dry * 620 + fan * 380); set(e.burn.gain, ab * 0.95); set(e.wind.gain, s ? Math.min(0.3, (s.speed / 420) ** 2 * 0.16 + Math.max(0, s.g - 3) * 0.025) : 0);
     // Growl while locking, solid tone when locked. A missile warning takes over.
     if (threat !== null) { const gap = threat < 700 ? 0.09 : threat < 1600 ? 0.17 : 0.3, on = t % gap < gap * 0.5; this.tone.osc.frequency.setValueAtTime(1180, t); set(this.tone.gain.gain, on ? 0.075 : 0, 0.004); }
     else if (lock >= 1) { this.tone.osc.frequency.setValueAtTime(860, t); set(this.tone.gain.gain, 0.035, 0.01); }

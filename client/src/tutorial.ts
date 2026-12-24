@@ -23,7 +23,7 @@ export class Tutorial {
   constructor(world: World, myId: number, ctl: Controls, terrain: Terrain) {
     this.world = world; this.me = world.jets.get(myId)!; this.ctl = ctl; this.terrain = terrain;
     const k = (a: Action) => this.name(a), by = (t: Record<Method, string>) => t[ctl.method];
-    this.steps = [
+    const all: Step[] = [
       { title: 'Steer', begin: () => { this.passed = 0; this.nextRing(); }, tick: () => this.rings(), text: () => `Fly through the yellow rings. ${by({
         mouse: 'Move the mouse to put the circle on the ring. The jet banks and turns by itself.',
         keyboard: 'Tilt the wings with the Left and Right arrows, then hold the Down arrow to pull round the turn. Let go and the jet levels out.',
@@ -39,9 +39,11 @@ export class Tutorial {
       { title: 'Flares', begin: () => { this.missile = null; this.wait = 4; this.note = ''; }, tick: (dt) => this.dodge(dt), text: () => `${this.note || `A missile will come from behind.`} When the warning says it is close, drop flares with ${k('flare')}. Turning hard helps too.` },
       { title: 'Carrier takeoff', restart: true, begin: () => this.place('catapult'), tick: () => this.departure(), text: () => this.departureText() },
       { title: 'Carrier landing', restart: true, begin: () => this.place(CARRIER), tick: () => this.arrival(CARRIER), text: () => this.note + this.arrivalText(CARRIER) },
+      ...(this.spec.hovers ? this.hoverSteps() : []),
       { title: 'Runway takeoff', restart: true, begin: () => this.place('runway'), tick: () => this.departure(), text: () => this.departureText() },
       { title: 'Runway landing', restart: true, begin: () => this.place(RUNWAY), tick: () => this.arrival(RUNWAY), text: () => this.note + this.arrivalText(RUNWAY) },
     ];
+    this.steps = this.spec.hovers ? all.filter((s) => s.title !== 'Carrier landing') : all; // No hook for the wires
     this.start();
   }
   private name(a: Action): string { return say(a, this.ctl.method); }
@@ -117,9 +119,28 @@ export class Tutorial {
     return m ? 0.5 : 0;
   }
 
+  // --- Hovering ---------------------------------------------------------------
+  private hoverSteps(): Step[] {
+    const s = () => this.me.flight, k = (a: Action) => this.name(a), m = () => this.ctl.method, still = () => clamp(1 - (this.speed - 4) / 120, 0, 1);
+    const move = () => ({ mouse: 'aim below the horizon to move forward and level to stop. A and D slide sideways', keyboard: 'the Up and Down arrows move forward and back, Left and Right slide, A and D turn', touch: 'drag up on the left half to move forward and sideways to turn', gamepad: 'the left stick moves the jet, the right stick turns it' }[m()]);
+    const down = () => (m() === 'touch' ? 'pull the slider down' : `hold ${k('slower')}`), up = () => (m() === 'touch' ? 'push the slider up' : `hold ${k('faster')}`);
+    return [
+      { title: 'Hover', restart: true, begin: () => { this.wait = 3; this.place(CARRIER, 2100); this.ctl.gear = false; }, text: () => (this.ctl.hover ? (s().vtol < 1 ? 'The jet slows down, opens its doors and turns its nozzle down. Wait for it.' : `You are standing on the jet's thrust. To go down, ${down()}, and to go up, ${up()}. Let go to hold your height. Stay still for a moment.`) : `This jet can stop in the air. Press ${k('vtol')} to hover.`),
+        tick: (dt) => { if (s().vtol >= 1 && this.speed < 12 && s().mode === MODE.air) this.wait -= dt; return this.wait <= 0 ? 1 : 0.3 * s().vtol * still() + 0.6 * (1 - this.wait / 3); } },
+      { title: 'Vertical landing', restart: true, begin: () => this.place(CARRIER, 900), tick: () => this.setDown(), text: () => this.note + (!this.ctl.hover ? `Your carrier is straight ahead. Press ${k('vtol')} to hover.` : s().vtol < 1 ? 'The nozzle is turning down.' : !this.ctl.gear ? `Lower the gear with ${k('gear')}.` : footing(s().pos)?.kind === 'deck' ? (this.speed > 6 ? 'You are over the deck. Stop here.' : `Now ${down()} until the wheels touch. The jet slows for the deck by itself.`) : `Move over the deck: ${move()}. The ring shows the spot below you, and turns green over the deck.`) },
+      { title: 'Vertical takeoff', restart: true, begin: () => { if (s().mode === MODE.air) this.place('catapult'); }, text: () => (s().mode !== MODE.air ? (this.ctl.hover ? (s().vtol < 1 ? 'The doors are opening.' : `Now ${up()} to rise from the deck.`) : `Press ${k('vtol')} to open the doors.`) : this.ctl.hover ? 'Keep climbing.' : 'Fly away.') + (s().mode === MODE.air && s().pos.y > 45 && this.ctl.hover ? ` High enough. Press ${k('vtol')} again to fly off on the wings.` : ''),
+        tick: () => (s().mode !== MODE.air ? 0.3 * s().vtol : s().vtol === 0 && this.speed > 90 ? 1 : 0.4 + 0.3 * clamp((s().pos.y - 22) / 25, 0, 1) + 0.25 * (this.ctl.hover ? 0 : 1 - s().vtol)) },
+    ];
+  }
+  private setDown(): number {
+    const s = this.me.flight, g = guide(CARRIER, s.pos); if (s.mode !== MODE.air) return footing(s.pos)?.kind === 'deck' && this.speed < 2 ? 1 : 0.9;
+    if (g.left < -900 || g.left > OUT + 900 || Math.abs(g.across) > 1200) { this.note = 'You flew past, so here is another go. '; this.place(CARRIER, 900); return 0; }
+    return 0.25 * s.vtol + 0.55 * clamp(1 - Math.abs(g.left) / 900, 0, 1);
+  }
+
   // --- Takeoffs and landings --------------------------------------------------
-  private place(at: 'catapult' | 'runway' | Approach): void {
-    this.world.stage(this.me, at, OUT); this.world.refill(this.me); this.ctl.reset(this.me.flight); if (typeof at === 'object') this.ctl.throttle = this.ctl.touch.throttle = 0.4;
+  private place(at: 'catapult' | 'runway' | Approach, out = OUT): void {
+    this.world.stage(this.me, at, out); this.world.refill(this.me); this.ctl.reset(this.me.flight); if (typeof at === 'object') this.ctl.throttle = this.ctl.touch.throttle = 0.4;
   }
   private departure(): number { const s = this.me.flight; return climbingAway(s) ? 1 : s.mode === MODE.catapult ? s.engine * 0.3 : s.mode === MODE.air ? 0.7 + (1 - s.gear) * 0.25 : 0.3 + 0.4 * clamp(this.speed / rotateSpeed(this.spec), 0, 1); }
   private get spec() { return JETS[this.me.type]; }

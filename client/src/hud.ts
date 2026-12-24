@@ -70,7 +70,7 @@ export class Hud {
     if (!this.training) { this.top(f, W, u, team); this.run(f, W, u, team, now); } this.drawFeed(W, u, now, touch ? 62 : 28 * u);
     const me = f.me, self = f.self;
     if (me?.alive && mine) {
-      const spec = JETS[mine.type], speed = len(me.vel), flying = me.mode === MODE.air, slow = flying && availableG(spec, speed, airDensity(me.pos.y), me.gear) < (me.gear > 0 ? 1.25 : 1.7);
+      const spec = JETS[mine.type], speed = len(me.vel), flying = me.mode === MODE.air, slow = flying && me.vtol < 0.3 && availableG(spec, speed, airDensity(me.pos.y), me.gear) < (me.gear > 0 ? 1.25 : 1.7);
       this.others(f, me, stage, roster, team, ctl, u, W, H); this.target(f, me, stage, roster, ctl, u, W, H); this.mission(f, me, stage, team, ctl, u, W, H, now);
       if (this.marker) { const p = stage.project(this.marker), d = dist(this.marker, me.pos); if (this.on(p, W, H, 10)) this.text(this.range(d), p.x, p.y, 14 * u, YELLOW, 'center', NUM, 700); else this.arrow(stage, me.pos, this.marker, W, H, Math.min(W, H) * 0.3, YELLOW, 15 * u); }
 
@@ -89,17 +89,17 @@ export class Hud {
         this.text(String(Math.round(speed * 3.6)), lx, cy, 30 * u, slow ? RED : INK, 'right', NUM, 700); this.text('km/h', lx + 8 * u, cy + 5 * u, 13 * u, DIM);
         const high = this.text(String(Math.round(alt)), rx, cy, 30 * u, INK, 'left', NUM, 700); this.text('m', rx + high + 8 * u, cy + 5 * u, 13 * u, DIM);
         this.text(`${me.g.toFixed(1)} g`, lx, cy + 30 * u, 15 * u, me.g > spec.maxG * 0.92 ? YELLOW : DIM, 'right', NUM);
-        if (flying && alt - ground < 400) this.text(`${Math.round(alt - ground)} above ground`, rx, cy + 30 * u, 13 * u, alt - ground < 90 ? YELLOW : DIM);
+        if (flying && me.vtol < 0.5 && alt - ground < 400) this.text(`${Math.round(alt - ground)} above ground`, rx, cy + 30 * u, 13 * u, alt - ground < 90 ? YELLOW : DIM);
         // Throttle
-        const tw = 92 * u, tx = lx - tw + 34 * u, ty = cy - 32 * u; this.bar(tx, ty, tw, 5 * u, Math.min(1, me.engine), INK); if (me.engine > 1.02) { this.pill(tx, ty, Math.max(5 * u, tw * (me.engine - 1)), 5 * u, YELLOW); this.text('Afterburner', tx, ty - 12 * u, 12 * u, YELLOW); } else this.text(`Throttle ${Math.round(ctl.throttle * 100)}%`, tx, ty - 12 * u, 12 * u, DIM);
+        const tw = 92 * u, tx = lx - tw + 34 * u, ty = cy - 32 * u; this.bar(tx, ty, tw, 5 * u, Math.min(1, me.engine), INK); if (me.engine > 1.02) { this.pill(tx, ty, Math.max(5 * u, tw * (me.engine - 1)), 5 * u, YELLOW); this.text('Afterburner', tx, ty - 12 * u, 12 * u, YELLOW); } else this.text(ctl.hovering ? (Math.abs(ctl.throttle - 0.5) < 0.07 ? 'Holding height' : ctl.throttle > 0.5 ? 'Climbing' : 'Sinking') : `Throttle ${Math.round(ctl.throttle * 100)}%`, tx, ty - 12 * u, 12 * u, DIM);
       }
       this.weapons(f, spec.health, ctl, u, W, H, mine); if (!inside) this.radar(f, me, roster, team, ctl, u, W, H); this.threats(f, me, stage, u, W, H, now, label('flare', ctl.method));
 
       // Warnings, most urgent first
       const vy = me.vel.y, room = alt - Math.max(ground, this.terrain.surface(me.pos.x + me.vel.x * 2.4, me.pos.z + me.vel.z * 2.4)) + vy * 2.4;
-      let warn = ''; if (self.outFor > 0) warn = `Turn back. Leaving the combat area in ${Math.ceil(MATCH.outLimit - self.outFor)}`; else if (flying && me.gear < 1 && room < 30 && vy < 6) warn = 'Pull up'; else if (slow) warn = me.gear > 0 ? 'Too slow. Add throttle' : 'Too slow. Lower the nose';
+      let warn = ''; if (self.outFor > 0) warn = `Turn back. Leaving the combat area in ${Math.ceil(MATCH.outLimit - self.outFor)}`; else if (flying && me.vtol < 0.5 && me.gear < 1 && room < 30 && vy < 6) warn = 'Pull up'; else if (slow) warn = me.gear > 0 ? 'Too slow. Add throttle' : 'Too slow. Lower the nose';
       if (warn) this.text(warn, W / 2, H * (inside ? 0.58 : 0.68), 24 * u, RED, 'center', FONT, 700); else if (flying && self.repairing && (me.health < 1 || self.flares < spec.flares || self.ammo[0] < spec.heatMissiles || self.ammo[1] < spec.radarMissiles)) this.text('Repairing and rearming', W / 2, H * 0.68, 17 * u, FRIEND, 'center');
-      this.procedures.draw(this, me, self, mine.type, team, stage, ctl, u, W, H, !!warn || this.training || f.snap.missiles.some((m) => m.target === me.id));
+      this.procedures.draw(this, me, self, mine.type, team, stage, ctl, this.terrain, u, W, H, !!warn || this.training || f.snap.missiles.some((m) => m.target === me.id));
       const hurt = clamp(1 - (now - this.hurtAt) / 0.7, 0, 1), low = me.health < 0.3 ? 0.25 + 0.12 * Math.sin(now * 5) : 0;
       if (hurt + low > 0) { const g = c.createRadialGradient(W / 2, H / 2, H * 0.42, W / 2, H / 2, H * 0.95); g.addColorStop(0, 'rgba(190,20,5,0)'); g.addColorStop(1, `rgba(190,20,5,${Math.min(0.7, hurt * 0.6 + low)})`); c.fillStyle = g; c.fillRect(0, 0, W, H); }
       if (hurt > 0 && this.hurtFrom) this.arrow(stage, me.pos, this.hurtFrom, W, H, 120 * u, RED, 11 * u);

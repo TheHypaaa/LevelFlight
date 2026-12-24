@@ -10,6 +10,7 @@ import { Quaternion, type Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { Scene } from '@babylonjs/core/scene';
 import { Dials, SHEET } from './dials.ts';
 import type { JetLibrary, JetModel, Motion } from './jets.ts';
+import { nozzleAngle } from './swivel.ts';
 import {
   HALF, JETS, type JetId, type JetSnap, MISSILES, type MissileType, type Quat, type RosterEntry, type SelfState, type Snapshot, type Vec3, WORLD_POINTS,
   clamp, dist, forward, len, qAxis, qMul, right, rotate, scale, sub, unrotate, up, v3,
@@ -27,6 +28,7 @@ export const SEATS: Partial<Record<JetId, Seat>> = {
   raptor: { file: 'f22_cockpit.glb', eye: v3(0, 1.12, 7.08), glass: { y0: -0.225, z0: 1.07, y1: 0.105, z1: 0.81, half: 0.165 } },
   falcon: { file: 'f16_cockpit.glb', eye: v3(0, 1.02, 4.62), glass: { y0: -0.215, z0: 0.98, y1: 0.088, z1: 0.765, half: 0.138 } },
   flanker: { file: 'su27_cockpit.glb', eye: v3(0, 1.56, 6.98), glass: { y0: -0.215, z0: 0.78, y1: 0.08, z1: 0.6, half: 0.118 } },
+  lightning: { file: 'f35b_cockpit.glb', eye: v3(0, 0.9, 5.12), glass: { y0: -0.2, z0: 0.78, y1: 0.1, z1: 0.56, half: 0.17 } }, // No glass in the real jet: the helmet shows the symbols, drawn here on a plane without a frame
 };
 /**
  * The camera clips everything closer than 2 m, to keep the far coastline steady. In the cockpit view the jet is drawn this
@@ -78,9 +80,9 @@ export class Cockpit {
     };
     const g = this.seat.glass, dials = new Dials(this.type === 'flanker' ? 'east' : 'west');
     this.screens = [
-      on('ScreenMain', 512, 512, this.situation), on('ScreenLeft', 512, 512, this.attack), this.type === 'raptor' ? on('ScreenRight', 512, 512, this.defence) : on('ScreenRight', 512, this.type === 'flanker' ? 416 : 512, this.situation),
+      on('ScreenMain', 512, 512, this.situation), on('ScreenLeft', 512, 512, this.attack), this.type === 'raptor' || this.type === 'lightning' ? on('ScreenRight', 512, 512, this.defence) : on('ScreenRight', 512, this.type === 'flanker' ? 416 : 512, this.situation),
       on('ScreenLow', 512, 512, this.stores), on('ScreenUpLeft', 342, 256, this.engines), on('ScreenUpRight', 342, 256, this.standby),
-      on('ScreenData', 448, 200, this.data), on('Dials', SHEET.w, SHEET.h, (c, f) => dials.draw(c, f)),
+      on('ScreenData', 448, 200, this.data), on('ScreenTop', 1024, 64, this.strip), on('ScreenLift', 1024, 80, this.lift), on('Dials', SHEET.w, SHEET.h, (c, f) => dials.draw(c, f)),
     ].filter((s) => s !== null);
     this.hud = on('HudGlass', 512, Math.round((256 * Math.hypot(g.y1 - g.y0, g.z1 - g.z0)) / g.half), this.headUp);
   }
@@ -163,14 +165,29 @@ export class Cockpit {
 
   /** Between the knees: the jet from above with what is left in each bay. */
   private stores = (c: Pen, f: Flight, w: number, h: number): void => {
-    this.clear(c, w, h, ''); const type = f.roster.get(f.me.id)?.type ?? 'raptor', spec = JETS[type], cx = w / 2, s = 22.5, y = (z: number) => 44 + z * s;
-    const half: [number, number][] = [[0, 0], [1, 2.6], [1.1, 4.6], [2.05, 7], [2.2, 8.3], [6.78, 13.4], [6.78, 14.4], [2.6, 14.9], [4.4, 17], [4.4, 17.6], [2.6, 18.9], [1.9, 18], [1.6, 17.6], [0, 17.8]];
+    this.clear(c, w, h, ''); const type = f.roster.get(f.me.id)?.type ?? 'raptor', spec = JETS[type], cx = w / 2, own = type === 'lightning', s = own ? 26.5 : 22.5, y = (z: number) => 44 + z * s;
+    const half: [number, number][] = own ? [[0, 0], [0.9, 3.5], [1.45, 4.4], [1.7, 6.8], [5.33, 9.2], [5.33, 10.8], [1.7, 11.6], [1.4, 12.4], [3.33, 13.7], [3.33, 15.2], [1.9, 15.6], [1.4, 14.5], [0.5, 14.4], [0, 14.5]] : [[0, 0], [1, 2.6], [1.1, 4.6], [2.05, 7], [2.2, 8.3], [6.78, 13.4], [6.78, 14.4], [2.6, 14.9], [4.4, 17], [4.4, 17.6], [2.6, 18.9], [1.9, 18], [1.6, 17.6], [0, 17.8]];
     this.path(c, [...half.map(([a, b]): [number, number] => [cx + a * s, y(b)]), ...half.slice().reverse().map(([a, b]): [number, number] => [cx - a * s, y(b)])], '#7f969c', 3);
     const missile = (x: number, z: number, l: number, full: boolean, sel: boolean) => { const col = full ? (sel ? AMBER : GREEN) : '#24423a', X = cx + x * s; this.path(c, [[X, y(z)], [X + 5, y(z + 0.5)], [X + 5, y(z + l)], [X - 5, y(z + l)], [X - 5, y(z + 0.5)]], col, 2.5, full); if (!full) this.path(c, [[X - 6, y(z + l / 2) - 6], [X + 6, y(z + l / 2) + 6]], '#5a2a26', 3); };
     for (let i = 0; i < spec.heatMissiles; i++) missile((i % 2 ? 1 : -1) * (1.55 + (i >> 1) * 0.5), 8, 2.9, i < f.self.ammo[0], f.weapon === 0);
     for (let i = 0; i < spec.radarMissiles; i++) missile((i - (spec.radarMissiles - 1) / 2) * 0.72, 7.4, 3.6, i < f.self.ammo[1], f.weapon === 1);
     this.text(c, 'HEAT', 12, 30, 38, f.weapon === 0 ? AMBER : GREEN); this.text(c, String(f.self.ammo[0]), 12, 78, 50, f.weapon === 0 ? AMBER : GREEN); this.text(c, 'RADAR', w - 12, 30, 38, f.weapon === 1 ? AMBER : GREEN, 'right'); this.text(c, String(f.self.ammo[1]), w - 12, 78, 50, f.weapon === 1 ? AMBER : GREEN, 'right');
     this.text(c, 'GUN', 12, 440, 34, f.self.jammed ? RED : GREEN); this.text(c, f.self.jammed ? 'HOT' : String(Math.round((1 - f.self.gunHeat) * 100)), 12, 482, 42, f.self.jammed ? RED : GREEN); this.text(c, 'FLR', w - 12, 440, 34, GREEN, 'right'); this.text(c, String(f.self.flares), w - 12, 482, 42, GREEN, 'right');
+  };
+
+  /** F-35B, along the top of its one wide display. */
+  private strip = (c: Pen, f: Flight, w: number, h: number): void => {
+    c.fillStyle = BACK; c.fillRect(0, 0, w, h); const me = f.me, e = me.engine, y = h / 2 + 2, box = (x: number, l: number, s: string, on: boolean, colour = GREEN) => { c.fillStyle = on ? colour : '#0c211c'; c.fillRect(x, 8, l, h - 16); this.text(c, s, x + l / 2, y, 34, on ? '#03140c' : DIM, 'center'); };
+    this.text(c, `ENG ${Math.round(62 + Math.min(1, e) * 37)}%`, 14, y, 40, e > 1.02 ? AMBER : GREEN); box(270, 130, 'BURN', e > 1.02, AMBER); box(412, 130, 'GEAR', me.gear >= 1, me.gear > 0 && me.gear < 1 ? AMBER : GREEN); box(554, 130, 'HOVER', me.vtol > 0, me.vtol < 1 ? AMBER : GREEN);
+    this.text(c, `HULL ${Math.ceil(me.health * 100)}`, 700, y, 34, me.health < 0.35 ? RED : GREEN); this.text(c, `${me.g.toFixed(1)}G`, w - 14, y, 40, WHITE, 'right');
+  };
+  /** F-35B, along the bottom: speed, height, climb, and which way the nozzle points. */
+  private lift = (c: Pen, f: Flight, w: number, h: number): void => {
+    c.fillStyle = BACK; c.fillRect(0, 0, w, h); const me = f.me, y = h / 2 + 2, vy = me.vel.y; this.text(c, 'KM/H', 14, y, 28, DIM); this.text(c, String(Math.round(len(me.vel) * 3.6)), 100, y, 50, WHITE); this.text(c, 'M', 262, y, 28, DIM); this.text(c, String(Math.round(me.pos.y)), 294, y, 50, WHITE);
+    this.text(c, `${vy >= 0 ? '+' : '-'}${Math.abs(vy).toFixed(Math.abs(vy) < 10 ? 1 : 0)} M/S`, 470, y, 42, vy < -7 && me.gear > 0 ? RED : GREEN);
+    // Side view: fan at the front, nozzle at the back, green once both carry the jet.
+    const col = me.vtol >= 1 ? GREEN : me.vtol > 0 ? AMBER : DIM, a = (nozzleAngle(me.vtol) * Math.PI) / 180, x = 800; this.path(c, [[x - 80, 34], [x + 70, 34]], '#7f969c', 7); this.path(c, [[x + 70, 34], [x + 70 + Math.cos(a) * 32, 34 + Math.sin(a) * 32]], col, 11); if (me.vtol > 0.3) for (const k of [-46, -32, -18]) this.path(c, [[x + k, 42], [x + k, 42 + 26 * me.vtol]], col, 5);
+    this.text(c, `${Math.round((a * 180) / Math.PI)}`, w - 14, y, 44, col, 'right');
   };
 
   /** Upper left: engines. */

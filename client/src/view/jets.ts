@@ -20,6 +20,7 @@ import { JETS, type JetId, type Team } from '@levelflight/shared';
 import { type P3, loft, panel, ring } from './geometry.ts';
 import { GearKit } from './gear.ts';
 import { TEAM_COLOURS } from './palette.ts';
+import { LIFT_PARTS, nozzleAngle, nozzleExit } from './swivel.ts';
 
 interface Shape {
   length: number; grey: [number, number, number]; accentGrey: [number, number, number];
@@ -69,6 +70,14 @@ export const SHAPES: Record<JetId, Shape> = {
     tail: { root: [-5, -8.6], tip: [-7.9, -9.6], span: 4.4, y: 0.05, x: 1.75 }, fins: both({ x: 1.95, root: [-2.6, -6.6], tip: [-5.1, -7], h: 2.9, cant: 0.5, y: 0.5 }),
     intakes: both({ x: 1.5, y: -0.1, z: [4.6, -1] as [number, number], w: 0.6, h: 0.7 }), engines: both({ x: 0.75, y: 0, z: -7.9, r: 0.6 }),
   },
+  lightning: {
+    length: 15.6, grey: [0.27, 0.285, 0.3], accentGrey: [0.17, 0.18, 0.195],
+    body: [[9.1, 0.04, 0.04, -0.12, 2], [7.3, 0.5, 0.42, -0.05, 1.8], [5, 0.88, 0.68, 0.05, 2], [3.4, 1.45, 0.72, 0, 3], [0, 1.55, 0.72, -0.1, 3.4], [-3, 1.3, 0.52, 0, 3.4], [-4.4, 1.2, 0.4, 0.05, 3]],
+    canopy: { z: 5.2, y: 0.55, l: 3.2, w: 1.1, h: 1.25 },
+    wing: { root: [2.3, -2.5], tip: [-0.2, -1.8], span: 5.33, y: 0.27, x: 1.5 },
+    tail: { root: [-3.6, -6.3], tip: [-4.7, -6.1], span: 3.3, y: 0.1, x: 1.4 }, fins: both({ x: 1.35, root: [-1.4, -4.5], tip: [-3.6, -4.8], h: 2.2, cant: 0.43, y: 0.4 }),
+    intakes: both({ x: 1.15, y: -0.15, z: [4.6, -1] as [number, number], w: 0.4, h: 0.5 }), engines: [{ x: 0, y: 0.06, z: -5.5, r: 0.46 }],
+  },
   raider: {
     length: 17.8, grey: [0.4, 0.42, 0.44], accentGrey: [0.3, 0.32, 0.34],
     body: [[9.3, 0.1, 0.05, 0, 2], [6, 1.9, 0.8, 0.2, 2], [3, 3.4, 1.4, 0.3, 2], [-1, 4.4, 1.3, 0.3, 2], [-5, 2, 0.6, 0.1, 2], [-7.2, 0.3, 0.1, 0, 2]],
@@ -105,15 +114,21 @@ export const MODEL_FILES: Partial<Record<JetId, ModelFile>> = {
     file: 'su27.glb', credit: 'Su-27 Flanker, made for LevelFlight', licence: 'original work', source: 'assets/models/fighters', exact: true,
     far: [{ file: 'su27_lod1.glb', beyond: 80 }, { file: 'su27_lod2.glb', beyond: 340 }],
   },
+  lightning: {
+    file: 'f35b.glb', credit: 'F-35B Lightning II, made for LevelFlight', licence: 'original work', source: 'assets/models/fighters', exact: true,
+    far: [{ file: 'f35b_lod1.glb', beyond: 75 }, { file: 'f35b_lod2.glb', beyond: 320 }],
+  },
   raider: { file: 'b21.glb', credit: 'B-21 Raider, made for LevelFlight', licence: 'original work', source: 'assets/models/b21', exact: true },
 };
 
 /** What the moving parts follow. Rates are in rad/s: nose up, right wing down, nose right. */
-export interface Motion { pitch: number; roll: number; yaw: number; engine: number; /** 0 up to 1 down. */ gear: number; hook: boolean; /** Weapon bay, 0 shut to 1 open. */ bay?: number }
+export interface Motion { pitch: number; roll: number; yaw: number; engine: number; /** 0 up to 1 down. */ gear: number; hook: boolean; /** Lift doors and nozzle, 0 closed to 1 pointing down. */ vtol: number; /** Weapon bay, 0 shut to 1 open. */ bay?: number }
 export interface JetModel {
   root: TransformNode; meshes: AbstractMesh[];
   /** How far the engine nozzles are turned, in radians. Positive pushes the exhaust down. */
   thrustAngle: number;
+  /** Where the exhaust leaves when the whole nozzle swings, as on the F-35B. Null while it points straight back. */
+  exhaust: Shape['engines'] | null;
   update(distance: number, m: Motion): void; dispose(): void;
 }
 
@@ -127,6 +142,7 @@ const SURFACES: [string, (m: Motion) => number][] = [
   ['LEFlap_L', (m) => -clampTo(Math.abs(m.pitch) * 14 + m.gear * 12, 25)], ['LEFlap_R', (m) => -clampTo(Math.abs(m.pitch) * 14 + m.gear * 12, 25)],
   ['Rudder_L', (m) => clampTo(m.yaw * 40, 20)], ['Rudder_R', (m) => clampTo(m.yaw * 40, 20)], ['Rudder', (m) => clampTo(m.yaw * 40, 20)],
   ['Nozzle_Upper_L', nozzle], ['Nozzle_Upper_R', nozzle], ['Nozzle_Lower_L', nozzle], ['Nozzle_Lower_R', nozzle],
+  ...LIFT_PARTS,
 ];
 
 /** The loader plays a file's first clip by default, which left the weapons bay half open on every F-22. */
@@ -162,7 +178,7 @@ export class JetLibrary {
     if (!master) this.masters.set(key, (master = this.build(id, team)));
     const meshes = master.map((m) => { const i = m.createInstance(m.name); i.parent = root; i.isPickable = false; return i; });
     const under = this.kit.fit(id, root, !JETS[id].bomber);
-    return { root, meshes: [...meshes, ...under.meshes], thrustAngle: 0, update: (_, m) => under.update(m.gear, m.hook), dispose: () => root.dispose() };
+    return { root, meshes: [...meshes, ...under.meshes], thrustAngle: 0, exhaust: null, update: (_, m) => under.update(m.gear, m.hook), dispose: () => root.dispose() };
   }
 
   private fromFile(id: JetId, spec: ModelFile, root: TransformNode, own: boolean): JetModel {
@@ -183,12 +199,16 @@ export class JetLibrary {
     }
     const clip = levels[0].gear, under = own ? null : this.kit.fit(id, root, !clip && !JETS[id].bomber); let shown = -1, gear = -1; const turn = new Quaternion();
     const show = (i: number) => { if (i !== shown) { shown = i; levels.forEach((l, k) => l.holder.setEnabled(k === i)); } }; show(0);
-    const vectoring = levels[0].nodes.has('Nozzle_Upper_L');
+    const vectoring = levels[0].nodes.has('Nozzle_Upper_L'), swivel = levels[0].nodes.has('Swivel_A'), fan = levels[0].nodes.get('LiftFan'), fanRest = fan?.rotationQuaternion?.clone() ?? Quaternion.Identity(); let spin = 0;
     const doors = [levels[0].nodes.get('BayDoor_L'), levels[0].nodes.get('BayDoor_R')]; let open = -1;
     return {
-      root, meshes: [...levels.flatMap((l) => l.holder.getChildMeshes()), ...(under?.meshes ?? [])], thrustAngle: 0,
+      root, meshes: [...levels.flatMap((l) => l.holder.getChildMeshes()), ...(under?.meshes ?? [])], thrustAngle: 0, exhaust: null,
       update(distance, m) {
         if (vectoring) this.thrustAngle += ((nozzle(m) * Math.PI) / 180 - this.thrustAngle) * 0.22;
+        if (swivel) {
+          const down = nozzleAngle(m.vtol), out = nozzleExit(down); this.thrustAngle = (down * Math.PI) / 180; this.exhaust = down > 0 ? [{ x: 0, ...out, r: SHAPES[id].engines[0].r }] : null;
+          if (fan && m.vtol > 0) { spin += m.vtol * 0.9; turn.set(Math.sin(spin / 2), 0, 0, Math.cos(spin / 2)); fanRest.multiplyToRef(turn, (fan.rotationQuaternion ??= new Quaternion())); }
+        }
         let i = levels.length - 1; while (i > 0 && distance < levels[i].beyond) i--; show(i); const l = levels[i];
         for (const p of l.moving) { p.at += (p.by(m) - p.at) * 0.22; const a = (p.at * Math.PI) / 360; turn.set(Math.sin(a), 0, 0, Math.cos(a)); p.rest.multiplyToRef(turn, (p.n.rotationQuaternion ??= new Quaternion())); }
         under?.update(m.gear, m.hook);
@@ -233,7 +253,7 @@ export class JetLibrary {
     }
     // Missiles on the wing rails
     const w = p.wing; for (const k of [1, -1]) for (const t of [0.5, 0.74]) {
-      const x = (w.x + (w.span - w.x) * t) * k, z = w.root[0] + (w.tip[0] - w.root[0]) * t - 0.2, y = w.y - 0.42, len = 3; if (id === 'raptor' || id === 'raider') continue;
+      const x = (w.x + (w.span - w.x) * t) * k, z = w.root[0] + (w.tip[0] - w.root[0]) * t - 0.2, y = w.y - 0.42, len = 3; if (id === 'raptor' || id === 'lightning' || id === 'raider') continue;
       const m = CreateCylinder('missile', { height: len, diameter: 0.17, tessellation: 8 }, s); m.rotation.x = Math.PI / 2; m.position.set(x, y, z); metal.push(m);
       const n = CreateCylinder('nose', { height: 0.4, diameterTop: 0.02, diameterBottom: 0.17, tessellation: 8 }, s); n.rotation.x = Math.PI / 2; n.position.set(x, y, z + len / 2 + 0.2); dark.push(n);
       const py = CreateBox('pylon', { width: 0.08, height: 0.34, depth: 1.5 }, s); py.position.set(x, y + 0.24, z); main.push(py);

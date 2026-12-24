@@ -127,7 +127,9 @@ option { background: #2a3037; color: #fff; }
 .touch .flare { right: calc(var(--r) + 80px); bottom: 96px; width: 62px; height: 62px; } .touch .target { right: calc(var(--r) + 178px); bottom: 14px; width: 56px; height: 56px; } .touch .swap { right: calc(var(--r) + 154px); bottom: 80px; width: 56px; height: 56px; }
 .touch .slider { right: calc(var(--r) + 14px); top: 64px; bottom: max(118px, 46vh); width: 48px; border-radius: 24px; pointer-events: auto; overflow: hidden; }
 .touch .slider b { position: absolute; inset: 0 0 86% 0; background: rgba(255, 208, 46, 0.5); } .touch .slider i { position: absolute; inset: auto 0 0 0; background: rgba(255, 255, 255, 0.5); } .touch .slider i.hot { background: var(--yellow); }
-.touch .small { top: 64px; width: 62px; height: 46px; border-radius: 23px; font-size: 12px; } .touch .gear { right: calc(var(--r) + 72px); } .touch .hook { right: calc(var(--r) + 141px); } .touch .launch { top: 117px; right: calc(var(--r) + 72px); font-weight: 700; }
+/* Hovering: the middle holds height, and the slider springs back to it. */
+.touch .slider.hover b { inset: calc(50% - 1px) 0 auto 0; height: 2px; background: var(--yellow); z-index: 1; }
+.touch .small { top: 64px; width: 62px; height: 46px; border-radius: 23px; font-size: 12px; } .touch .gear { right: calc(var(--r) + 72px); } .touch :is(.hook, .vtol) { right: calc(var(--r) + 141px); } .touch .launch { top: 117px; right: calc(var(--r) + 72px); font-weight: 700; }
 .touch .turn { display: none; left: 0; right: 0; bottom: 200px; text-align: center; font-size: 13px; text-shadow: 0 1px 4px rgba(4, 10, 18, 0.7); } @media (orientation: portrait) { .touch .turn { display: block; } }
 
 @media (max-width: 640px) { .board { padding: 20px; } .board .teams { grid-template-columns: 1fr; gap: 14px; } }

@@ -12,7 +12,7 @@ export const METHODS: Record<Method, { name: string; about: string }> = {
 
 export type Action =
   | 'faster' | 'slower' | 'burner' | 'noseUp' | 'noseDown' | 'rollLeft' | 'rollRight' | 'yawLeft' | 'yawRight'
-  | 'gun' | 'missile' | 'flare' | 'swap' | 'heat' | 'radar' | 'target' | 'view' | 'lookBack' | 'scores' | 'pause' | 'skip' | 'gear' | 'hook' | 'launch';
+  | 'gun' | 'missile' | 'flare' | 'swap' | 'heat' | 'radar' | 'target' | 'view' | 'lookBack' | 'scores' | 'pause' | 'skip' | 'gear' | 'hook' | 'vtol' | 'launch';
 
 /** Key codes as in KeyboardEvent.code, plus Mouse0..2 for mouse buttons and Wheel. Numbers are standard gamepad buttons. */
 interface Binding { mouse: string[]; keyboard: string[]; pad: number[] }
@@ -39,6 +39,7 @@ export const BINDINGS: Record<Action, Binding> = {
   pause: { mouse: ['Escape'], keyboard: ['Escape'], pad: [9] },
   gear: { mouse: ['KeyG'], keyboard: ['KeyG'], pad: [13] },
   hook: { mouse: ['KeyH'], keyboard: ['KeyH'], pad: [14] },
+  vtol: { mouse: ['KeyB'], keyboard: ['KeyB'], pad: [14] }, // Shares its gamepad button with the hook: jets that hover have none
   launch: { mouse: ['KeyL'], keyboard: ['KeyL'], pad: [12] },
   skip: { mouse: ['KeyN'], keyboard: ['KeyN'], pad: [15] },
 };
@@ -46,7 +47,7 @@ export const BINDINGS: Record<Action, Binding> = {
 const PAD = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'View', 'Menu', 'Left stick click', 'Right stick click', 'D-pad up', 'D-pad down', 'D-pad left', 'D-pad right'];
 const TOUCH: Partial<Record<Action, string>> = {
   gun: 'Gun', missile: 'Missile', flare: 'Flares', swap: 'Swap', target: 'Target', view: 'View', lookBack: 'Behind', scores: 'Scores', pause: 'Pause',
-  gear: 'Gear', hook: 'Hook', launch: 'Launch', faster: 'the throttle up', slower: 'the throttle down', burner: 'Top of the throttle', skip: 'Skip step',
+  gear: 'Gear', hook: 'Hook', vtol: 'Hover', launch: 'Launch', faster: 'the throttle up', slower: 'the throttle down', burner: 'Top of the throttle', skip: 'Skip step',
 };
 const NAMED: Record<string, string> = {
   Mouse0: 'Left click', Mouse1: 'Middle click', Mouse2: 'Right click', Wheel: 'Mouse wheel', ShiftLeft: 'Shift', Escape: 'Esc',
@@ -64,6 +65,14 @@ export function label(a: Action, m: Method): string {
 /** The same inside a sentence: "RB", or "the Gun button" on a touch screen. */
 export const say = (a: Action, m: Method): string => (m === 'touch' && a !== 'faster' && a !== 'slower' ? `the ${label(a, m)} button` : label(a, m));
 
+/** What the sticks do while hovering, in one line. */
+export const HOVER_KEYS: Record<Method, string> = {
+  mouse: 'W and S go up and down, A and D slide, aim lower to move forward and level to stop',
+  keyboard: 'W and S go up and down, arrows move, A and D turn',
+  touch: 'The slider goes up and down, a thumb on the left moves and turns',
+  gamepad: 'RT and LT go up and down, the left stick moves, the right stick turns',
+};
+
 /** The controls list shown in the menus. */
 export function keyRows(m: Method): [string, string][] {
   const l = (a: Action) => label(a, m), all = (a: Action) => (m === 'mouse' || m === 'keyboard' ? [...new Set(BINDINGS[a][m].map(codeName))].join(' or ') : l(a));
@@ -75,7 +84,7 @@ export function keyRows(m: Method): [string, string][] {
   };
   const rows: [string, string][] = [
     [all('gun'), 'Gun. Put the nose on the yellow circle'], [all('missile'), 'Fire a missile once the target is locked'], [all('swap'), 'Swap heat seekers and radar missiles'],
-    [all('flare'), 'Flares. Wait until the missile is close'], [all('target'), 'Next target'], [all('gear'), 'Landing gear up or down'], [all('hook'), 'Tail hook, for landing on the carrier'], [all('launch'), 'Fire the catapult. After stopping on deck, go back to it'], [all('view'), 'Change camera: behind, cockpit in the F-16, Su-27 and F-22, nose'], [all('lookBack'), 'Look back'], [all('scores'), 'Scores'], [all('pause'), 'Pause'],
+    [all('flare'), 'Flares. Wait until the missile is close'], [all('target'), 'Next target'], [all('gear'), 'Landing gear up or down'], [all('hook'), 'Tail hook, for landing on the carrier'], [all('vtol'), `F-35B: hover on or off. ${HOVER_KEYS[m]}`], [all('launch'), 'Fire the catapult. After stopping on deck, go back to it'], [all('view'), 'Change camera: behind, cockpit in the F-16, Su-27, F-22 and F-35B, nose'], [all('lookBack'), 'Look back'], [all('scores'), 'Scores'], [all('pause'), 'Pause'],
   ];
   return [...steer[m], ...rows];
 }

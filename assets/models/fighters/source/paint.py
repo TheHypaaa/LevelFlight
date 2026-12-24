@@ -1,4 +1,4 @@
-"""Paints a jet's texture sheets: base colour, roughness, metal, normal, markings and cockpit screens. Usage: python paint.py f16|su27"""
+"""Paints a jet's texture sheets: base colour, roughness, metal, normal, markings and cockpit screens. Usage: python paint.py f16|su27|f35b"""
 import importlib
 import math
 import sys
@@ -216,6 +216,81 @@ def su27_lines():
         rivets('fin', [(fh(z) + .04, z), (J.fin_te(z) - .04, z)])
 
 
+def tape(mode, pts, w=.085, close=False, v=215):
+    """Sealed joint of a stealth jet: a wide, lighter strip with only a hairline in it."""
+    line(mode, pts, 'seal', w, v, close)
+    line(mode, pts, 'groove', .006, 150, close)
+
+
+def saw(mode, a, b, tooth=.16, deep=.07, w=.07):
+    """Sealed joint with a sawtooth edge, running from a to b."""
+    a, b = np.array(a, float), np.array(b, float); L = math.dist(a, b); n = max(1, round(L / tooth)); side = np.array([-(b - a)[1], (b - a)[0]]) / L * deep / 2
+    tape(mode, [tuple(a + (b - a) * k / (2 * n) + side * (1 if k % 2 else -1)) for k in range(2 * n + 1)], w)
+
+
+def hatch(mode, x0, x1, y0, y1, t=.10):
+    """Access panel with pointed ends."""
+    m = (y0 + y1) / 2
+    tape(mode, [(x0 + t, y0), (x1 - t, y0), (x1, m), (x1 - t, y1), (x0 + t, y1), (x0, m)], .05, True, 190)
+
+
+def f35b_lines():
+    lo, hi = J.MAIN_LO, J.MAIN_HI
+    for m, a, b in (('top', 0, .9), ('bot', 0, .9), ('side', -1.2, 1.3)):
+        poly(m, 'radome', [(-1, a), (1.30, a), (1.30, b), (-1, b)])
+    for m, a, b in (('top', 0, .5), ('bot', 0, .5), ('side', -.6, .4)):
+        saw(m, (1.32, a), (1.32, b), .12, .06)
+    for x in (2.35, 5.38):
+        for m, a, b in (('top', 0, 1.6), ('bot', 0, 1.6), ('side', -1.3, .45)):
+            saw(m, (x, a), (x, b), .2, .08)
+    # nose and cockpit sides
+    hatch('side', 1.55, 2.2, -.30, -.10); hatch('side', 2.55, 3.35, -.42, -.12); hatch('side', 3.5, 4.2, -.44, -.14); hatch('side', 2.5, 3.2, .02, .24); hatch('side', 4.5, 5.2, .10, .32)
+    tape('side', [(1.35, -.06), (4.3, .02)], .05)
+    # upper body: spine joints either side of the lift fan and engine, then cross joints
+    tape('top', [(5.3, .80), (6.95, .82), (8.6, .66), (11.8, .62), (13.3, .66)]); tape('top', [(5.6, 1.30), (7.0, 1.46), (11.6, 1.46), (13.3, 1.20)], .07)
+    for x in (7.12, 8.55, 9.75, 10.9, 12.0, 12.75):
+        saw('top', (x, 0), (x, 1.44 if x < 11.8 else 1.16), .24, .09)
+    tape('top', J.FAN_TOP, .07, True, 240); tape('top', J.AUX, .07, True, 240); tape('top', [(7.16, 0), (8.40, 0)], .05)
+    hatch('top', 8.8, 9.5, .10, .42); hatch('top', 9.95, 10.7, .10, .42); hatch('top', 8.9, 9.6, .86, 1.24); hatch('top', 10.1, 10.75, .86, 1.24); hatch('top', 11.1, 11.8, .12, .44); hatch('top', 7.3, 8.3, .88, 1.26)
+    grille('top', 5.60, 5.95, .95, 1.10); hatch('top', 12.15, 12.65, .72, 1.05)
+    # belly: long weapons bay doors, fan doors, gear doors
+    tape('bot', [(6.95, 0), (11.3, 0)], .05); tape('bot', [(7.15, .10), (7.0, .28), (7.0, .52), (7.15, .68), (11.0, .70), (11.2, .54), (11.2, .28), (11.05, .10)], .07, True)
+    tape('bot', [(7.02, .39), (11.2, .39)], .05)
+    tape('bot', J.FAN_LOW, .07, True, 240); tape('bot', J.NOSE_DOOR, .07, True, 240); tape('bot', J.SWIVEL_DOOR, .07, True, 240)
+    tape('bot', [(lo[0], 1.6), (lo[0], lo[1]), (hi[0], lo[1]), (hi[0], 1.6)], .07, False, 240)
+    tape('side', [(lo[0], -1.2), (lo[0], hi[2]), (hi[0], hi[2]), (hi[0], -1.2)], .07, False, 240)
+    for x in (11.35, 11.95):
+        saw('bot', (x, 0), (x, 1.4), .24, .09)
+    hatch('bot', 11.45, 11.9, .15, .5); hatch('bot', 5.0, 5.4, .3, .7); hatch('bot', 1.5, 2.3, .20, .34)
+    # sides of the intake trunks
+    saw('side', (6.7, -.95), (6.7, .3), .2, .08); saw('side', (10.4, -.95), (10.4, .3), .2, .08)
+    hatch('side', 5.6, 6.4, -.62, -.42); hatch('side', 8.0, 9.3, -.22, -.02); hatch('side', 10.6, 11.4, -.45, -.18); hatch('side', 11.7, 12.4, -.20, .02)
+    # wing and tail
+    for m in ('top', 'bot'):
+        for t in (.34, .68):
+            tape(m, [(J.hle(y) + (J.hte(y) - J.hle(y)) * t, y) for y in ls(1.75, 5.1, 9)], .05, False, 150)
+        for y in (2.55, 3.45, 4.35):
+            saw(m, (J.hle(y) + .05, y), (J.hte(y) - .05, y), .3, .06, .045)
+        line(m, [(J.hle(y), y) for y in ls(1.9, 5.2, 9)], 'seal', .07, 230); line(m, [(J.hte(y), y) for y in ls(1.9, 4.98, 9)], 'seal', .07, 230)
+        for e, y0, y1, d in ((J.wing_le, 1.7, 5.36, 1), (J.wing_te, 1.7, 5.36, -1), (J.stab_le, 1.45, 3.35, 1), (J.stab_te, 1.45, 3.35, -1)):
+            poly(m, 'band', [(e(y) - .03 * d, y) for y in ls(y0, y1, 9)] + [(e(y) + .09 * d, y) for y in ls(y1, y0, 9)], 200)
+            line(m, [(e(y) + .11 * d, y) for y in ls(y0, y1, 9)], 'groove', .006, 120)
+        for x, y in ((9.0, 2.2), (9.7, 3.0), (10.0, 3.9), (10.1, 4.7)):
+            hatch(m, x - .2, x + .2, y - .09, y + .09, .07)
+        seam(m, [(12.9, 1.72), (15.5, 1.72)], 140); tape(m, [(J.stab_le(y) * .6 + J.stab_te(y) * .4, y) for y in (1.8, 3.2)], .05, False, 150)
+        poly(m, 'metal', [(13.9, 1.40), (14.15, 1.40), (14.15, 1.56), (13.9, 1.56)], 60)
+    rx, ry = J.ROLL_POST
+    tape('bot', [(rx - .19, ry - .19), (rx + .19, ry - .19), (rx + .19, ry + .19), (rx - .19, ry + .19)], .05, True, 240)
+    fh = J.FIN_HINGE
+    line('fin', [(fh(z), z) for z in ls(.62, 2.2, 5)], 'seal', .07, 230)
+    poly('fin', 'band', [(J.fin_le(z) - .03, z) for z in ls(.3, 2.4, 6)] + [(J.fin_le(z) + .10, z) for z in ls(2.4, .3, 6)], 200)
+    poly('fin', 'band', [(J.fin_te(z) + .03, z) for z in ls(.3, 2.4, 6)] + [(J.fin_te(z) - .08, z) for z in ls(2.4, .3, 6)], 200)
+    for z in (.62, 1.25, 1.75, 2.20):
+        saw('fin', (J.fin_le(z) + .12, z), (fh(z) - .04, z), .24, .06, .05)
+    tape('fin', [((J.fin_le(z) + fh(z)) / 2, z) for z in ls(.5, 2.2, 5)], .05, False, 150)
+    hatch('fin', 11.6, 12.2, .72, .92, .07)
+
+
 # ---------------------------------------------------------------- texel positions on the jet
 def noise(cx, cy, seed, octaves=1, size=N):
     out = np.zeros((size, size), np.float32)
@@ -247,7 +322,7 @@ row_of[VV >= R['side'] - .02] = 'side'
 x0, z0, y0 = A.fin_at
 FIN = np.zeros((M, M), bool)
 FZ = np.zeros((M, M), np.float32); FX = np.zeros((M, M), np.float32)
-fin_len, fin_high = (5.3, 2.42) if JET == 'f16' else (5.4, 3.95)
+fin_len, fin_high = {'f16': (5.3, 2.42), 'su27': (5.4, 3.95), 'f35b': (3.85, 2.1)}[JET]
 for m in ('fin', 'finR'):
     top = R[A.fin_rows[m]] + y0
     box_ = (VV < top + .06) & (VV > top - fin_high) & (UU < fin_len)
@@ -282,7 +357,8 @@ def skin_height():
     from hull import sections
     end = J.END - .01
     xs = np.linspace(.02, end, 150)
-    ref = {'f16': (1.7, -1.25, 1.55, lambda x: lin(x, [0, 1.2], [.08, 0])), 'su27': (2.75, -1.3, 2.15, lambda x: lin(x, [0, 1.5], [.06, .15]))}[JET]
+    ref = {'f16': (1.7, -1.25, 1.55, lambda x: lin(x, [0, 1.2], [.08, 0])), 'su27': (2.75, -1.3, 2.15, lambda x: lin(x, [0, 1.5], [.06, .15])),
+           'f35b': (2.0, -1.3, 1.45, lambda x: lin(x, [0, 1.2, 5], [-.12, -.07, .13]))}[JET]
     rows = [np.array(r)[:27, 1:] for r in sections(xs, J.field, ref[0], ref[1], ref[2], 26, 8, ref[3])]
     ty, tz = np.linspace(0, A.half, 200), np.linspace(-1.3, 2.2, 200)
     top = np.array([np.interp(ty, r[:, 0], r[:, 1]) for r in rows], np.float32)
@@ -304,6 +380,11 @@ if JET == 'f16':
     dark = np.where(is_top & (XX > 7.2) & (HY > 1.2), 1, dark)
     midm = np.where(is_top | FIN, 1, np.where(is_side, smooth((HZ - .10 + .10 * np.sin(XX * 1.3)) / .04), 0))
     TINT = ((MIDC, midm), (DARKC, dark))
+    METALC = C(.34, .33, .325)
+elif JET == 'f35b':
+    f35b_lines()
+    BASE, RADC, TAPEC = C(.402, .416, .428), C(.372, .384, .395), C(.500, .512, .520)
+    TINT = ()                                                           # one grey all over; the sealed joints make the pattern
     METALC = C(.34, .33, .325)
 else:
     su27_lines()
@@ -336,10 +417,13 @@ rgb += (np.minimum(rgb * 1.16, 1) - rgb) * bd[..., None]
 # wear: blotches, streaks along the airflow, dirt gathering at joints
 blot, streak, fine = noise(38, 60, 7, 3), noise(26, 620, 8, 2), noise(1300, 1300, 9)
 dirt = np.clip(noise(20, 330, 21, 2) - .12, 0, 1)
-rgb *= (1 + blot * .08 + streak * .045 + fine * .045)[..., None]
+clean = .4 if JET == 'f35b' else 1.
+rgb *= (1 + (blot * .08 + streak * .045) * clean + fine * .045)[..., None]
 halo = np.asarray(Image.fromarray((g * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(MM * .035)), np.float32) / 255
-rgb *= (1 - .60 * halo - .22 * dirt)[..., None]
+rgb *= (1 - .60 * halo - .22 * clean * dirt)[..., None]
 rgb += (rgb * 1.10 + .012 - rgb) * (s_ * .55)[..., None]
+if JET == 'f35b':
+    rgb += (TAPEC - rgb) * (s_ * .62)[..., None]
 hot = METALC + noise(70, 16, 11, 3)[..., None] * C(.13, .105, .08)
 rgb += (hot - rgb) * mt[..., None]
 rgb *= (1 - .55 * dk)[..., None]
@@ -353,7 +437,7 @@ if JET == 'f16':
 Image.fromarray((np.clip(rgb, 0, 1) * 255).astype(np.uint8)).save(f'{JET}_tex_base.png')
 rough = .47 + noise(300, 300, 12, 2) * .09 - .05 * s_ + .18 * g + dirt * .20 + blot * .06 + .05 * rd
 rough = rough * (1 - mt) + mt * (.38 + noise(40, 40, 13, 3) * .12)
-met = .12 * (1 - mt) * (1 - rd) + .85 * mt
+met = (.30 if JET == 'f35b' else .12) * (1 - mt) * (1 - rd) + .85 * mt
 Image.fromarray((np.clip(rough, .2, 1) * 255).astype(np.uint8)).save(f'{JET}_tex_rough.png')
 Image.fromarray((np.clip(met, 0, 1) * 255).astype(np.uint8)).save(f'{JET}_tex_metal.png')
 h = -1.0 * g + .22 * s_ - .45 * dt - .6 * gr * gx + .05 * noise(1000, 1000, 14)
@@ -398,8 +482,9 @@ def jet_badge(b0, ring_, back, ink):
     d.polygon([(c + a * s, cy + b * s) for a, b in ((0, -150), (34, -10), (150, 78), (34, 62), (52, 128), (0, 104), (-52, 128), (-34, 62), (-150, 78), (-34, -10))], fill=ink)
 
 
-if JET == 'f16':
-    LT, DK = (176, 183, 188, 255), (38, 42, 47, 255)
+if JET != 'su27':
+    F35 = JET == 'f35b'                                                 # markings only a shade away from the paint
+    LT, DK = ((134, 138, 142, 255), (58, 61, 65, 255)) if F35 else ((176, 183, 188, 255), (38, 42, 47, 255))
     cx, cy, R_ = 512, 256, 225
     for m, col in ((14, DK), (0, LT)):
         d.rectangle((cx - 2 * R_ - m + 14, cy - 112 + (14 - m) - 14, cx + 2 * R_ + m - 14, cy + 40 + m), fill=col)
@@ -407,11 +492,11 @@ if JET == 'f16':
     d.rectangle((cx - 2 * R_ + 16, cy - 58, cx + 2 * R_ - 16, cy - 10), fill=DK)
     star(cx, cy, R_ - 4, (R_ - 4) * .382, LT)
     text('LF', (1024 + 150, 40, 2048 - 150, 472), DK)
-    text('AF 16-016', (20, 540, 1004, 740), DK, False)
+    text('VTOL 035' if F35 else 'AF 16-016', (20, 540, 1004, 740), DK, False)
     text('NO STEP', (20, 780, 492, 884), DK, False)
     text('RESCUE', (60, 906, 470, 1016), (206, 184, 64, 255), False)
     d.polygon([(768, 776), (1000, 1010), (536, 1010)], fill=(166, 40, 34, 255)); text('DANGER', (650, 916, 886, 984), (232, 232, 228, 255), False)
-    jet_badge((1044, 522, 1516, 1014), (150, 118, 50, 255), (38, 54, 84, 255), (214, 218, 220, 255))
+    jet_badge((1044, 522, 1516, 1014), *(((112, 116, 120, 255), (70, 74, 78, 255), (134, 138, 142, 255)) if F35 else ((150, 118, 50, 255), (38, 54, 84, 255), (214, 218, 220, 255))))
     d.rectangle((1536, 512, 2047, 767), fill=(34, 48, 78, 255)); d.rectangle((1536, 512, 2047, 548), fill=(186, 146, 58, 255)); d.rectangle((1536, 732, 2047, 767), fill=(186, 146, 58, 255))
     text('LEVELFLIGHT', (1580, 580, 2004, 700), (222, 224, 224, 255), False)
 else:
@@ -425,7 +510,7 @@ a = np.asarray(dec).copy()
 wear = np.asarray(Image.fromarray((np.random.default_rng(3).random((Q // 4, Q // 4)) * 255).astype(np.uint8)).resize((Q, Q), Image.BICUBIC), np.float32) / 255
 a[..., 3] = (a[..., 3] * np.clip(.86 + (wear - .5) * .35, 0, 1)).astype(np.uint8)
 clear = a[..., 3] == 0
-a[..., :3][clear] = np.array((90, 90, 90) if JET == 'f16' else (150, 120, 118), np.uint8)
+a[..., :3][clear] = np.array((90, 90, 90) if JET != 'su27' else (150, 120, 118), np.uint8)
 Image.fromarray(a).resize((1024, 1024), Image.LANCZOS).save(f'{JET}_tex_decal.png')
 
 # ---------------------------------------------------------------- cockpit displays, as seen from outside
@@ -434,7 +519,7 @@ d = ImageDraw.Draw(im)
 G, Cc, W = (60, 230, 120), (70, 190, 235), (220, 230, 230)
 for k in range(3):
     c = 256 + 512 * k
-    if JET == 'f16' or k == 1:
+    if JET != 'su27' or k == 1:
         for r in (70, 140, 210):
             d.ellipse((c - r, 290 - r, c + r, 290 + r), outline=(30, 110, 70), width=4)
         d.polygon([(c, 262), (c + 16, 306), (c - 16, 306)], fill=Cc); d.line((c, 290, c - 150, 60), fill=(30, 110, 70), width=4); d.line((c, 290, c + 150, 60), fill=(30, 110, 70), width=4)

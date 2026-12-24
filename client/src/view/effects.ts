@@ -14,7 +14,7 @@ interface Tracer { pos: Vec3; vel: Vec3; age: number }
 
 export class Effects {
   private smoke: PuffSystem; private fire: PuffSystem;
-  private flares: Flare[] = []; private tracers: Tracer[] = []; private embers: Flare[] = []; private owed = 0;
+  private flares: Flare[] = []; private tracers: Tracer[] = []; private embers: Flare[] = []; private owed = 0; private blown = 0;
   private lastMissile = new Map<number, Vec3>();
   private lastTip = new Map<string, Vec3>();
   private gunTick = new Map<number, number>();
@@ -53,12 +53,12 @@ export class Effects {
     this.smoke.update(dt, eye); this.fire.update(dt, eye); this.shake = Math.max(0, this.shake - dt * 2.2);
   }
 
-  /** Per-frame effects for one flying jet. `thrustAngle` is how far the nozzles push the exhaust down, in radians. */
-  jet(j: JetSnap, engines: { x: number; y: number; z: number; r: number }[], span: number, dt: number, time: number, thrustAngle = 0): void {
-    const f = forward(j.rot), burn = Math.max(0, j.engine - 1), sin = Math.sin(thrustAngle), cos = Math.cos(thrustAngle), thrust = rotate(j.rot, v3(0, sin, cos));
+  /** Per-frame effects for one flying jet. `thrustAngle` is how far the nozzles push the exhaust down, in radians; `atExit` when the positions already allow for that. */
+  jet(j: JetSnap, engines: { x: number; y: number; z: number; r: number }[], span: number, dt: number, time: number, thrustAngle = 0, atExit = false): void {
+    const f = forward(j.rot), hinge = atExit ? 0 : NOZZLE_LENGTH, burn = Math.max(0, j.engine - 1), sin = Math.sin(thrustAngle), cos = Math.cos(thrustAngle), thrust = rotate(j.rot, v3(0, sin, cos));
     for (const e of engines) {
       // The flaps turn about a hinge ahead of the exhaust, so its exit moves as well.
-      const at = add(j.pos, rotate(j.rot, v3(e.x, e.y - sin * NOZZLE_LENGTH, e.z + (1 - cos) * NOZZLE_LENGTH)));
+      const at = add(j.pos, rotate(j.rot, v3(e.x, e.y - sin * hinge, e.z + (1 - cos) * hinge)));
       if (j.engine > 0.4) this.fire.add({ ...at, size: e.r * 1.25, life: 0.03, age: 0.01, r: 0.9 * j.engine, g: 0.34 * j.engine, b: 0.12 });
       if (burn > 0.02) {
         // Core, then a flickering tail with shock diamonds.
@@ -99,6 +99,15 @@ export class Effects {
     }
   }
 
+  /** Air from a hovering jet hitting the ground: dust on land, spray at sea, running outward in a ring. */
+  downwash(j: JetSnap, ground: number, sea: boolean, dt: number): void {
+    const high = j.pos.y - GEAR_HEIGHT - ground, near = clamp(1 - high / 32, 0, 1) * j.vtol * clamp(j.engine * 1.3, 0, 1); if (near <= 0.02) return;
+    this.blown += dt * (sea ? 95 : 55) * near; const c = sea ? { r: 0.92, g: 0.96, b: 1, a: 0.34 } : { r: 0.74, g: 0.71, b: 0.66, a: 0.3 };
+    while (this.blown >= 1) {
+      this.blown--; const a = Math.random() * Math.PI * 2, x = Math.sin(a), z = Math.cos(a), r = 3 + high * 0.35 + Math.random() * 4, v = (14 + Math.random() * 12) * (0.5 + near);
+      this.smoke.add({ x: j.pos.x + x * r, y: ground + 0.5, z: j.pos.z + z * r, vx: x * v + j.vel.x * 0.3, vy: (sea ? 2.4 : 1.2) + Math.random() * 1.6, vz: z * v + j.vel.z * 0.3, drag: 1.5, size: 1.1, grow: 3.6, life: 1 + Math.random() * 0.8, ...c, a: c.a * (0.4 + 0.6 * near), ragged: 0.85, lit: 0.5 });
+    }
+  }
   private streak(a: Vec3, b: Vec3, size: number, life: number, c: { r: number; g: number; b: number; a: number }, grow = 0, extra = {}): void {
     const h = scale(v3(b.x - a.x, b.y - a.y, b.z - a.z), 0.5), l = len(h); if (l < 0.01 || l > 150) return;
     this.smoke.add({ x: a.x + h.x, y: a.y + h.y, z: a.z + h.z, sx: h.x, sy: h.y, sz: h.z, size, grow, life, ...c, ...extra });

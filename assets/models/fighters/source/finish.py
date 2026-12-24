@@ -1,6 +1,6 @@
 """Materials, ambient-occlusion bake, landing gear and canopy clips, distance models and GLB export.
 
-Usage: python finish.py f16|su27 outdir [--ao]. Needs the .blend and rig from the build script and the sheets from paint.py in the working folder."""
+Usage: python finish.py f16|su27|f35b outdir [--ao]. Needs the .blend and rig from the build script and the sheets from paint.py in the working folder."""
 import bpy, sys, math, json, os, struct
 import numpy as np
 from PIL import Image
@@ -8,10 +8,10 @@ from PIL import Image
 JET, out = sys.argv[1], sys.argv[2]
 os.makedirs(out, exist_ok=True)
 RIG = json.load(open(f'rig_{JET}.json'))
-ROOT = {'f16': 'F16', 'su27': 'Su27'}[JET]
+ROOT = {'f16': 'F16', 'su27': 'Su27', 'f35b': 'F35B'}[JET]
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 A, CG = __import__(JET).ATLAS, __import__(JET).CG
-LIP, YMAX = {'f16': (4.3, .7), 'su27': (7.9, 1.85)}[JET]
+LIP, YMAX = {'f16': (4.3, .7), 'su27': (7.9, 1.85), 'f35b': (4.36, 1.42)}[JET]
 
 
 def srgb(c):
@@ -37,6 +37,7 @@ MAT = {
 MAT.update({
     'NozzleOuter': ((.235, .225, .220), .85, .42), 'CockpitTeal': ((.20, .37, .38), .05, .6),
     **({'SkinEdge': ((.37, .395, .415), .2, .6), 'Skin2': ((.40, .425, .445), .2, .52), 'Glass': ((.30, .27, .20), .25, .04, None, .30)} if JET == 'f16' else
+       {'SkinEdge': ((.40, .41, .42), .3, .55), 'Skin2': ((.372, .384, .395), .3, .5), 'Glass': ((.36, .29, .16), .35, .04, None, .40)} if JET == 'f35b' else
        {'SkinEdge': ((.44, .54, .60), .1, .6), 'Skin2': ((.52, .62, .67), .1, .52), 'GearWhite': ((.50, .62, .68), .1, .4), 'Bay': ((.42, .53, .56), 0, .5),
         'Glass': ((.24, .28, .30), .2, .04, None, .26), 'MissileBody': ((.74, .76, .76), .1, .45), 'MissileNose': ((.80, .81, .79), .05, .5)}),
 })
@@ -214,6 +215,12 @@ if '--static' not in sys.argv:
             key(n, 'Gear', [(0, 0), (1.0, q['open_deg'])])
         elif 'track' in q:                                              # legs and braces move once the doors are open
             track(n, 'Gear', 1.0, 3.2 if 'Nose' in n else 3.6, q['track'])
+        elif n.startswith(('FanDoor', 'AuxDoor', 'SwivelDoor', 'RollDoor')):
+            key(n, 'VTOL', [(0, 0), (1.4, q['open_deg'])])
+    if JET == 'f35b':                                                   # the three bearings turn together, so the nozzle swings straight down
+        T = json.load(open('f35b_swivel.json'))
+        for k, n in enumerate(('Swivel_A', 'Swivel_B', 'Swivel_C')):
+            track(n, 'VTOL', .8, 3.6, [r[k] for r in T])
     key('CanopyFrame', 'Canopy', [(0, 0), (3.5, RIG['CanopyFrame']['open_deg'])])
 
 bpy.ops.file.pack_all()
