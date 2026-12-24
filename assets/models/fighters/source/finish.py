@@ -1,6 +1,6 @@
 """Materials, ambient-occlusion bake, landing gear and canopy clips, distance models and GLB export.
 
-Usage: python finish.py f16|su27|su57|f35b outdir [--ao]. Needs the .blend and rig from the build script and the sheets from paint.py in the working folder."""
+Usage: python finish.py f15|f16|su27|su57|f35b outdir [--ao]. Needs the .blend and rig from the build script and the sheets from paint.py in the working folder."""
 import bpy, sys, math, json, os, struct
 import numpy as np
 from PIL import Image
@@ -8,10 +8,10 @@ from PIL import Image
 JET, out = sys.argv[1], sys.argv[2]
 os.makedirs(out, exist_ok=True)
 RIG = json.load(open(f'rig_{JET}.json'))
-ROOT = {'f16': 'F16', 'su27': 'Su27', 'su57': 'Su57', 'f35b': 'F35B'}[JET]
+ROOT = {'f15': 'F15', 'f16': 'F16', 'su27': 'Su27', 'su57': 'Su57', 'f35b': 'F35B'}[JET]
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 A, CG = __import__(JET).ATLAS, __import__(JET).CG
-LIP, YMAX = {'f16': (4.3, .7), 'su27': (7.9, 1.85), 'su57': (7.5, 2.3), 'f35b': (4.36, 1.42)}[JET]
+LIP, YMAX = {'f15': (5.3, 1.5), 'f16': (4.3, .7), 'su27': (7.9, 1.85), 'su57': (7.5, 2.3), 'f35b': (4.36, 1.42)}[JET]
 
 
 def srgb(c):
@@ -37,6 +37,7 @@ MAT = {
 MAT.update({
     'NozzleOuter': ((.235, .225, .220), .85, .42), 'CockpitTeal': ((.20, .37, .38), .05, .6),
     **({'SkinEdge': ((.37, .395, .415), .2, .6), 'Skin2': ((.40, .425, .445), .2, .52), 'Glass': ((.30, .27, .20), .25, .04, None, .30)} if JET == 'f16' else
+       {'SkinEdge': ((.42, .445, .46), .2, .6), 'Skin2': ((.45, .475, .495), .2, .52), 'NozzleOuter': ((.30, .285, .275), .9, .38), 'Glass': ((.30, .27, .20), .25, .04, None, .30)} if JET == 'f15' else
        {'SkinEdge': ((.40, .41, .42), .3, .55), 'Skin2': ((.372, .384, .395), .3, .5), 'Glass': ((.36, .29, .16), .35, .04, None, .40)} if JET == 'f35b' else
        {'SkinEdge': ((.40, .435, .465), .1, .6), 'Skin2': ((.365, .40, .435), .1, .52), 'Radome': ((.66, .69, .70), .05, .5), 'GearWhite': ((.80, .82, .82), .1, .4), 'Bay': ((.74, .77, .76), 0, .5),
         'Glass': ((.34, .30, .20), .3, .04, None, .32), 'MissileBody': ((.80, .81, .80), .1, .45), 'MissileNose': ((.86, .86, .84), .05, .5)} if JET == 'su57' else
@@ -79,7 +80,7 @@ print('unmapped materials:', missing)
 # ---------------------------------------------------------------- ambient occlusion
 AO = f'{JET}_tex_ao.png'
 if (not os.path.exists(AO) or '--ao' in sys.argv) and '--rig' not in sys.argv:
-    skip = ('Gear_', 'Wheel_', 'Missiles', 'Store_', 'CanopyGlass', 'Decals', 'FormationLights', 'Pilot')
+    skip = ('Gear_', 'Wheel_', 'Missiles', 'Store_', 'CanopyGlass', *(o.name for o in bpy.data.objects if o.name == 'Windscreen'), 'Decals', 'FormationLights', 'Pilot')
     dup = []
     for o in [o for o in bpy.data.objects if o.type == 'MESH' and not o.name.startswith(skip)]:
         c = o.copy(); c.data = o.data.copy()
@@ -103,6 +104,8 @@ if (not os.path.exists(AO) or '--ao' in sys.argv) and '--rig' not in sys.argv:
         p.select = p.material_index == si and (p.center.x > 0 or (A.right and A.rows['topR'] <= v * A.ATLAS < A.rows['bot'] and p.normal.z > 0))
         x, y, z = p.center.y + CG, abs(p.center.x), p.center.z               # where two surfaces share a spot on the sheet, bake the one in view
         if z < .1 and ((JET == 'su27' and x > 8 and y < 1.2 and p.normal.x < -.5) or (LIP < x < LIP + 1.6 and z > -.45 and abs(p.normal.z) > .4 and y < YMAX)):
+            p.select = False
+        if JET == 'f15' and 5.3 < x < 6.87 and y < 1.25 and abs(p.normal.z) < .7:           # nose and inner wall behind the intake trunk
             p.select = False
         if JET == 'su57' and 8.95 < x < 13.7 and 2.6 < y < 3.0 and -.07 < z < .1:      # wing hidden by the missile fairing
             p.select = False
@@ -346,9 +349,11 @@ bpy.context.view_layer.update()
 g = bpy.data.objects['CanopyGlass']
 mw = g.matrix_world.copy(); g.parent = bpy.data.objects['Airframe']; g.matrix_world = mw
 bpy.context.view_layer.update()
-join([o for o in bpy.data.objects if o.name.startswith(('Hull', 'GearDoor', 'WeaponDoor', 'Wing_', 'Fin', 'Ventral_', 'CanopyFrame', 'Missiles')) and o.type == 'MESH' and o.name != 'CanopyGlass'], 'Hull')
+join([o for o in bpy.data.objects if o.name.startswith(('Hull', 'GearDoor', 'WeaponDoor', 'Wing_', 'Fin', 'Ventral_', 'CanopyFrame', 'WindscreenFrame', *(() if JET == 'f15' else ('Missiles',)))) and o.type == 'MESH' and o.name != 'CanopyGlass'], 'Hull')
 drop(('GearDoor', 'WeaponDoor'))
 drop(('canopy', 'gear', 'PilotEye'))
+if 'Windscreen' in bpy.data.objects:                                   # a fixed windscreen becomes part of the canopy glass from afar
+    join([bpy.data.objects['Windscreen'], bpy.data.objects['CanopyGlass']], 'CanopyGlass')
 gm = bpy.data.materials['Glass']; gm.surface_render_method = 'DITHERED'
 gb = gm.node_tree.nodes['Principled BSDF']; gb.inputs['Alpha'].default_value = 1; gb.inputs['Base Color'].default_value = srgb((.16, .14, .10)) + [1]
 drop(('Pilot',))
@@ -361,7 +366,7 @@ palettize()
 export(os.path.join(out, f'{JET}_lod1.glb'), False)
 bpy.ops.wm.open_mainfile(filepath=f'{JET}_lod1.blend')
 
-drop(('Decals',))
+drop(('Decals', *(('Missiles',) if JET == 'f15' else ())))
 join([o for o in bpy.data.objects if o.type == 'MESH' and o.name != 'CanopyGlass'], 'Hull')
 h = bpy.data.objects['Hull']
 drop(tuple(o.name for o in bpy.data.objects if o.type == 'EMPTY' and o.name not in (ROOT, 'Airframe')))

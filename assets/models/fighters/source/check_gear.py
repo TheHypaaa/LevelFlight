@@ -1,4 +1,4 @@
-"""Fails if any gear part touches a door or the airframe during the Gear clip: python check_gear.py file.blend. Works for the F-16, Su-27, Su-57 and F-35B"""
+"""Fails if any gear part touches a door or the airframe during the Gear clip: python check_gear.py file.blend. Works for the F-15, F-16, Su-27, Su-57 and F-35B"""
 import sys
 import bpy
 import numpy as np
