@@ -8,6 +8,7 @@ import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import { Color3 } from '@babylonjs/core/Maths/math.color';
 import { Quaternion, type Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { Scene } from '@babylonjs/core/scene';
+import { asset } from './assets.ts';
 import { Dials, SHEET } from './dials.ts';
 import type { JetLibrary, JetModel, Motion } from './jets.ts';
 import type { Armoury, Rack } from './stores.ts';
@@ -63,7 +64,7 @@ export class Cockpit {
   get ready(): boolean { return this.meshes.length > 0; }
 
   async load(): Promise<void> {
-    const file = await LoadAssetContainerAsync(`${import.meta.env.BASE_URL}models/${this.seat.file}`, this.scene); file.addAllToScene();
+    const file = await LoadAssetContainerAsync(asset(`models/${this.seat.file}`), this.scene); file.addAllToScene();
     for (const n of file.rootNodes) n.parent = this.root;
     this.meshes = this.root.getChildMeshes(); for (const m of this.meshes) { m.renderingGroupId = GROUP; m.isPickable = false; m.applyFog = false; m.alwaysSelectAsActiveMesh = true; }
     const body = file.materials.find((m) => m.name === 'Cockpit') as PBRMaterial | undefined; if (body) { body.ambientTextureImpactOnAnalyticalLights = 0.7; body.environmentIntensity = 1.8; } // The sun casts no shadows in here
@@ -94,6 +95,8 @@ export class Cockpit {
       on('ScreenData', 448, 200, this.data), on('ScreenTop', 1024, 64, this.strip), on('ScreenLift', 1024, 80, this.lift), on('Dials', SHEET.w, SHEET.h, (c, f) => dials.draw(c, f)),
     ].filter((s) => s !== null);
     this.hud = on('HudGlass', 512, Math.round((256 * Math.hypot(g.y1 - g.y0, g.z1 - g.z0)) / g.half), this.headUp);
+    // It may arrive in the middle of a flight, so get its shaders ready before anyone sits in it.
+    const all = this.meshes; this.meshes = []; await Promise.all(all.filter((m) => m.material && m.getTotalVertices() > 0).map((m) => m.material!.forceCompilationAsync(m).catch(() => { /* It gets its shader when it is first drawn */ }))); this.meshes = all;
   }
 
   /** One wide picture made of a large square one and a column of small ones. Each is given as its drawing and the size it is laid out for. */

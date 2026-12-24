@@ -15,7 +15,7 @@ void main() {
 }`;
 
 export class Phantom {
-  private scene: Scene; private library: JetLibrary; private paint: ShaderMaterial; private model: JetModel | null = null; private type: JetId | null = null; private last: Quat | null = null;
+  private scene: Scene; private library: JetLibrary; private paint: ShaderMaterial; private model: JetModel | null = null; private type: JetId | null = null; private detail = 0; private last: Quat | null = null;
   private motion: Motion = { pitch: 0, roll: 0, yaw: 0, engine: 0, gear: 0, hook: false, vtol: 0, bay: 0 };
   constructor(scene: Scene, library: JetLibrary, glow: number) {
     this.scene = scene; this.library = library; const m = (this.paint = new ShaderMaterial('phantom', scene, 'phantom', { attributes: ['position', 'normal'], uniforms: ['world', 'viewProjection', 'eye', 'fade', 'glow'], needAlphaBlending: true }));
@@ -23,7 +23,7 @@ export class Phantom {
   }
   /** Get the model of a jet ready, so that it does not hold up the first picture it is in. */
   ready(type: JetId): void {
-    if (this.type === type) return; this.clear(); this.type = type; const v = (this.model = this.library.create(type, 0, true));
+    const detail = this.library.detail(type); if (this.type === type && this.detail === detail) return; const last = this.last; this.clear(); this.last = last; this.type = type; this.detail = detail; /* Better models may still be arriving */ const v = (this.model = this.library.create(type, 0, true));
     for (const m of v.meshes) { m.material = this.paint; m.isPickable = false; m.receiveShadows = false; } v.root.setEnabled(false);
   }
   /** Show it, or hide it with null. `own` is where the pilot's jet is. */
