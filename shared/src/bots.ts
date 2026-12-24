@@ -53,7 +53,7 @@ export function botThink(w: World, j: Jet, random: () => number): void {
     const battle = w.mode === 'carriers', raider = battle && j.id % 5 < 3, home = w.carrier(j.team), homeAt = v3(home.x, 700, home.z);
     if (!m.drone) for (const t of w.jets.values()) {
       if (t === bomber && run?.state !== 'flying') continue;
-      if (!t.alive || t.team === j.team || t.flight.mode !== MODE.air) continue;
+      if (!t.alive || t.team === j.team || t.flight.mode !== MODE.air || !w.seen(j, t)) continue;
       const rel = sub(t.flight.pos, pos), d = len(rel);
       const crowd = [...w.jets.values()].filter((o) => o !== j && o.team === j.team && o.bot?.target === t.id).length;
       let cost = d * (1 + angleBetween(f, rel) * 0.45) + crowd * 1500;

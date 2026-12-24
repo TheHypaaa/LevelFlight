@@ -25,6 +25,8 @@ export class Hud {
   private static density = (): number => Math.min(2, window.devicePixelRatio || 1);
   feed: FeedLine[] = []; private hitAt = -9; private killAt = -9; private tallies: { id: number; amount: number; at: number; pos: Vec3 | null }[] = []; private bomberHealth = 1; private bomberHitAt = -9; private carrierHealth = 1; private carrierHitAt = -9; private hurtAt = -9; private hurtFrom: Vec3 | null = null; private notice: { text: string; sub: string; until: number; colour: string } | null = null;
   private procedures = new Procedures(); showNet = false; fps = 60;
+  /** Whether an enemy can see this jet. Shown to pilots of stealth jets. */
+  spotted = true;
   /** Hides the match clock and score. */
   training = false;
   /** A place to fly to, pointed at by an arrow when it is out of view. */
@@ -93,6 +95,7 @@ export class Hud {
         // Throttle
         const tw = 92 * u, tx = lx - tw + 34 * u, ty = cy - 32 * u; this.bar(tx, ty, tw, 5 * u, Math.min(1, me.engine), INK); if (me.engine > 1.02) { this.pill(tx, ty, Math.max(5 * u, tw * (me.engine - 1)), 5 * u, YELLOW); this.text('Afterburner', tx, ty - 12 * u, 12 * u, YELLOW); } else this.text(ctl.hovering ? (Math.abs(ctl.throttle - 0.5) < 0.07 ? 'Holding height' : ctl.throttle > 0.5 ? 'Climbing' : 'Sinking') : `Throttle ${Math.round(ctl.throttle * 100)}%`, tx, ty - 12 * u, 12 * u, DIM);
       }
+      if (spec.stealth && flying && !this.training) this.text(this.spotted ? 'Enemies see you' : 'Hidden', W / 2, H - (touch ? 38 : 104 * u), 13 * u, this.spotted ? YELLOW : FRIEND, 'center', FONT, 650);
       this.weapons(f, spec.health, ctl, u, W, H, mine); if (!inside) this.radar(f, me, roster, team, ctl, u, W, H); this.threats(f, me, stage, u, W, H, now, label('flare', ctl.method));
 
       // Warnings, most urgent first
