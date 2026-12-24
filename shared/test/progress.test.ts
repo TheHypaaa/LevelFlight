@@ -51,7 +51,7 @@ describe('spending points', () => {
   });
   it('lends a locked weapon to the mode that needs it', () => {
     const p = newProfile(), ship = defaultLoadout('eagle', 'carriers'); expect(weaponLock(p, 'eagle', 'antiship', 'carriers')).toBeNull(); expect(weaponLock(p, 'eagle', 'antiship', 'dogfight')).toContain('points');
-    expect(allowedLoadout(p, 'eagle', 'dogfight', ship)).toEqual(defaultLoadout('eagle', 'dogfight')); p.points = 5000; buyWeapon(p, 'antiship'); expect(allowedLoadout(p, 'eagle', 'dogfight', ship)).toEqual(ship);
+    expect(allowedLoadout(p, 'eagle', 'dogfight', ship)).toEqual(defaultLoadout('eagle', 'dogfight')); p.points = 5000; buyWeapon(p, 'antiship'); buyWeapon(p, 'bomb'); expect(allowedLoadout(p, 'eagle', 'dogfight', ship)).toEqual(ship);
   });
   it.each(['dogfight', 'escort', 'carriers', 'ground'])('never locks a default loadout in %s', (mode) => { for (const jet of JET_IDS) expect(allowedLoadout(newProfile(), jet, mode, defaultLoadout(jet, mode))).toEqual(defaultLoadout(jet, mode)); });
   it('has a fair ladder of prices', () => { expect(PAINTS.factory.price).toBe(0); for (const id of PAINT_IDS) expect(PAINTS[id].price % 100).toBe(0); });
