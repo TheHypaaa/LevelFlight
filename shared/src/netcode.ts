@@ -1,6 +1,6 @@
 /** Browser-side netcode: predicts your own jet, and smooths everyone else's. */
 import { DT, copyFlight, newFlightState, stepFlight } from './flight.ts';
-import { JETS, type JetId } from './jets.ts';
+import { JETS, type JetSpec } from './jets.ts';
 import { type Vec3, clamp, dist, lerp, lerp3, norm, slerp, v3 } from './math.ts';
 import { SNAPSHOT_EVERY, quantizeInput } from './protocol.ts';
 import type { MissileSnap, PlayerInput, SelfState, Snapshot } from './world.ts';
@@ -10,7 +10,8 @@ export class Predictor {
   private pending: { seq: number; input: PlayerInput }[] = [];
   private seq = 0;
   private alive = false;
-  type: JetId = 'falcon';
+  /** The jet as it was loaded for this flight. */
+  spec: JetSpec = JETS.falcon;
   /** Leftover difference after a correction. Faded out instead of snapping. */
   offset: Vec3 = v3();
   /** Size of the last correction in metres, for the network readout. */
@@ -20,7 +21,7 @@ export class Predictor {
   predict(input: PlayerInput): { seq: number; input: PlayerInput } {
     const p = { seq: ++this.seq, input: quantizeInput(input) };
     this.pending.push(p); if (this.pending.length > 240) this.pending.shift();
-    if (this.alive) stepFlight(this.state, p.input, JETS[this.type], DT);
+    if (this.alive) stepFlight(this.state, p.input, this.spec, DT);
     const k = Math.exp(-DT * 9);
     this.offset = v3(this.offset.x * k, this.offset.y * k, this.offset.z * k);
     return p;
@@ -31,7 +32,7 @@ export class Predictor {
     this.pending = this.pending.filter((p) => p.seq > self.ack);
     copyFlight(this.state, self.flight); this.alive = self.alive;
     if (!self.alive) { this.offset = v3(); return; }
-    for (const p of this.pending) stepFlight(this.state, p.input, JETS[this.type], DT);
+    for (const p of this.pending) stepFlight(this.state, p.input, this.spec, DT);
     this.lastError = dist(before, this.state.pos);
     // Respawns and big jumps snap; small ones are hidden.
     if (!was || this.lastError > 60) this.offset = v3();

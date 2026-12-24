@@ -1,5 +1,5 @@
 /** Compact binary messages between browser and server. */
-import type { MissileType } from './combat.ts';
+import { type MissileType, WEAPONS } from './combat.ts';
 import type { EscortState, RoundState } from './escort.ts';
 import type { Team } from './map.ts';
 import { clamp } from './math.ts';
@@ -63,7 +63,7 @@ export function encodeSnapshot(s: Snapshot, self: SelfState | null): Uint8Array 
     w.u8(self.id); w.u32(self.ack);
     w.u8((self.alive ? 1 : 0) | (self.jammed ? 2 : 0) | (self.repairing ? 4 : 0) | (f.hook ? 8 : 0)); w.u8(f.mode | (f.wire << 4));
     for (const v of [f.pos.x, f.pos.y, f.pos.z, f.vel.x, f.vel.y, f.vel.z, f.rot.x, f.rot.y, f.rot.z, f.rot.w, f.rates.x, f.rates.y, f.rates.z, f.engine, f.gear, f.vtol, f.g, f.aoa]) w.f32(v);
-    w.u8(self.ammo[0]); w.u8(self.ammo[1]); w.unit(self.reload[0]); w.unit(self.reload[1]);
+    for (const k of WEAPONS) { w.u8(self.ammo[k]); w.unit(self.reload[k]); }
     w.u8(self.flares); w.unit(self.flareReload); w.unit(self.gunHeat); w.u8(self.lockTarget); w.unit(self.lock);
     w.f32(self.respawnIn); w.f32(self.outFor);
   }
@@ -100,9 +100,10 @@ export function decodeSnapshot(b: Uint8Array): { snap: Snapshot; self: SelfState
   f.pos = { x: r.f32(), y: r.f32(), z: r.f32() }; f.vel = { x: r.f32(), y: r.f32(), z: r.f32() };
   f.rot = { x: r.f32(), y: r.f32(), z: r.f32(), w: r.f32() }; f.rates = { x: r.f32(), y: r.f32(), z: r.f32() };
   f.engine = r.f32(); f.gear = r.f32(); f.vtol = r.f32(); f.g = r.f32(); f.aoa = r.f32();
+  const arms = { ammo: [] as number[], reload: [] as number[] }; for (const k of WEAPONS) { arms.ammo[k] = r.u8(); arms.reload[k] = r.unit(); }
   const self: SelfState = {
     id, ack, flight: f, alive: !!(fl & 1), jammed: !!(fl & 2), repairing: !!(fl & 4),
-    ammo: [r.u8(), r.u8()], reload: [r.unit(), r.unit()], flares: r.u8(), flareReload: r.unit(), gunHeat: r.unit(),
+    ...arms, flares: r.u8(), flareReload: r.unit(), gunHeat: r.unit(),
     lockTarget: r.u8(), lock: r.unit(), respawnIn: r.f32(), outFor: r.f32(),
   };
   return { snap, self };
@@ -114,7 +115,7 @@ export function encodeInputs(seq: number, viewDelay: number, inputs: PlayerInput
   w.u32(seq); w.u8(clamp(Math.round(viewDelay), 0, 255)); w.u8(inputs.length);
   for (const i of inputs) {
     w.i16(i.pitch * 32767); w.i16(i.roll * 32767); w.i16(i.yaw * 32767); w.unit(i.throttle);
-    w.u16((i.burner ? 1 : 0) | (i.brake ? 2 : 0) | (i.gun ? 4 : 0) | (i.missile ? 8 : 0) | (i.flare ? 16 : 0) | (i.weapon ? 32 : 0) | (i.gear ? 64 : 0) | (i.hook ? 128 : 0) | (i.launch ? 256 : 0) | (i.hover ? 512 : 0));
+    w.u16((i.burner ? 1 : 0) | (i.brake ? 2 : 0) | (i.gun ? 4 : 0) | (i.missile ? 8 : 0) | (i.flare ? 16 : 0) | (i.weapon << 10) | (i.gear ? 64 : 0) | (i.hook ? 128 : 0) | (i.launch ? 256 : 0) | (i.hover ? 512 : 0));
     w.u8(i.target);
   }
   return w.done();
@@ -123,7 +124,7 @@ export function decodeInputs(b: Uint8Array): { seq: number; viewDelay: number; i
   const r = new Reader(b), seq = r.u32(), viewDelay = r.u8(), inputs: PlayerInput[] = [];
   for (let n = r.u8(); n > 0; n--) {
     const pitch = r.i16() / 32767, roll = r.i16() / 32767, yaw = r.i16() / 32767, throttle = r.unit(), f = r.u16(), target = r.u8();
-    inputs.push({ pitch, roll, yaw, throttle, burner: !!(f & 1), brake: !!(f & 2), gun: !!(f & 4), missile: !!(f & 8), flare: !!(f & 16), weapon: f & 32 ? 1 : 0, gear: !!(f & 64), hook: !!(f & 128), launch: !!(f & 256), hover: !!(f & 512), target });
+    inputs.push({ pitch, roll, yaw, throttle, burner: !!(f & 1), brake: !!(f & 2), gun: !!(f & 4), missile: !!(f & 8), flare: !!(f & 16), weapon: Math.min(WEAPONS.length - 1, (f >> 10) & 7) as MissileType, gear: !!(f & 64), hook: !!(f & 128), launch: !!(f & 256), hover: !!(f & 512), target });
   }
   return { seq, viewDelay, inputs };
 }

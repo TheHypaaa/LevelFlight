@@ -11,7 +11,7 @@ import { CreateGround } from '@babylonjs/core/Meshes/Builders/groundBuilder';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Scene } from '@babylonjs/core/scene';
-import { type Base, type BaseKind, CLEARING_RADIUS, GROUND_BASES, GROUND_ID, GROUND_SITES, GUN, type GameEvent, type GroundSite, type JetSnap, MUZZLE, TARGET_SIZE, type TargetKind, type Team, type Vec3, addScaled, gunAim, rng, scale, v3 } from '@levelflight/shared';
+import { type Base, type BaseKind, CLEARING_RADIUS, GROUND_BASES, GROUND_ID, GROUND_SITES, GUN, type GameEvent, type GroundSite, type JetSnap, MUZZLE, TARGET_SIZE, type SiteKind, type Team, type Vec3, addScaled, gunAim, rng, scale, v3 } from '@levelflight/shared';
 import { Kit, type Skin } from './basekit.ts';
 import type { Effects } from './effects.ts';
 import type { P3 } from './geometry.ts';
@@ -26,7 +26,7 @@ function cab(k: Kit, z: number, y: number, w: number, col: P3): void {
 }
 type Build = (k: Kit) => void;
 /** What stands still. */
-const FIXED: Record<TargetKind, Build> = {
+const FIXED: Record<SiteKind, Build> = {
   truck(k) {
     k.box('paint', 0, 0.75, -0.2, 0.9, 0.32, 8.6, DARK); wheels(k, 1.35, 0.62, [3, -1.6, -3]); cab(k, 3.35, 0.85, 2.5, OLIVE); k.box('paint', 0, 1.05, -1.55, 2.6, 0.24, 5.9, OLIVE); for (const s of [-1, 1]) k.box('paint', s * 1.27, 1.29, -1.55, 0.08, 0.62, 5.9, OLIVE);
     k.arch('paint', 0, 1.9, -1.55, 2.6, 1.45, 5.9, CANVAS, 12, 5); k.box('paint', 0, 1.3, 1.42, 2.5, 0.62, 0.08, OLIVE); k.box('team', 0, 2.28, 4.24, 0.5, 0.18, 0.05, [1, 1, 1]);
@@ -69,7 +69,7 @@ const FIXED: Record<TargetKind, Build> = {
   },
 };
 /** The part that turns, built around its own pivot, which sits this high above the ground. */
-const TURNING: Partial<Record<TargetKind, { y: number; z: number; build: Build }>> = {
+const TURNING: Partial<Record<SiteKind, { y: number; z: number; build: Build }>> = {
   radar: { y: 17.6, z: 0, build(k) {
     k.box('paint', 0, 0, 0, 2.2, 1, 2.2, OLIVE); k.box('paint', 0, 0.9, -0.4, 1, 3.4, 1, OLIVE); const at = (x: number, y: number): P3 => [x, 4.9 + y, 1.1 - (x / 8) ** 2 * 1.9 - (y / 4.4) ** 2 * 0.7], n: P3 = [0, 0, -1];
     // A curved reflector made of slats, on a frame.
@@ -101,7 +101,7 @@ export class Bases {
     concrete.albedoTexture = surface(scene, 'concrete'); concrete.bumpTexture = surface(scene, 'concrete_n', false); iron.albedoTexture = surface(scene, 'iron'); iron.bumpTexture = surface(scene, 'iron_n', false); this.skins = { paint, concrete, iron };
     this.teams = TEAM_COLOURS.map((c, i) => { const m = mat(`baseteam${i}`, 0.55, 0); m.albedoColor = new Color3(...c); return m; });
 
-    const kinds = Object.keys(FIXED) as TargetKind[], build = (f: Build) => { const k = new Kit(); f(k); return k; };
+    const kinds = Object.keys(FIXED) as SiteKind[], build = (f: Build) => { const k = new Kit(); f(k); return k; };
     const shapes = new Map(kinds.map((kind, i) => { const turn = TURNING[kind]; return [kind, { still: this.masters(build(FIXED[kind]), kind), turning: turn ? this.masters(build(turn.build), `${kind}-top`) : null, wreck: this.masters(build((k) => { FIXED[kind](k); if (turn) k.place(0.6, turn.y, turn.z, 0.7, () => turn.build(k), 0.35); }).burnt(TARGET_SIZE[kind], 20 + i), `${kind}-wreck`) }] as const; }));
     const scorch = this.scorch(), grounds = new Map<BaseKind, PBRMaterial>();
     for (const base of GROUND_BASES) {
@@ -177,7 +177,7 @@ export class Bases {
   clear(effects: Effects): void { this.bursts = []; this.sync([], effects, 0); }
 }
 /** Size of the fire on a wreck. Kinds that are not listed get a small one. */
-const BIG: Partial<Record<TargetKind, number>> = { fuel: 1.5, depot: 1.3, bunker: 1.2, radar: 0.9 };
+const BIG: Partial<Record<SiteKind, number>> = { fuel: 1.5, depot: 1.3, bunker: 1.2, radar: 0.9 };
 /** Metres across of the painted ground. */
 const FLOOR = CLEARING_RADIUS * 1.8;
 

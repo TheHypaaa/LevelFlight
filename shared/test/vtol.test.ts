@@ -74,6 +74,6 @@ describe('vertical landing', () => {
 it('sends the doors, nozzle and lever between browser and server', () => {
   const { w, j } = jet(); park(j, 'carrier'); fly(w, j, 2, { throttle: 1 }); const back = decodeSnapshot(encodeSnapshot(w.snapshot(), w.selfState(j, 7)));
   expect(back.snap.jets[0].vtol).toBeCloseTo(j.flight.vtol, 2); expect(back.self!.flight.vtol).toBeCloseTo(j.flight.vtol, 5); expect(back.self!.outFor).toBe(0);
-  const p = new Predictor(); p.type = 'lightning'; p.reconcile(w.selfState(j, 0)); const input = { ...neutralPlayerInput(), hover: true, gear: true, throttle: 1 };
+  const p = new Predictor(); p.spec = j.spec; p.reconcile(w.selfState(j, 0)); const input = { ...neutralPlayerInput(), hover: true, gear: true, throttle: 1 };
   for (let i = 0; i < 300; i++) { const sent = p.predict(input).input; expect(sent.hover).toBe(true); j.input = sent; w.step(); } expect(dist(p.state.pos, j.flight.pos)).toBeLessThan(0.01); expect(p.state.mode).toBe(MODE.air);
 });
