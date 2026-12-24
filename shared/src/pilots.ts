@@ -76,6 +76,7 @@ const siege = (w: World): boolean => w.mode === 'carriers' || w.mode === 'ground
 /** Whether a bot attacks ships or ground targets. Three do in modes that ask for it, and the others hunt jets. Aces are always hunters, and a wingman does as its leader. */
 export function isStriker(w: World, j: Jet): boolean {
   const m = j.bot; if (!siege(w) || !m || m.ace) return false;
+  if (m.order === ORDER.regroup) return false;
   if (isCca(j)) return m.order === ORDER.free && canStrike(j); // Covering its leader is about jets. Ordered at a target, it goes there anyway
   if (m.lead !== NO_TARGET) { const l = leadOf(w, m); return l ? l.input.target >= SHIP_ID && l.input.target < NO_TARGET : canStrike(j); }
   return w.team(j.team).filter((o) => o.bot && !o.bot.ace && o.bot.lead === NO_TARGET).indexOf(j) < 3;
