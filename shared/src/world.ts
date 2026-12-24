@@ -48,6 +48,8 @@ export interface Jet {
   flown: boolean;
   lastHitBy: number; lastHitAt: number;
   kills: number; deaths: number;
+  /** Ground targets destroyed. */
+  razed: number;
   /** Ticks of view delay the server rewinds when judging this player's gun hits. */
   viewDelay: number;
   history: Vec3[];
@@ -117,7 +119,7 @@ export interface SelfState {
   gunHeat: number; jammed: boolean; lockTarget: number; lock: number;
   respawnIn: number; outFor: number; repairing: boolean;
 }
-export interface RosterEntry { id: number; name: string; team: Team; type: JetId; loadout: Loadout; bot: boolean; kills: number; deaths: number }
+export interface RosterEntry { id: number; name: string; team: Team; type: JetId; loadout: Loadout; bot: boolean; kills: number; deaths: number; razed: number }
 
 const BOT_NAMES = ['Viper', 'Ghost', 'Mako', 'Sable', 'Rook', 'Tango', 'Juno', 'Brick', 'Kestrel', 'Nomad', 'Echo', 'Lynx', 'Dusty', 'Halo', 'Onyx', 'Piper'];
 const HISTORY = 40;
@@ -204,7 +206,7 @@ export class World {
       id, name, team, type, bot, loadout: cleanLoadout(type, loadout, this.mode), caps: [], spec: JETS[type], next: null, alive: false, flight: newFlightState(), input: neutralPlayerInput(), prev: { missile: false, flare: false },
       health: 0, firing: false, gunHeat: 0, jammed: false, ammo: [], reload: [], missileCooldown: 0, salvo: 0, salvoWait: 0,
       flares: 0, flareReload: 0, flareCooldown: 0, flareUntil: -1, flareSalvo: 0, lockTarget: NO_TARGET, lockWeapon: 0, lock: 0, losOk: true,
-      respawnAt: 0, protectUntil: 0, outFor: 0, flown: false, lastHitBy: NO_TARGET, lastHitAt: -99, kills: 0, deaths: 0, viewDelay: 0, history: [],
+      respawnAt: 0, protectUntil: 0, outFor: 0, flown: false, lastHitBy: NO_TARGET, lastHitAt: -99, kills: 0, deaths: 0, razed: 0, viewDelay: 0, history: [],
     };
     this.jets.set(id, j); this.rosterDirty = true;
     this.spawn(j);
@@ -290,7 +292,7 @@ export class World {
 
   private restart(): void {
     this.phase = 'live'; this.ships = newShips(); this.targets = newTargets(); this.timeLeft = this.fullTime; this.score = [0, 0]; this.missiles = []; this.bullets = [];
-    for (const j of this.jets.values()) { j.kills = 0; j.deaths = 0; j.alive = false; }
+    for (const j of this.jets.values()) { j.kills = 0; j.deaths = 0; j.razed = 0; j.alive = false; }
     if (this.escort) this.startRound(0); else for (const j of this.jets.values()) this.spawn(j);
     this.rosterDirty = true; this.events.push({ t: 'match', phase: 'live' });
   }
@@ -654,6 +656,6 @@ export class World {
     };
   }
   roster(): RosterEntry[] {
-    return [...this.jets.values()].map((j) => ({ id: j.id, name: j.name, team: j.team, type: j.type, loadout: [...j.loadout], bot: !!j.bot, kills: j.kills, deaths: j.deaths }));
+    return [...this.jets.values()].map((j) => ({ id: j.id, name: j.name, team: j.team, type: j.type, loadout: [...j.loadout], bot: !!j.bot, kills: j.kills, deaths: j.deaths, razed: j.razed }));
   }
 }

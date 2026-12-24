@@ -155,10 +155,10 @@ export class Hud {
   private standing(sites: ReturnType<typeof groundIn>, base: number): number { let all = 0, left = 0; for (const s of sites) if (s.base === base) { const p = GROUND_ATTACK.targets[s.kind].points; all += p; if (s.health > 0) left += p; } return left / Math.max(1, all); }
   /** Ground attack: how much of each base is left, three on either side. */
   private bases(f: Frame, W: number, u: number, team: Team, now: number): void {
-    const sites = groundIn(f.snap); if (!sites.length || f.snap.phase === 'ended') return; const w = 392 * u, h = 34 * u, x = W / 2 - w / 2, y = 58 * u, mid = y + h / 2 + 1, bw = 29 * u, step = 35 * u; this.glass(x, y, w, h);
+    const sites = groundIn(f.snap); if (!sites.length || f.snap.phase === 'ended') return; const w = 440 * u, h = 34 * u, x = W / 2 - w / 2, y = 58 * u, mid = y + h / 2 + 1, bw = 29 * u, step = 35 * u; this.glass(x, y, w, h);
     const own = sites.filter((s) => s.team === team), health = own.reduce((n, s) => n + s.health, 0) / own.length; if (health < this.baseHealth - 0.0001) { const hit = own.reduce((a, b) => (b.health > 0 && b.health < 1 && b.health < a.health ? b : a)); this.baseHit = { at: now, name: BASE_NAMES[GROUND_BASES[hit.base].kind] }; } this.baseHealth = health;
     for (const side of [-1, 1]) {
-      const ours = side < 0, col = ours ? FRIEND : RED; this.text(ours ? 'Your bases' : 'Enemy bases', W / 2 + side * 182 * u, mid, 12 * u, col, ours ? 'left' : 'right', FONT, 650);
+      const ours = side < 0, col = ours ? FRIEND : RED; this.text(ours ? 'Your bases' : 'Enemy bases', W / 2 + side * 206 * u, mid, 12 * u, col, ours ? 'left' : 'right', FONT, 650);
       GROUND_BASES.filter((b) => (b.team === team) === ours).forEach((b, i) => { const v = this.standing(sites, b.index), at = W / 2 + side * (8 * u + i * step); this.bar(ours ? at - bw : at, mid - 2.5 * u, bw, 5 * u, v, col); });
     }
   }

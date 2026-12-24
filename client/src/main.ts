@@ -195,7 +195,7 @@ function play(s: Session, dt: number): void {
   st.render(live ? dt : 0, me?.alive ? me.pos : cam.position); hud.fps += (1 / Math.max(0.001, dt) - hud.fps) * 0.05;
   if (ui.has('pause') || ui.has('graduate')) { hud.clear(); st.glass.overlay = []; } else hud.draw(f, s, st, controls, clock); touchPad.show(controls.active && controls.method === 'touch'); touchPad.update(f.self, controls);
   const done = f.snap.phase === 'ended', [a, b] = [f.snap.score[team], f.snap.score[team ? 0 : 1]];
-  ui.board((done || controls.scoreboard) && !paused && !lessons, s.roster, s.myId, f.snap.score, done ? (a > b ? 'Your team wins' : a < b ? 'Your team loses' : 'Draw') : 'Scores');
+  ui.board((done || controls.scoreboard) && !paused && !lessons, s.roster, s.myId, f.snap.score, done ? (a > b ? 'Your team wins' : a < b ? 'Your team loses' : 'Draw') : 'Scores', !!f.snap.ground);
   const lockOn = f.self.lockTarget !== NO_TARGET && f.self.ammo[controls.weapon] > 0 && !done ? f.self.lock : 0;
   sound.around(live ? heard(f, s.myId) : null);
   sound.fly(me?.alive && live ? { engine: me.engine, speed: len(me.vel), g: me.g, lift: me.vtol } : null, me?.alive && live ? lockOn : 0, live ? nearestThreat(f) : null);

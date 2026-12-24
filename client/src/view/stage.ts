@@ -181,7 +181,7 @@ export class Stage {
     this.placeMissile({ id: 1, type: 0, owner: 0, target: 0, pos: v3(0, at.y + 3, at.z + 30), dir: v3(0, 0, 1) }); this.placeRing(v3(0, at.y, at.z + 300), v3(0, 0, 1), 40);
     this.wrecks.start(200, { id: 200, alive: false, pos: v3(0, at.y, at.z + 40), vel: v3(0, 0, 1), rot: face, engine: 0, g: 1, health: 0, firing: false, protected: false, mode: MODE.air, gear: 0, hook: false, vtol: 0, wire: 0 }, this.jets.get(200)!.model.root);
     this.effects.boom('missile', v3(0, at.y, at.z + 120), at); this.effects.shipLaunch(v3(8, at.y, at.z + 90)); this.wrecks.update(0.03);
-    const draw = () => this.render(0.02, at); draw(); await Promise.race([this.scene.whenReadyAsync(true), new Promise((r) => setTimeout(r, 12000))]); draw(); this.clearJets(); this.effects.shake = 0;
+    this.bases.wreckAll(true, this.effects); const draw = () => this.render(0.02, at); draw(); await Promise.race([this.scene.whenReadyAsync(true), new Promise((r) => setTimeout(r, 12000))]); draw(); this.clearJets(); this.bases.wreckAll(false, this.effects); this.effects.shake = 0;
   }
 
   /**

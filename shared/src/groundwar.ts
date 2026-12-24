@@ -112,6 +112,7 @@ export function damageSite(w: World, s: GroundTarget, amount: number, by: number
   s.health -= real; if (s.health < 0.5) s.health = 0;
   w.events.push({ t: 'hit', by, victim: s.id, damage: Math.max(1, Math.round(real)), weapon, at: { ...at } }); if (s.health > 0) return;
   const foe: Team = s.team === 0 ? 1 : 0; w.score[foe] = w.targets.reduce((n, o) => n + (o.team === s.team && o.health <= 0 ? G.targets[o.kind].points : 0), 0);
+  const j = w.jets.get(by); if (j) { j.razed++; w.rosterDirty = true; }
   w.events.push({ t: 'razed', id: s.id, by }); if (w.score[foe] >= 100) w.timeLeft = Math.min(w.timeLeft, G.linger);
   const c = G.chain[s.kind]; if (c) blastSites(w, siteCentre(s), c.radius, c.damage, by, weapon, foe, 'missile');
 }

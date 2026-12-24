@@ -174,6 +174,8 @@ export class Bases {
   }
   /** Guns that are firing now, for the sound. */
   firing(): Vec3[] { return this.bursts.map((b) => b.piece.site.pos); }
+  /** Lets the loading screen draw what only shows once something has burned. */
+  wreckAll(on: boolean, effects: Effects): void { this.sync(on ? GROUND_SITES.map((s) => ({ id: s.id, health: 0 })) : [], effects, 0); }
   clear(effects: Effects): void { this.bursts = []; this.sync([], effects, 0); }
 }
 /** Size of the fire on a wreck. Kinds that are not listed get a small one. */
