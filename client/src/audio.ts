@@ -8,7 +8,7 @@ interface Voice { gain: GainNode; filter: BiquadFilterNode; pan: StereoPannerNod
 export class Sound {
   private ctx: AudioContext | null = null; private master!: GainNode; private noise!: AudioBuffer; private volume = 0.6;
   private engine: { roar: GainNode; roarF: BiquadFilterNode; whine: GainNode; osc: OscillatorNode; burn: GainNode; wind: GainNode } | null = null;
-  private tone: { osc: OscillatorNode; gain: GainNode } | null = null; private voices: { gun: Voice; guns: Voice; jet: Voice; missile: Voice } | null = null; private wasFiring = false; private lastBeep = 0;
+  private tone: { osc: OscillatorNode; gain: GainNode } | null = null; private voices: { gun: Voice; guns: Voice; jet: Voice; missile: Voice; rain: Voice } | null = null; private wasFiring = false; private lastBeep = 0;
 
   /** Browsers only allow sound after a click. */
   start(): void {
@@ -28,7 +28,7 @@ export class Sound {
       const v = voice('lowpass', freq, 0.8), chop = c.createGain(), depth = c.createGain(), o = c.createOscillator(), growl = c.createGain(); chop.gain.value = 0.55; depth.gain.value = 0.55; growl.gain.value = 0.32; o.type = 'sawtooth'; o.frequency.value = 62;
       o.connect(depth); depth.connect(chop.gain); hiss(chop); chop.connect(v.filter); o.connect(growl); growl.connect(v.filter); o.start(); return v;
     };
-    const jet = voice('lowpass', 600, 0.5), missile = voice('bandpass', 2200, 0.7); hiss(jet.filter); hiss(missile.filter); this.voices = { gun: cannon(2600), guns: cannon(1300), jet, missile };
+    const jet = voice('lowpass', 600, 0.5), missile = voice('bandpass', 2200, 0.7); hiss(jet.filter); hiss(missile.filter); const rain = voice('highpass', 2600, 0.4); hiss(rain.filter); this.voices = { gun: cannon(2600), guns: cannon(1300), jet, missile, rain };
     addEventListener('pointerdown', () => this.wake());
   }
   /** Phones silence the game for calls and other apps, and only start it again when asked. */
@@ -61,6 +61,10 @@ export class Sound {
   launch(d: number): void { this.burst(1.5, 2600, 0.8 * this.near(d), { to: 300, attack: 0.03 }); }
   flare(d: number): void { for (let i = 0; i < 4; i++) setTimeout(() => this.burst(0.22, 3800, 0.42 * this.near(d), { to: 900, type: 'bandpass' }), i * 85); }
   boom(d: number, big: boolean): void { setTimeout(() => { this.burst(big ? 2.4 : 1.5, big ? 700 : 900, (big ? 2.2 : 1.5) * this.near(d * 0.45), { to: 40 }); }, Math.min(900, d / 1.2)); }
+  /** Thunder, `d` metres away: a crack when it is close, then a long roll. It arrives a while after the flash. */
+  thunder(d: number): void { setTimeout(() => { const k = 1 / (1 + (d / 2600) ** 2); if (d < 3200) this.burst(0.5, 2400, 0.6 * k, { to: 200, attack: 0.02 }); this.burst(4.5, 260, 1.7 * k, { to: 45, attack: 0.25 }); setTimeout(() => this.burst(3.5, 150, 1.3 * k, { to: 38, attack: 0.6 }), 900); }, Math.min(5000, d * 1.1)); }
+  /** Rain on the canopy, for as long as it is on. */
+  rain(on: boolean): void { const c = this.ctx; if (!c || !this.voices) return; this.voices.rain.gain.gain.setTargetAtTime(on ? 0.075 : 0, c.currentTime, 0.4); }
   catapult(d: number): void { this.burst(2.6, 900, 1.3 * this.near(d), { to: 3200, type: 'bandpass', attack: 0.05 }); this.burst(0.5, 160, 1.6 * this.near(d), { to: 50 }); }
   touchdown(d: number): void { this.burst(0.35, 2400, 0.7 * this.near(d), { to: 900, type: 'bandpass', q: 3 }); this.burst(0.3, 200, 1.4 * this.near(d), { to: 45 }); }
   trap(d: number): void { this.burst(1.9, 1700, 0.8 * this.near(d), { to: 240, type: 'bandpass', q: 5, attack: 0.03 }); }

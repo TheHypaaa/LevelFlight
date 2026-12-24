@@ -10,19 +10,22 @@ import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import type { Scene } from '@babylonjs/core/scene';
 import type { Vec3 } from '@levelflight/shared';
-import { FOG_DENSITY, HORIZON, SUN_DIR } from './palette.ts';
+import { AIR_GLSL, AIR_UNIFORMS, light } from './palette.ts';
 
 ShaderStore.ShadersStore.puffVertexShader = `
 precision highp float;
 attribute vec3 position;
 attribute vec4 world0; attribute vec4 world1; attribute vec4 world2; attribute vec4 world3;
-uniform mat4 view; uniform mat4 viewProjection; uniform vec3 eye;
-varying vec2 vUv; varying vec4 vColor; varying vec4 vMisc; varying float vFog; varying float vUp;
+uniform mat4 view; uniform mat4 viewProjection; uniform vec3 eye; ${AIR_GLSL}
+varying vec2 vUv; varying vec4 vColor; varying vec4 vMisc; varying float vFog; varying float vUp; varying vec3 vHaze;
 void main() {
   vec3 centre = world0.xyz; float size = world0.w;
   vec3 camRight = vec3(view[0][0], view[1][0], view[2][0]);
   vec3 camUp = vec3(view[0][1], view[1][1], view[2][1]);
   vec3 toEye = eye - centre; float d = length(toEye);
+  #ifdef LAMP
+    size = max(size, d * 0.0021); // Still a point of light from far away
+  #endif
   vec3 stretch = world2.xyz; float sl = length(stretch);
   vec3 p;
   if (sl > 0.001) {
@@ -35,15 +38,15 @@ void main() {
     p = centre + (camRight * q.x + camUp * q.y) * size;
   }
   vUv = position.xy; vColor = world1; vMisc = world3;
-  vUp = dot(normalize(p - centre + vec3(0.0, 0.0001, 0.0)), normalize(vec3(${SUN_DIR.x.toFixed(3)}, ${SUN_DIR.y.toFixed(3)}, ${SUN_DIR.z.toFixed(3)}) + vec3(0.0, 0.6, 0.0)));
-  float f = d * ${FOG_DENSITY.toExponential(4)}; vFog = exp(-f * f);
+  vUp = dot(normalize(p - centre + vec3(0.0, 0.0001, 0.0)), normalize(aDir + vec3(0.0, 0.6, 0.0)));
+  vFog = clearTo(d); vHaze = hazeAt(-toEye);
   // Fade before the quad cuts through the camera.
   vColor.a *= smoothstep(size * 0.15 + 0.5, size * 0.7 + 3.0, d);
   gl_Position = viewProjection * vec4(p, 1.0);
 }`;
 ShaderStore.ShadersStore.puffFragmentShader = `
-precision highp float;
-varying vec2 vUv; varying vec4 vColor; varying vec4 vMisc; varying float vFog; varying float vUp;
+precision highp float; ${AIR_GLSL}
+varying vec2 vUv; varying vec4 vColor; varying vec4 vMisc; varying float vFog; varying float vUp; varying vec3 vHaze;
 float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float n(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
@@ -57,7 +60,11 @@ void main() {
     a = clamp(a * 1.7 - k * vMisc.x, 0.0, 1.0);
   }
   if (a * vColor.a < 0.004) discard;
-  vec3 c = vColor.rgb * mix(1.0, 0.62 + 0.5 * vUp * r + 0.38, vMisc.z);
+  #ifdef ADDITIVE
+    vec3 c = vColor.rgb;
+  #else
+    vec3 c = vColor.rgb * (aSmoke + aSmokeSun * 0.5 * vUp * r * vMisc.z + aFlash * 0.2);
+  #endif
   if (vMisc.w > 0.0) { // Burning: white-yellow where it is hottest, deep red in the folds, then soot.
     float q = vMisc.w * clamp(1.25 - r * 0.75 - k * 0.85, 0.0, 1.0);
     c = c * (1.0 - min(q, 1.0) * 0.8) + vec3(3.4, 1.35, 0.32) * q * q + vec3(1.5, 0.24, 0.02) * q;
@@ -65,8 +72,7 @@ void main() {
   #ifdef ADDITIVE
     gl_FragColor = vec4(c * a * vColor.a * vFog, 1.0);
   #else
-    vec3 fog = vec3(${HORIZON.map((v) => v.toFixed(3)).join(', ')});
-    gl_FragColor = vec4(mix(fog, c, vFog), a * vColor.a);
+    gl_FragColor = vec4(mix(vHaze, c, vFog), a * vColor.a);
   #endif
 }`;
 
@@ -88,16 +94,16 @@ export class PuffSystem {
   readonly items: Puff[] = [];
   private data: Float32Array;
   private mesh: Mesh;
-  private capacity: number; private sorted: boolean;
+  private capacity: number; private sorted: boolean; private mat: ShaderMaterial;
 
-  constructor(name: string, scene: Scene, capacity: number, additive: boolean, order = 0) {
+  constructor(name: string, scene: Scene, capacity: number, additive: boolean, order = 0, lamp = false) {
     this.capacity = capacity; this.sorted = !additive;
     const m = (this.mesh = new Mesh(name, scene)), vd = new VertexData();
     vd.positions = [-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]; vd.indices = [0, 1, 2, 0, 2, 3]; vd.applyToMesh(m);
-    const mat = new ShaderMaterial(name, scene, 'puff', {
-      attributes: ['position', 'world0', 'world1', 'world2', 'world3'], uniforms: ['view', 'viewProjection', 'eye'],
-      needAlphaBlending: true, defines: additive ? ['#define ADDITIVE'] : [],
-    });
+    const mat = (this.mat = new ShaderMaterial(name, scene, 'puff', {
+      attributes: ['position', 'world0', 'world1', 'world2', 'world3'], uniforms: ['view', 'viewProjection', 'eye', ...AIR_UNIFORMS],
+      needAlphaBlending: true, defines: [...(additive ? ['#define ADDITIVE'] : []), ...(lamp ? ['#define LAMP'] : [])],
+    }));
     mat.backFaceCulling = false; mat.alphaMode = additive ? Constants.ALPHA_ONEONE : Constants.ALPHA_COMBINE; mat.disableDepthWrite = true;
     mat.onBindObservable.add(() => mat.getEffect()?.setVector3('eye', scene.activeCamera!.globalPosition));
     m.material = mat; m.alwaysSelectAsActiveMesh = true; m.isPickable = false; m.alphaIndex = order; m.doNotSyncBoundingInfo = true;
@@ -116,8 +122,9 @@ export class PuffSystem {
     return q;
   }
 
+  light(): void { light(this.mat); }
   update(dt: number, eye: Vec3): void {
-    const it = this.items; let n = 0;
+    this.light(); const it = this.items; let n = 0;
     for (let i = 0; i < it.length; i++) {
       const p = it[i]; p.age += dt; if (p.age >= p.life) continue;
       const k = p.drag ? Math.exp(-p.drag * dt) : 1;

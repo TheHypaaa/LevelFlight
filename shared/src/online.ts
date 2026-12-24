@@ -1,18 +1,20 @@
 /** What the browser and the match server agree on before a match starts. */
 import { GAME_MODES, type GameMode } from './escort.ts';
 import { MAP_IDS, type MapId } from './terrain.ts';
+import { SKY_IDS, type SkyId } from './weather.ts';
 
 /** Everything that is chosen for a match. Add a field here and in `cleanSetup`, and it works online. */
-export interface MatchSetup { mode: GameMode; map: MapId }
+export interface MatchSetup { mode: GameMode; map: MapId; sky: SkyId }
 /** Whether friends fly on one team or are spread over both. Bots fill the rest. */
 export type Sides = 'together' | 'against';
-export const SETUP_KEYS = ['mode', 'map'] as const satisfies readonly (keyof MatchSetup)[];
+export const SETUP_KEYS = ['mode', 'map', 'sky'] as const satisfies readonly (keyof MatchSetup)[];
 
 /** Never trust what a browser sends: anything unknown becomes the default. */
 export function cleanSetup(o: Partial<Record<keyof MatchSetup, unknown>> | null | undefined): MatchSetup {
   return {
     mode: GAME_MODES.includes(o?.mode as GameMode) ? (o!.mode as GameMode) : 'dogfight',
     map: MAP_IDS.includes(o?.map as MapId) ? (o!.map as MapId) : 'isles',
+    sky: SKY_IDS.includes(o?.sky as SkyId) ? (o!.sky as SkyId) : 'day',
   };
 }
 

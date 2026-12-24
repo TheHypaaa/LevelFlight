@@ -1,6 +1,6 @@
 # Tests, builds and publishes the browser game to GitHub Pages on every push to main.
-# Pages only serves files, so this copy plays against bots. To turn on online matches, host the
-# server somewhere and set the repository variable MATCH_SERVER to its address, such as wss://play.example.com
+# Pages only serves files, so online matches run in the browser of whoever starts them. To use a match server
+# instead, set the repository variable MATCH_SERVER to its address, such as wss://play.example.com
 name: Publish game
 on:
   push:
@@ -31,7 +31,7 @@ jobs:
       - run: npm run build
         env:
           VITE_SERVER: ${{ vars.MATCH_SERVER }}
-          VITE_SOLO: ${{ vars.MATCH_SERVER == '' && '1' || '0' }}
+          VITE_DIRECT: ${{ vars.MATCH_SERVER == '' && '1' || '0' }}
       - uses: actions/upload-pages-artifact@v5
         with:
           path: client/dist

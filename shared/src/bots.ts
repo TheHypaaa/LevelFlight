@@ -2,7 +2,6 @@
 import { GUN, MISSILES } from './combat.ts';
 import { bomberPath } from './escort.ts';
 import { DT, MODE, climbingAway, leadPoint, steerToward, takeoffInput } from './flight.ts';
-import { JETS } from './jets.ts';
 import { DEG, type Vec3, add, angleBetween, clamp, dist, forward, len, norm, scale, sub, v3 } from './math.ts';
 import { SHIP_ID } from './ships.ts';
 import { HALF } from './terrain.ts';
@@ -40,7 +39,7 @@ export function botThink(w: World, j: Jet, random: () => number): void {
   const m = j.bot!, s = j.flight, inp = j.input, pos = s.pos, speed = len(s.vel);
   inp.missile = false; inp.flare = false; inp.gun = false; inp.brake = false;
   if (s.mode !== MODE.air) m.departing = true; else if (climbingAway(s)) m.departing = false;
-  if (m.departing) { Object.assign(inp, takeoffInput(s, JETS[j.type])); return; }
+  if (m.departing) { Object.assign(inp, takeoffInput(s, j.spec)); return; }
   inp.gear = inp.hook = inp.launch = false;
 
   m.rethink -= DT; m.fireWait -= DT;
@@ -53,7 +52,7 @@ export function botThink(w: World, j: Jet, random: () => number): void {
     const battle = w.mode === 'carriers', raider = battle && j.id % 5 < 3, home = w.carrier(j.team), homeAt = v3(home.x, 700, home.z);
     if (!m.drone) for (const t of w.jets.values()) {
       if (t === bomber && run?.state !== 'flying') continue;
-      if (!t.alive || t.team === j.team || t.flight.mode !== MODE.air) continue;
+      if (!t.alive || t.team === j.team || t.flight.mode !== MODE.air || !w.seen(j, t)) continue;
       const rel = sub(t.flight.pos, pos), d = len(rel);
       const crowd = [...w.jets.values()].filter((o) => o !== j && o.team === j.team && o.bot?.target === t.id).length;
       let cost = d * (1 + angleBetween(f, rel) * 0.45) + crowd * 1500;

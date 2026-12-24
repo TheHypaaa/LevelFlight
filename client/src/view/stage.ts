@@ -17,7 +17,7 @@ import type { InstancedMesh } from '@babylonjs/core/Meshes/instancedMesh';
 import { RenderingGroup } from '@babylonjs/core/Rendering/renderingGroup';
 import { DefaultRenderingPipeline } from '@babylonjs/core/PostProcesses/RenderPipeline/Pipelines/defaultRenderingPipeline';
 import { Scene } from '@babylonjs/core/scene';
-import { MODE, footing, type BombDrop, type MapId, SHIPS, useMap, shipsIn, lerp3, lookRotation, qInv, qMul, v3, type JetId, type JetSnap, type MissileSnap, type Quat, type Snapshot, type Team, type Terrain, type Vec3 } from '@levelflight/shared';
+import { MODE, footing, type BombDrop, type MapId, type SkyId, SHIPS, useMap, shipsIn, lerp3, lookRotation, qInv, qMul, v3, type JetId, type JetSnap, type MissileSnap, type Quat, type Snapshot, type Team, type Terrain, type Vec3 } from '@levelflight/shared';
 import { Cockpit, type Flight, SEATS } from './cockpit.ts';
 import { Effects } from './effects.ts';
 import { Environment, type Quality } from './environment.ts';
@@ -28,14 +28,14 @@ import { ShipFates } from './shipfate.ts';
 import { Ships } from './ships.ts';
 import { Structures } from './structures.ts';
 import { Wrecks } from './wrecks.ts';
-import { SUN_DIR } from './palette.ts';
+import { AIR } from './palette.ts';
 import type { Surfaces } from './textures.ts';
 
 export type QualityName = 'low' | 'medium' | 'high';
 export const QUALITY: Record<QualityName, Quality & { scale: number; ground: number; sharp: number; msaa: number; bloom: boolean }> = {
-  low: { trees: 5000, clouds: 22, shadows: false, mirror: false, ground: 512, sharp: 2, scale: 1.5, msaa: 1, bloom: false },
-  medium: { trees: 34000, clouds: 44, shadows: true, mirror: true, ground: 1024, sharp: 4, scale: 1, msaa: 2, bloom: true },
-  high: { trees: 70000, clouds: 64, shadows: true, mirror: true, ground: 1024, sharp: 8, scale: 1, msaa: 4, bloom: true },
+  low: { trees: 5000, clouds: 1, rain: 500, shadows: false, mirror: false, ground: 512, sharp: 2, scale: 1.5, msaa: 1, bloom: false },
+  medium: { trees: 34000, clouds: 3, rain: 1200, shadows: true, mirror: true, ground: 1024, sharp: 4, scale: 1, msaa: 2, bloom: true },
+  high: { trees: 70000, clouds: 4, rain: 1800, shadows: true, mirror: true, ground: 1024, sharp: 8, scale: 1, msaa: 4, bloom: true },
 };
 
 interface JetView { type: JetId; team: Team; model: JetModel; last: Quat | null; motion: Motion; /** As last seen flying. */ seen: JetSnap | null; /** Shot down, and about to be a wreck. */ doomed: boolean }
@@ -53,16 +53,16 @@ export class Stage {
   private bombs: { mesh: InstancedMesh; drop: BombDrop; age: number; fall: number }[] = []; private terrain: Terrain; private bay = 0; private droppedAt = -99;
   time = 0;
 
-  readonly map: MapId;
+  readonly map: MapId; readonly sky: SkyId;
   /** Pass the engine of the stage this one replaces, if there is one. A page gets a single engine. */
-  constructor(canvas: HTMLCanvasElement, terrain: Terrain, quality: QualityName, surfaces: Surfaces, engine?: Engine) {
-    const q = QUALITY[quality]; this.terrain = terrain; this.map = terrain.map; useMap(terrain.map);
+  constructor(canvas: HTMLCanvasElement, terrain: Terrain, quality: QualityName, surfaces: Surfaces, engine?: Engine, sky: SkyId = 'day') {
+    const q = QUALITY[quality]; this.terrain = terrain; this.map = terrain.map; this.sky = sky; useMap(terrain.map);
     this.engine = engine ?? new Engine(canvas, false, { preserveDrawingBuffer: false, stencil: false, powerPreference: 'high-performance', audioEngine: false });
     this.engine.setHardwareScalingLevel(q.scale / Math.min(window.devicePixelRatio || 1, 1.5));
     const s = (this.scene = new Scene(this.engine)); s.skipPointerMovePicking = true; s.skipPointerDownPicking = true; s.skipPointerUpPicking = true; s.autoClear = true;
     s.setRenderingOrder(0, RenderingGroup.frontToBackSortCompare); // Hidden ground is the costliest thing to draw
     const c = (this.camera = new FreeCamera('eye', new Vector3(0, 400, 0), s)); c.minZ = 2; c.maxZ = 60000; c.fov = 1.0; c.rotationQuaternion = Quaternion.Identity(); c.inputs.clear();
-    this.environment = new Environment(s, terrain, q, surfaces); this.structures = new Structures(s, surfaces); this.ships = new Ships(s, surfaces, q.sharp); this.deck = new FlightDeck(s, this.ships.roots); this.library = new JetLibrary(s); this.effects = new Effects(s); this.fates = new ShipFates(this.ships.roots, this.effects); this.wrecks = new Wrecks(s, terrain, this.effects);
+    this.environment = new Environment(s, terrain, q, surfaces, sky); this.structures = new Structures(s, surfaces); this.ships = new Ships(s, surfaces, q.sharp); this.deck = new FlightDeck(s, this.ships.roots); this.library = new JetLibrary(s); this.effects = new Effects(s); this.fates = new ShipFates(this.ships.roots, this.effects); this.wrecks = new Wrecks(s, terrain, this.effects);
     this.missileMaster = this.buildMissile();
 
     if (q.shadows) {
@@ -73,7 +73,7 @@ export class Stage {
     }
     const p = (this.pipeline = new DefaultRenderingPipeline('post', true, s, [c]));
     p.samples = q.msaa; p.fxaaEnabled = true; p.bloomEnabled = q.bloom; p.bloomThreshold = 1.0; p.bloomWeight = 0.38; p.bloomKernel = 72; p.bloomScale = 0.5;
-    p.imageProcessing.toneMappingEnabled = true; p.imageProcessing.toneMappingType = ImageProcessingConfiguration.TONEMAPPING_ACES; p.imageProcessing.exposure = 1.7; p.imageProcessing.contrast = 1.12;
+    p.imageProcessing.toneMappingEnabled = true; p.imageProcessing.toneMappingType = ImageProcessingConfiguration.TONEMAPPING_ACES; p.imageProcessing.exposure = AIR.exposure; p.imageProcessing.contrast = 1.12;
     p.imageProcessing.vignetteEnabled = true; p.imageProcessing.vignetteWeight = 1.6; p.imageProcessing.vignetteStretch = 0.4;
     this.glass = new Glass(s, c); // After the pipeline, so it works on the finished picture
     for (const t of s.textures) t.anisotropicFilteringLevel = Math.min(t.anisotropicFilteringLevel, q.sharp);
@@ -178,7 +178,7 @@ export class Stage {
     c.position.set(at.x, at.y, at.z); c.rotationQuaternion!.set(0, 0, 0, 1);
     for (const z of [40, 160, 480]) types.forEach((t, i) => { if (z === 40 || MODEL_FILES[t]?.far) for (const team of (z === 40 ? [0, 1] : [0]) as Team[]) this.placeJet(id++, t, team, v3((i * 2 + team - types.length + 0.5) * z * 0.12, at.y, at.z + z), face, true, 2, 1, 0, true, 1); });
     this.placeMissile({ id: 1, type: 0, owner: 0, target: 0, pos: v3(0, at.y + 3, at.z + 30), dir: v3(0, 0, 1) }); this.placeRing(v3(0, at.y, at.z + 300), v3(0, 0, 1), 40);
-    this.wrecks.start(200, { id: 200, alive: false, pos: v3(0, at.y, at.z + 40), vel: v3(0, 0, 1), rot: face, engine: 0, g: 1, health: 0, firing: false, protected: false, mode: MODE.air, gear: 0, hook: false, vtol: 0, wire: 0 }, this.jets.get(200)!.model.root);
+    this.wrecks.start(200, { id: 200, alive: false, pos: v3(0, at.y, at.z + 40), vel: v3(0, 0, 1), rot: face, engine: 0, g: 1, health: 0, firing: false, protected: false, mode: MODE.air, gear: 0, hook: false, vtol: 0, wire: 0, stealth: 0 }, this.jets.get(200)!.model.root);
     this.effects.boom('missile', v3(0, at.y, at.z + 120), at); this.effects.shipLaunch(v3(8, at.y, at.z + 90)); this.wrecks.update(0.03);
     const draw = () => this.render(0.02, at); draw(); await Promise.race([this.scene.whenReadyAsync(true), new Promise((r) => setTimeout(r, 12000))]); draw(); this.clearJets(); this.effects.shake = 0;
   }
@@ -199,7 +199,7 @@ export class Stage {
   /** `focus` is where shadows are sharpest, normally the player's jet. */
   render(dt: number, focus: Vec3): void {
     this.keepUp(); this.time += dt; const e = this.camera.position;
-    this.environment.sun.position.set(focus.x + SUN_DIR.x * 800, focus.y + SUN_DIR.y * 800, focus.z + SUN_DIR.z * 800);
+    this.environment.sun.position.set(focus.x + AIR.dir.x * 800, focus.y + AIR.dir.y * 800, focus.z + AIR.dir.z * 800); this.pipeline.imageProcessing.exposure = AIR.exposure;
     this.structures.update(dt); this.ships.update(dt, e, this.around, this.effects); this.environment.update(dt, e); this.effects.update(dt, e); this.glass.update(Math.min(0.1, this.engine.getDeltaTime() / 1000)); this.scene.render();
   }
   /** Project a world point to CSS pixels. `front` is false behind the camera. */

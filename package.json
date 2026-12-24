@@ -13,6 +13,7 @@
     "build": "npm run build -w client",
     "start": "npm run start -w server",
     "test": "vitest run",
+    "balance": "node shared/tools/balance.ts",
     "typecheck": "tsc -p shared && tsc -p server && tsc -p client"
   },
   "engines": {

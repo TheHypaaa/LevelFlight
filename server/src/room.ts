@@ -1,6 +1,6 @@
 import { randomInt } from 'node:crypto';
 import { type Client, Room, ServerError } from '@colyseus/core';
-import { CLOSED, MAP_IDS, type MapId, Match, type MatchCard, MSG, ONLINE, TICK_RATE, Terrain, cleanPilot, cleanSetup, newCode } from '@levelflight/shared';
+import { CLOSED, MAP_IDS, type MapId, Match, type MatchCard, MSG, ONLINE, TICK_RATE, Terrain, cleanSetup, newCode } from '@levelflight/shared';
 
 /** Every map is built before the server opens, and shared by all matches. Building one later would freeze the matches under way. */
 const terrains = Object.fromEntries(MAP_IDS.map((id) => [id, new Terrain(id)])) as Record<MapId, Terrain>;
@@ -19,7 +19,7 @@ export class MatchRoom extends Room {
   private last = 0;
   private emptyFor = 0;
 
-  onCreate(options: { invite?: unknown; sides?: unknown; mode?: unknown; map?: unknown }): void {
+  onCreate(options: { invite?: unknown; sides?: unknown; mode?: unknown; map?: unknown; sky?: unknown }): void {
     if (MatchRoom.open.size >= MatchRoom.most) throw new ServerError(503, 'server full');
     let code = ''; do code = newCode(() => randomInt(2 ** 32) / 2 ** 32); while (MatchRoom.open.has(code));
     this.roomId = code; MatchRoom.open.set(code, this);
@@ -33,14 +33,14 @@ export class MatchRoom extends Room {
     this.maxClients = this.match.most;
 
     this.onMessageBytes(MSG.input, (client: Client, bytes: Uint8Array) => this.match.input(client.sessionId, bytes));
-    this.onMessage(MSG.type, (client, type: unknown) => this.match.setJet(client.sessionId, type));
+    this.onMessage(MSG.type, (client, choice: { jet?: unknown; loadout?: unknown } | null) => this.match.setJet(client.sessionId, choice));
     this.onMessage(MSG.ping, (client, t: unknown) => { if (typeof t === 'number') client.send(MSG.ping, t); });
 
     this.last = performance.now();
     this.setSimulationInterval(() => this.advance(), 1000 / TICK_RATE);
   }
 
-  onJoin(client: Client, options: { name?: unknown; jet?: unknown }): void { this.match.join(client.sessionId, cleanPilot(options)); }
+  onJoin(client: Client, options: { name?: unknown; jet?: unknown; loadout?: unknown }): void { this.match.join(client.sessionId, options); }
   onDrop(client: Client, code?: number): void {
     if (code === CLOSED.idle) return;
     this.match.drop(client.sessionId); this.allowReconnection(client, ONLINE.hold).catch(() => { /* They did not come back. onLeave follows. */ });

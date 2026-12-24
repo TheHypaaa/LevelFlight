@@ -34,17 +34,17 @@ const ready = (...t: Tester[]) => until('everyone to be in the match', () => t.e
 
 it('reads codes and links, and distrusts settings', () => {
   expect(readCode(' abc-d2 ')).toBe('ABCD2'); expect(readCode('https://x.io/LevelFlight/?a=1#join=ABCD2')).toBe('ABCD2'); expect(readCode('ABCDO')).toBe(''); expect(readCode('')).toBe('');
-  expect(cleanSetup({ mode: 'carriers', map: 'reef' })).toEqual({ mode: 'carriers', map: 'reef' }); expect(cleanSetup({ mode: 'x', map: { a: 1 } })).toEqual({ mode: 'dogfight', map: 'isles' }); expect(cleanSetup(null)).toEqual({ mode: 'dogfight', map: 'isles' });
+  expect(cleanSetup({ mode: 'carriers', map: 'reef', sky: 'storm' })).toEqual({ mode: 'carriers', map: 'reef', sky: 'storm' }); expect(cleanSetup({ mode: 'x', map: { a: 1 } })).toEqual({ mode: 'dogfight', map: 'isles', sky: 'day' }); expect(cleanSetup(null)).toEqual({ mode: 'dogfight', map: 'isles', sky: 'day' });
 });
 it('says how it is doing, also to another site', async () => {
   const r = await fetch(`${web}/health`), b = (await r.json()) as ServerCard; expect(r.headers.get('access-control-allow-origin')).toBe('*'); expect(b).toMatchObject({ ok: true, build: buildId(), full: false });
   expect((await card('ZZZZZ')).status).toBe(404); await expect(Tester.join('ZZZZZ', 'Lost')).rejects.toThrow(/not found/);
 });
 it('brings two friends into the same match, on one team, seeing each other', async () => {
-  const a = await Tester.host('Mia', { sides: 'together', mode: 'carriers', map: 'reef' }), code = a.room.roomId; expect(readCode(code)).toBe(code);
+  const a = await Tester.host('Mia', { sides: 'together', mode: 'carriers', map: 'reef', sky: 'night' }), code = a.room.roomId; expect(readCode(code)).toBe(code);
   const b = await Tester.join(code, 'Noah'); await ready(a, b);
   expect(b.map).toBe('reef'); expect(a.me!.team).toBe(b.me!.team); expect(b.snap!.ships).toBeDefined(); await until('the roster to agree', () => a.roster.filter((r) => !r.bot).length === 2); expect(a.roster.length).toBe(10);
-  expect((await card(code)).body).toEqual({ code, mode: 'carriers', map: 'reef', sides: 'together', pilots: ['Mia', 'Noah'], seats: 3 });
+  expect((await card(code)).body).toEqual({ code, mode: 'carriers', map: 'reef', sky: 'night', sides: 'together', pilots: ['Mia', 'Noah'], seats: 3 });
   const at = (t: Tester) => t.snap!.jets.find((j) => j.id === b.id)!.pos; await until('both to see the same jet in the same place', () => Math.hypot(at(a).x - at(b).x, at(a).z - at(b).z) < 5);
   await a.room.leave(); await until('the match to go on without the host', () => b.roster.filter((r) => !r.bot).length === 1 && b.roster.length === 10); await b.room.leave();
   expect((await card(code)).body.pilots).toEqual([]); // Still open for whoever has the link

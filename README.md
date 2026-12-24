@@ -13,6 +13,13 @@ And two maps, which work with every mode:
 - **Mountain Isles.** High peaks, a canyon and snow.
 - **Limestone Reef.** Rock towers in shallow lagoons, and open sea around the carriers.
 
+And four skies, which work on both maps:
+
+- **Day**, **Sunset** and **Night.** Scattered clouds at 1 to 2 km. At night the runways and carrier decks are lit.
+- **Storm.** Rain, lightning, rough sea and many low clouds under a closed layer. Climb above 2,600 m and you are in the sun.
+
+Heat seekers cannot see through clouds. Fly into one, or put it between you and the enemy, and they cannot lock you, and one already chasing you loses you after half a second. Radar missiles see through clouds. The rule is the same for players and bots.
+
 ## Play it
 
 https://thehypaaa.github.io/LevelFlight/ plays against bots, straight in the browser. It is published from `main` by `.github/workflows/pages.yml`.
@@ -21,14 +28,19 @@ https://thehypaaa.github.io/LevelFlight/ plays against bots, straight in the bro
 
 **Play with friends** in the menu starts a match and gives you a link. Whoever opens it lands in your match, on your team or spread over both, and bots fill the empty seats. Friends can join at any time, and a reload leads back into the match. The five-character match code works too.
 
-If someone's connection breaks, a bot flies their jet until they are back, for up to a minute and a half. A match you invited people to stays open for ten minutes after the last person leaves.
+If someone's connection breaks, a bot flies their jet until they are back, for up to a minute and a half.
 
-GitHub Pages cannot run the match server, so the live game shows this button only once a server is set up:
+There is no match server to rent. The browser of whoever starts the match runs it, and friends connect straight to that device over WebRTC. That has a few consequences:
 
-1. Host the server. `render.yaml` describes it for [Render](https://render.com), and the `Dockerfile` works on any host that runs containers. It needs one process, WebSockets and about 200 MB of memory.
-2. Set the repository variable `MATCH_SERVER` to its address, such as `wss://levelflight.onrender.com`, and run the **Publish game** workflow.
+- The match lasts as long as the host keeps the game open. After a reload the host can open it again under the same link, and friends come back by themselves, but the score starts over.
+- On a computer the match keeps running while the host looks at another tab. A phone stops it while another app is in front, and it goes on when the host returns.
+- Browsers need an introduction to find each other. The free public [PeerJS server](https://peerjs.com/server/cloud) gives it, without an account. The match itself does not pass through it. To use a PeerJS server of your own, build with `VITE_PEERS=host:port`.
+- Some networks, mostly mobile data and company networks, do not allow direct connections, and there is no relay to go around them. Being on Wi-Fi or letting someone else start the match can help.
+- Players in a match can see each other's internet address.
 
-The game and the server must come from the same commit of `shared`. The browser compares the two and asks for a reload when they differ, so let the host deploy every push to `main`. `MAX_MATCHES` limits how many matches run at once (8 unless set). One match with four people held 60 steps a second on a tenth of a processor core, with a hitch now and then, and three matches ran smoothly on half a core.
+With ten players the host sends about 150 KB a second.
+
+You can still use a match server instead: run `npm start` on any computer that can be reached from outside, set the repository variable `MATCH_SERVER` to its `wss://` address, and run the **Publish game** workflow. The game and the server must come from the same commit of `shared`. `MAX_MATCHES` limits how many matches run at once (8 unless set).
 
 ## Run it yourself
 
@@ -119,8 +131,10 @@ Coming down with the gear up, too fast or tilted wrecks the jet.
 | Folder | What it holds |
 |---|---|
 | `shared` | The rules: flight model, jets, map, weapons, bots, match and network format. No graphics code |
-| `server` | A [Colyseus](https://colyseus.io) room that runs the match 60 times a second and has the final say |
+| `server` | An optional match server, built on [Colyseus](https://colyseus.io) |
 | `client` | The browser game, drawn with [Babylon.js](https://www.babylonjs.com) |
+
+`Match` in `shared/src/match.ts` runs a match 60 times a second and has the final say, in the host's browser (`client/src/host.worker.ts`) or on a server (`server/src/room.ts`). `client/src/direct.ts` and `client/src/dedicated.ts` are the two ways to reach it.
 
 The browser sends only stick and trigger input. It flies its own jet ahead with the same flight model and corrects itself when the server answers. Other jets are shown a moment in the past so they move smoothly, and the server allows for that delay when it judges gun hits.
 
@@ -130,6 +144,7 @@ The browser sends only stick and trigger input. It flies its own jet ahead with 
 - Runways, decks, catapults, wires and glide paths are in `shared/src/deck.ts`. The rolling, launch and arrest physics are in `shared/src/flight.ts`. Hovering is in `shared/src/vtol.ts`, and any jet with `hovers` set can do it.
 - Bomber routes, speed, bombs and points are in `shared/src/escort.ts`. The bomber's health and flares are in `shared/src/jets.ts` with the other jets.
 - Maps are in `shared/src/terrain.ts` (land and air bases) and `shared/src/map.ts` (names and carriers), with bomber routes in `escort.ts`. `useMap` picks the one that lists such as `CARRIERS` and `STRUCTURES` describe, so read those when you need them and don't keep a copy.
+- Skies and clouds are in `shared/src/weather.ts`: how many clouds, how high, and what they hide. The browser draws exactly those clouds. How each sky looks is `LOOKS` in `client/src/view/palette.ts`, and every shader reads the light from there.
 - Ship health, hit boxes and the length of a carrier battle are in `shared/src/ships.ts`. What a weapon does to a ship is `shipDamage` in `shared/src/combat.ts`.
 - Tune a jet in `shared/src/jets.ts` and weapons in `shared/src/combat.ts`.
 - How ships defend themselves is `SHIP_DEFENCE` in `shared/src/warships.ts`. Their models and how to rebuild them are in `assets/models/ships`.

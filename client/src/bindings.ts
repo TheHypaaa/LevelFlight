@@ -12,7 +12,7 @@ export const METHODS: Record<Method, { name: string; about: string }> = {
 
 export type Action =
   | 'faster' | 'slower' | 'burner' | 'noseUp' | 'noseDown' | 'rollLeft' | 'rollRight' | 'yawLeft' | 'yawRight'
-  | 'gun' | 'missile' | 'flare' | 'swap' | 'heat' | 'radar' | 'target' | 'view' | 'lookBack' | 'scores' | 'pause' | 'skip' | 'gear' | 'hook' | 'vtol' | 'launch';
+  | 'gun' | 'missile' | 'flare' | 'swap' | 'arm1' | 'arm2' | 'arm3' | 'arm4' | 'arm5' | 'arm6' | 'target' | 'view' | 'lookBack' | 'scores' | 'pause' | 'skip' | 'gear' | 'hook' | 'vtol' | 'launch';
 
 /** Key codes as in KeyboardEvent.code, plus Mouse0..2 for mouse buttons and Wheel. Numbers are standard gamepad buttons. */
 interface Binding { mouse: string[]; keyboard: string[]; pad: number[] }
@@ -30,8 +30,13 @@ export const BINDINGS: Record<Action, Binding> = {
   missile: { mouse: ['Mouse2', 'Space'], keyboard: ['KeyE', 'Enter'], pad: [0] },
   flare: { mouse: ['KeyF'], keyboard: ['KeyF'], pad: [1] },
   swap: { mouse: ['Wheel', 'KeyX'], keyboard: ['KeyQ', 'KeyX'], pad: [2] },
-  heat: { mouse: ['Digit1'], keyboard: ['Digit1'], pad: [] },
-  radar: { mouse: ['Digit2'], keyboard: ['Digit2'], pad: [] },
+  // Pick a carried weapon, from left to right on the weapons panel
+  arm1: { mouse: ['Digit1'], keyboard: ['Digit1'], pad: [] },
+  arm2: { mouse: ['Digit2'], keyboard: ['Digit2'], pad: [] },
+  arm3: { mouse: ['Digit3'], keyboard: ['Digit3'], pad: [] },
+  arm4: { mouse: ['Digit4'], keyboard: ['Digit4'], pad: [] },
+  arm5: { mouse: ['Digit5'], keyboard: ['Digit5'], pad: [] },
+  arm6: { mouse: ['Digit6'], keyboard: ['Digit6'], pad: [] },
   target: { mouse: ['KeyT', 'KeyR'], keyboard: ['KeyR', 'KeyT'], pad: [3] },
   view: { mouse: ['KeyV'], keyboard: ['KeyV'], pad: [11] },
   lookBack: { mouse: ['KeyC', 'Mouse1'], keyboard: ['KeyC'], pad: [4] },
@@ -83,7 +88,7 @@ export function keyRows(m: Method): [string, string][] {
     gamepad: [['Left stick', 'Fly. Pull back for nose up'], ['Right stick', 'Rudder, left and right'], ['RT', 'Speed up. All the way for afterburner'], ['LT', 'Slow down. All the way to brake']],
   };
   const rows: [string, string][] = [
-    [all('gun'), 'Gun. Put the nose on the yellow circle'], [all('missile'), 'Fire a missile once the target is locked'], [all('swap'), 'Swap heat seekers and radar missiles'],
+    [all('gun'), 'Gun. Put the nose on the yellow circle'], [all('missile'), 'Fire the chosen weapon. All but rockets need a lock first'], [all('swap'), `Next weapon${m === 'mouse' || m === 'keyboard' ? ', or 1 to 6 to pick one' : ''}`],
     [all('flare'), 'Flares. Wait until the missile is close'], [all('target'), 'Next target'], [all('gear'), 'Landing gear up or down'], [all('hook'), 'Tail hook, for landing on the carrier'], [all('vtol'), `F-35B: hover on or off. ${HOVER_KEYS[m]}`], [all('launch'), 'Fire the catapult. After stopping on deck, go back to it'], [all('view'), 'Change camera: behind, cockpit in the F-16, Su-27, F-22 and F-35B, nose'], [all('lookBack'), 'Look back'], [all('scores'), 'Scores'], [all('pause'), 'Pause'],
   ];
   return [...steer[m], ...rows];

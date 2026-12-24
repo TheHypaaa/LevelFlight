@@ -1,6 +1,6 @@
 /** Smoke, fire, tracers, vapour and explosions, all built from puffs. */
 import type { Scene } from '@babylonjs/core/scene';
-import { type JetSnap, type MissileSnap, type Vec3, GEAR_HEIGHT, GUN, MODE, add, addScaled, clamp, cross, forward, len, norm, right, rotate, scale, up, v3 } from '@levelflight/shared';
+import { type JetSnap, type MissileSnap, type Vec3, GEAR_HEIGHT, GUN, MISSILES, MODE, add, addScaled, clamp, cross, forward, len, norm, right, rotate, scale, up, v3 } from '@levelflight/shared';
 import { PuffSystem } from './puffs.ts';
 
 const rnd = (s: number) => (Math.random() - 0.5) * 2 * s;
@@ -116,14 +116,14 @@ export class Effects {
   missiles(list: MissileSnap[]): void {
     const seen = new Set<number>();
     for (const m of list) {
-      seen.add(m.id); const tail = addScaled({ ...m.pos }, m.dir, -1.6), last = this.lastMissile.get(m.id);
+      seen.add(m.id); if (MISSILES[m.type].class === 'bomb') continue; const thin = m.type === 2 ? 0.4 : m.type === 5 ? 0.55 : 1, tail = addScaled({ ...m.pos }, m.dir, -1.6), last = this.lastMissile.get(m.id);
       const s = scale(m.dir, -2.4); this.fire.add({ ...addScaled({ ...tail }, m.dir, -2), size: 0.6, sx: s.x, sy: s.y, sz: s.z, life: 0.03, age: 0.01, r: 6, g: 3.4, b: 1.5 });
       this.fire.add({ ...tail, size: 4.2, life: 0.03, age: 0.01, r: 0.9, g: 0.42, b: 0.16 });
       if (!last) { this.lastMissile.set(m.id, tail); continue; }
       const d = len(v3(tail.x - last.x, tail.y - last.y, tail.z - last.z));
       if (d > 9) {
         const n = Math.min(4, Math.ceil(d / 13));
-        for (let k = 0; k < n; k++) { const t = (k + Math.random()) / n, h = scale(m.dir, d / n); this.smoke.add({ x: last.x + (tail.x - last.x) * t, y: last.y + (tail.y - last.y) * t, z: last.z + (tail.z - last.z) * t, sx: h.x, sy: h.y, sz: h.z, vx: rnd(0.8), vy: rnd(0.8), vz: rnd(0.8), size: 1.1, grow: 1.5, life: 4.2 + rnd(0.6), r: 0.96, g: 0.95, b: 0.93, r2: 0.8, g2: 0.83, b2: 0.88, a: 0.5, ragged: 0.45, lit: 0.6 }); }
+        for (let k = 0; k < n; k++) { const t = (k + Math.random()) / n, h = scale(m.dir, d / n); this.smoke.add({ x: last.x + (tail.x - last.x) * t, y: last.y + (tail.y - last.y) * t, z: last.z + (tail.z - last.z) * t, sx: h.x, sy: h.y, sz: h.z, vx: rnd(0.8), vy: rnd(0.8), vz: rnd(0.8), size: 1.1 * thin, grow: 1.5 * thin, life: (4.2 + rnd(0.6)) * thin, r: 0.96, g: 0.95, b: 0.93, r2: 0.8, g2: 0.83, b2: 0.88, a: 0.5, ragged: 0.45, lit: 0.6 }); }
         this.lastMissile.set(m.id, tail);
       }
     }
@@ -153,6 +153,11 @@ export class Effects {
     this.fire.add({ ...p, vx: v.x, vy: v.y, vz: v.z, size: 2.6, life: 0.09, r: 6, g: 4, b: 2 });
     for (let i = 0; i < 6; i++) { const d = v3(rnd(1), rnd(1), rnd(1)); this.fire.add({ ...p, vx: v.x + d.x * 34 - j.vel.x * 0.12, vy: v.y + d.y * 34, vz: v.z + d.z * 34 - j.vel.z * 0.12, sx: d.x * 0.8, sy: d.y * 0.8, sz: d.z * 0.8, size: 0.16, life: 0.22 + Math.random() * 0.2, r: 6, g: 3.4, b: 1.2 }); }
     this.smoke.add({ ...p, vx: v.x * 0.8, vy: v.y * 0.8, vz: v.z * 0.8, drag: 1.2, size: 0.8, grow: 3.5, life: 0.7, r: 0.3, g: 0.3, b: 0.31, a: 0.5, ragged: 0.8, lit: 0.5 });
+  }
+  /** A bolt from the cloud to the ground, with a few side branches. */
+  bolt(path: Vec3[]): void {
+    const arc = (a: Vec3, b: Vec3, k: number) => { const h = scale(v3(b.x - a.x, b.y - a.y, b.z - a.z), 0.5), at = { x: a.x + h.x, y: a.y + h.y, z: a.z + h.z, sx: h.x, sy: h.y, sz: h.z }; this.fire.add({ ...at, size: 7 * k, life: 0.42, r: 9 * k, g: 11 * k, b: 16 * k }); this.fire.add({ ...at, size: 46 * k, life: 0.3, r: 0.5 * k, g: 0.65 * k, b: 1.1 * k }); };
+    path.forEach((p, i) => { if (!i) return; arc(path[i - 1], p, 1); if (i < path.length - 4 && Math.random() < 0.3) { let a = p; const side = v3(rnd(150), -90, rnd(150)); for (let n = 0; n < 4; n++) { const b = v3(a.x + side.x + rnd(40), a.y + side.y, a.z + side.z + rnd(40)); arc(a, b, 0.5 - n * 0.1); a = b; } } });
   }
   /** Gunfire striking a ship's side. */
   impact(p: Vec3): void {
@@ -192,9 +197,9 @@ export class Effects {
     this.smoke.add({ ...add(add(eye, scale(f, 90 + Math.random() * 90)), o), sx: s.x, sy: s.y, sz: s.z, size: 0.07, life: 0.9, r: 1, g: 1, b: 1, a: 0.34 * n });
   }
 
-  boom(kind: 'missile' | 'jet' | 'splash' | 'ground' | 'bomb', p: Vec3, eye: Vec3): void {
+  boom(kind: 'missile' | 'jet' | 'splash' | 'ground' | 'bomb' | 'rocket', p: Vec3, eye: Vec3): void {
     if (kind === 'bomb') this.fires.push({ pos: { ...p }, left: 9, owed: 0 });
-    const near = len(v3(p.x - eye.x, p.y - eye.y, p.z - eye.z)), k = kind === 'bomb' ? 2.6 : kind === 'jet' ? 1.6 : kind === 'ground' ? 1.35 : 1; this.shake = Math.max(this.shake, Math.min(1, (220 * k) / Math.max(60, near)));
+    const near = len(v3(p.x - eye.x, p.y - eye.y, p.z - eye.z)), k = kind === 'bomb' ? 2.6 : kind === 'jet' ? 1.6 : kind === 'ground' ? 1.35 : kind === 'rocket' ? 0.55 : 1; this.shake = Math.max(this.shake, Math.min(1, (220 * k) / Math.max(60, near)));
     if (kind === 'splash') {
       for (let i = 0; i < 26; i++) { const a = Math.random() * 6.28, r = Math.random() * 16; this.smoke.add({ x: p.x + Math.cos(a) * r * 0.3, y: 1, z: p.z + Math.sin(a) * r * 0.3, vx: Math.cos(a) * r, vy: 20 + Math.random() * 42 - r, vz: Math.sin(a) * r, drag: 0.9, size: 4, grow: 7, life: 2.4, r: 0.92, g: 0.96, b: 1, a: 0.6, ragged: 0.8, lit: 0.5 }); }
       return;
