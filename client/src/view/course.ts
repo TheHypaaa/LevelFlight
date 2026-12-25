@@ -73,9 +73,9 @@ export class CourseView {
   private keep(m: Mesh, always: boolean): void { m.isPickable = false; m.applyFog = false; m.alwaysSelectAsActiveMesh = always; m.freezeWorldMatrix(); this.meshes.push(m); }
   show(on: boolean): void { for (const m of [...this.meshes, ...this.guards]) m.setEnabled(on); }
   /** `me` is the jet whose walls to show, `mine` how its race goes. */
-  update(eye: Vec3, me: JetSnap | undefined, mine: RacerSnap | undefined, dt: number, trial = false): void {
+  update(eye: Vec3, me: JetSnap | undefined, mine: RacerSnap | undefined, dt: number, trial = false, /** How red the limits glow, 0 to 1. */ alarm = mine && mine.out > 0 ? 1 : 0): void {
     const c = this.course, next = mine && !mine.finish && gatesLeft(c, { trial }, mine) > 0 ? mine.passed % c.gates.length : -1; if (next !== this.lit) { if (this.gates[this.lit]) this.gates[this.lit].material = this.plain; if (this.gates[next]) this.gates[next].material = this.next; this.lit = next; }
-    this.alarm += ((mine && mine.out > 0 ? 1 : 0) - this.alarm) * (1 - Math.exp(-dt * 6)); const at = me?.alive && !mine?.finish ? me.pos : { x: 0, y: -9999, z: 0 };
+    this.alarm += (alarm - this.alarm) * (1 - Math.exp(-dt * 6)); const at = me?.alive && !mine?.finish ? me.pos : { x: 0, y: -9999, z: 0 };
     this.limit.setVector3('jet', at as never); this.limit.setVector3('eye', eye as never); this.limit.setFloat('alarm', this.alarm); this.arrows.setVector3('eye', eye as never); this.arrows.setFloat('speed', me ? len(me.vel) : 0);
   }
 }

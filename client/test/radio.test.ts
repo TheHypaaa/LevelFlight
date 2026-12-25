@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { existsSync, statSync } from 'node:fs';
-import { APPROACHES, type JetSnap, MODE, NO_TARGET, ORDER, type RosterEntry, type Snapshot, approachSpeed, JETS, Terrain, World, clamp, forward, glidePoint, guide, len, lookRotation, newFlightState, norm, pickApproach, quantizeInput, neutralPlayerInput, scale, steerToward, sub, v3 } from '@levelflight/shared';
+import { STORY, APPROACHES, type JetSnap, MODE, NO_TARGET, ORDER, type RosterEntry, type Snapshot, approachSpeed, JETS, Terrain, World, clamp, forward, glidePoint, guide, len, lookRotation, newFlightState, norm, pickApproach, quantizeInput, neutralPlayerInput, scale, steerToward, sub, v3 } from '@levelflight/shared';
+import tale from '../src/campaignClips.json';
 import clips from '../src/radioClips.json';
 import lines from '../../assets/radio/lines.json';
-import { Channel, type Line, Radio, landingCall, missileCall } from '../src/radio.ts';
+import { Channel, Radio, landingCall, missileCall } from '../src/radio.ts';
 import type { Frame } from '../src/session.ts';
 
 const jet = (id: number, more: Partial<JetSnap> = {}): JetSnap => ({ id, alive: true, pos: v3(0, 1000, 0), vel: v3(0, 0, 200), rot: lookRotation(v3(0, 0, 1)), engine: 0.8, g: 1, health: 1, firing: false, protected: false, mode: MODE.air, gear: 0, hook: false, wire: 0, vtol: 0, stealth: 0, ...more });
@@ -29,7 +30,7 @@ describe('the channel', () => {
     const { played, ch } = make(); ch.say('base', 'R', 'waveOff', 0); ch.say('base', 'R', 'low', 0.1); ch.update(5); expect(played.length).toBe(1); expect(ch.caption).toBe(null); expect(ch.say('base', 'R', 'waveOff', 6)).toBe(false); expect(ch.say('base', 'R', 'waveOff', 9)).toBe(true);
   });
   it('answers only the latest of several quick orders', () => {
-    const { ch } = make(); ch.say('first', 'A', 'attack', 0); ch.say('first', 'A', 'cover', 0.1); ch.say('first', 'A', 'regroup', 0.2); const heard = new Set<Line>(); for (let t = 0.2; t < 6; t += 0.05) { ch.update(t); if (ch.caption) heard.add(ch.caption.line); } expect([...heard]).toEqual(['regroup']);
+    const { ch } = make(); ch.say('first', 'A', 'attack', 0); ch.say('first', 'A', 'cover', 0.1); ch.say('first', 'A', 'regroup', 0.2); const heard = new Set<string>(); for (let t = 0.2; t < 6; t += 0.05) { ch.update(t); if (ch.caption) heard.add(ch.caption.line); } expect([...heard]).toEqual(['regroup']);
   });
 });
 
@@ -79,3 +80,14 @@ describe('a whole landing', () => {
 });
 
 it('every order survives the way to the server', () => { for (const o of Object.values(ORDER)) expect(quantizeInput({ ...neutralPlayerInput(), order: o, weapon: 5, hover: true }).order).toBe(o); });
+
+describe('the campaign on the radio', () => {
+  it('has every line of the story in the recording, with the words on the screen', () => {
+    expect(existsSync(new URL('../public/sound/campaign.mp3', import.meta.url))).toBe(true); let end = 0;
+    for (const [id, [, text]] of Object.entries(STORY)) { const [start, length, said] = (tale as unknown as Record<string, [number, number, string]>)[id] ?? []; expect(said, id).toBe(text); expect(start).toBeGreaterThan(end); expect(length).toBeGreaterThan(0.4); end = start + length; }
+  });
+  it('says lines one after the other, and lets a missile call wait for them', () => {
+    const heard: [number, string | undefined][] = [], c = new Channel((start, _, sheet) => heard.push([start, sheet])); c.tell('launch1', 0); c.tell('launch2', 0); c.say('first', 'Mako', 'missileLeft', 0.5); expect(c.caption?.line).toBe('launch1'); expect(c.caption?.name).toBe('Resolute');
+    for (let t = 0.5; t < 14; t += 0.1) c.update(t); expect(heard.map((h) => h[1])).toEqual(['campaign', 'campaign']); expect(heard[1][0]).toBeGreaterThan(heard[0][0]);
+  });
+});

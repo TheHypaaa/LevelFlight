@@ -63,9 +63,13 @@ function countdown(h: Hud, q: RaceSnap, u: number, W: number, H: number): void {
   const n = Math.ceil(-q.clock); if (n > 3) return; const t = 1 - (-q.clock - (n - 1)); h.text(String(n), W / 2, H * 0.36, (74 - 22 * t) * u, n === 1 ? YELLOW : INK, 'center', NUM, 750);
 }
 /** Where the course runs on the round map, with its launchers. `to` turns a place into canvas units. */
-export function raceMap(h: Hud, course: Course, q: RaceSnap, myId: number, to: (p: { x: number; z: number }) => [number, number], u: number, ghost?: Vec3): void {
+export function courseLine(h: Hud, course: Course, to: (p: { x: number; z: number }) => [number, number], u: number): void {
   const c = h.c, line = () => { c.beginPath(); course.points.forEach((p, i) => { if (i % 4) return; const [x, y] = to(p); if (i) c.lineTo(x, y); else c.moveTo(x, y); }); c.closePath(); }; c.lineJoin = 'round'; line(); c.strokeStyle = 'rgba(8,14,20,0.6)'; c.lineWidth = 6 * u; c.stroke(); line(); c.strokeStyle = 'rgba(255,255,255,0.85)'; c.lineWidth = 2.6 * u; c.stroke();
   for (const b of course.batteries) { const [x, y] = to(b.pos); c.fillStyle = RED; c.fillRect(x - 2.2 * u, y - 2.2 * u, 4.4 * u, 4.4 * u); }
+}
+/** The same in a race, with the next gate and the ghost. */
+export function raceMap(h: Hud, course: Course, q: RaceSnap, myId: number, to: (p: { x: number; z: number }) => [number, number], u: number, ghost?: Vec3): void {
+  const c = h.c; courseLine(h, course, to, u);
   if (ghost) { const [x, y] = to(ghost); c.beginPath(); c.arc(x, y, 4 * u, 0, 7); c.fillStyle = GHOST; c.fill(); c.strokeStyle = 'rgba(8,14,20,0.7)'; c.lineWidth = 1.5; c.stroke(); }
   const mine = q.racers.find((r) => r.id === myId); if (mine && !mine.finish) { const [x, y] = to(courseAt(course, gateAt(course, mine.passed))); c.beginPath(); c.arc(x, y, 4.2 * u, 0, 7); c.fillStyle = YELLOW; c.fill(); }
 }

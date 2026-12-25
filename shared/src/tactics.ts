@@ -58,7 +58,7 @@ export function takeStock(w: World, j: Jet): void {
   if (t && lead && t.input.target === lead.id && m.told !== t.id) { m.told = t.id; w.events.push({ t: 'radio', from: j.id, to: lead.id, line: 'cover' }); }
   if (t && m.ace && !t.bot && m.told !== t.id && dist(t.flight.pos, j.flight.pos) < 5000) { m.told = t.id; w.events.push({ t: 'ace', id: j.id, target: t.id }); }
 
-  if (isCca(j)) return; // Cheap enough to lose
+  if (isCca(j) || (m.cast && j.team === 1)) return; // Cheap enough to lose
   // Badly hit and with home still there to go to. Beginners fight on, and an attack on a ship is worth more risk.
   const health = j.health / j.spec.health;
   if (m.homing ? health > MENDED : health < (m.target >= SHIP_ID ? HURT * 0.6 : HURT) && m.skill > 0.4) {
