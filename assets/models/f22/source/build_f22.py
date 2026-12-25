@@ -139,7 +139,7 @@ hull.extend(bay.cavity(lambda p: (p[0], p[1], -.40), 'Bay'))
 sbay = [Panel(q.v, q.n, q.f, q.uv, q.m) for q in (sb_top, sb_bot)]
 for q in sbay:
     q.edge = [(a, b) for a, b in q.edge if not (abs(q.v[a][2] + .34) < 1e-3 and abs(q.v[b][2] + .34) < 1e-3)]
-    hull.extend(q.cavity(lambda p: (p[0], 1.16 + (p[1] - 1.16) * .06, p[2] * .9 - .02), 'Bay'))
+    hull.extend(q.cavity(lambda p: (p[0], S.lin(p[0], [6.95, 7.5], [1.235, 1.16]) + (p[1] - 1.16) * .06, p[2] * .9 - .02), 'Bay'))
 # main gear bay: the walls step back above the skin, which leaves room for the leg and the wheel
 both_ = without_edge(joined(door_in, door_out), lambda p: abs(p[1] - 1.65) < 2e-3 or p[1] > S.Y_ROOT - 2e-3)
 def main_wall(p):
@@ -170,7 +170,7 @@ for x in ls(5.0, 6.1, 5):
 hull.extend(det)
 
 # ================================================================= intakes
-lipA = (S.X_A + .07, .930, .235)
+lipA = (S.X_A + .07, .930, S.top(S.X_A + .07, .930) - .004)
 D = S.nacelle(S.lip_x(S.V_LIP), S.V_LIP)
 AB = [(x, S.half_width(x), S.top(x, S.half_width(x))) for x in ls(S.X_A + .10, S.lip_x(1), 9)]
 AB[0] = lipA
@@ -192,7 +192,7 @@ def rect_loop(x, y0, y1, z0, z1):
 
 
 v, f = grid([outer, inner], close=True)
-lip = Mesh().add(v, orient(v, f, lambda c: np.array([-1, 0, 0])), 'SkinEdge')
+lip = Mesh().add(v, wind(v, f, lambda c: np.array([-1, 0, 0])), 'SkinEdge')
 mid = [tuple(np.array(a) * .70 + np.array(b) * .30) for a, b in zip(inner, rect_loop(6.95, .74, 1.22, -.36, .06))]
 loft(lip, [inner, mid, rect_loop(6.95, .74, 1.22, -.36, .06), rect_loop(8.3, .50, 1.12, -.36, .12)], 'Duct', (False, True), inward=True)
 plate = [D] + DA + [lipA]
@@ -202,13 +202,29 @@ lip.add(v, orient(v, f, lambda c: np.array([0, -1, 0])), 'Skin2')
 # wall behind the gap that lets the slow air along the nose pass under the intake
 edge = [S.nacelle(S.lip_x(v), v) for v in ls(0, S.V_LIP, 9)]
 v, f = grid([edge, [(x + .30, y * .55, z + .30) for x, y, z in edge]])
+f = [t for q in f for t in (q[:3], (q[0], *q[2:]))]             # triangles, so that both sides of the bent sheet lie flat on each other
 lip.add(v, orient(v, f, lambda c: np.array([-.6, -1, -.3])), 'Skin2')
+lip.add([(x + .0004, y + .0004, z) for x, y, z in v], orient(v, f, lambda c: np.array([.6, 1, .3])), 'Skin2')         # its other side, which shows past the splitter plate; faces in the same place would be merged into one
+# the end of that gap, across from the nose to the splitter plate
+xg, side = 6.15, np.array([S.fore_lower(6.15, t) for t in ls(0, 1, 60)])
+ends = np.array([(y - .17 * (xg - x) / (7.25 - x), z) for x, y, z in plate])
+v, f = grid([[(xg, float(np.interp(z, side[:, 2], side[:, 1])) - .03, z) for z in ls(-.74, .29, 14)],
+             [(xg, float(np.interp(z, ends[:, 1], ends[:, 0])) + .01, z) for z in ls(-.74, .29, 14)]])
+lip.add(v, orient(v, f, lambda c: np.array([-1, 0, 0])), 'Duct')
+(xt, yt, zt) = plate[-1]                                   # and its ceiling, close under the skin
+rows = []
+for x in ls(S.X_A, xt, 4) + ls(xt, xg + .02, 8)[1:]:
+    w = S.half_width(x)
+    z = max(zt, S.top(x, w)) if x < xt else zt
+    rows.append([(x, float(np.interp(zt, side[:, 2], side[:, 1])) - .03, z), (x, min(yt + .01, w) - .17 * max(0, x - xt) / (7.25 - xt), z)])
+v, f = grid(rows)
+lip.add(v, orient(v, f, DOWN), 'Duct')
 hull.extend(lip)
 
 # ================================================================= tail booms, engine bay end, stinger
 XE = S.X_END
 # side wall where the body narrows behind the wing root
-wx = ls(14.55, XE, 6)
+wx = [14.55, 14.72, 14.80, 14.88, 14.95, 15.30, XE]
 v, f = grid([[(x, S.half_width(x), S.top(x, S.half_width(x))) for x in wx], [(x, S.half_width(x), S.body_edge_low(x)) for x in wx]])
 hull.add(v, orient(v, f, lambda c: np.array([.3, 1, 0])), 'Skin2')
 
@@ -244,7 +260,7 @@ def boom_loop(t):
 boom = Mesh()
 loops = [boom_loop(t) for t in ls(0, 1, 18)]
 v, f = grid(loops, close=True)
-f = orient(v, f, lambda c: c - np.array([c[0], 1.55, (boom_z(c[0], c[1], 1) + boom_z(c[0], c[1], -1)) / 2]))
+f = wind(v, f, lambda c: c - np.array([c[0], 1.55, (boom_z(c[0], c[1], 1) + boom_z(c[0], c[1], -1)) / 2]))
 for q in f:
     c = np.mean([v[i] for i in q], axis=0)
     ys_ = [v[i][1] for i in q]
@@ -364,6 +380,9 @@ G_ = .008
 wing = Mesh()
 tb = ('top', 'bot')
 wing.extend(foil_panel(WP, [S.Y_ROOT - .015, 2.3 - G_], S.wing_le, S.wing_te, 18, tb, le=True, ends=(False, True)))
+xr = ls(12.6, S.wing_te(S.Y_ROOT - .014), 7)               # closes the root behind the gear bay, where the body draws in from the wing
+v, f = grid([[(x, S.Y_ROOT - .014, S.wing_up(x, S.Y_ROOT) - .001) for x in xr], [(x, S.Y_ROOT - .014, S.wing_lo(x, S.Y_ROOT) + .001) for x in xr]])
+wing.add(v, orient(v, f, lambda c: np.array([0, -1, 0])), 'SkinEdge')
 wing.extend(foil_panel(WP, [2.3 - G_, 2.5 - G_], S.wing_le, lambda y: hte(y) - G_, 16, tb, le=True, ends=(False, True)))
 wing.extend(foil_panel(WP, sorted(set(ls(2.5 - G_, S.Y_FLAP - 1e-4, 9)) | {2.6}), lambda y: hle(y) + G_, lambda y: hte(y) - G_, 12, tb, ends=(False, True)))
 # the outer main gear door reaches into the underside of the wing root
@@ -535,6 +554,7 @@ for k in range(8):
 for y, d in ((YC - HW - .004, 1), (YC + HW + .004, -1)):
     pts = [(15.68, y, -.47), (16.0, y, -.43), (16.46, y, -.31), (16.46, y, .22), (16.0, y, .35), (15.68, y, .39)]
     eng.add(pts, orient(pts, [tuple(range(6))], lambda c, d=d: np.array([0, d, 0.])), 'Hot')
+    pts = [(x, y - d * .004, z) for x, y, z in pts]          # the other side; faces in the same place would be merged into one
     eng.add(pts, orient(pts, [tuple(range(6))], lambda c, d=d: np.array([0, -d, 0.])), 'Hot')
 
 for sd in (1, -1):

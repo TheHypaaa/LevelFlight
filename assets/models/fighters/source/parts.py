@@ -127,6 +127,8 @@ def foil_panel(P, aa, b0, b1, nb, uv, le=False, bulge=False, mat='Skin', edge='S
                 db = np.array(P(a, bb + e, sd)) - np.array(P(a, bb - e if not le or bb - e > b0(a) else bb, sd))
                 n = np.cross(da, db)
                 ref = np.array(P(a, bb, sd)) - np.array(P(a, bb, -sd))
+                if np.linalg.norm(ref) < 1e-5:           # both sides meet here: tell up from down a little further on
+                    ref = np.array(P(a, bb + .02, sd)) - np.array(P(a, bb + .02, -sd))
                 n = n / (np.linalg.norm(n) + 1e-12)
                 nr.append(tuple(n if np.dot(n, ref) > 0 else -n))
                 r.append(tuple(p))

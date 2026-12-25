@@ -252,7 +252,10 @@ def nacelle(x, v):
             z -= _bulge(x) * math.exp(-((y - _bulge_y(x)) / .13) ** 2)
         return x, y, z
     (a, b), t = side(.9244), (v - .86) / .14
-    return (x,) + tuple((1 - t) ** 2 * p + 2 * t * (1 - t) * q + t * t * r for p, q, r in ((a, ky, ye), (b, kz, ze)))
+    if ze < kz:                                                                 # behind the gear bay it ends inside the wing root instead of folding down
+        ze += (min(kz, wing_up(x, Y_ROOT) - .03) - ze) * lin(x, [12.9, 13.5, 14.5, 14.72], [0, 1, 1, 0])
+    y, z = ((1 - t) ** 2 * p + 2 * t * (1 - t) * q + t * t * r for p, q, r in ((a, ky, ye), (b, kz, ze)))
+    return x, y, min(z, wing_up(x, y) - .02) if X_WING < x < 14.5 and y > Y_ROOT else z            # stays inside the wing
 
 
 def belly_z(x, y, skin=nacelle):

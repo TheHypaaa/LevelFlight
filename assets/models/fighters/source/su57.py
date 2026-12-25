@@ -234,7 +234,7 @@ EYE = (5.02 + DX, 0, 1.56 + DZ)
 def main():
     import parts as P
     from parts import (Decals, Mesh, RIG, Wound, add_skin, blob, box, build, burner, crew, flip, foil_panel, folding_brace, grid, hinge_open, lathe,
-                       left_right, loft, ls, merged, missile, node, orient, pair, petals, piston, seg, side_mesh, track_leg, tube, wheel)
+                       left_right, loft, ls, merged, missile, node, orient, pair, petals, piston, seg, side_mesh, track_leg, tube, wheel, wind)
     bpy.ops.wm.read_factory_settings(use_empty=True)
     node('Su57'); node('Airframe', 'Su57'); node('gear', 'Airframe')
 
@@ -348,7 +348,7 @@ def main():
     outer = [loop(0, -.026), loop(.012, -.009), loop(.05, 0), loop(.3), loop(.65), loop(1)]
     axis = lambda c: np.array([0, c[1] - YN, c[2] + .55])
     v, f = grid(outer, close=True)
-    for q in orient(v, f, axis):
+    for q in wind(v, f, axis):
         n = np.cross(np.subtract(v[q[1]], v[q[0]]), np.subtract(v[q[2]], v[q[0]]))
         add_skin(hull, [v[i] for i in q], [tuple(range(len(q)))], lambda c: 'side' if abs(n[1]) > abs(n[2]) else 'bot')
 
@@ -362,10 +362,10 @@ def main():
                 y = body[-1] + .01 if len(body) else y
             out.append((x, y, z))
         return out
-    inner = [loop(0, -.026), clear(loop(0, -.055, xa=.02)), clear(loop(0, -.075, xa=.12))] + [clear(loop(t, -.085)) for t in (.1, .2, .3, .4, .5, .65, .8)]
+    inner = [loop(0, -.026), clear(loop(0, -.055, xa=.02)), clear(loop(0, -.075, xa=.08))] + [clear(loop(t, -.085)) for t in (.2, .3, .4, .5, .65, .8)]
     inner += [[(x, 1.40 + (y - 1.40) * .92, z * .92 - .03) for _, y, z in loop(1, -.07)] for x in (9.75, 10.25)]
     v, f = grid(inner, close=True)
-    hull.add(v, orient(v, f, lambda c: -axis(c)), 'Duct')
+    hull.add(v, wind(v, f, lambda c: -axis(c)), 'Duct')
     e_ = inner[-1]
     hull.add(e_, orient(e_, [tuple(range(len(e_)))], lambda c: np.array([-1, 0, 0])), 'Hot')
     for k in range(6):                               # slanted blocker vanes that hide the engine face
@@ -465,15 +465,16 @@ def main():
                                    (17.0, .360, 2.33, 2.52, 2.68, 2.84), (17.45, .345, 2.36, 2.54, 2.66, 2.80))], 'Skin', (False, True), uv='fin')
     loft(fin, [wedge(13.95, .33, 2.45, 2.54, 2.69, 2.75, .36, .99), wedge(13.96, .33, 2.45, 2.54, 2.69, 2.75, .36, .86), wedge(14.25, .33, 2.45, 2.54, 2.69, 2.75, .36, .7)], 'Hot', (False, True), inward=True)
     SP = lambda y, x, sd: (x, y, stab_z(x, y, sd))
-    stab = foil_panel(SP, [2.40, 2.50, 2.62, 2.8, 2.999, 3.001] + ls(3.2, 4.80, 9) + [4.92, 5.03, 5.14, 5.25], stab_front, stab_te, 22, tb, le=True)
+    stab = foil_panel(SP, [2.42, 2.50, 2.62, 2.8, 2.999, 3.001] + ls(3.2, 4.80, 9) + [4.92, 5.03, 5.14, 5.25], stab_front, stab_te, 22, tb, le=True)
     loft(stab, [wedge(*q) for q in ((17.47, .345, 2.36, 2.54, 2.66, 2.80), (18.0, .235, 2.41, 2.565, 2.63, 2.73), (18.4, .160, 2.46, 2.58, 2.62, 2.70), (18.8, .078, 2.52, 2.59, 2.61, 2.66), (19.15, -.03, 2.57, 2.595, 2.605, 2.63))], 'Skin', uv='fin')
     ys_ = ls(1.0, LV1, 60)
     hz = {sd: [edge_z(waist[0], y, sd > 0) for y in ys_] for sd in (1, -1)}      # the control's rear edge follows the body behind it
 
     def LP(y, x, sd):
         t = min(1, max(0, (x - lev_le(y)) / max(XH - lev_le(y), .01)))
-        own = root_up if sd > 0 else root_lo
-        z, m = own(x, y) + (lin(y, ys_, hz[sd]) - own(XH, y)) * t, (root_up(x, y) + root_lo(x, y)) / 2
+        middle = lambda x: (root_up(x, y) + root_lo(x, y)) / 2
+        own = lambda x: middle(x) + sd * max((root_up(x, y) - root_lo(x, y)) / 2, .004)      # the curves cross just ahead of the edge
+        z, m = own(x) + (lin(y, ys_, hz[sd]) - own(XH)) * t, middle(x)
         return (x, y, float(m + (z - m) * min(1, (x - lev_le(y)) / .12)))        # both sides meet at the leading edge
     lev = foil_panel(LP, ls(LV0, 2.55, 12) + [2.60, LV1], lev_le, lambda y: XH - .012, 16, tb, le=True)
 

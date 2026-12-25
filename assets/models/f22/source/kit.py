@@ -149,6 +149,16 @@ def orient(v, f, ref):
     return out
 
 
+def wind(v, f, ref):
+    """Like `orient`, but turns all faces of one `grid` together, for sheets where single faces lie too close to edge-on to `ref`."""
+    total = 0
+    for q in f:
+        p = [np.array(v[i], float) for i in q]
+        c = sum(p) / len(p)
+        total += np.dot(sum(np.cross(p[i] - c, p[(i + 1) % len(p)] - c) for i in range(len(p))), ref(c))
+    return f if total >= 0 else [q[::-1] for q in f]
+
+
 def loft(mesh, loops, mat, cap=(True, True), uv=None, inward=False):
     """Closed-section loft, oriented outward from the loops' centre line."""
     cs = [np.mean(np.array(l, float), axis=0) for l in loops]
