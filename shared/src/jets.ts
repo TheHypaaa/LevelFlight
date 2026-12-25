@@ -72,16 +72,16 @@ export const JETS: Record<JetId, JetSpec> = {
   raptor: {
     id: 'raptor', name: 'F-22 Raptor', role: 'Stealth. Radar only finds it up close, and thrust vectoring swings its nose round when slow. Carries fewer missiles.', vectoring: 28,
     stallSpeed: 68, maxG: 8.6, aoaMax: 30, dryThrust: 16, burnerThrust: 25, topSpeed: 440, inducedDrag: 124,
-    rollRate: 240, health: 83, flares: 3, stealth: 0.72,
+    rollRate: 240, health: 83, flares: 3, stealth: 0.74,
   },
   felon: {
     id: 'felon', name: 'Su-57 Felon', role: 'Stealthy brawler. Halves the reach of radar and points its nose anywhere with thrust vectoring, but bleeds speed.', vectoring: 26,
     stallSpeed: 66, maxG: 8.6, aoaMax: 34, dryThrust: 15, burnerThrust: 25, topSpeed: 435, inducedDrag: 138,
-    rollRate: 235, health: 90, flares: 3, stealth: 0.5,
+    rollRate: 235, health: 94, flares: 3, stealth: 0.5,
   },
   lightning: {
     id: 'lightning', name: 'F-35B Lightning', role: 'Stealth. Hides well from radar, hovers and lands vertically, but is no dogfighter.', hovers: true,
-    stallSpeed: 68, maxG: 8.2, aoaMax: 28, dryThrust: 13, burnerThrust: 26, topSpeed: 410, inducedDrag: 126,
+    stallSpeed: 68, maxG: 8.2, aoaMax: 28, dryThrust: 13.7, burnerThrust: 26, topSpeed: 410, inducedDrag: 126,
     rollRate: 225, health: 103, flares: 4, stealth: 0.7,
   },
   raider: {

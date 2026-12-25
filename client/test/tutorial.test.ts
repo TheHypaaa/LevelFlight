@@ -15,6 +15,7 @@ function fly(type: JetId, seed: number, limit = 600): { t: Tutorial; seen: strin
   for (; time < limit && !t.finished; time += DT) {
     const title = t.lesson()!.title, i = neutralPlayerInput(), s = me.flight, foe = w.jets.get(ctl.target); if (seen.at(-1) !== title) seen.push(title);
     i.throttle = 0.8; i.target = ctl.target; let goal = forward(s.rot); goal.y = Math.max(-0.1, Math.min(0.1, (1000 - s.pos.y) / 2000));
+    for (const ahead of [500, 1000, 1500, 2000]) if (terrain.surface(s.pos.x + goal.x * ahead, s.pos.z + goal.z * ahead) > s.pos.y - 150) goal.y = 0.4; // Nobody careful flies into a hill they can see
     if (t.ring) goal = sub(t.ring.at, s.pos);
     if (title === 'Afterburner') i.burner = true; if (title === 'Slow down') { i.throttle = 0; i.brake = true; }
     if (title === 'Radar missile') ctl.weapon = 1; if (title === 'Your CCA') { i.order = 1; i.orderTarget = ctl.target; goal = sub({ x: -5500, y: 1400, z: 0 }, s.pos); /* Out over the sea while the CCA works */ }

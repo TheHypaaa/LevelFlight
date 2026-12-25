@@ -96,7 +96,7 @@ export const PRESETS: Record<PresetId, Record<PilotJet, Loadout>> = {
   },
   ground: {
     falcon: ['heat', 'rockets', 'agm', 'bomb', 'empty'], eagle: ['heat', 'empty', 'agm', 'bomb', 'agm', 'bomb'], flanker: ['heat', 'rockets', 'agm', 'bomb', 'bomb'],
-    raptor: ['heat', 'bomb', 'agm', 'empty'], felon: ['heat', 'agm', 'bomb', 'empty', 'rockets'], lightning: ['heat', 'bomb', 'agm', 'empty'],
+    raptor: ['heat', 'bomb', 'agm', 'empty'], felon: ['heat', 'agm', 'bomb', 'bomb', 'empty'], lightning: ['heat', 'bomb', 'agm', 'empty'],
   },
   mixed: {
     falcon: ['radar', 'heat', 'agm', 'empty', 'empty'], eagle: ['heat', 'heat', 'radar', 'bomb', 'empty', 'empty'], flanker: ['heat', 'heat', 'agm', 'empty', 'radar'],
