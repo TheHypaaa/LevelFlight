@@ -1,3 +1,5 @@
+/** The recordings of voices: one for every match and one for the campaign. */
+export type Sheet = 'radio' | 'campaign';
 /** Something heard from the camera: how far, which side from -1 to 1, and how fast it is coming closer in m/s. */
 export interface Heard { d: number; pan: number; closing: number }
 /** `gun` is your own; the rest is the nearest of each kind. */
@@ -10,7 +12,7 @@ export class Sound {
   private engine: { roar: GainNode; roarF: BiquadFilterNode; whine: GainNode; osc: OscillatorNode; burn: GainNode; wind: GainNode } | null = null;
   private tone: { osc: OscillatorNode; gain: GainNode } | null = null; private voices: { gun: Voice; guns: Voice; jet: Voice; rotor: Voice; missile: Voice; rain: Voice } | null = null; private wasFiring = false; private lastBeep = 0;
 
-  private radio: { gain: GainNode; sound: AudioBuffer | null; now: AudioBufferSourceNode | null } | null = null; private radioVolume = 0.8;
+  private radio: { gain: GainNode; sheets: Map<Sheet, AudioBuffer>; now: AudioBufferSourceNode | null } | null = null; private radioVolume = 0.8;
 
   /** Browsers only allow sound after a click. */
   start(): void {
@@ -31,7 +33,7 @@ export class Sound {
       o.connect(depth); depth.connect(chop.gain); hiss(chop); chop.connect(v.filter); o.connect(growl); growl.connect(v.filter); o.start(); return v;
     };
     const jet = voice('lowpass', 600, 0.5), missile = voice('bandpass', 2200, 0.7); hiss(jet.filter); hiss(missile.filter); const rain = voice('highpass', 2600, 0.4); hiss(rain.filter); this.voices = { gun: chopped(2600, 62, 0.32), guns: chopped(1300, 62, 0.32), rotor: chopped(520, 19, 0.6), jet, missile, rain };
-    const rg = c.createGain(); rg.gain.value = this.radioVolume; rg.connect(this.master); this.radio = { gain: rg, sound: null, now: null }; void this.tune();
+    const rg = c.createGain(); rg.gain.value = this.radioVolume; rg.connect(this.master); this.radio = { gain: rg, sheets: new Map(), now: null }; for (const s of this.wanted) void this.tune(s);
     addEventListener('pointerdown', () => this.wake());
   }
   /** Phones silence the game for calls and other apps, and only start it again when asked. */
@@ -56,17 +58,20 @@ export class Sound {
     const place = (x: Voice, h: Heard | null | undefined, loud: number, freq: number) => { set(x.gain.gain, h ? loud * this.near(h.d) : 0, h ? 0.05 : 0.12); if (!h) return; set(x.pan.pan, Math.max(-0.85, Math.min(0.85, h.pan))); set(x.filter.frequency, freq * Math.max(0.5, Math.min(1.9, 340 / Math.max(120, 340 - h.closing * 0.55)))); };
     place(v.guns, s?.guns, 0.7, 1300); place(v.jet, s?.jet, 0.95, 620); place(v.rotor, s?.rotor, 1.25, 520); place(v.missile, s?.missile, 1.1, 2200);
   }
+  /** Recordings that this visit has needed so far, and those on their way. */
+  private wanted = new Set<Sheet>(['radio']); private fetching = new Set<Sheet>();
   /** Fetches the voices, but only once somebody wants to hear them. */
-  private fetching = false;
-  private async tune(): Promise<void> {
-    if (!this.ctx || !this.radio || this.radio.sound || this.fetching || !this.radioVolume) return; this.fetching = true;
-    try { const r = await fetch(`${import.meta.env.BASE_URL}sound/radio.mp3`); if (r.ok) this.radio.sound = await this.ctx.decodeAudioData(await r.arrayBuffer()); } catch { /* The words are on the screen */ } this.fetching = false;
+  private async tune(sheet: Sheet): Promise<void> {
+    if (!this.ctx || !this.radio || this.radio.sheets.has(sheet) || this.fetching.has(sheet) || !this.radioVolume) return; this.fetching.add(sheet);
+    try { const r = await fetch(`${import.meta.env.BASE_URL}sound/${sheet}.mp3`); if (r.ok) this.radio.sheets.set(sheet, await this.ctx.decodeAudioData(await r.arrayBuffer())); } catch { /* The words are on the screen */ } this.fetching.delete(sheet);
   }
-  setRadio(v: number): void { this.radioVolume = v; if (this.ctx && this.radio) this.radio.gain.gain.setTargetAtTime(v, this.ctx.currentTime, 0.05); void this.tune(); }
-  /** Says one line of the recording, cutting off the one before. Without a length it only does the latter. */
-  voice(start = 0, length = 0): void {
-    const c = this.ctx, r = this.radio; if (!c || !r) return; try { r.now?.stop(); } catch { /* It had not begun */ } r.now = null; if (!r.sound || !length || !this.radioVolume) return;
-    const s = c.createBufferSource(); s.buffer = r.sound; s.connect(r.gain); s.start(0, Math.max(0, start - 0.03), length + 0.12); r.now = s; // A little more at both ends, since browsers disagree on where an MP3 begins
+  /** Get the voices of the campaign, which nobody else needs. */
+  story(): void { this.wanted.add('campaign'); void this.tune('campaign'); }
+  setRadio(v: number): void { this.radioVolume = v; if (this.ctx && this.radio) this.radio.gain.gain.setTargetAtTime(v, this.ctx.currentTime, 0.05); for (const s of this.wanted) void this.tune(s); }
+  /** Says one line of a recording, cutting off the one before. Without a length it only does the latter. */
+  voice(start = 0, length = 0, sheet: Sheet = 'radio'): void {
+    const c = this.ctx, r = this.radio; if (!c || !r) return; try { r.now?.stop(); } catch { /* It had not begun */ } r.now = null; const sound = r.sheets.get(sheet); if (!sound || !length || !this.radioVolume) return;
+    const s = c.createBufferSource(); s.buffer = sound; s.connect(r.gain); s.start(0, Math.max(0, start - 0.03), length + 0.12); r.now = s; // A little more at both ends, since browsers disagree on where an MP3 begins
   }
   private burst(dur: number, freq: number, gain: number, opts: { to?: number; type?: BiquadFilterType; q?: number; attack?: number } = {}): void {
     const c = this.ctx; if (!c || gain < 0.004) return; const t = c.currentTime, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(); s.buffer = this.noise; s.loop = true; f.type = opts.type ?? 'lowpass'; f.Q.value = opts.q ?? 0.7;

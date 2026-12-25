@@ -53,4 +53,4 @@ def main():
         f.write('{\n' + ',\n'.join(f'  "{w}": {{\n' + ',\n'.join(f'    "{key}": {json.dumps(c)}' for key, c in said.items()) + '\n  }' for w, said in clips.items()) + '\n}\n')
     print(f'{sum(len(t) for s in lines.values() for t in s.values())} lines, {at:.0f} s, {os.path.getsize(out) / 1000:.0f} kB')
 
-main()
+if __name__ == '__main__': main()

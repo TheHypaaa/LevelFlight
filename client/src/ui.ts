@@ -33,7 +33,7 @@ const keyList = (m: Method) => el('dl', { cls: 'keys' }, ...keyRows(m).flatMap((
 export interface Lesson { title: string; text: string; step: number; steps: number; progress: number; done: boolean; skip: string; tap: boolean }
 export interface UiActions {
   /** What automatic graphics come to on this device, and what to do when the player picks something else. */
-  automatic(): Level; graphics(): void; solo(): void; learn(): void; skip(): void; padName(): string | null; online(): void; jet(id: JetId): void; changed(): void; /** The mode being played, or picked in the menu. */ mode(): GameMode; /** What a jet carries in that mode. */ loadout(id: JetId): Loadout; /** Why a store cannot be hung, such as its price, or null. */ locked?: (jet: JetId, store: StoreId, mode: GameMode) => string | null; resume(): void; quit(): void; click(): void; hangar(): void; points(): number; replays(): void }
+  automatic(): Level; graphics(): void; solo(): void; learn(): void; skip(): void; padName(): string | null; online(): void; jet(id: JetId): void; changed(): void; /** The mode being played, or picked in the menu. */ mode(): GameMode; /** What a jet carries in that mode. */ loadout(id: JetId): Loadout; /** Why a store cannot be hung, such as its price, or null. */ locked?: (jet: JetId, store: StoreId, mode: GameMode) => string | null; resume(): void; quit(): void; click(): void; hangar(): void; points(): number; replays(): void; campaign(): void; /** How far the pilot has come in it. */ progress(): string }
 
 export class Ui {
   private root = document.getElementById('ui')!; private layers = new Map<string, HTMLElement>(); private settings: Settings; private act: UiActions; private boardKey = ''; private coachKey = ''; private padWas: boolean[] = [];
@@ -67,10 +67,10 @@ export class Ui {
   }
 
   /** A row that names what the jet carries and opens the loadout screen in place of the menu it is in. */
-  private loadoutRow(jet: () => JetId): { row: HTMLElement; show: () => void } {
+  loadoutRow(jet: () => JetId): { row: HTMLElement; show: () => void } {
     const about = el('small'), row = el('button', { cls: 'openload', type: 'button' }, el('strong', {}, 'Loadout'), about, el('span', {}, 'Change')), show = () => { about.textContent = summary(jet(), this.act.loadout(jet())); }; show();
     row.onclick = () => {
-      const id = jet(), mode = this.act.mode(), under = this.layers.get('pause') ?? this.layers.get('menu'); if (!under) return; under.hidden = true;
+      const id = jet(), mode = this.act.mode(), under = this.layers.get('pause') ?? this.layers.get('campaign') ?? this.layers.get('menu'); if (!under) return; under.hidden = true;
       this.set('loadout', loadoutScreen({ jet: id, mode, modeName: MODES[mode].name.toLowerCase(), now: this.act.loadout(id), locked: this.act.locked, changed: (l) => { this.settings.loadouts[`${id}:${mode}`] = l; this.act.changed(); }, done: () => { this.closeLoadout(); this.act.jet(id); show(); row.focus(); } }));
       this.layers.get('loadout')!.querySelector<HTMLElement>('.primary')!.focus({ preventScroll: true });
     };
@@ -83,7 +83,7 @@ export class Ui {
     if (!count) { if (this.has('encore')) this.set('encore', null); return; } if (this.has('encore')) return; const what = `watch your best moment${count > 1 ? 's' : ''}`;
     if (press) { const b = el('button', { cls: 'encore glass', type: 'button' }, `Watch your best moment${count > 1 ? 's' : ''}`); b.onclick = press; this.set('encore', b); } else this.set('encore', el('div', { cls: 'encore glass' }, el('b', {}, key), ` to ${what}`));
   }
-  private closeLoadout(): void { this.set('loadout', null); for (const n of ['menu', 'pause']) { const e = this.layers.get(n); if (e) e.hidden = false; } }
+  private closeLoadout(): void { this.set('loadout', null); for (const n of ['menu', 'campaign', 'pause']) { const e = this.layers.get(n); if (e) e.hidden = false; } }
   /** How many things a jet has to fire, in a few words. */
   private armament(id: JetId): string { if (this.act.mode() === 'race') return 'Race trim'; const n = loadoutStats(id, this.act.loadout(id)).caps.reduce((a, b) => a + b, 0); return `${n} weapon${n === 1 ? '' : 's'}`; }
 
@@ -107,19 +107,21 @@ export class Ui {
     };
     const where = [el('div', { cls: 'where' }, field, list('Sky', SKY_IDS, SKIES, s.sky, (k) => { s.sky = k; }), rivals), told]; suit();
     const hangar = el('button', { cls: 'second open', type: 'button' }, 'Hangar', el('span', {}, `${this.act.points().toLocaleString('en-US')} points`)); hangar.onclick = () => this.act.hangar(); const replays = el('button', { cls: 'second open', type: 'button' }, 'Replays', el('span', {}, 'Your best moments')); replays.onclick = () => this.act.replays();
+    const story = el('button', { cls: 'second open', type: 'button' }, 'Campaign', el('span', {}, this.act.progress())); story.onclick = () => this.act.campaign();
     const net = el('button', { cls: 'second', type: 'button' }, 'Play with friends');
     const learn = el('button', { cls: 'second learn', type: 'button' }, s.trained ? 'Flying lessons' : 'New here? Learn to fly'); learn.onclick = () => this.act.learn(); solo.onclick = () => this.act.solo(); net.onclick = () => this.act.online();
     const credits = Object.values(MODEL_FILES).filter((m) => m).map((m) => `${m!.credit} (${m!.licence})`);
-    this.set('menu', el('div', { cls: 'menu glass' }, el('div', { cls: 'scroll' }, el('div', {}, el('h1', { cls: 'wordmark' }, 'Level', el('br'), 'Flight')), el('div', { cls: 'methods' }, ...modes, kinds, ...where),
+    this.set('menu', el('div', { cls: 'menu glass' }, el('div', { cls: 'scroll' }, el('div', {}, el('h1', { cls: 'wordmark' }, 'Level', el('br'), 'Flight')), story, el('div', { cls: 'methods' }, ...modes, kinds, ...where),
       el('label', { cls: 'field' }, el('span', {}, 'Callsign'), name), hangar, replays, load.row, jets, this.controls(false),
       el('details', {}, el('summary', {}, 'Settings'), this.options()), ...(credits.length ? [el('p', { cls: 'credits' }, `Jet models: ${credits.join(', ')}`)] : [])), el('div', { cls: 'foot' }, el('div', { cls: 'go' }, solo, net, learn))));
   }
-  pause(show: boolean, info?: { training: boolean; online: boolean; /** This device runs the match for everyone. */ hosting?: boolean; /** The match has only just been started. */ fresh?: boolean; invite: HTMLElement | null; jet: JetId }): void {
+  pause(show: boolean, info?: { training: boolean; online: boolean; /** This device runs the match for everyone. */ hosting?: boolean; /** The match has only just been started. */ fresh?: boolean; invite: HTMLElement | null; jet: JetId; /** In the campaign: the mission, its orders, and how to start it afresh. */ mission?: { name: string; orders: HTMLElement; again(): void } | null }): void {
     this.closeLoadout(); if (!show) { this.set('pause', null); return; }
-    const go = el('button', { cls: 'primary', type: 'button' }, info?.fresh ? 'Start flying' : 'Resume'), quit = el('button', { cls: 'second', type: 'button' }, info?.training ? 'Leave lessons' : 'Leave match'); go.onclick = () => this.act.resume(); quit.onclick = () => this.act.quit(); const replays = el('button', { cls: 'second learn', type: 'button' }, 'Replays'); replays.onclick = () => this.act.replays();
+    const go = el('button', { cls: 'primary', type: 'button' }, info?.fresh ? 'Start flying' : 'Resume'), quit = el('button', { cls: 'second', type: 'button' }, info?.training ? 'Leave lessons' : info?.mission ? 'Leave mission' : 'Leave match'); go.onclick = () => this.act.resume(); quit.onclick = () => this.act.quit(); const replays = el('button', { cls: 'second learn', type: 'button' }, 'Replays'); replays.onclick = () => this.act.replays();
+    const task = info?.mission, again = el('button', { cls: 'second', type: 'button' }, 'Start again'); again.onclick = () => task?.again();
     const sel = el('select', {}, ...JET_IDS.map((id) => el('option', { value: id, selected: id === info?.jet }, JETS[id].name))), load = this.loadoutRow(() => sel.value as JetId); sel.onchange = () => { this.settings.jet = sel.value; this.act.jet(sel.value as JetId); this.act.changed(); load.show(); };
     load.row.hidden = this.act.mode() === 'race';
-    this.set('pause', el('div', { cls: 'sheet' }, el('div', { cls: 'glass' }, el('div', { cls: 'scroll' }, el('h2', {}, info?.fresh ? 'Your match is ready' : 'Paused'), ...(info?.online ? [el('p', {}, info.fresh ? 'Send your friends the link. They can join at any time, also while you fly.' : 'The match keeps going while you are here.'), ...(info.hosting ? [el('p', {}, 'Your device runs this match. Keep the game open: the match stops when you leave, and stands still while a phone shows another app.')] : [])] : []), ...(info?.invite ? [info.invite] : []), el('div', { cls: 'go' }, go, quit, ...(info?.training || info?.fresh ? [] : [replays])), el('div', { cls: 'opts' }, el('label', {}, 'Next jet', sel)), ...(info?.training ? [] : [load.row]), this.controls(true), this.options())))); go.focus();
+    this.set('pause', el('div', { cls: 'sheet' }, el('div', { cls: 'glass' }, el('div', { cls: 'scroll' }, el('h2', {}, info?.fresh ? 'Your match is ready' : task ? task.name : 'Paused'), ...(info?.online ? [el('p', {}, info.fresh ? 'Send your friends the link. They can join at any time, also while you fly.' : 'The match keeps going while you are here.'), ...(info.hosting ? [el('p', {}, 'Your device runs this match. Keep the game open: the match stops when you leave, and stands still while a phone shows another app.')] : [])] : []), ...(info?.invite ? [info.invite] : []), ...(task ? [task.orders] : []), el('div', { cls: `go${task ? ' task' : ''}` }, go, ...(task ? [again] : []), quit, ...(info?.training || info?.fresh ? [] : [replays])), el('div', { cls: 'opts' }, el('label', {}, 'Next jet', sel)), ...(info?.training ? [] : [load.row]), this.controls(true), this.options())))); go.focus();
   }
 
   /** The lesson card. Only touches the page when something on it changed. */
@@ -141,12 +143,12 @@ export class Ui {
   /** Menus by gamepad: d-pad moves, A picks, B or Menu resumes. Call every frame while no jet is being flown. */
   padMenu(): void {
     const g = [...(navigator.getGamepads?.() ?? [])].find((p) => p?.connected); if (!g) return; const down = g.buttons.map((b) => b.pressed), hit = (n: number) => down[n] && !this.padWas[n], was = this.padWas.length; const up = hit(12) || hit(14), next = hit(13) || hit(15), ok = hit(0), back = hit(1) || hit(9), side = hit(14) ? -1 : hit(15) ? 1 : 0; this.padWas = down; if (!was) return;
-    const layer = this.layers.get('loadout') ?? this.layers.get('replay') ?? this.layers.get('replays') ?? this.layers.get('graduate') ?? this.layers.get('pause') ?? this.layers.get('online') ?? this.layers.get('hangar') ?? this.layers.get('menu'); if (!layer) return;
+    const layer = this.layers.get('loadout') ?? this.layers.get('replay') ?? this.layers.get('replays') ?? this.layers.get('graduate') ?? this.layers.get('debrief') ?? this.layers.get('pause') ?? this.layers.get('online') ?? this.layers.get('campaign') ?? this.layers.get('hangar') ?? this.layers.get('menu'); if (!layer) return;
     if (back && this.has('loadout')) { layer.querySelector<HTMLElement>('.back')!.click(); return; }
     if (back && (this.has('replay') || this.has('replays'))) { layer.querySelector<HTMLElement>('[data-key="done"]')?.click(); return; }
     if (back && this.has('pause')) { this.act.resume(); return; }
     if (back && this.has('online')) { layer.querySelector<HTMLElement>('[data-back]')?.click(); return; }
-    if (back && this.has('hangar')) { layer.querySelector<HTMLElement>('[data-key="done"]')?.click(); return; }
+    if (back && (this.has('hangar') || this.has('campaign'))) { layer.querySelector<HTMLElement>('[data-key="done"]')?.click(); return; }
     const all = [...layer.querySelectorAll<HTMLElement>('button, input, select, summary')].filter((e) => e.offsetParent && !(e as HTMLButtonElement).disabled), at = all.indexOf(document.activeElement as HTMLElement), e = all[at];
     if (side && e instanceof HTMLInputElement && e.type === 'range') { if (side > 0) e.stepUp(); else e.stepDown(); e.dispatchEvent(new Event('input')); }
     else if (side && e instanceof HTMLSelectElement) { e.selectedIndex = Math.max(0, Math.min(e.options.length - 1, e.selectedIndex + side)); e.dispatchEvent(new Event('change')); }

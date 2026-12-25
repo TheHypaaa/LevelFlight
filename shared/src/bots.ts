@@ -25,6 +25,8 @@ export interface BotMind {
   ace: AceId | null; name: string; jet: JetId;
   /** Its jet and loadout were chosen with `setJet`, so it keeps them and is never an ace. */
   assigned: boolean;
+  /** Part of a mission, which has settled how good it is and what it does. It never comes back, and enemies don't go home for repairs. */
+  cast?: { skill: number; role?: 'strike' | 'hunt' };
   /** Id of the pilot this bot flies as wingman for, or NO_TARGET. */
   lead: number;
   /** What its leader wants from it, and its place among those with the same leader. */
@@ -154,7 +156,7 @@ export function botThink(w: World, j: Jet, random: () => number): void {
       const side = m.dodgeSide * 0.5, out = norm(v3((pos.x - at.x) * 0.4 - Math.sign(at.x) * 900, 0, pos.z - at.z)), f = forward(s.rot), way = d < 1100 ? v3(f.x, 0, f.z) : out;
       goal = norm(v3(way.x + way.z * side, clamp((450 - pos.y) / 900, -0.3, 0.4), way.z - way.x * side)); burner = true; throttle = 1;
     } else {
-      goal = norm(d < 1500 ? sub(ship.pos, pos) : sub(v3(ship.pos.x, (j.ammo[BOMB] > 0 ? 1100 : 230) + m.skill * 260 + (j.id % 3) * 90, ship.pos.z), pos)); burner = speed < 260;
+      goal = norm(d < 1500 ? sub(ship.pos, pos) : sub(v3(ship.pos.x, (j.ammo[BOMB] > 0 && !(m.cast && j.ammo[ANTISHIP] > 0) ? 1100 : 230) + m.skill * 260 + (j.id % 3) * 90, ship.pos.z), pos)); burner = speed < 260;
       if (d < 1200 && off < 0.05) inp.gun = true;
       inp.weapon = best;
       if (j.lock >= 1 && j.lockTarget === m.target && m.fireWait <= 0 && d < MISSILES[inp.weapon].lockRange * 0.8) { inp.missile = true; m.fireWait = strikePause(m, random); if (best === ANTISHIP && j.ammo[best] === 1) { m.leaving = true; m.dodgeSide = -m.dodgeSide; } }

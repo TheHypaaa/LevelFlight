@@ -2,7 +2,7 @@
 
 Arcade jet combat in the browser. Two teams of five fight over a chain of mountain islands, launching from aircraft carriers and air bases, with guns, heat seekers, radar missiles and flares. Bots fill every empty seat.
 
-There are five modes, picked in the menu:
+The **[campaign](#the-campaign)** links them into ten missions with a story. There are also five modes to play on their own, picked in the menu:
 
 - **Dogfight.** Six minutes, first team to 25 kills.
 - **Bomber escort.** Blue brings a B-21 to Red's air base while Red hunts it, then the teams swap. A bomber that is shot down scores how far it got, from 0 to 99. One that drops its bombs scores 100 plus the health it has left, in percent. The higher score wins.
@@ -47,6 +47,25 @@ Stop on your carrier or runway to fill up, or meet your team's **tanker**, a KC-
 - Stay with it until the tank is full. If you drift out, you keep what you got. Shift breaks off.
 
 The enemy has a tanker too. One that is shot down is replaced after a while.
+
+### The campaign
+
+**Campaign** in the menu holds ten missions for one player. You fly from the carrier Resolute against the Vanguard and her four aces. Each mission has a briefing, objectives that come one after the other, and people who talk to you on the radio. Their words are also on the screen. The next mission opens once you have finished the one before.
+
+| | Mission | What you do | Ace |
+|---|---|---|---|
+| 1 | First launch | Take off, fly rings, shoot at practice drones, come home | |
+| 2 | Evening patrol | A dogfight at sunset with your wingmen Mako and Juno | |
+| 3 | Smoke on the water | Find out who shot down a patrol over the reef | Reaper |
+| 4 | Blackout | Switch off the radar behind Harbour City | |
+| 5 | Under the radar | Fly through Red Canyon. Show yourself above the rim and launchers fire | Cobra |
+| 6 | Shield | Stop three waves before they sink the Resolute | |
+| 7 | Dark night | Bring a B-21 to its target | Comet |
+| 8 | The long haul | Refuel from the tanker, burn a fuel depot, get home | |
+| 9 | Ghost hunt | Find a jet that radar cannot see in the fjords at night | Wraith |
+| 10 | The Vanguard | Sink the enemy carrier in a storm | |
+
+You have three jets for a mission, and five on Easy. A lost jet comes back near where it fell, and enemies who are shot down stay down. Finishing earns a star, and two bonus goals are worth one each. Every new star brings 200 points for the hangar, also when you win it on a later flight. Any jet and loadout will do, and the briefing suggests a jet. Hold Tab to see the orders and how your stars stand.
 
 ### Racing
 
@@ -231,6 +250,8 @@ On touch, gamepad and keyboard the gun gets some aim help near the target. Turn 
 
 **Settings > Graphics** starts on Auto, which picks low, medium or high from what the browser says about the device. Phones and tablets get smaller pictures and fewer trees at every level. If frames still come too slowly, the game lowers its resolution, then the reflections in the sea, then the shadows, and keeps only what helps. A device that needs all of that starts one level lower for the next two weeks.
 
+When a missile chases you, an arrow around the middle of the screen shows where it comes from, as on a map: up is ahead, down is behind. Next to it is the rough distance. One yellow chevron means it is far, two red ones that flares work now, and three that it is less than 800 m away. A missile in view gets a ring instead.
+
 Flares fool most heat seekers and some radar missiles, but only when the missile is within about 2 km. Hills between you and a missile break its lock. Flying low past your own carrier or runway repairs and rearms the jet slowly. Landing there does it in seconds.
 
 ### Taking off and landing
@@ -263,7 +284,7 @@ Coming down with the gear up, too fast or tilted wrecks the jet.
 
 ## Points and the hangar
 
-Every match earns points: 100 for a kill, 40 for an assist, more for ships, ground targets, bombers, carrier landings, refuelling in the air and wins. A race pays for your place and for laps flown inside the limits. Spend them in the **Hangar**, from the menu:
+Every match earns points: 100 for a kill, 40 for an assist, more for ships, ground targets, bombers, carrier landings, refuelling in the air and wins. A race pays for your place and for laps flown inside the limits, and the campaign for its stars. Spend them in the **Hangar**, from the menu:
 
 - **Paint.** Twelve schemes. Buy one once and use it on every jet. Pick one to see it on the jet before you buy.
 - **Weapons.** Unlock rockets, extra flares, bombs, ground-attack and anti-ship missiles for every jet and mode. A mode that needs a weapon lends it for free.
@@ -293,6 +314,8 @@ The browser sends only stick and trigger input. It flies its own jet ahead with 
 - What is built on Harbour City follows from its land and the street grid, in `buildCity` in `shared/src/city.ts`. `Terrain.skyline` holds the boxes that jets hit. `terrain.height` is the ground alone, `surface` includes roofs, and `cover` is the height that bots stay above. `client/src/view/city.ts` draws the towers and bridges with a shader and no pictures, and adds houses for show, as many as `houses` in `QUALITY`.
 - The land of both newer maps is computed for one team and turned half a circle for the other, so neither has the better hills. A new map can do the same with `FAR_SIDE` in `terrain.ts`, if the line between the halves lies in water.
 - Skies and clouds are in `shared/src/weather.ts`: how many clouds, how high, and what they hide. The browser draws exactly those clouds. How each sky looks is `LOOKS` in `client/src/view/palette.ts`, and every shader reads the light from there.
+- The campaign's missions are in `shared/src/campaign.ts`: map, briefing, objectives, bonus goals and who turns up when. `shared/src/mission.ts` runs them inside a normal match, through the match rule `mission`. It treats everybody in the match as one crew, so several people could fly a mission together, but `protocol.ts` does not send a mission over the network yet. `client/src/campaign.ts` has the screens and `client/src/missionhud.ts` the readouts.
+- What people say in the campaign is in `shared/src/story.ts`. After changing a line, run `assets/radio/campaign.py`, or it is only written on the screen. The tests in `shared/test/missions-*.test.ts` fly every mission with a simulated pilot, `shared/test/help/copilot.ts`.
 - Ship health, hit boxes and the length of a carrier battle are in `shared/src/ships.ts`. What a weapon does to a ship is `shipDamage` in `shared/src/combat.ts`.
 - What radar and eyes can find is in `shared/src/sensing.ts`, and how each jet flies is in `shared/src/jets.ts`. After changing jets, weapons or loadouts, run `npm run balance`: bots play a few hundred matches on all processor cores and it prints how each jet did. `npm run balance -- --compare loadouts --mode ground` compares the ready-made loadouts. `--compare jets` gives a whole team the same jet, which shows differences that mixed teams hide, and `--skill 0.9` makes the bots pull harder, which matters for thrust vectoring. All options are at the top of `shared/tools/balance.ts`.
 - Difficulty, aces and wingmen are in `shared/src/pilots.ts`, how bots fight is in `shared/src/tactics.ts`, and how they fly is in `shared/src/bots.ts`. `new World(..., { difficulty, aces, skill })` sets them for a match.

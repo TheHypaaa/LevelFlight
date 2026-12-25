@@ -4,6 +4,7 @@ import type { JetId } from './jets.ts';
 import { ANTISHIP } from './combat.ts';
 import { ORDER, isCca } from './drones.ts';
 import { type Loadout, defaultLoadout, preset } from './loadouts.ts';
+import type { MissionId } from './campaign.ts';
 import type { CourseId } from './courses.ts';
 import type { Team } from './map.ts';
 import { MODE } from './flight.ts';
@@ -47,6 +48,8 @@ export interface MatchRules {
   course?: CourseId;
   /** Fly against the clock instead, in a race. For a world with nobody else in it, on the pilot's own device. */
   trial?: boolean;
+  /** Fly this mission of the campaign. It brings its own aircraft, so the teams start empty, and decides when the match is over. */
+  mission?: MissionId;
 }
 
 /** How a pilot likes to fight. `steady` is everybody who is not an ace. */
@@ -79,7 +82,7 @@ export function levelOf(w: World, t: Team): DifficultySpec {
 const siege = (w: World): boolean => w.mode === 'carriers' || w.mode === 'ground';
 /** Whether a bot attacks ships or ground targets. Three do in modes that ask for it, and the others hunt jets. Aces are always hunters, and a wingman does as its leader. */
 export function isStriker(w: World, j: Jet): boolean {
-  const m = j.bot; if (!siege(w) || !m || m.ace) return false;
+  const m = j.bot; if (!siege(w) || !m || m.ace) return false; if (m.cast?.role) return m.cast.role === 'strike';
   if (m.order === ORDER.regroup) return false;
   if (isCca(j)) return m.order === ORDER.free && canStrike(j); // Covering its leader is about jets. Ordered at a target, it goes there anyway
   if (m.lead !== NO_TARGET) { const l = leadOf(w, m); return l ? l.input.target >= SHIP_ID && l.input.target < NO_TARGET : canStrike(j); }
@@ -104,6 +107,7 @@ function acesFor(w: World, t: Team): number {
 /** Decides, as a bot gets a new jet, whether it is an ace this time, how good it is and what it carries. */
 export function castBot(w: World, j: Jet, random: () => number): void {
   if (!isPilot(w, j)) return;
+  if (j.bot!.cast) { j.bot!.skill = j.bot!.cast.skill; return; }
   const m = j.bot!, level = levelOf(w, j.team), others = [...w.jets.values()].filter((o) => o !== j && o.bot?.ace);
   const wanted = acesFor(w, j.team), have = others.filter((o) => o.team === j.team).length;
   let type = j.next?.type ?? j.type;
