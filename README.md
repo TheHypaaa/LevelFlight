@@ -18,7 +18,7 @@ Each jet carries what you hang on it. **Loadout** in the menu, or in the pause s
 | Radar missile | Jets far away |
 | Anti-ship missile | Ships. It skims the waves from beyond the range of their guns |
 | Ground-attack missile | Vehicles, buildings and ships |
-| Guided bomb | The biggest blast. Drop it from high up |
+| Guided bomb | The biggest blast. A ring on the ground shows where it will land. Fly on until the ring turns yellow over a target, then drop. With a lock it can be dropped earlier and steers itself |
 | Rockets | Four at a time, straight ahead, with no lock |
 
 And four maps, which work with every mode but the race:
@@ -183,7 +183,7 @@ Pick a control method in the menu or the pause screen. Touch is picked for you o
 | Air brake | S | S | LT most of the way | Bottom of the slider |
 | Roll, rudder | A / D, Q / E | Arrows, A / D | Left stick, right stick | |
 | Gun | Left click | Space | RB | Gun |
-| Fire the weapon, once locked (rockets need no lock) | Space | E or Enter | A | Missile |
+| Fire the weapon, once locked (rockets and bombs need no lock) | Space | E or Enter | A | Missile |
 | Swap weapon | Wheel, X, 1 to 6 | Q, X, 1 to 6 | X | Swap |
 | Flares | F | F | B | Flares |
 | Next target | T or R | R or T | Y | Target |

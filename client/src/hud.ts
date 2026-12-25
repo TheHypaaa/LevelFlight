@@ -1,7 +1,7 @@
 /** Everything drawn over the 3D view while flying. */
 import {
   HIDDEN, SHIP_ID, ORDER, LADDER, nextRung, aimPoint, shipsIn, GUN, HALF, JETS, type JetSnap, type JetSpec, MODE, MATCH, MISSILES, NO_TARGET, type RosterEntry, type TargetKind, TEAM_NAMES, type Team, type Terrain, targetPoint, type Vec3, WORLD_POINTS, add,
-  type GhostRun, bestTurnBand, bestTurnSpeed, turnShare, courseOn, airDensity, radarLockReach, angleBetween, availableG, clamp, dist, forward, leadPoint, len, norm, scale, sub, v3, BASE_NAMES, GROUND_ATTACK, GROUND_BASES, groundIn, isGround, siteCentre,
+  BOMBING, bombReach, fallPoint, type GhostRun, bestTurnBand, bestTurnSpeed, turnShare, courseOn, airDensity, radarLockReach, angleBetween, availableG, clamp, dist, forward, leadPoint, len, norm, scale, sub, v3, BASE_NAMES, GROUND_ATTACK, GROUND_BASES, groundIn, isGround, siteCentre,
 } from '@levelflight/shared';
 import { type Action, label } from './bindings.ts';
 import { type Box, placeTag } from './tags.ts';
@@ -98,6 +98,7 @@ export class Hud {
       const nose = stage.project(add(me.pos, scale(forward(me.rot), 1400))), aim = stage.project(add(me.pos, scale(ctl.aim, 1400)));
       if (nose.front && ctl.view !== 'cockpit') { const s = 9 * u; this.line([[nose.x - s * 2, nose.y], [nose.x - s * 0.7, nose.y]], INK, 2); this.line([[nose.x + s * 0.7, nose.y], [nose.x + s * 2, nose.y]], INK, 2); this.line([[nose.x, nose.y - s * 1.4], [nose.x, nose.y - s * 0.6]], INK, 2); this.circle(nose.x, nose.y, 1.4 * u, INK, 2); }
       if (nose.front && ctl.carried.length && MISSILES[ctl.weapon].class === 'rocket') this.circle(nose.x, nose.y, 24 * u, self.ammo[ctl.weapon] ? YELLOW : DIM, 1.8); // Rockets go where the nose points
+      if (flying && !race && ctl.carried.length && MISSILES[ctl.weapon].class === 'bomb') this.bombsight(f, me, stage, team, ctl, u, W, H);
       if (aim.front && ctl.circle) this.circle(aim.x, aim.y, 15 * u, DIM, 1.6);
       const kill = now - this.killAt < 0.55; if ((kill || now - this.hitAt < 0.22) && nose.front) { const a = (kill ? 14 : 13) * u, b = (kill ? 27 : 20) * u; for (const [x, y] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) this.line([[nose.x + x * a, nose.y + y * a], [nose.x + x * b, nose.y + y * b]], kill ? RED : '#ffffff', kill ? 3.6 : 2.4); }
       this.damage(f, stage, u, W, H, now);
@@ -259,18 +260,30 @@ export class Hud {
     this.text(name, p.x, p.y - b - 25 * u, 13 * u, RED, 'center'); this.bar(p.x - 28 * u, p.y - b - 13 * u, 56 * u, 4 * u, t.health, RED); this.text(this.range(d), p.x, p.y + b + 15 * u, 14 * u, INK, 'center', NUM);
     const on = !!ctl.lead && angleBetween(forward(me.rot), ctl.lead) < (GUN.radius * 0.9) / Math.max(120, d);
     const lock = f.self.lockTarget === ctl.target ? f.self.lock : 0;
-    if (lock > 0) { const s = lock >= 1 ? b * 1.02 : b * (1.02 + (1 - lock) * 2.4); this.line([[p.x, p.y - s], [p.x + s, p.y], [p.x, p.y + s], [p.x - s, p.y]], lock >= 1 ? YELLOW : INK, lock >= 1 ? 3 : 1.8, true); if (lock >= 1) this.text(f.self.ammo[ctl.weapon] ? 'Locked' : 'Reloading', p.x, p.y + b + 34 * u, 15 * u, YELLOW, 'center', FONT, 700); }
-    else { const why = this.hindrance(ctl, site ? 'ground' : ship ? 'ship' : 'air', me.pos, t.pos, jet?.stealth) || (MISSILES[ctl.weapon].key === 'heat' && !this.training && stage.environment.weather.clear(me.pos, t.pos) <= HIDDEN ? 'Behind cloud. Use radar' : ''); if (why) this.text(why, p.x, p.y + b + 33 * u, 12 * u, DIM, 'center'); }
+    if (lock > 0) { const s = lock >= 1 ? b * 1.02 : b * (1.02 + (1 - lock) * 2.4); this.line([[p.x, p.y - s], [p.x + s, p.y], [p.x, p.y + s], [p.x - s, p.y]], lock >= 1 ? YELLOW : INK, lock >= 1 ? 3 : 1.8, true); if (lock >= 1) this.text(!f.self.ammo[ctl.weapon] ? 'Reloading' : MISSILES[ctl.weapon].class !== 'bomb' ? 'Locked' : `Locked. ${this.dropKey(ctl)}`, p.x, p.y + b + 34 * u, 15 * u, YELLOW, 'center', FONT, 700); }
+    else { const why = this.hindrance(ctl, site ? 'ground' : ship ? 'ship' : 'air', me.pos, t.pos, jet?.stealth, me.vel) || (MISSILES[ctl.weapon].key === 'heat' && !this.training && stage.environment.weather.clear(me.pos, t.pos) <= HIDDEN ? 'Behind cloud. Use radar' : ''); if (why) this.text(why, p.x, p.y + b + 33 * u, 12 * u, DIM, 'center'); }
     if (ctl.wingOrder === ORDER.attack && ctl.orderTarget === ctl.target) this.text(ctl.wingmen > 1 ? 'Wingmen attacking' : 'Wingman attacking', p.x, p.y - b - 42 * u, 12 * u, FRIEND, 'center', FONT, 650);
     // Where to put the nose to hit with the gun
-    if (d < 1450) { const l = leadPoint(me.pos, me.vel, t.pos, t.vel, GUN.speed), q = stage.project(add(me.pos, scale(norm(sub(l, me.pos)), 1400))); if (q.front) { this.line([[p.x, p.y], [q.x, q.y]], 'rgba(255,208,46,0.4)', 1); this.circle(q.x, q.y, (on ? 11 : 9) * u, YELLOW, on ? 4 : 2.2); if (!on) this.circle(q.x, q.y, 1.5 * u, YELLOW, 2); } }
+    if (d < 1450 && (MISSILES[ctl.weapon].class !== 'bomb' || jet)) { const l = leadPoint(me.pos, me.vel, t.pos, t.vel, GUN.speed), q = stage.project(add(me.pos, scale(norm(sub(l, me.pos)), 1400))); if (q.front) { this.line([[p.x, p.y], [q.x, q.y]], 'rgba(255,208,46,0.4)', 1); this.circle(q.x, q.y, (on ? 11 : 9) * u, YELLOW, on ? 4 : 2.2); if (!on) this.circle(q.x, q.y, 1.5 * u, YELLOW, 2); } }
   }
 
   /** Why the chosen weapon cannot lock on to a target, if there is a plain reason. */
-  hindrance(ctl: Controls, kind: TargetKind, from: Vec3, at: Vec3, stealth = 0): string {
+  hindrance(ctl: Controls, kind: TargetKind, from: Vec3, at: Vec3, stealth = 0, vel = v3()): string {
     const spec = MISSILES[ctl.weapon], d = dist(from, at), far = Math.hypot(at.x - from.x, at.z - from.z); if (!ctl.carried.length) return 'Gun only';
     if (!ctl.suits(kind)) return `${spec.name}s do not lock on to ${{ air: 'jets', ship: 'ships', ground: 'ground targets' }[kind]}`; if (d > (spec.key === 'radar' ? radarLockReach(spec.lockRange, stealth, ctl.spec.radarPower) : spec.lockRange)) return 'Out of range';
-    return spec.glide && far > (from.y - at.y) * spec.glide ? 'Too low for a bomb. Climb or get closer' : '';
+    return spec.glide && far > bombReach(vel, from.y - at.y) ? 'Too far for a bomb. Get closer' : '';
+  }
+  private dropKey = (ctl: Controls): string => (ctl.method === 'touch' ? 'Drop now' : `Drop with ${label('missile', ctl.method)}`);
+  /** Where a bomb let go now would land: a ring on the ground, yellow with a target in it. Bombs on the way down are marked too. */
+  private bombsight(f: Frame, me: JetSnap, stage: Stage, team: Team, ctl: Controls, u: number, W: number, H: number): void {
+    for (const m of f.snap.missiles) if (m.owner === me.id && MISSILES[m.type].class === 'bomb') { const p = stage.project(m.pos), s = 7 * u; if (this.on(p, W, H, 0)) { this.line([[p.x, p.y - s], [p.x + s, p.y], [p.x, p.y + s], [p.x - s, p.y]], YELLOW, 2, true); this.text('Bomb', p.x, p.y - 16 * u, 12 * u, YELLOW, 'center'); } }
+    const at = fallPoint(this.terrain, me.pos, me.vel); if (!at) return; const p = stage.project(at); if (!p.front) return;
+    const near = (pos: Vec3) => dist(pos, at) < BOMBING.catch, on = groundIn(f.snap).some((s) => s.team !== team && s.health > 0 && near(siteCentre(s))) || shipsIn(f.snap).some((s) => s.team !== team && s.sunkFor < 0 && near(aimPoint(s, at)));
+    const ready = f.self.ammo[ctl.weapon] > 0, low = H - 150 * u, below = p.y > low, x = clamp(p.x, 60 * u, W - 60 * u), y = Math.max(40 * u, below ? low : p.y), r = 22 * u, col = !ready ? DIM : on ? YELLOW : INK;
+    // The line from where the jet is heading to the ring is the path the ring takes over the ground.
+    const way = stage.project(add(me.pos, scale(norm(me.vel), 1400))); if (way.front && Math.hypot(way.x - x, way.y - y) > r * 1.6) { const l = Math.hypot(way.x - x, way.y - y); this.line([[way.x, way.y], [x + ((way.x - x) / l) * r, y + ((way.y - y) / l) * r]], 'rgba(255,255,255,0.45)', 1.4); }
+    this.circle(x, y, r, col, on && ready ? 4 : 2.4); this.circle(x, y, 2 * u, col, 2.4); if (below) this.line([[x - 7 * u, y + r + 6 * u], [x, y + r + 13 * u], [x + 7 * u, y + r + 6 * u]], col, 2.4);
+    this.text(!ready ? 'Bombs reloading' : !on ? 'Bomb lands here' : f.self.lock >= 1 ? '' : this.dropKey(ctl), x + r + 9 * u, y + 5 * u, (on && ready ? 15 : 13) * u, col, 'left', FONT, on && ready ? 700 : 500);
   }
 
   /** How much each of your hits took off, floating up from the jet it hit. */

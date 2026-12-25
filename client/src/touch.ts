@@ -28,7 +28,7 @@ export class TouchPad {
 
   /** Counts, lock and speed, once per frame. */
   update(self: SelfState, c: Controls): void {
-    if (!this.shown) return; const m = self.flight.mode, spec = c.spec, w = c.weapon, ready = MISSILES[w].class === 'rocket' || self.lock >= 1;
+    if (!this.shown) return; const m = self.flight.mode, spec = c.spec, w = c.weapon, ready = MISSILES[w].class !== 'missile' || self.lock >= 1;
     this.put('missile', `${self.ammo[w]}/${c.caps[w]}`); this.put('swap', c.carried.length ? MISSILES[w].short : 'Empty'); this.put('flare', `${self.flares}/${spec.flares}`); this.put('gun', self.jammed ? 'Hot' : '');
     this.buttons.get('missile')!.classList.toggle('ready', ready && self.ammo[w] > 0);
     this.put('gear', c.gear ? 'Down' : 'Up'); this.put('hook', c.hook ? 'Down' : 'Up'); this.put('vtol', c.hover ? 'On' : 'Off');

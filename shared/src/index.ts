@@ -13,6 +13,7 @@ export * from './courses.ts';
 export * from './deck.ts';
 export * from './ships.ts';
 export * from './combat.ts';
+export * from './bombs.ts';
 export * from './sensing.ts';
 export * from './loadouts.ts';
 export * from './escort.ts';
