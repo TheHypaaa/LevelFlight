@@ -87,7 +87,7 @@ export function botThink(w: World, j: Jet, random: () => number): void {
     // In ground attack it is the same with bases. Aces hunt jets, and wingmen do as their leader does.
     const ground = w.mode === 'ground', battle = w.mode === 'carriers' || ground, lead = leadOf(w, m), raider = isStriker(w, j), regroup = m.order === ORDER.regroup, home = w.carrier(j.team), homeAt = ground ? guardPost(w, j) : v3(home.x, 700, home.z), waiting = isCca(j) && !lead && m.order !== ORDER.free;
     if (!m.drone && !regroup) for (const t of w.jets.values()) {
-      if (t === bomber && run?.state !== 'flying') continue;
+      if ((t === bomber && run?.state !== 'flying') || w.tankers.has(t.id)) continue; // Tankers are left alone
       if (!t.alive || t.team === j.team || t.flight.mode !== MODE.air || !w.seen(j, t)) continue;
       const rel = sub(t.flight.pos, pos), d = len(rel); if (waiting && d > CCA.guard) continue;
       const crowd = [...w.jets.values()].filter((o) => o !== j && o.team === j.team && o.bot?.target === t.id).length;

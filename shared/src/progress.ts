@@ -19,6 +19,8 @@ export const AWARDS = {
   groundDamage: 0.12, razed: 6,
   /** For each carrier landing, up to `trapLimit` a match. */
   trap: 40, trapLimit: 3,
+  /** For taking a good part of a tank from the tanker, up to `refuelLimit` a match. */
+  refuel: 60, refuelLimit: 3, refuelLeast: 0.25,
   /** At the end of a match, in full after `fullTime` seconds in it. */
   finish: 100, win: 150, draw: 75, fullTime: 150,
   /** In a race: for each place from the first down, for each lap inside the limits, and for getting to the finish. */
@@ -68,7 +70,7 @@ export class Tally {
   readonly lines = new Map<string, { count: number; points: number }>();
   /** Seconds in this match. */
   time = 0;
-  private hurt = new Map<number, number>(); private traps = 0; private owed = 0; private strafed = 0; closed = false;
+  private hurt = new Map<number, number>(); private traps = 0; private refuels = 0; private owed = 0; private strafed = 0; closed = false;
 
   get total(): number { let n = 0; for (const l of this.lines.values()) n += l.points; return n; }
   private give(label: string, points: number): Award[] {
@@ -102,6 +104,7 @@ export class Tally {
       case 'roundOver': return e.team === team ? (e.struck ? this.give('Bomber escorted', AWARDS.round) : []) : e.struck ? [] : this.give('Bomber stopped', AWARDS.round);
       case 'lap': return e.id === me && e.clean ? this.give('Clean laps', AWARDS.cleanLap) : [];
       case 'finished': return e.id === me ? [...this.give('Race finished', AWARDS.raced), ...this.give(`Place ${e.place}`, AWARDS.places[e.place - 1] ?? 0)] : [];
+      case 'refuelled': return e.id === me && e.amount >= AWARDS.refuelLeast && this.refuels++ < AWARDS.refuelLimit ? this.give('Refuelled in the air', AWARDS.refuel) : [];
       case 'trap': return e.id === me && this.traps++ < AWARDS.trapLimit ? this.give('Carrier landings', AWARDS.trap) : [];
     }
     return [];
