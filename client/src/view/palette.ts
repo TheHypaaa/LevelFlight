@@ -68,6 +68,8 @@ export function setSky(id: SkyId): void {
 export function mixLook(a: Look, b: Look, t: number): void {
   for (const k of Object.keys(a) as (keyof Look)[]) { const x = a[k], y = b[k]; (AIR as Record<string, unknown>)[k] = typeof x === 'number' ? x + ((y as number) - x) * t : (x as Rgb).map((v, i) => v + ((y as Rgb)[i] - v) * t); }
 }
+/** The air of this moment, from scratch: `up` is how far above the closed layer of cloud the camera is, 0 to 1. Haze is thicker inside a cloud. */
+export function mixAir(up: number): void { const l = LOOKS[AIR.sky]; mixLook(l.below, l.above ?? l.below, up); AIR.density += AIR.veil ** 1.5 * 0.0052; }
 setSky('day');
 
 const NAMES = { colours: ['sun', 'horizon', 'warm', 'zenith', 'veilColour', 'ambient', 'smoke', 'smokeSun', 'shade', 'glow'], numbers: ['density', 'veil', 'disc', 'stars', 'cirrus', 'sea', 'flash'] } as const;
