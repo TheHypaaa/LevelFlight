@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
-  AGM, AWARDS, CCA_ID, STRIKE, decodeSnapshot, encodeSnapshot, ladder, launchStrike, launchSwarm, DRONE_ID, DT, type GameEvent, type GameMode, HEAT, JETS, type Jet, JET_IDS, MAP_IDS, MODE, NO_TARGET, ORDER, RADAR, SHIP_ID, SWARM, Tally, type Team, Terrain, World, dist, dot, sub, isAttackDrone, isCca, len, lookRotation, newFlightState, norm, v3,
+  AGM, AWARDS, CCA_ID, STRIKE, decodeSnapshot, encodeSnapshot, ladder, launchStrike, launchSwarm, DRONE_ID, DT, type GameEvent, type GameMode, HEAT, JETS, type Jet, JET_IDS, MAP_IDS, type MapId, MODE, NO_TARGET, ORDER, RADAR, SHIP_ID, SWARM, Tally, type Team, Terrain, World, dist, dot, sub, isAttackDrone, isCca, len, lookRotation, newFlightState, norm, v3,
 } from '../src/index.ts';
 
-const terrains = { isles: new Terrain('isles'), reef: new Terrain('reef') }, terrain = terrains.isles;
+const terrains = Object.fromEntries(MAP_IDS.map((id) => [id, new Terrain(id)])) as Record<MapId, Terrain>, terrain = terrains.isles;
 const ccas = (w: World, t?: Team): Jet[] => [...w.jets.values()].filter((j) => isCca(j) && (t === undefined || j.team === t));
 const swarm = (w: World): Jet[] => [...w.jets.values()].filter(isAttackDrone);
 const place = (j: Jet, x: number, y: number, z: number, dir = v3(0, 0, 1), speed = 230) => { const d = norm(dir); j.flight = { ...newFlightState(), pos: v3(x, y, z), rot: lookRotation(d), vel: v3(d.x * speed, d.y * speed, d.z * speed), mode: MODE.air, gear: 0, engine: 1 }; j.flown = true; j.protectUntil = 0; j.alive = true; j.health = j.spec.health; };
@@ -128,7 +128,7 @@ describe('the scorestreak', () => {
 
 describe('kamikaze drones', () => {
   /** A match with one pilot on the deck and nothing that shoots at the drones. */
-  const alone = (mode: GameMode, map: 'isles' | 'reef', seed = 4) => { const w = new World(terrains[map], 0, seed, false, mode, 'day'), me = w.addPlayer('Me', 'falcon', 0); w.shipsFire = false; for (const s of w.targets) if (s.kind === 'flak' || s.kind === 'sam') s.health = 0; return { w, me }; };
+  const alone = (mode: GameMode, map: MapId, seed = 4) => { const w = new World(terrains[map], 0, seed, false, mode, 'day'), me = w.addPlayer('Me', 'falcon', 0); w.shipsFire = false; for (const s of w.targets) if (s.kind === 'flak' || s.kind === 'sam') s.health = 0; return { w, me }; };
   const random = () => 0.4;
   it.each(MAP_IDS.flatMap((map) => (['ground', 'carriers'] as const).flatMap((mode) => ([0, 1] as const).map((team) => [mode, map, team] as const))))('get to their targets in %s on %s from side %i when nobody stops them', (mode, map, team) => {
     let hits = 0; for (const k of [0.1, 0.5, 0.9]) {
@@ -160,10 +160,10 @@ describe('kamikaze drones', () => {
 });
 
 describe('a B-21 strike', () => {
-  const setup = (mode: GameMode, map: 'isles' | 'reef' = 'isles', team: Team = 0) => { const w = new World(terrains[map], 0, 4, false, mode, 'day'), me = w.addPlayer('Me', 'falcon', team); w.shipsFire = false; for (const s of w.targets) if (s.kind === 'flak' || s.kind === 'sam') s.health = 0.6; return { w, me }; };
+  const setup = (mode: GameMode, map: MapId = 'isles', team: Team = 0) => { const w = new World(terrains[map], 0, 4, false, mode, 'day'), me = w.addPlayer('Me', 'falcon', team); w.shipsFire = false; for (const s of w.targets) if (s.kind === 'flak' || s.kind === 'sam') s.health = 0.6; return { w, me }; };
   const bomber = (w: World) => [...w.jets.values()].find((j) => j.sortie);
   it.each(MAP_IDS.flatMap((m) => [[m, 0], [m, 1]] as const))('bombs what was picked and leaves, on %s from side %i', (map, team) => {
-    const { w, me } = setup('ground', map as 'isles' | 'reef', team as Team), at = w.targets.find((s) => s.team !== team && s.kind === 'bunker')!; me.input.target = at.id; expect(launchStrike(w, me, () => 0.5)).toBe(at.id); let least = Infinity;
+    const { w, me } = setup('ground', map, team as Team), at = w.targets.find((s) => s.team !== team && s.kind === 'bunker')!; me.input.target = at.id; expect(launchStrike(w, me, () => 0.5)).toBe(at.id); let least = Infinity;
     const log = run(w, 75, () => { const b = bomber(w); if (b) least = Math.min(least, b.flight.pos.y - w.terrain.surface(b.flight.pos.x, b.flight.pos.z)); }); expect(least).toBeGreaterThan(150); expect(log.filter((e) => e.t === 'bombs').length).toBe(1); expect(at.health).toBeLessThan(at.max * 0.6); expect(w.score[team]).toBeGreaterThan(5); expect(w.score[team]).toBeLessThan(45); expect(bomber(w)).toBeUndefined();
     const t = new Tally(); w.jets.set(140, { ...w.jets.get(me.id)!, id: 140, owner: me.id }); const roster = w.roster(); expect(log.flatMap((e) => t.on(e, me.id, roster)).reduce((n, a) => n + a.points, 0)).toBeGreaterThan(50); expect(me.streak).toBe(0);
   });

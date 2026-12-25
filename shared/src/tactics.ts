@@ -112,10 +112,10 @@ function attack(w: World, j: Jet, m: BotMind, t: Jet, p: Plan): void {
     else { p.burner = true; p.throttle = 1; inp.brake = false; }
   } else if (style === 'stalker') {
     // Goes around behind, close to the ground, until near enough to strike.
-    if (m.breaking > 0) { m.breaking -= DT; flee(p, pos, rel, 0); p.goal.y = clamp((w.terrain.surface(pos.x, pos.z) + 260 - pos.y) / 700, -0.35, 0.3); }
+    if (m.breaking > 0) { m.breaking -= DT; flee(p, pos, rel, 0); p.goal.y = clamp((w.terrain.cover(pos.x, pos.z) + 260 - pos.y) / 700, -0.35, 0.3); }
     else if (d < 1500 && aim > 2.2 && onTail(t, j)) m.breaking = 5;
     else if (d > 1500) {
-      const back = add(t.flight.pos, scale(norm(t.flight.vel), -900)), low = w.terrain.surface(pos.x + f.x * 500, pos.z + f.z * 500) + 260;
+      const back = add(t.flight.pos, scale(norm(t.flight.vel), -900)), low = w.terrain.cover(pos.x + f.x * 500, pos.z + f.z * 500) + 260;
       if (d > 2400) back.y = pos.y + clamp(low - pos.y, -500, 400) * (dist(back, pos) / 1600); p.goal = norm(sub(back, pos)); p.burner = true;
     }
   }
@@ -137,7 +137,7 @@ export function fly(w: World, j: Jet, p: Plan): void {
   if (chaser?.alive && !shooting && onTail(chaser, j, 1000)) {
     // Turn hard across the chaser's nose, toward the side it is on, so that it overshoots.
     const rel = sub(chaser.flight.pos, pos), side = dot(rel, right(j.flight.rot)) >= 0 ? 1 : -1, r = right(j.flight.rot), f = forward(j.flight.rot), flat = norm(v3(r.x * side - f.x * 0.2, 0, r.z * side - f.z * 0.2));
-    p.goal = norm(v3(flat.x, pos.y - w.terrain.surface(pos.x, pos.z) > 900 ? -0.15 : 0.12, flat.z)); p.aggression = 1.3; p.burner = len(j.flight.vel) < corner(j) + 40; p.throttle = 1;
+    p.goal = norm(v3(flat.x, pos.y - w.terrain.cover(pos.x, pos.z) > 900 ? -0.15 : 0.12, flat.z)); p.aggression = 1.3; p.burner = len(j.flight.vel) < corner(j) + 40; p.throttle = 1;
   } else if (m.homing && !shooting) {
     const home = haven(w, j); if (!home) { m.homing = false; return; }
     const d = Math.hypot(home.x - pos.x, home.z - pos.z), high = Math.max(home.y + 220, Math.min(SERVICE_CEILING - 180, home.y + 330)), around = v3(home.z - pos.z, 0, pos.x - home.x);

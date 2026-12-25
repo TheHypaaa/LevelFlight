@@ -20,7 +20,7 @@ describe('helicopters in a match', () => {
     const w = match('dogfight'), j = helis(w)[0]; j.protectUntil = 0; w.damage(j, 999, 0, 'gun'); expect(j.alive).toBe(false); run(w, 20); expect(j.alive).toBe(false); run(w, 6); expect(j.alive).toBe(true);
   });
   it('stay low and off the ground, on every map', () => {
-    for (const land of [terrain, reef]) for (const mode of ['dogfight', 'ground', 'carriers'] as GameMode[]) {
+    for (const land of [terrain, reef, new Terrain('city'), new Terrain('fjords')]) for (const mode of ['dogfight', 'ground', 'carriers'] as GameMode[]) {
       const w = alone(match(mode, land)); let sum = 0, n = 0, low = Infinity, fast = 0;
       const events = run(w, 150, () => { for (const j of helis(w)) if (j.alive) { const p = j.flight.pos, h = p.y - land.surface(p.x, p.z); sum += h; n++; low = Math.min(low, h); fast = Math.max(fast, len(j.flight.vel)); } });
       expect(events.filter((e) => e.t === 'kill' && e.weapon === 'ground')).toEqual([]); expect(low).toBeGreaterThan(4); expect(sum / n).toBeLessThan(200); expect(fast).toBeGreaterThan(50); expect(fast).toBeLessThan(100);
