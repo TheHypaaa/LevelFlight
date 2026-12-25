@@ -1,6 +1,7 @@
 export * from './math.ts';
 export * from './jets.ts';
 export * from './upgrades.ts';
+export * from './fuel.ts';
 export * from './flight.ts';
 export * from './pace.ts';
 export * from './vtol.ts';
@@ -21,6 +22,7 @@ export * from './warships.ts';
 export * from './weather.ts';
 export * from './pilots.ts';
 export * from './drones.ts';
+export * from './tanker.ts';
 export * from './groundwar.ts';
 export * from './race.ts';
 export * from './helicopters.ts';

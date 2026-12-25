@@ -82,9 +82,10 @@ def section(thick, n=17):
 def wing(part, root, tip, uv, thick=(.07, .05), up=(0, 1, 0), rows=9):
     """root and tip: (x, y, z of the leading edge, z of the trailing edge). uv(share of the span, z)."""
     root, tip, up = np.array(root, float), np.array(tip, float), np.array(up, float); g, t, d = [], [], []
+    side = np.r_[np.ones(16), 0, -np.ones(16)]                    # by place, since the height at the trailing edge is only rounding error
     for s in np.linspace(0, 1, rows):
         x, y, le, te = root + (tip - root) * s; c, h = section(thick[0] + (thick[1] - thick[0]) * s); z = le + (te - le) * c
-        g.append(np.array([x, y, 0]) + np.stack([0 * z, 0 * z, z], -1) + (h * (le - te))[:, None] * up); t.append(uv(np.full(len(z), s), z)); d.append(np.sign(h)[:, None] * up + np.stack([0 * z, 0 * z, .02 * (.4 - c)], -1))
+        g.append(np.array([x, y, 0]) + np.stack([0 * z, 0 * z, z], -1) + (h * (le - te))[:, None] * up); t.append(uv(np.full(len(z), s), z)); d.append(side[:, None] * up + np.stack([0 * z, 0 * z, .02 * (.4 - c)], -1))
     part.add(g, t, np.array(d)); e = np.array(g[-1]); k = tip[:3] - root[:3]; k[2] = 0; part.fan(e, k / np.linalg.norm(k), t[-1][0])
 
 

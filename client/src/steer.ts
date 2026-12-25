@@ -31,3 +31,16 @@ export function chase(s: FlightState, dir: Vec3, spec: JetSpec): { pitch: number
   const yaw = clamp(Math.atan2(d.x, Math.max(0.05, d.z)) * 12 - s.rates.y * 0.8, -1, 1) * (off < 0.35 ? 1 : 0.2);
   return { pitch: clamp(pitch, -1, 1), roll, yaw };
 }
+
+/** How fast the flight path closes on the circle in formation, per second. */
+const SETTLE = 1.6;
+/**
+ * Stick input for flying close behind a tanker: the circle says where the jet goes, not where its nose points, and the
+ * banks stay gentle. `rate` is how fast the tanker itself turns to the right, in rad/s, which the jet follows by itself.
+ */
+export function formate(s: FlightState, dir: Vec3, spec: JetSpec, rate = 0): { pitch: number; roll: number; yaw: number } {
+  const want = norm(dir), path = norm(s.vel), speed = Math.max(60, len(s.vel)), level = unrotate(s.rot, v3(0, 1, 0)), over = Math.atan2(want.x, want.z) - Math.atan2(path.x, path.z), turn = Math.atan2(Math.sin(over), Math.cos(over));
+  const side = (turn * SETTLE + rate) * speed, bank = clamp(Math.atan2(side, GRAVITY), -1.05, 1.05), climb = clamp((Math.asin(clamp(want.y, -1, 1)) - Math.asin(clamp(path.y, -1, 1))) * SETTLE * speed, -7, 9);
+  const hold = clamp(up(s.rot).y - (thrustOf(spec, s.engine, airDensity(s.pos.y)) * Math.max(0, Math.sin(s.aoa))) / GRAVITY, -1, 1), pull = (GRAVITY + climb) / GRAVITY / Math.max(0.6, level.y);
+  return { pitch: clamp(pull >= hold ? (pull - hold) / (spec.maxG - hold) : (pull - hold) / (hold + 3), -0.5, 0.6), roll: clamp((Math.atan2(level.x, level.y) + bank) * 2.2 - s.rates.z * 0.25, -1, 1), yaw: 0 };
+}

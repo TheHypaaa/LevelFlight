@@ -1,5 +1,5 @@
 /** Flying lessons. Each step watches the training world and finishes when the pilot has done the thing. */
-import { ORDER, APPROACHES, type Approach, type GameEvent, HALF, MODE, approachSpeed, climbingAway, footing, guide, rotateSpeed, JETS, type Jet, type Missile, type Terrain, type Vec3, type World, add, addScaled, clamp, dist, dot, forward, len, norm, scale, sub, v3 } from '@levelflight/shared';
+import { NO_LIMIT, TANKER, type TankerTrack, addTanker, homeTrack, lookRotation, offContact, tankerPose, contactPoint, ORDER, APPROACHES, type Approach, type GameEvent, HALF, MODE, approachSpeed, climbingAway, footing, guide, rotateSpeed, JETS, type Jet, type Missile, type Terrain, type Vec3, type World, add, addScaled, clamp, dist, dot, forward, len, norm, scale, sub, v3 } from '@levelflight/shared';
 import { type Action, type Method, label, liftKey, say } from './bindings.ts';
 import type { Controls } from './controls.ts';
 import type { Lesson } from './ui.ts';
@@ -8,6 +8,8 @@ const RING = 75, RINGS = 4, OUT = 2200;
 const CARRIER = APPROACHES.find((a) => a.kind === 'carrier' && a.team === 0)!;
 /** The end that is approached over open water inside the map. */
 const RUNWAY = APPROACHES.filter((a) => a.kind === 'airfield' && a.team === 0)[1];
+/** Fuel at the start of the refuelling lesson, and when it is done. */
+const LOW = 0.25, ENOUGH = 0.7;
 const kmh = (v: number): number => Math.round((v * 3.6) / 10) * 10;
 /** Lessons that place the jet themselves start over after a crash. */
 interface Step { restart?: boolean; title: string; text: () => string; begin?: () => void; /** Progress from 0 to 1. */ tick: (dt: number) => number }
@@ -18,7 +20,7 @@ export class Tutorial {
   finished = false;
   private world: World; private me: Jet; private ctl: Controls; private terrain: Terrain;
   private at = 0; private progress = 0; private doneFor = -1; private steps: Step[];
-  private passed = 0; private before = 0; private drone: Jet | null = null; private wing: Jet | null = null; private downed = false; private missile: Missile | null = null; private wait = 0; private note = ''; private deaths = 0; private alive = 0;
+  private passed = 0; private before = 0; private drone: Jet | null = null; private wing: Jet | null = null; private tanker: Jet | null = null; private downed = false; private missile: Missile | null = null; private wait = 0; private note = ''; private deaths = 0; private alive = 0;
 
   constructor(world: World, myId: number, ctl: Controls, terrain: Terrain) {
     this.world = world; this.me = world.jets.get(myId)!; this.ctl = ctl; this.terrain = terrain;
@@ -38,6 +40,7 @@ export class Tutorial {
       { title: 'Gun', begin: () => { this.ctl.weapon = 0; this.target(750, 160, 28); }, tick: () => this.hunt(750, 160, 28, -1), text: () => `Get within 1 km. Put the nose on the small yellow circle ahead of the target and hold ${k('gun')}. Slow down so you stay behind it.` },
       { title: 'Flares', begin: () => { this.missile = null; this.wait = 4; this.note = ''; }, tick: (dt) => this.dodge(dt), text: () => `${this.note || `A missile will come from behind.`} When the warning says it is close, drop flares with ${k('flare')}. Turning hard helps too.` },
       { title: 'Your CCA', begin: () => { this.wing = this.world.addWingman(this.me); this.target(2600, 180, 30); }, tick: () => this.command(), text: () => `A CCA flies beside you, a jet without a pilot that fights for you. In a match you earn two with 300 points in one life. ${this.wing?.bot?.order === ORDER.attack ? 'It is on the attack. Keep flying and let it work. The same button calls it back.' : `Press ${k('order')} to send it after the red target. Holding it down lets a CCA attack whatever it likes.`}` },
+      { title: 'Refuelling', restart: true, begin: () => this.meetTanker(), tick: () => this.refuel(), text: () => this.note + this.refuelText() },
       { title: 'Carrier takeoff', restart: true, begin: () => this.place('catapult'), tick: () => this.departure(), text: () => this.departureText() },
       { title: 'Carrier landing', restart: true, begin: () => this.place(CARRIER), tick: () => this.arrival(CARRIER), text: () => this.note + this.arrivalText(CARRIER) },
       ...(this.spec.hovers ? this.hoverSteps() : []),
@@ -61,7 +64,7 @@ export class Tutorial {
     this.progress = clamp(this.steps[this.at].tick(dt), 0, 1); if (this.progress >= 1) { this.doneFor = 0; this.ring = null; }
   }
   private advance(): void {
-    this.ring = null; if (this.wing) { this.world.removeJet(this.wing.id); this.wing = null; } if (this.drone) { this.world.removeJet(this.drone.id); this.drone = null; }
+    this.ring = null; if (this.tanker) { this.world.removeJet(this.tanker.id); this.tanker = null; this.me.flight.fuel = NO_LIMIT; } if (this.wing) { this.world.removeJet(this.wing.id); this.wing = null; } if (this.drone) { this.world.removeJet(this.drone.id); this.drone = null; }
     this.world.missiles = this.world.missiles.filter((m) => m.target !== this.me.id); this.missile = null;
     if (++this.at >= this.steps.length) { this.finished = true; return; } this.start();
   }
@@ -125,6 +128,25 @@ export class Tutorial {
     if (gone || m?.lost) { this.missile = null; this.wait = 3.5; this.note = 'That one was not fooled. Here comes another.'; this.world.missiles = this.world.missiles.filter((x) => x !== m); this.world.refill(this.me); return 0; }
     if (!m && (this.wait -= dt) <= 0) this.missile = this.world.practiceMissile(this.me, 2300);
     return m ? 0.5 : 0;
+  }
+
+  // --- Refuelling -------------------------------------------------------------
+  /** Low on fuel, some way behind a tanker that has a long straight ahead of it. */
+  private meetTanker(): void {
+    if (this.tanker) this.world.removeJet(this.tanker.id); const track: TankerTrack = { ...homeTrack(this.terrain, 0), leg: 9000 }, start = 800; this.tanker = addTanker(this.world, 0, track, start);
+    const p = tankerPose(track, start), s = this.me.flight; Object.assign(s, { pos: add(contactPoint(p), add(scale(p.dir, -900), v3(p.dir.z * 60, -40, -p.dir.x * 60))), rot: lookRotation(p.dir), vel: scale(p.dir, 220), rates: v3(), engine: 0.6, mode: MODE.air, gear: 0, vtol: 0, fuel: LOW });
+    this.world.refill(this.me); this.ctl.reset(s);
+  }
+  private refuel(): number {
+    const t = this.tanker!, s = this.me.flight; if (s.fuel >= ENOUGH) return 1; if (dist(t.flight.pos, s.pos) > 3500) { this.note = 'You lost the tanker, so here is another go. '; this.meetTanker(); return 0; }
+    return this.me.boom >= 1 || s.fuel > LOW ? 0.4 + 0.6 * clamp((s.fuel - LOW) / (ENOUGH - LOW), 0, 1) : 0.4 * clamp(1 + offContact(t.flight, s.pos).z / 900, 0, 1);
+  }
+  private refuelText(): string {
+    const t = this.tanker!, off = offContact(t.flight, this.me.flight.pos), m = this.ctl.method, faster = m === 'touch' ? 'push the slider up a little' : `hold ${this.name('faster')}`, slower = m === 'touch' ? 'pull it down' : this.name('slower');
+    if (this.me.boom >= 1) return 'Fuel is flowing. Stay with the tanker.'; if (this.me.boom > 0) return 'Hold it there. The boom is coming.';
+    if (off.z < -320) return 'Long flights need fuel. Fly up behind the tanker, through the green frames.';
+    if (off.z > TANKER.box.z) return `Too close. Drop back a little: ${m === 'touch' ? slower : `hold ${slower}`}.`;
+    return `Your jet matches the tanker's speed by itself. Keep the ball in the green square with small corrections, and ${faster} to creep closer${m === 'touch' ? '' : `. ${slower} drops back`}.`;
   }
 
   // --- Hovering ---------------------------------------------------------------
