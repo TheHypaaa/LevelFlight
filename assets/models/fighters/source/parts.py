@@ -226,6 +226,27 @@ def folding_brace(legname, F, Q, bend, r, ys=(0,)):
     RIG[f'{legname}_BraceLower'] = dict(track=la)
 
 
+def piston(legname, F, Q, r):
+    """Cylinder at hull point F and rod at leg point Q, sliding into each other and always pointing at each other."""
+    M = NODES[legname]; F_, Q0 = B(F), B(Q)
+    rots = [(M @ Matrix.Rotation(math.radians(a), 4, 'X') @ M.inverted()) for a in RIG[legname]['track']]
+    d = np.array(Q, float) - np.array(F, float); at = lambda t: tuple(np.array(F) + d * t)
+    short = min((R @ Q0 - F_).length for R in rots) / (Q0 - F_).length
+    up_, lo_ = Mesh(), Mesh()
+    tube(up_, [at(0), at(short * .62)], [r, r], 'GearWhite', 12); tube(up_, [at(short * .60), at(short * .66)], [r * 1.2, r * 1.2], 'MetalDark', 12)
+    tube(lo_, [at(1 - short * .80), at(1)], [r * .6, r * .6], 'Chrome', 10)
+    for nm, par, p, mesh in (('BraceUpper', 'gear', F, up_), ('BraceLower', legname, Q, lo_)):
+        node(f'{legname}_{nm}_pivot', par, p); build(f'{legname}_{nm}', mesh, f'{legname}_{nm}_pivot')
+    ua, la = [], []
+    for R in rots:
+        q = (Q0 - F_).rotation_difference(R @ Q0 - F_); ua.append(list(q)); la.append(list(R.to_quaternion().inverted() @ q))
+    for out in (ua, la):                                 # keep neighbouring turns on the same side
+        for i in range(1, len(out)):
+            if np.dot(out[i], out[i - 1]) < 0:
+                out[i] = [-v for v in out[i]]
+    RIG[f'{legname}_BraceUpper'] = dict(track=ua); RIG[f'{legname}_BraceLower'] = dict(track=la)
+
+
 def missile(L, r, nose_len, mid, tail, body, dark, seeker, roll=45):
     """mid / tail fins: (x of root LE, root chord, tip chord, span from the body, sweep)."""
     m = Mesh()

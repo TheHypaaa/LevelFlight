@@ -40,7 +40,7 @@ MAT.update({
     'NozzleOuter': ((.235, .225, .220), .85, .42), 'CockpitTeal': ((.20, .37, .38), .05, .6),
     **({'SkinEdge': ((.37, .395, .415), .2, .6), 'Skin2': ((.40, .425, .445), .2, .52), 'Glass': ((.30, .27, .20), .25, .04, None, .30)} if JET == 'f16' else
        {'SkinEdge': ((.42, .445, .46), .2, .6), 'Skin2': ((.45, .475, .495), .2, .52), 'NozzleOuter': ((.30, .285, .275), .9, .38), 'Glass': ((.30, .27, .20), .25, .04, None, .30)} if JET == 'f15' else
-       {'SkinEdge': ((.40, .41, .42), .3, .55), 'Skin2': ((.372, .384, .395), .3, .5), 'Glass': ((.36, .29, .16), .35, .04, None, .40)} if JET == 'f35b' else
+       {'SkinEdge': ((.40, .41, .42), .3, .55), 'DuctDark': ((.20, .21, .22), .1, .6), 'Skin2': ((.372, .384, .395), .3, .5), 'Glass': ((.36, .29, .16), .35, .04, None, .40)} if JET == 'f35b' else
        {'SkinEdge': ((.50, .507, .505), .1, .6), 'Skin2': ((.26, .275, .30), .1, .52), 'Radome': ((.585, .592, .588), .05, .5), 'Duct': ((.10, .105, .11), .1, .7), 'NozzleOuter': ((.165, .175, .19), .85, .40), 'GearWhite': ((.80, .82, .82), .1, .4), 'Bay': ((.74, .77, .76), 0, .5),
         'Glass': ((.045, .075, .080), .5, .05, None, .80), 'MissileBody': ((.80, .81, .80), .1, .45), 'MissileNose': ((.86, .86, .84), .05, .5)} if JET == 'su57' else
        {'SkinEdge': ((.44, .54, .60), .1, .6), 'Skin2': ((.52, .62, .67), .1, .52), 'GearWhite': ((.50, .62, .68), .1, .4), 'Bay': ((.42, .53, .56), 0, .5),
@@ -106,7 +106,9 @@ if (not os.path.exists(AO) or '--ao' in sys.argv) and '--rig' not in sys.argv:
         v = 1 - whole.data.uv_layers[0].data[p.loop_start].uv[1]                 # both halves of the top view, the left half of the rest
         p.select = p.material_index == si and (p.center.x > 0 or (A.right and A.rows['topR'] <= v * A.ATLAS < A.rows['bot'] and p.normal.z > 0))
         x, y, z = p.center.y + CG, abs(p.center.x), p.center.z               # where two surfaces share a spot on the sheet, bake the one in view
-        if z < .1 and ((JET == 'su27' and x > 8 and y < 1.2 and p.normal.x < -.5) or (LIP < x < LIP + 1.6 and z > -.45 and abs(p.normal.z) > .4 and y < YMAX)):
+        if z < .1 and ((JET == 'su27' and x > 8 and y < 1.2 and p.normal.x < -.5) or (JET != 'f35b' and LIP < x < LIP + 1.6 and z > -.45 and abs(p.normal.z) > .4 and y < YMAX)):
+            p.select = False
+        if JET == 'f35b' and (4.19 + (1.8 * (z - .15) if z > .15 else .78 * (.15 - z)) < x < 6.02 and y < 1.06 and -.62 < z < .45 or 6.0201 < x < 6.027):      # body beside the intake trunk, and the strip under the joint
             p.select = False
         if JET == 'f15' and 5.3 < x < 6.87 and y < 1.25 and abs(p.normal.z) < .7:           # nose and inner wall behind the intake trunk
             p.select = False
@@ -223,7 +225,7 @@ def stash(o, name, clip):
 if '--static' not in sys.argv:
     for n, q in RIG.items():
         if n.startswith('GearDoor'):
-            key(n, 'Gear', [(0, 0), (1.0, q['open_deg'])])
+            key(n, 'Gear', [(0, 0), (1.0, q['open_deg'])] + ([(2.8, q['open_deg']), (3.5, 0)] if q.get('recloses') else []))
         elif n.startswith('WeaponDoor'):
             key(n, 'WeaponBay', [(0, 0), (.8, q['open_deg'])])
         elif 'track' in q:                                              # legs and braces move once the doors are open

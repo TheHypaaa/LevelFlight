@@ -28,11 +28,13 @@ width, mid = (lambda x: part(x)['width'](x)), (lambda x: part(x)['mid'](x))
 
 def mark(x):
     """Height of the widest line."""
-    return F.FRONT['mid'](x) if x < BLEND else lin(x, [BLEND, 6.5, 7, 7.5, 14], [.15, .17, .20, .23, .21])
+    return F.FRONT['mid'](x) if x < BLEND else lin(x, [BLEND, 6.5, 7, 7.5, 14], [.15, .18, .235, .25, .21])
 
 
 def section_of(x, rear):
     p = {k: c(x) for k, c in (F.REAR if rear else F.FRONT).items()}
+    if not rear and x > 5.35:
+        return lambda y, z: F.join(F.section(x, y, z, p, False), F.belly(x, y, z), .05)
     return lambda y, z: F.section(x, y, z, p, rear)
 
 
@@ -111,7 +113,8 @@ FIN_HINGE = lambda z: 13.29 + .434 * (z - .50)
 GLASS = [(1.90, .66), (1.80, .82), (2.6, 1.9), (4.10, 1.9), (4.17, 1.30), (4.06, 1.08), (3.80, .84), (3.55, .745), (3.3, .70), (2.86, .635), (2.3, .625)]
 FRAME = [(1.80, .60), (1.68, .78), (2.5, 2.0), (4.20, 2.0), (4.27, 1.30), (4.14, 1.03), (3.86, .775), (3.58, .685), (3.3, .64), (2.86, .575), (2.3, .565)]
 SILL = [p for p in FRAME if p[1] < 1.31][::-1]
-MAIN_LO, MAIN_HI = (7.24, .80, -1.4), (9.66, 1.90, -.34)
+MAIN_FRONT = [(8.06, 2.33), (7.88, 2.12), (7.95, 1.94), (7.86, 1.76), (7.96, 1.455), (9.25, 1.455), (9.25, 2.33)]       # main gear doors under the wing root, front leaf
+MAIN_REAR = [(9.25, 2.33), (9.25, 1.455), (10.06, 1.455), (10.16, 1.72), (10.06, 1.92), (10.16, 2.10), (10.04, 2.33)]   # and rear leaf
 NOSE_DOOR = [(2.42, -.02), (2.42, .12), (2.54, .20), (4.26, .20), (4.38, .12), (4.38, -.02)]
 FAN, FAN_R, FAN_R2 = (5.15, 0), .635, .50                 # middle of the lift fan, its radius at the top and at the bottom
 FAN_TOP = [(4.32, -.02), (4.32, .62), (4.42, .74), (5.80, .74), (5.95, .62), (5.95, -.02)]
@@ -162,18 +165,20 @@ def swivel_table(steps=10, most=95):
 
 def main():
     import parts as P
-    from parts import (Decals, Mesh, RIG, Wound, add_skin, blob, box, build, burner, crew, flip, foil_panel, folding_brace, grid, hinge_open, lathe,
+    from parts import (Decals, Mesh, RIG, Wound, add_skin, blob, box, build, burner, crew, flip, foil_panel, folding_brace, piston, grid, hinge_open, lathe,
                        left_right, loft, ls, merged, node, orient, petals, ring, seg, side_mesh, swing, track_leg, tube, wheel)
     from mathutils import Matrix, Vector
     bpy.ops.wm.read_factory_settings(use_empty=True)
     node('F35B'); node('Airframe', 'F35B'); node('gear', 'Airframe'); node('lift', 'Airframe')
 
     # ---------------------------------------------------------------- hull skins
-    TOP, LOW = 30, 30
+    TOP, LOW = 30, 52
     ZB, YB = (-1.3, 1.50), 2.6
     fore = [0, .03, .07, .13, .22, .35, .5] + seg((.5, 2.2, 13), (2.2, BLEND, 42))[1:]
     aft = seg((BLEND, 7.0, 9), (7.0, 8.05, 14), (8.05, 11.44, 30), (11.44, 11.50, 2), (11.50, END, 18))
     front = sections([min(max(x, .004), BLEND - 1e-4) for x in fore], field, YB, *ZB, TOP, LOW, mark)
+    tuck = lambda r: [(BLEND + .006, y * .9985, z * .9985) for _, y, z in r]        # slips under the next sheet, so no hairline shows between them
+    front.append(tuck(front[-1]))
     rear = sections([x + (1e-4 if i == 0 else 0) for i, x in enumerate(aft)], field, YB, *ZB, TOP, LOW, mark)
 
     def mode(c):
@@ -182,34 +187,26 @@ def main():
             return 'side' if 1.9 < x < BLEND and z < .66 and y > .5 else 'top'
         if x < BLEND:
             return 'bot' if y < part(x)['keel'](x) + .03 else 'side'
-        return 'bot' if y < part(x)['keel'](x) - .02 or x > 7.4 and y > 1.52 else 'side'
+        return 'bot' if y < part(x)['keel'](x) - .02 or x > 7.4 and y > 1.52 or x > 7.0 and y > 1.70 else 'side'
 
     sk = Wound(); sk.sheet(front, mode); sk.sheet(rear, mode)
     hull = Mesh()
     glass = sk.cut(GLASS, 'xz'); frame = sk.cut(FRAME, 'xz')
     under, over = (lambda c, n: n.z < -.05), (lambda c, n: n.z > .05)
     nose_bay = sk.cut(NOSE_DOOR, 'xy', under)
-    main_bay = sk.cut_box(MAIN_LO, MAIN_HI)
+    main_front, main_rear = sk.cut(MAIN_FRONT, 'xy', under), sk.cut(MAIN_REAR, 'xy', under)
     fan_top, aux = sk.cut(FAN_TOP, 'xy', over), sk.cut(AUX, 'xy', over)
     fan_low, sw_door = sk.cut(FAN_LOW, 'xy', under), sk.cut(SWIVEL_DOOR, 'xy', lambda c, n: n.z < .95 and c.z < 0)
     hull.extend(sk.rest())
     hull.extend(nose_bay.cavity(lambda p: (p[0], p[1] * .99, -.055), 'Bay'))
 
-    # main gear bay: walls follow the edge of the opening
-    x0, x1, y0, y1, z1 = MAIN_LO[0], MAIN_HI[0], MAIN_LO[1], 1.46, .21
-    for x, d in ((x0, 1), (x1, -1)):
-        rim = sorted({(round(p[1], 4), round(p[2], 4)) for p in main_bay.v if abs(p[0] - x) < 1e-3})
-        q = [(x, *p) for p in rim] + [(x, min(y1, rim[-1][0]), z1), (x, y0, z1)]
-        hull.add(q, orient(q, [tuple(range(len(q)))], lambda c: np.array((d, 0, 0), float)), 'Bay')
-    zi = lambda x: min(p[2] for p in main_bay.v if abs(p[0] - x) < 1e-3)
-    for q, d in (([(x0, y0, zi(x0)), (x1, y0, zi(x1)), (x1, y0, z1), (x0, y0, z1)], (0, 1, 0)),
-                 ([(x0, y1 - .02, -.36), (x1, y1 - .02, -.36), (x1, y1 - .02, z1), (x0, y1 - .02, z1)], (0, -1, 0)), ([(x0, y0, z1), (x1, y0, z1), (x1, y1, z1), (x0, y1, z1)], (0, 0, -1))):
-        hull.add(q, orient(q, [(0, 1, 2, 3)], lambda c: np.array(d, float)), 'Bay')
+    # main gear bays in the wing roots
+    hull.extend(merged(main_front, main_rear).cavity(lambda p: (p[0], p[1], edge_z(min(rear, key=lambda r: abs(r[0][0] - p[0])), p[1]) - .035), 'Bay', skip_center=False))
     det = Mesh()
-    for x in ls(7.6, 9.4, 7):
-        box(det, (x, 1.13, .195), (.04, .6, .03), 'Bay'); box(det, (x, .812, -.25), (.04, .024, .84), 'Bay')
-    for z in (-.05, -.6):
-        tube(det, [(7.35, .825, z), (9.55, .825, z)], [.012, .012], 'Chrome', 6)
+    for x in ls(8.90, 9.95, 5):
+        box(det, (x, 1.482, 0), (.035, .02, .40), 'Bay')
+    for z in (-.02, -.16):
+        tube(det, [(8.85, 1.490, z), (9.95, 1.490, z)], [.010, .010], 'Chrome', 6)
     for x in ls(2.59, 4.24, 7):
         box(det, (x, .1, -.062), (.03, .19, .014), 'Bay')
 
@@ -268,48 +265,62 @@ def main():
     hull.extend(det)
 
     # ---------------------------------------------------------------- intakes: chined trunks ahead of the station where they join the body
-    N, K = 36, 21                                         # points round the trunk, and which of them lies on the chine
+    N, K = 48, 21                                         # points round the trunk, and which of them lies on the chine
     def trunk(x):
         """Outline of the trunk from the body's shoulder round the chine to the belly."""
-        r = np.array(trace(section_of(x, True), YB, *ZB, 60, 60, mark(BLEND)))
+        r = np.array(trace(section_of(x, True), YB, *ZB, 60, 90, mark(BLEND)))
         k = int(np.argmax(r[:, 0])); up, lo = r[:k + 1], r[k:]
-        foot = F.REAR['mid'](x) + F.REAR['high'](x) + .02          # start where the shoulder meets the hump
-        up, lo = up[(up[:, 0] > .90) & (up[:, 1] < foot)], lo[lo[:, 0] > .60]
+        foot = F.REAR['mid'](x) + F.REAR['high'](x) + .05          # start where the shoulder meets the hump
+        up, lo = up[(up[:, 0] > .90) & (up[:, 1] < foot)], lo[lo[:, 0] > F.SEAM(x) - .10]
         def even(q, n):
             s = np.r_[0, np.cumsum(np.hypot(*np.diff(q, axis=0).T))]; t = np.linspace(0, s[-1], n)
             return np.c_[np.interp(t, s, q[:, 0]), np.interp(t, s, q[:, 1])]
         return np.vstack([even(up, K), even(lo, N - K + 1)[1:]])
-    XT = ls(4.6, BLEND, 9); RT = np.array([trunk(x) for x in XT])
-    corner = K - 1 + int(np.argmin(np.abs(RT[4][K - 1:, 0] - 1.25)))
-    LIP = np.array([[np.interp(i, [0, K - 1, corner, N - 1], q) for q in ((4.72, 4.17, 4.74, 5.24), (RT[0][0, 0], 1.465, 1.20, RT[0][-1, 0]), (RT[0][0, 1], .150, -.60, RT[0][-1, 1]))] for i in range(N)])       # straight edges, swept back both ways from the chine
+    XT = ls(4.6, BLEND, 15); RT = np.array([trunk(x) for x in XT])
+    corner = K - 1 + int(np.argmin(np.abs(RT[7][K - 1:, 0] - 1.25)))
+    LIP = np.array([[np.interp(i, [0, K - 1, corner, N - 1], q) for q in ((4.72, 4.17, 4.74, 5.20), (RT[0][0, 0], 1.475, 1.20, RT[0][-1, 0]), (RT[0][0, 1], .150, -.585, -.56))] for i in range(N)])       # straight edges, swept back both ways from the chine
     def at_x(x, i):
         return np.array([np.interp(x, XT, RT[:, i, k]) for k in (0, 1)])
+    def below(x):
+        r = np.array(trace(section_of(x, False), YB, *ZB, 60, 60, mark(x))); lo, hi = np.minimum(r[1:, 0], r[:-1, 0]), np.maximum(r[1:, 0], r[:-1, 0])
+        def lowest(y):
+            i = np.flatnonzero((lo <= y) & (hi > y)); w = (y - r[i, 0]) / (r[i + 1, 0] - r[i, 0])
+            return float((r[i, 1] + (r[i + 1, 1] - r[i, 1]) * w).min())
+        return lowest
+    XB = ls(5.15, BLEND - 1e-3, 8); under_ = [below(x) for x in XB]
     def ring_at(back, grow):
         """Trunk outline `back` metres behind the lip, moved in towards the duct's middle by `grow`. Flat faces lead from the lip into the trunk."""
         out = []
         for i in range(N):
             x = min(LIP[i, 0] + back, BLEND); y, z = at_x(x, i) + (LIP[i, 1:] - at_x(LIP[i, 0], i)) * max(0, 1 - back / .62)
+            t = smoothstep(min(1, max(0, (F.SEAM(x) + .12 - y) / .16))) if z < -.3 else 0        # the last points settle onto the body's own belly
+            if t > 0:
+                z += (float(np.interp(x, XB, [u(min(y, F.SEAM(q) - .09)) + .006 for q, u in zip(XB, under_)])) - z) * t
             d = np.array((1.17 - y, -.12 - z)); d = d / np.hypot(*d) * grow
             out.append((x, y + d[0], z + d[1]))
         return out
-    BACK = [0, .01, .04, .15, .4, .62, 1.0, 1.4, 1.9]
-    v, f = grid([ring_at(b, g) for b, g in zip(BACK, (.012, .004, 0, 0, 0, 0, 0, 0, 0))]); axis = lambda c: np.array([0, c[1] - 1.17, c[2] + .12])
+    BACK = [0, .01, .04, .15, .3, .45, .62, .8, 1.0, 1.4, 1.9]
+    v, f = grid([ring_at(b, g) for b, g in zip(BACK, (.012, .004, *[0] * 9))] + [tuck(ring_at(1.9, 0))]); axis = lambda c: np.array([0, c[1] - 1.17, c[2] + .12])
     add_skin(hull, v, orient(v, f, axis), lambda c: 'top' if c[2] > mark(BLEND) else ('bot' if c[2] < -.5 and c[1] < 1.33 else 'side'))
-    inner = [ring_at(b, g) for b, g in ((0, .012), (.012, .022), (.05, .035), (.3, .10), (.7, .16))]
-    inner += [[(BLEND - .03, y + (1.10 - y) * .45, z + (-.12 - z) * .45) for _, y, z in ring_at(1.9, .16)]]
-    v, f = grid(inner); hull.add(v, orient(v, f, lambda c: -axis(c)), 'Duct')
-    e_ = inner[-1]; hull.add(e_, orient(e_, [tuple(range(len(e_)))], lambda c: np.array([-1, 0, 0])), 'Hot')
-    # the trunk's inner edge joins the belly, and a short ramp behind the lift fan's lower doors leads down to the wider belly
-    def below(x, rear):
-        r = np.array(trace(section_of(x, rear), YB, *ZB, 60, 60, mark(x))); r = r[int(np.argmax(r[:, 0])):][::-1]
-        return lambda y: float(np.interp(y, r[:, 0], r[:, 1]))
-    keel_ = {x: below(x, False) for x in (*ls(5.24, 5.84, 5), 5.93, BLEND - .002)}; flat_ = below(BLEND, True)
-    seam_ = [(x, *at_x(x, N - 1)) for x in keel_]
-    v, f = grid([seam_, [(x, y - .02, k(y - .02) + .02) for (x, y, z), k in zip(seam_, keel_.values())]]); hull.add(v, orient(v, f, lambda c: np.array([-.3, -1, -.3])), 'Skin2')
-    ys = ls(0, seam_[-1][1] + .01, 14)
-    v, f = grid([[(x, y, k(y) + .004 + (flat_(y) - k(y) - .004) * t) for y in ys] for x, k, t in ((5.84, keel_[5.84], 0), (5.93, keel_[5.93], .5), (BLEND, keel_[BLEND - .002], 1))]); hull.add(v, orient(v, f, lambda c: np.array([-.3, 0, -1])), 'Skin2')
-    bump = Mesh(); blob(bump, (4.95, .66, .06), (1.15, .33, .42), 'Skin2', 30, 18)
-    blob(bump, (9.60, 1.13, .42), (.95, .13, .28), 'Skin2', 30, 12); hull.extend(bump)               # fairings either side of the spine
+    # the duct: walls thicken quickly behind the lip, and it narrows towards the middle of the jet
+    DUCT = [(4.2, (.98, .41), (1.44, .145), (1.17, -.51), (.74, -.53)), (4.8, (.98, .40), (1.41, .14), (1.16, -.51), (.72, -.53)), (5.4, (.95, .41), (1.38, .14), (1.13, -.475), (.72, -.49)),
+            (BLEND, (.93, .40), (1.25, .15), (1.03, -.37), (.66, -.38)), (6.95, (.62, .33), (.98, .15), (.80, -.25), (.40, -.27))]
+    def duct(x, i):
+        c = [[np.interp(x, [r[0] for r in DUCT], [r[q][k] for r in DUCT]) for k in (0, 1)] for q in (1, 2, 3, 4)]
+        return np.array([np.interp(i, [0, K - 1, corner, N - 1], [p[k] for p in c]) for k in (0, 1)])
+    def inner_at(back):
+        out = []
+        for i, (x, y, z) in enumerate(ring_at(back, .012 + min(back, .02) * .5)):
+            t = smoothstep(min(1, back / .42)); a = duct(x, i); out.append((x, y + (a[0] - y) * t, z + (a[1] - z) * t))
+        return out
+    v, f = grid([inner_at(b) for b in (0, .012, .06, .14, .24, .33, .42, .8, 1.2, 1.9)]); hull.add(v, orient(v, f, lambda c: -axis(c)), 'DuctDark')
+    deep = [[(x, *duct(x, i)) for i in range(N)] for x in (BLEND, 6.3, 6.6, 6.95)]
+    v, f = grid(deep, close=True); hull.add(v, orient(v, f, lambda c: np.array([0, lin(c[0], [6, 7], [1.0, .7]) - c[1], -c[2]])), 'DuctDark')
+    hull.add(deep[-1], orient(deep[-1], [tuple(range(N))], lambda c: np.array([-1, 0, 0])), 'Hot')
+    # the trunk's inner edge joins the belly
+    seam_ = [ring_at(b, 0)[N - 1] for b in (.0, .15, .3, .45, .62, BLEND - LIP[N - 1, 0])]
+    v, f = grid([seam_, [(x, y - .03, max(below(min(x, BLEND - 1e-3))(y - .03), z) + .02) for x, y, z in seam_]]); hull.add(v, orient(v, f, lambda c: np.array([-.3, -1, -.3])), 'Skin2')
+    bump = Mesh(); blob(bump, (9.60, 1.13, .42), (.95, .13, .28), 'Skin2', 30, 12); hull.extend(bump)               # fairings either side of the spine
     v, f = grid([[(BLEND + .001, y, z) for y, z in RT[-1]], [(BLEND + .001, y * .93, z * .9) for y, z in RT[-1]]]); hull.add(v, orient(v, f, lambda c: np.array([-1, 0, 0])), 'Hot')
 
     # ---------------------------------------------------------------- tail booms that carry the tailplanes
@@ -332,8 +343,10 @@ def main():
     height = lambda pan, x, y: min(pan.v, key=lambda p: math.dist(p[:2], (x, y)))[2]
     for sd in (1, -1):
         T, s = left_right(sd)
-        ya, yb = (max(p[1] for p in main_bay.v if abs(p[0] - x) < .15 and p[2] > -.45) for x in (MAIN_LO[0], MAIN_HI[0]))
-        hinge_open(f'GearDoor_Main_{T}', flip((MAIN_LO[0], ya + .005, -.345), s), (MAIN_HI[0] - MAIN_LO[0], (yb - ya) * s, 0), side_mesh(main_bay.slab(.022, 'Bay'), s), 'gear', 118, (0, s, .4))
+        for nm, pan, x0, x1 in (('Main', main_rear, 9.25, 10.04), ('MainFront', main_front, 8.06, 9.25)):
+            za, zb = height(pan, x0, 2.33), height(pan, x1, 2.33); leaf = pan.slab(.02, 'Bay'); k = len(pan.rim(False)); leaf.m[-k:] = ['SkinEdge'] * k       # edges in body colour, so the closed joint stays dark
+            hinge_open(f'GearDoor_{nm}_{T}', flip((x0, 2.332, za), s), (x1 - x0, 0, zb - za), side_mesh(leaf, s), 'gear', 68, (0, s, -.2))
+        RIG[f'GearDoor_MainFront_{T}']['recloses'] = True         # shut again once the leg is down
         za, zb = height(nose_bay, 2.54, .20), height(nose_bay, 4.26, .20)
         hinge_open(f'GearDoor_Nose_{T}', flip((2.54, .202, za), s), (1.72, 0, zb - za), side_mesh(nose_bay.slab(.02, 'Bay'), s), 'gear', 94, (0, s, -.5))
         za, zb = height(fan_low, 4.58, .55), height(fan_low, 5.74, .55)
@@ -484,33 +497,53 @@ def main():
     build('Cockpit', ck, 'Airframe', 40); node('PilotEye', 'Airframe', EYE); build('Pilot', pilot, 'Airframe', 50)
 
     # ---------------------------------------------------------------- landing gear
+    # main legs hang straight down from the wing roots; they fold forwards while the lower half turns, so the wheel lies flat in its bay
     R = .37
-    GP, AX = (9.20, 1.17, -.30), (9.42, 1.86, -1.98 + R)
-    ax, deg, stow = swing(GP, AX, (7.78, 1.10, -.25))
-    foot = (AX[0], AX[1] - .19, AX[2]); leg = lambda t, dx=0, dy=0: tuple(GP[i] + (foot[i] - GP[i]) * t + (dx, dy, 0)[i] for i in range(3))
-    mg = Mesh()
-    tube(mg, [leg(0), leg(.25), leg(.6)], [.085, .078, .070], 'GearWhite', 14); tube(mg, [leg(.58), leg(.62)], [.080, .080], 'MetalDark', 16); tube(mg, [leg(.6), leg(.95)], [.048, .048], 'Chrome', 12)
-    tube(mg, [leg(.9), leg(1.03)], [.070, .066], 'GearWhite', 12); tube(mg, [(foot[0], foot[1] - .04, foot[2]), (AX[0], AX[1] - .02, AX[2])], [.050, .050], 'GearWhite', 12)
-    lathe(mg, (AX[0], AX[1] - .135, AX[2]), (0, 1, 0), [(0, .05), (0, .17), (.045, .17), (.045, .05)], 'MetalDark', 20)
-    tube(mg, [leg(.10, -.03, .07), leg(.5, -.05, .06), leg(.95, -.05, .03)], [.010] * 3, 'Rubber', 6)
-    for q in (-.03, .03):
-        tube(mg, [leg(.56, .06, q), leg(.76, .17, q), leg(.96, .05, q)], [.018, .015, .018], 'GearWhite', 8)
+    GP, foot, AX, STOW = (9.86, 1.75, -.10), (9.80, 1.75, -1.98 + R), (9.80, 1.95, -1.98 + R), (8.35, 1.910, -.066)
+    leg = lambda t, dx=0, dy=0: tuple(GP[i] + (foot[i] - GP[i]) * t + (dx, dy, 0)[i] for i in range(3))
+    mg, ml = Mesh(), Mesh()
+    tube(mg, [(GP[0], GP[1] - .07, GP[2]), (GP[0], GP[1] + .13, GP[2])], [.05, .05], 'GearWhite', 12)
+    tube(mg, [leg(0), leg(.2), leg(.62)], [.088, .082, .076], 'GearWhite', 16); tube(mg, [leg(.60), leg(.635)], [.092, .092], 'GearWhite', 18)
+    tube(mg, [leg(.12, -.02, .085), leg(.58, -.03, .085)], [.012, .012], 'Rubber', 6); box(mg, leg(.44, .0, -.085), (.10, .05, .12), 'GearWhite', .01)
+    tube(ml, [leg(.64), leg(.655)], [.080, .080], 'MetalDark', 18); tube(ml, [leg(.66), leg(.71)], [.092, .088], 'GearWhite', 18); tube(ml, [leg(.70), leg(.96)], [.056, .056], 'Chrome', 14)
+    box(ml, leg(1.0), (.12, .11, .17), 'GearWhite', .025); tube(ml, [leg(1.0, 0, .05), (AX[0], AX[1] - .02, AX[2])], [.062, .055], 'GearWhite', 14)
+    lathe(ml, (AX[0], AX[1] - .135, AX[2]), (0, 1, 0), [(0, .05), (0, .16), (.035, .16), (.035, .05)], 'MetalDark', 20)
+    knee_ = leg(.865, -.20)
+    for q in (.055, -.055):
+        tube(ml, [leg(.685, -.075, q), (knee_[0], knee_[1] + q * .4, knee_[2])], [.022, .016], 'GearWhite', 8); tube(ml, [leg(1.0, -.07, q), (knee_[0], knee_[1] + q * .4, knee_[2])], [.024, .016], 'GearWhite', 8)
+    tube(ml, [(knee_[0], knee_[1] - .045, knee_[2]), (knee_[0], knee_[1] + .045, knee_[2])], [.019, .019], 'MetalDark', 10)
     mw = Mesh(); wheel(mw, AX, R, .22, .19, 9)
     NP, r = (4.16, 0, -.40), .255; NA = (4.00, 0, -1.98 + r)
     ng = Mesh(); tube(ng, [(NP[0], -.13, NP[2]), (NP[0], .13, NP[2])], [.04, .04], 'GearWhite', 12)
     at = lambda t, dy=0, dx=0: (NP[0] + (NA[0] - NP[0]) * t + dx, dy, NP[2] + (NA[2] - NP[2]) * t)
-    tube(ng, [at(0), at(.3), at(.55)], [.062, .058, .054], 'GearWhite', 14); tube(ng, [at(.53), at(.57)], [.064, .064], 'MetalDark', 14); tube(ng, [at(.55), at(.74)], [.038, .038], 'Chrome', 12)
-    box(ng, at(.755), (.10, .27, .06), 'GearWhite', .015)
+    # one arm down the left side of a single wheel, scissor links behind, one lamp in front: as on the F-35A and B (the C has two wheels)
+    tube(ng, [at(0), at(.3), at(.50)], [.064, .062, .060], 'GearWhite', 16)
+    for t0, t1, w, mat in ((.455, .490, .082, 'GearWhite'), (.492, .506, .072, 'MetalDark'), (.508, .550, .088, 'GearWhite'), (.550, .562, .066, 'MetalDark')):
+        tube(ng, [at(t0), at(t1)], [w, w], mat, 18)
+    tube(ng, [at(.56), at(.75)], [.044, .044], 'Chrome', 14)
+    tube(ng, [at(.722), at(.775)], [.064, .060], 'GearWhite', 14)
+    tube(ng, [at(.757, 0, .01), at(.755, .055, .015), at(.764, .105, .022), at(.790, .130, .030), at(.84, .136, .034), at(.92, .134, .022), at(.975, .130, .004), at(1.012, .128, 0)],
+         [.040, .042, .042, .040, .036, .033, .036, .030], 'GearWhite', 12)
+    lathe(ng, at(1, .095), (0, 1, 0), [(0, .0), (0, .046), (.062, .046), (.070, .038), (.070, .022), (.076, .020), (.076, 0)], 'GearWhite', 16)
+    knee = at(.652, 0, .215)
     for sg in (1, -1):
-        tube(ng, [at(.75, sg * .115), at(1, sg * .115)], [.028, .032], 'GearWhite', 10)
-        tube(ng, [at(.46, sg * .075, -.06), at(.46, sg * .075, -.10)], [.048, .054], 'MetalDark', 14, (True, False)); lathe(ng, at(.46, sg * .075, -.102), (-1, 0, 0), [(-.015, .051), (.004, .033), (.008, 0)], 'LandingLight', 14)
-    tube(ng, [at(1, -.135), at(1, .135)], [.026, .026], 'MetalDark', 10)
+        tube(ng, [at(.530, sg * .058, .070), (knee[0], sg * .016, knee[2])], [.017, .013], 'GearWhite', 8)
+        tube(ng, [at(.748, sg * .050, .050), (knee[0], sg * .016, knee[2])], [.019, .013], 'GearWhite', 8)
+    tube(ng, [(knee[0], -.034, knee[2]), (knee[0], .034, knee[2])], [.015, .015], 'MetalDark', 10)
+    box(ng, at(.385, .045, -.050), (.05, .07, .06), 'GearWhite', .010)
+    tube(ng, [at(.385, .058, -.065), at(.385, .058, -.112)], [.050, .064], 'MetalDark', 18, (True, False)); lathe(ng, at(.385, .058, -.114), (-1, 0, 0), [(-.016, .061), (.004, .040), (.009, 0)], 'LandingLight', 18)
+    tube(ng, [at(1, -.062), at(1, .135)], [.024, .024], 'MetalDark', 10)
     nw = Mesh(); wheel(nw, NA, r, .165, .125, 6)
     for sd in (1, -1):
         T, s = left_right(sd); n = f'Gear_Main_{T}'
-        hinge_open(n, flip(GP, s), flip(ax, s) if s > 0 else (-ax[0], ax[1], -ax[2]), side_mesh(mg, s), 'gear', deg, tuple(np.array(flip(stow, s)) - np.array(flip(AX, s)))); track_leg(n)
-        folding_brace(n, flip((8.52, 1.28, .02), s), flip(leg(.40, -.05, .0), s), (1, 0, .5), .026)
-        node(f'Wheel_Main_{T}_axle', n, flip(AX, s), (0, -1, 0)); build(f'Wheel_Main_{T}', side_mesh(mw, s), f'Wheel_Main_{T}_axle')
+        a_, b_ = (np.array(flip(q, s)) - np.array(flip(GP, s)) for q in (foot, STOW)); a_, b_ = a_ / np.linalg.norm(a_), b_ / np.linalg.norm(b_)
+        hinge_open(n, flip(GP, s), tuple(np.cross(a_, b_)), side_mesh(mg, s), 'gear', math.degrees(math.acos(a_ @ b_)), tuple(b_ - a_)); track_leg(n)
+        piston(n, flip((10.02, 1.61, .12), s), flip(leg(.42, .02, -.13), s), .034)
+        node(f'{n}_Lower_hinge', n, flip(foot, s), tuple(a_), (-1, 0, 0)); build(f'{n}_Lower', side_mesh(ml, s), f'{n}_Lower_hinge')
+        up_leg, turn = P.NODES[n].to_3x3() @ Matrix.Rotation(math.radians(RIG[n]['stowed_deg']), 3, 'X') @ P.NODES[n].to_3x3().inverted(), P.NODES[f'{n}_Lower_hinge'].to_3x3()
+        axle = turn.inverted() @ Vector((s, 0, 0)); lift = lambda q: (up_leg @ turn @ Matrix.Rotation(math.radians(q), 3, 'X') @ axle) @ Vector((-s * .26, 0, .966))      # the outer rim lies a little higher, like the skin above it
+        flat = max(range(-120, 121), key=lift); RIG[f'{n}_Lower'] = dict(axis='local X', stowed_deg=flat, track=[flat * (1 - smoothstep(min(1, max(0, (k / P.STEPS - .30) / .60)))) for k in range(P.STEPS + 1)])
+        node(f'Wheel_Main_{T}_axle', f'{n}_Lower', flip(AX, s), (0, -1, 0)); build(f'Wheel_Main_{T}', side_mesh(mw, s), f'Wheel_Main_{T}_axle')
     stowed = math.degrees(math.atan2(NP[0] - NA[0], NP[2] - NA[2]))
     hinge_open('Gear_Nose', NP, (0, -1, 0), ng, 'gear', 90 - stowed + 3.2, (-1, 0, .3)); track_leg('Gear_Nose')
     folding_brace('Gear_Nose', (3.50, 0, -.13), at(.25, 0, -.05), (-.3, 0, -1), .02, (-.145, .145))
@@ -518,10 +551,14 @@ def main():
 
     # ---------------------------------------------------------------- gun pod on the centre line
     pod, loops = Mesh(), []
-    for x, w, h_, zc in ((7.30, .02, .02, -1.03), (7.42, .10, .09, -1.03), (7.75, .19, .16, -1.03), (8.3, .235, .20, -1.02), (9.4, .235, .20, -1.02), (10.1, .17, .15, -.98), (10.6, .06, .07, -.92), (10.72, .01, .01, -.90)):
-        loops.append([(x, w * abs(math.cos(a)) ** .75 * math.copysign(1, math.cos(a)), zc + h_ * abs(math.sin(a)) ** .75 * math.copysign(1, math.sin(a))) for a in ls(0, 2 * math.pi, 25)[:-1]])
-    loft(pod, loops, 'Skin2'); box(pod, (8.85, 0, -.88), (1.5, .16, .16), 'Skin2', .02)
-    tube(pod, [(7.50, .10, -1.05), (7.22, .10, -1.05)], [.042, .042], 'MetalDark', 14); q = ring((7.219, .10, -1.05), (1, 0, 0), .032, 12); pod.add(q, orient(q, [tuple(range(12))], lambda c: np.array([-1, 0, 0])), 'Hot')
+    for x, w, h_, zc in ((7.70, .01, .01, -1.27), (7.74, .07, .09, -1.27), (7.85, .15, .18, -1.265), (8.05, .22, .27, -1.265), (8.4, .285, .345, -1.265), (8.9, .31, .375, -1.265), (9.5, .31, .375, -1.265), (9.9, .27, .33, -1.24), (10.2, .18, .22, -1.18), (10.4, .07, .10, -1.12), (10.46, .01, .01, -1.10)):
+        loops.append([(x, w * abs(math.cos(a)) ** .85 * math.copysign(1, math.cos(a)), zc + h_ * abs(math.sin(a)) ** .85 * math.copysign(1, math.sin(a))) for a in ls(0, 2 * math.pi, 33)[:-1]])
+    loft(pod, loops, 'Skin2')
+    neck = []                                                          # fairing up to the belly; the gun fires through its front end
+    for x, w, lo in ((7.32, .012, -.90), (7.42, .055, -1.10), (7.60, .10, -1.17), (8.0, .16, -1.22), (8.6, .22, -1.25), (9.6, .22, -1.25), (10.1, .14, -1.18), (10.40, .012, -1.08)):
+        neck.append([(x, 0, lo), (x, -w * .7, lo + .03), (x, -w, lo + .10 if lo < -1 else lo), (x, -w * 1.1, -.80), (x, w * 1.1, -.80), (x, w, lo + .10 if lo < -1 else lo), (x, w * .7, lo + .03)])
+    loft(pod, neck, 'Skin2')
+    tube(pod, [(7.62, 0, -1.10), (7.36, 0, -1.10)], [.046, .046], 'MetalDark', 14); q = ring((7.359, 0, -1.10), (1, 0, 0), .034, 12); pod.add(q, orient(q, [tuple(range(12))], lambda c: np.array([-1, 0, 0])), 'Hot')
     build('GunPod', pod, 'Airframe', 40)
 
     # ---------------------------------------------------------------- fittings
