@@ -1,11 +1,10 @@
 /** Smoke, fire, tracers, vapour and explosions, all built from puffs. */
 import type { Scene } from '@babylonjs/core/scene';
 import { type JetSnap, type MissileSnap, type Vec3, GEAR_HEIGHT, GUN, MISSILES, MODE, add, addScaled, clamp, cross, forward, len, norm, right, rotate, scale, up, v3 } from '@levelflight/shared';
+import type { Exhaust } from './jets.ts';
 import { PuffSystem } from './puffs.ts';
 
 const rnd = (s: number) => (Math.random() - 0.5) * 2 * s;
-/** Metres from the nozzle flaps' hinge to where the exhaust leaves. */
-const NOZZLE_LENGTH = 1.35;
 /** Wingtip vapour: the G load where it starts, seconds it hangs in the air, and metres between two puffs. */
 const VAPOUR = { from: 3.4, life: 2.6, step: 9 };
 /** Black smoke that thins to grey. */
@@ -55,12 +54,12 @@ export class Effects {
     this.smoke.update(dt, eye); this.fire.update(dt, eye); this.shake = Math.max(0, this.shake - dt * 2.2);
   }
 
-  /** Per-frame effects for one flying jet. `thrustAngle` is how far the left and right nozzles push the exhaust down, in radians; `atExit` when the positions already allow for that. */
-  jet(j: JetSnap, engines: { x: number; y: number; z: number; r: number }[], span: number, dt: number, time: number, thrustAngle: readonly [number, number] = [0, 0], atExit = false, /** A gun that aims on its own. */ gun?: { at: Vec3; dir: Vec3 }): void {
-    const f = forward(j.rot), hinge = atExit ? 0 : NOZZLE_LENGTH, burn = Math.max(0, j.engine - 1);
+  /** Per-frame effects for one flying jet. `thrustAngle` is how far the left and right nozzles push the exhaust down, in radians. */
+  jet(j: JetSnap, engines: Exhaust[], span: number, dt: number, time: number, thrustAngle: readonly [number, number] = [0, 0], /** A gun that aims on its own. */ gun?: { at: Vec3; dir: Vec3 }): void {
+    const f = forward(j.rot), burn = Math.max(0, j.engine - 1);
     for (const e of engines) {
-      const turned = thrustAngle[e.x < 0 ? 0 : 1], sin = Math.sin(turned), cos = Math.cos(turned), thrust = rotate(j.rot, v3(0, sin, cos));
-      // The flaps turn about a hinge ahead of the exhaust, so its exit moves as well.
+      const hinge = e.hinge ?? 0, turned = thrustAngle[e.x < 0 ? 0 : 1], sin = Math.sin(turned), cos = Math.cos(turned), thrust = rotate(j.rot, v3(0, sin, cos));
+      // The nozzle turns about a hinge ahead of the exhaust, so its exit moves as well.
       const at = add(j.pos, rotate(j.rot, v3(e.x, e.y - sin * hinge, e.z + (1 - cos) * hinge)));
       if (j.engine > 0.4) this.fire.add({ ...at, size: e.r * 1.25, life: 0.03, age: 0.01, r: 0.9 * j.engine, g: 0.34 * j.engine, b: 0.12 });
       if (burn > 0.02) {

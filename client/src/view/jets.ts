@@ -37,8 +37,10 @@ interface Shape {
   fins: { x: number; root: [number, number]; tip: [number, number]; h: number; cant: number; y: number }[];
   intakes: { x: number; y: number; z: [number, number]; w: number; h: number }[];
   /** Exhaust positions and radius. */
-  engines: { x: number; y: number; z: number; r: number }[];
+  engines: Exhaust[];
 }
+/** `hinge` is how far ahead of the exhaust a turning nozzle has its hinge, in metres. */
+export interface Exhaust { x: number; y: number; z: number; r: number; hinge?: number }
 const both = <T extends { x: number; cant?: number }>(o: T): T[] => [o, { ...o, x: -o.x, ...(o.cant !== undefined ? { cant: -o.cant } : {}) }];
 
 export const SHAPES: Record<JetId, Shape> = {
@@ -327,7 +329,11 @@ export class JetLibrary {
       return { ...l, holder, inst, moving, nodes, rotor: rotorParts(nodes), boom: boomParts(nodes), gear: inst.animationGroups.find((g) => g.name === 'Gear') };
     });
     if (!this.exhausts.has(id)) {
-      const found = [...levels[0].nodes].filter(([n]) => n.startsWith('Exhaust')).map(([, n]) => { n.computeWorldMatrix(true); const p = n.getAbsolutePosition(); return { x: p.x, y: p.y, z: p.z, r: SHAPES[id].engines[0].r }; });
+      const found = [...levels[0].nodes].filter(([n]) => n.startsWith('Exhaust')).map(([name, n]) => {
+        const at = (o: TransformNode) => { o.computeWorldMatrix(true); return o.getAbsolutePosition(); }, p = at(n), side = name.slice(-2);
+        const turns = [`Nozzle${side}_hinge`, `Nozzle_Upper${side}_hinge`].map((h) => levels[0].nodes.get(h)).find((h) => h);
+        return { x: p.x, y: p.y, z: p.z, r: SHAPES[id].engines[0].r, hinge: turns && at(turns).z - p.z };
+      });
       if (spec.engines || found.length) this.exhausts.set(id, spec.engines ?? found); // The version for far away has no nozzles to go by
     }
     const propeller = levels[0].nodes.get('Propeller'), clip = levels[0].gear, under = own ? null : this.kit.fit(id, root, !clip && isCrewed(id)); let shown = -1, gear = -1; const turn = new Quaternion();
