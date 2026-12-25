@@ -1,7 +1,7 @@
 /** Everything drawn over the 3D view while flying. */
 import {
   HIDDEN, SHIP_ID, ORDER, LADDER, nextRung, type MissionSnap, aimPoint, shipsIn, GUN, HALF, JETS, type JetSnap, type JetSpec, MODE, MATCH, MISSILES, NO_TARGET, type RosterEntry, type TargetKind, TEAM_NAMES, type Team, type Terrain, targetPoint, type Vec3, WORLD_POINTS, add,
-  BOMBING, bombReach, fallPoint, type GhostRun, bestTurnBand, bestTurnSpeed, turnShare, courseOn, airDensity, radarLockReach, angleBetween, availableG, clamp, dist, forward, leadPoint, len, norm, scale, sub, v3, BASE_NAMES, GROUND_ATTACK, GROUND_BASES, groundIn, isGround, siteCentre,
+  BOMBING, bombReach, fallPoint, type GhostRun, bestTurnBand, bestTurnSpeed, turnShare, courseOn, airDensity, radarLockReach, angleBetween, availableG, clamp, dist, forward, leadPoint, len, norm, scale, sub, up, v3, BASE_NAMES, GROUND_ATTACK, GROUND_BASES, groundIn, isGround, siteCentre,
 } from '@levelflight/shared';
 import { type Action, label } from './bindings.ts';
 import { type Box, placeTag } from './tags.ts';
@@ -12,6 +12,7 @@ import type { Frame, Session } from './session.ts';
 import { missionAlarm, missionTop } from './missionhud.ts';
 import { courseLine, ghostMark, raceMap, raceMarks, raceNames, raceTop, trialTop } from './racehud.ts';
 import { RefuelHelp } from './refuel.ts';
+import { CLOSE, headingOf, roughly, urgency, type Warning, warnings } from './threats.ts';
 import type { Panel } from './view/glass.ts';
 import type { Stage } from './view/stage.ts';
 
@@ -369,10 +370,26 @@ export class Hud {
     const goal = f.snap.mission && this.marker; if (goal) { let px = (goal.x - me.pos.x) * k, py = -(goal.z - me.pos.z) * k; const l = Math.hypot(px, py), most = R - 8 * u; if (l > most) { px *= most / l; py *= most / l; } c.beginPath(); c.arc(px, py, 4.6 * u, 0, 7); c.fillStyle = YELLOW; c.strokeStyle = 'rgba(8,14,20,0.7)'; c.lineWidth = 2; c.stroke(); c.fill(); }
     c.restore(); const nose = forward(me.rot), a = Math.atan2(nose.x, nose.z) - head; c.save(); c.translate(x, y); c.rotate(a); c.fillStyle = INK; c.beginPath(); c.moveTo(0, -7 * u); c.lineTo(5 * u, 6 * u); c.lineTo(0, 3 * u); c.lineTo(-5 * u, 6 * u); c.closePath(); c.strokeStyle = 'rgba(8,14,20,0.8)'; c.lineWidth = 2.5; c.stroke(); c.fill(); c.restore();
   }
+  /** An arrow towards missiles out of view, with one to three chevrons for how close they are, and the distance on its inner side. */
+  private warning(w: Warning, u: number, W: number, H: number, now: number): void {
+    const n = urgency(w.d), col = n > 1 ? RED : YELLOW, dx = Math.sin(w.bearing), dy = -Math.cos(w.bearing), c = this.c, s = 17 * u, step = 11 * u;
+    // Flatter than round, to stay clear of the words above and below, and of the speed and height on narrow screens.
+    const rx = clamp(W / 2 - readoutEdge(W, u) - 74 * u, 62 * u, 165 * u), ry = 122 * u, x = W / 2 + dx * rx, y = H / 2 + dy * ry;
+    c.save(); c.translate(x, y); c.rotate(Math.atan2(dy, dx)); c.lineJoin = 'round';
+    for (let i = n - 1; i >= 0; i--) { // The chevrons light up one after another, outwards
+      const at = -i * step; c.beginPath(); c.moveTo(at + s * 0.6, 0); c.lineTo(at - s * 0.35, -s); c.lineTo(at - s * 0.8, -s); c.lineTo(at + s * 0.05, 0); c.lineTo(at - s * 0.8, s); c.lineTo(at - s * 0.35, s); c.closePath();
+      c.globalAlpha = 0.7 + 0.3 * Math.sin(now * (n > 2 ? 20 : 10) + i); c.strokeStyle = 'rgba(8,14,20,0.6)'; c.lineWidth = 3.5; c.stroke(); c.fillStyle = col; c.fill();
+    }
+    c.restore(); const back = (n - 1) * step + s * 0.8, tx = x - dx * (back + (w.count > 1 ? 46 : 34) * u), ty = y - dy * (back + 13 * u);
+    this.text(`${roughly(w.d)}${w.count > 1 ? `  ×${w.count}` : ''}`, tx, ty, 17 * u, col, 'center', NUM, 700); if (w.height) this.text(w.height === 'above' ? 'Above' : 'Below', tx, ty + (dy > 0.3 ? -16 : 16) * u, 12 * u, col, 'center', FONT, 650);
+  }
   private threats(f: Frame, me: JetSnap, stage: Stage, u: number, W: number, H: number, now: number, flare: string): void {
     const inc = f.snap.missiles.filter((m) => m.target === me.id).map((m) => ({ m, d: dist(m.pos, me.pos) })).sort((a, b) => a.d - b.d); if (!inc.length) return;
-    for (const { m, d } of inc.slice(0, 4)) { const p = stage.project(m.pos); if (this.on(p, W, H, 20)) { this.circle(p.x, p.y, 11 * u, RED, 2.6); this.text(this.range(d), p.x, p.y - 20 * u, 12 * u, RED, 'center'); } else this.arrow(stage, me.pos, m.pos, W, H, 150 * u, RED, clamp(17 - d / 260, 9, 17) * u); }
-    const d = inc[0].d, blink = Math.sin(now * (d < 800 ? 26 : 13)) > -0.3; if (blink) this.text(d < 1700 && f.self.flares > 0 ? 'Missile close. Flares now (' + flare + ')' : 'Missile incoming. Turn hard', W / 2, this.training && H < 500 ? 172 : H * 0.35, 21 * u, RED, 'center', FONT, 700);
+    // A missile in view is ringed where it is. The rest get arrows around the middle, as on a map: up is ahead, down is behind.
+    const hidden: Vec3[] = [], q = stage.camera.rotationQuaternion!;
+    for (const { m, d } of inc) { const p = stage.project(m.pos); if (!this.on(p, W, H, 20)) { hidden.push(m.pos); continue; } const col = d < CLOSE.flares ? RED : YELLOW; this.circle(p.x, p.y, 11 * u, col, 2.6); this.text(roughly(d), p.x, p.y - 22 * u, 15 * u, col, 'center', NUM, 700); }
+    for (const w of warnings(me.pos, headingOf(forward(q), up(q)), hidden).slice(0, 4).reverse()) this.warning(w, u, W, H, now);
+    const d = inc[0].d, blink = Math.sin(now * (d < 800 ? 26 : 13)) > -0.3; if (blink) this.text(d < CLOSE.flares && f.self.flares > 0 ? 'Missile close. Flares now (' + flare + ')' : 'Missile incoming. Turn hard', W / 2, this.training && H < 500 ? 172 : H * 0.35, 21 * u, RED, 'center', FONT, 700);
   }
 }
 /** Whether a missile is chasing this jet, and how far away the nearest one is. */

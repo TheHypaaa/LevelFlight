@@ -248,6 +248,8 @@ On touch, gamepad and keyboard the gun gets some aim help near the target. Turn 
 
 **Settings > Graphics** starts on Auto, which picks low, medium or high from what the browser says about the device. Phones and tablets get smaller pictures and fewer trees at every level. If frames still come too slowly, the game lowers its resolution, then the reflections in the sea, then the shadows, and keeps only what helps. A device that needs all of that starts one level lower for the next two weeks.
 
+When a missile chases you, an arrow around the middle of the screen shows where it comes from, as on a map: up is ahead, down is behind. Next to it is the rough distance. One yellow chevron means it is far, two red ones that flares work now, and three that it is less than 800 m away. A missile in view gets a ring instead.
+
 Flares fool most heat seekers and some radar missiles, but only when the missile is within about 2 km. Hills between you and a missile break its lock. Flying low past your own carrier or runway repairs and rearms the jet slowly. Landing there does it in seconds.
 
 ### Taking off and landing
