@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
-  AGM, CCA_ID, DRONE_ID, DT, type GameEvent, type GameMode, HEAT, JETS, type Jet, JET_IDS, MAP_IDS, MODE, NO_TARGET, ORDER, RADAR, SHIP_ID, SWARM, Tally, type Team, Terrain, World, dist, isAttackDrone, isCca, len, lookRotation, newFlightState, norm, v3,
+  AGM, CCA_ID, DRONE_ID, DT, type GameEvent, type GameMode, HEAT, JETS, type Jet, JET_IDS, MAP_IDS, type MapId, MODE, NO_TARGET, ORDER, RADAR, SHIP_ID, SWARM, Tally, type Team, Terrain, World, dist, isAttackDrone, isCca, len, lookRotation, newFlightState, norm, v3,
 } from '../src/index.ts';
 
-const terrains = { isles: new Terrain('isles'), reef: new Terrain('reef') }, terrain = terrains.isles;
+const terrains = Object.fromEntries(MAP_IDS.map((id) => [id, new Terrain(id)])) as Record<MapId, Terrain>, terrain = terrains.isles;
 const ccas = (w: World, t?: Team): Jet[] => [...w.jets.values()].filter((j) => isCca(j) && (t === undefined || j.team === t));
 const swarm = (w: World): Jet[] => [...w.jets.values()].filter(isAttackDrone);
 const place = (j: Jet, x: number, y: number, z: number, dir = v3(0, 0, 1), speed = 230) => { const d = norm(dir); j.flight = { ...newFlightState(), pos: v3(x, y, z), rot: lookRotation(d), vel: v3(d.x * speed, d.y * speed, d.z * speed), mode: MODE.air, gear: 0, engine: 1 }; j.flown = true; j.protectUntil = 0; j.alive = true; j.health = j.spec.health; };
@@ -108,7 +108,7 @@ describe('CCAs', () => {
 
 describe('attack drones', () => {
   /** A match with nobody in it but the drones, and nothing that shoots at them. */
-  const alone = (mode: GameMode, map: 'isles' | 'reef', seed = 4) => { const w = new World(terrains[map], 0, seed, false, mode, 'day', { swarm: true }); w.shipsFire = false; for (const s of w.targets) if (s.kind === 'flak' || s.kind === 'sam') s.health = 0; return w; };
+  const alone = (mode: GameMode, map: MapId, seed = 4) => { const w = new World(terrains[map], 0, seed, false, mode, 'day', { swarm: true }); w.shipsFire = false; for (const s of w.targets) if (s.kind === 'flak' || s.kind === 'sam') s.health = 0; return w; };
   it.each(MAP_IDS.flatMap((map) => (['ground', 'carriers'] as const).map((mode) => [mode, map] as const)))('get to their targets in %s on %s when nobody stops them', (mode, map) => {
     let sent = 0, hits = 0;
     for (const seed of [4, 5, 6]) {

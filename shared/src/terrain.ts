@@ -3,44 +3,20 @@
  * what players see is what they crash into.
  */
 import { canyonHeight } from './canyon.ts';
+import { acrossStrait, buildCity, cityHeight } from './city.ts';
+import { acrossFjord, fjordHeight } from './fjords.ts';
 import { clamp, rng, smoothstep } from './math.ts';
+import { HALF, fbm, noise, ridged } from './noise.ts';
+import type { Skyline } from './skyline.ts';
 
-/** The map spans -HALF..HALF metres on X and Z. Sea level is Y = 0. */
-export const HALF = 8000;
+export { HALF, fbm, noise };
+
 export const GRID = 1025;
 export const CELL = (HALF * 2) / (GRID - 1);
 
-function hash(ix: number, iz: number, seed: number): number {
-  let h = Math.imul(ix, 374761393) + Math.imul(iz, 668265263) + Math.imul(seed, 1442695041);
-  h = Math.imul(h ^ (h >>> 13), 1274126177);
-  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
-}
-/** Smooth value noise, 0..1. */
-export function noise(x: number, z: number, seed: number): number {
-  const ix = Math.floor(x), iz = Math.floor(z), fx = x - ix, fz = z - iz;
-  const u = fx * fx * fx * (fx * (fx * 6 - 15) + 10), w = fz * fz * fz * (fz * (fz * 6 - 15) + 10);
-  const a = hash(ix, iz, seed), b = hash(ix + 1, iz, seed), c = hash(ix, iz + 1, seed), d = hash(ix + 1, iz + 1, seed);
-  return a + (b - a) * u + (c - a) * w + (a - b - c + d) * u * w;
-}
-export function fbm(x: number, z: number, octaves: number, seed: number): number {
-  let s = 0, a = 0.5, t = 0;
-  for (let i = 0; i < octaves; i++) { s += a * noise(x, z, seed + i * 17); t += a; a *= 0.5; const nx = x * 1.6 - z * 1.2; z = x * 1.2 + z * 1.6; x = nx; }
-  return s / t;
-}
-/** Sharp-crested noise for mountains, 0..1. */
-function ridged(x: number, z: number, octaves: number, seed: number): number {
-  let s = 0, a = 0.5, t = 0, prev = 1;
-  for (let i = 0; i < octaves; i++) {
-    const n = 1 - Math.abs(noise(x, z, seed + i * 31) * 2 - 1), r = n * n;
-    s += r * a * prev; t += a; prev = clamp(r * 1.6, 0.25, 1); a *= 0.5;
-    const nx = x * 1.6 - z * 1.2; z = x * 1.2 + z * 1.6; x = nx;
-  }
-  return s / t;
-}
-
-export type MapId = 'isles' | 'reef' | 'canyon';
+export type MapId = 'isles' | 'reef' | 'city' | 'fjords' | 'canyon';
 /** The maps to fight over. */
-export const MAP_IDS: MapId[] = ['isles', 'reef'];
+export const MAP_IDS: MapId[] = ['isles', 'reef', 'city', 'fjords'];
 /** With those that are only raced on. They have ships off the coast, but no air bases. */
 export const ALL_MAPS: MapId[] = [...MAP_IDS, 'canyon'];
 let current: MapId = 'isles';
@@ -58,7 +34,7 @@ export function perMap<T>(build: (id: MapId) => T, set: (value: T) => void): voi
 }
 
 /** Adds the partner of each place, turned half a circle about the middle of the map. */
-function turned<T extends { x: number; z: number }>(l: T[]): T[] { return [...l, ...l.map((i) => ({ ...i, x: -i.x, z: -i.z }))]; }
+export function turned<T extends { x: number; z: number }>(l: T[]): T[] { return [...l, ...l.map((i) => ({ ...i, x: -i.x, z: -i.z }))]; }
 
 interface Island { x: number; z: number; r: number; peak: number }
 /** Every map is symmetrical in play: each island has a partner turned 180° about the centre. */
@@ -77,6 +53,8 @@ export interface Airfield { x: number; z: number; team: 0 | 1; heading: number; 
 const FIELDS: Record<MapId, Airfield[]> = {
   isles: [{ x: -5900, z: 1500, team: 0, heading: Math.PI / 2, elevation: 28 }, { x: 5900, z: -1500, team: 1, heading: -Math.PI / 2, elevation: 28 }],
   reef: [{ x: -6000, z: 3300, team: 0, heading: Math.PI / 2, elevation: 16 }, { x: 6000, z: -3300, team: 1, heading: -Math.PI / 2, elevation: 16 }],
+  city: [{ x: -5900, z: 1500, team: 0, heading: Math.PI / 2, elevation: 14 }, { x: 5900, z: -1500, team: 1, heading: -Math.PI / 2, elevation: 14 }],
+  fjords: [{ x: -5900, z: 2300, team: 0, heading: Math.PI / 2, elevation: 24 }, { x: 5900, z: -2300, team: 1, heading: -Math.PI / 2, elevation: 24 }],
   canyon: [],
 };
 export let AIRFIELDS: Airfield[];
@@ -138,9 +116,11 @@ export const CLEARING_RADIUS = 150;
 export const CLEARINGS: Record<MapId, Clearing[]> = {
   isles: turned([{ x: -2700, z: 2000, elevation: 230 }, { x: -1550, z: -6550, elevation: 93 }, { x: -2900, z: 5650, elevation: 108 }]),
   reef: turned([{ x: -1600, z: 900, elevation: 7 }, { x: -1500, z: -3900, elevation: 7 }, { x: -3500, z: 5600, elevation: 7 }]),
+  city: turned([{ x: -3900, z: -250, elevation: 22 }, { x: -2100, z: -3500, elevation: 16 }, { x: -3300, z: 5050, elevation: 24 }]),
+  fjords: turned([{ x: -3200, z: 1900, elevation: 60 }, { x: -2900, z: -4300, elevation: 60 }, { x: -3300, z: 5200, elevation: 60 }]),
   canyon: [],
 };
-const BLEND: Record<MapId, number> = { isles: 330, reef: 150, canyon: 0 };
+const BLEND: Record<MapId, number> = { isles: 330, reef: 150, city: 260, fjords: 330, canyon: 0 };
 function clearGround(map: MapId, x: number, z: number, h: number): number {
   for (const c of CLEARINGS[map]) {
     const far = Math.hypot(x - c.x, z - c.z); if (far > CLEARING_RADIUS + BLEND[map] + 60) continue;
@@ -202,20 +182,26 @@ function reefHeight(x: number, z: number): number {
   }
   return flatten(FIELDS.reef, x, z, h);
 }
-const HEIGHT: Record<MapId, (x: number, z: number) => number> = { isles: islesHeight, reef: reefHeight, canyon: canyonHeight };
+const HEIGHT: Record<MapId, (x: number, z: number) => number> = { isles: islesHeight, reef: reefHeight, city: (x, z) => flatten(FIELDS.city, x, z, cityHeight(x, z)), fjords: (x, z) => flatten(FIELDS.fjords, x, z, fjordHeight(x, z)), canyon: canyonHeight };
+
+/** Maps whose land is exactly the same for both teams: places on the far side get the height of their partner. */
+const FAR_SIDE: Partial<Record<MapId, (x: number, z: number) => boolean>> = { city: acrossStrait, fjords: acrossFjord };
 
 export class Terrain {
   readonly heights: Float32Array;
   readonly map: MapId;
+  /** What people have built, on maps with a city. */
+  readonly skyline: Skyline | null;
   constructor(map: MapId = 'isles') {
-    this.map = map; const rawHeight = HEIGHT[map];
+    this.map = map; const rawHeight = HEIGHT[map], across = FAR_SIDE[map];
     this.heights = new Float32Array(GRID * GRID);
     for (let j = 0; j < GRID; j++) for (let i = 0; i < GRID; i++) {
-      const x = -HALF + i * CELL, z = -HALF + j * CELL;
+      let x = -HALF + i * CELL, z = -HALF + j * CELL; if (across?.(x, z)) { x = -x; z = -z; }
       // Slope away into deep water near the border, so there is no cliff at the edge of the world.
       const edge = smoothstep(HALF - 700, HALF - 100, Math.max(Math.abs(x), Math.abs(z)));
       this.heights[j * GRID + i] = clearGround(map, x, z, rawHeight(x, z)) * (1 - edge) - 70 * edge;
     }
+    this.skyline = map === 'city' ? buildCity(this) : null;
   }
   /** Ground height, bilinear between grid points. Returns the sea bed under water. */
   height(x: number, z: number): number {
@@ -224,15 +210,17 @@ export class Terrain {
     const a = h[k], b = h[k + 1], c = h[k + GRID], d = h[k + GRID + 1];
     return a + (b - a) * fx + (c - a) * fz + (a - b - c + d) * fx * fz;
   }
-  /** Ground or sea surface, whichever is higher. */
-  surface(x: number, z: number): number { return Math.max(0, this.height(x, z)); }
-  /** Whether a straight line between two points clears the ground. */
+  /** Ground, sea or roof, whichever is highest. Bridges do not count, since there is water below them. */
+  surface(x: number, z: number): number { const y = Math.max(0, this.height(x, z)); return this.skyline ? Math.max(y, this.skyline.roof(x, z)) : y; }
+  /** The height to stay above for a pilot who does not fly between buildings: like `surface`, but a town is one block, bridges included. */
+  cover(x: number, z: number): number { const y = Math.max(0, this.height(x, z)); return this.skyline ? Math.max(y, this.skyline.cover(x, z)) : y; }
+  /** Whether a straight line between two points clears the ground and all buildings. */
   clear(ax: number, ay: number, az: number, bx: number, by: number, bz: number): boolean {
     const d = Math.sqrt((bx - ax) ** 2 + (bz - az) ** 2), n = Math.ceil(d / 70);
     for (let i = 1; i < n; i++) {
       const t = i / n;
-      if (this.surface(ax + (bx - ax) * t, az + (bz - az) * t) > ay + (by - ay) * t) return false;
+      if (Math.max(0, this.height(ax + (bx - ax) * t, az + (bz - az) * t)) > ay + (by - ay) * t) return false;
     }
-    return true;
+    return !this.skyline || this.skyline.clear(ax, ay, az, bx, by, bz);
   }
 }

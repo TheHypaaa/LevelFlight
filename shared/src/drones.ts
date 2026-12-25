@@ -81,7 +81,7 @@ export function readyCca(w: World, j: Jet): void {
 /** Where it arrives: in the air near home, so that it is ready when its leader has taken off. */
 export function ccaStart(w: World, j: Jet): { pos: Vec3; heading: number } {
   const p = LAUNCH_POINTS[j.team].find((l) => l.from === 'carrier' || w.carrier(j.team).sunkAt !== null)!, x = p.pos.x + Math.cos(p.heading) * (j.id % 2 ? 160 : -160), z = p.pos.z - Math.sin(p.heading) * (j.id % 2 ? 160 : -160) - j.bot!.slot * 120;
-  return { pos: v3(x, Math.max(p.pos.y, w.terrain.surface(x, z)) + CCA.height, z), heading: p.heading };
+  return { pos: v3(x, Math.max(p.pos.y, w.terrain.cover(x, z)) + CCA.height, z), heading: p.heading };
 }
 /** What a wingman or CCA has been told to do. A leader who is not flying gives no orders but the one to fight freely. */
 export function orderFor(w: World, j: Jet): { order: Order; target: number } {
@@ -126,7 +126,7 @@ function launch(w: World, s: SwarmState, team: Team, n: number, kind: number, ra
   const mind = newBotMind(random); mind.slot = n; mind.lead = NO_TARGET;
   const j = w.addJet('Attack drone', 'shahed', team, mind, undefined, undefined, DRONE_ID + (s.count++ % DRONE_IDS)); j.input.target = pickGoal(w, j, kind); const goal = w.mark(j.input.target, j.flight.pos)?.pos; if (!goal) { w.removeJet(j.id); return NO_TARGET; }
   const a = AIRFIELDS.filter((f) => f.team === team).reduce((p, q) => (Math.hypot(q.x - goal.x, q.z - goal.z) < Math.hypot(p.x - goal.x, p.z - goal.z) ? q : p)), way = norm(v3(goal.x - a.x, 0, goal.z - a.z)), side = (n - (SWARM.size - 1) / 2) * 70;
-  const x = a.x + way.z * side - way.x * (n % 2) * 90, z = a.z - way.x * side - way.z * (n % 2) * 90; Object.assign(j.flight, { pos: v3(x, w.terrain.surface(x, z) + 25, z), vel: scale(way, SWARM.speed), rot: lookRotation(way), mode: MODE.air, gear: 0, engine: 0.25 }); j.flown = true; j.protectUntil = 0; return j.input.target;
+  const x = a.x + way.z * side - way.x * (n % 2) * 90, z = a.z - way.x * side - way.z * (n % 2) * 90; Object.assign(j.flight, { pos: v3(x, w.terrain.cover(x, z) + 25, z), vel: scale(way, SWARM.speed), rot: lookRotation(way), mode: MODE.air, gear: 0, engine: 0.25 }); j.flown = true; j.protectUntil = 0; return j.input.target;
 }
 /** What a drone flies at: one ship in four is a destroyer, and on land each takes something else of one base. */
 function pickGoal(w: World, j: Jet, kind?: number): number {
@@ -152,7 +152,7 @@ function pickWay(w: World, from: Vec3, rel: Vec3, flat: number): Vec3 {
   let least = Infinity, best = rel;
   for (const turn of [0, 0.4, -0.4, 0.8, -0.8]) {
     const x = (rel.x * Math.cos(turn) + rel.z * Math.sin(turn)) / flat, z = (rel.z * Math.cos(turn) - rel.x * Math.sin(turn)) / flat; let slope = -0.25;
-    for (let d = 60; d < Math.min(flat, 4800); d += d < 900 ? 70 : 160) slope = Math.max(slope, (w.terrain.surface(from.x + x * d, from.z + z * d) + SWARM.height - from.y) / Math.max(d, 260));
+    for (let d = 60; d < Math.min(flat, 4800); d += d < 900 ? 70 : 160) slope = Math.max(slope, (w.terrain.cover(from.x + x * d, from.z + z * d) + SWARM.height - from.y) / Math.max(d, 260));
     const cost = Math.max(0, slope - 0.1) * 4 + Math.abs(turn); if (cost < least) { least = cost; best = norm(v3(x, Math.min(slope, SWARM.climb), z)); } if (!turn && slope < 0.1) break;
   }
   return best;

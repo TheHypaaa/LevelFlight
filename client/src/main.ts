@@ -295,7 +295,7 @@ function play(s: Session, dt: number): void {
   if (me?.alive) {
     const speed = len(me.vel), v = controls.camera(me, speed), shake = st.effects.shake * 0.9 + (me.firing ? 0.16 : 0) + Math.max(0, me.engine - 1) * 0.05 + (me.g > 7 ? 0.08 : 0) + (me.mode === MODE.stroke || me.mode === MODE.trap ? speed * 0.0025 : 0), j = () => (calm.matches ? 0 : (Math.random() - 0.5) * shake);
     // Never let hills or deck swallow the camera.
-    const inside = controls.view === 'cockpit', floor = inside ? -Infinity : Math.max(terrain.surface(v.pos.x, v.pos.z) + 3, (footing(v.pos)?.height ?? -9) + 1.2); cam.position.set(v.pos.x + j(), Math.max(floor, v.pos.y) + j(), v.pos.z + j()); cam.rotationQuaternion!.set(v.rot.x, v.rot.y, v.rot.z, v.rot.w);
+    const inside = controls.view === 'cockpit', floor = inside ? -Infinity : Math.max(terrain.height(v.pos.x, v.pos.z) + 3, 3, (footing(v.pos)?.height ?? -9) + 1.2); cam.position.set(v.pos.x + j(), Math.max(floor, v.pos.y) + j(), v.pos.z + j()); cam.rotationQuaternion!.set(v.rot.x, v.rot.y, v.rot.z, v.rot.w);
     const want = (inside ? 1.18 : 0.98) + Math.min(0.16, Math.max(0, speed - 180) / 1500) + Math.max(0, me.engine - 1) * 0.06; cam.fov += (want - cam.fov) * (1 - Math.exp(-dt * 3));
     deathCam = { pos: v3(cam.position.x, cam.position.y, cam.position.z), vel: scale(me.vel, 0.55), look: { ...me.pos }, away: norm(sub(cam.position, me.pos)), killer: -1 };
   } else if (deathCam) { // Coast after the wreck while it falls, then look for whoever did it.

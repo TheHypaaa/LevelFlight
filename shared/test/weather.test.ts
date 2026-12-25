@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { CARRIERS, DT, HIDDEN, MAP_IDS, MODE, SKIES, SKY_IDS, Terrain, Weather, World, add, dist, forward, newFlightState, qAxis, scale, useMap, v3 } from '../src/index.ts';
+import { CARRIERS, DT, HIDDEN, MAP_IDS, type MapId, MODE, SKIES, SKY_IDS, Terrain, Weather, World, add, dist, forward, newFlightState, qAxis, scale, useMap, v3 } from '../src/index.ts';
 
-const terrains = { isles: new Terrain('isles'), reef: new Terrain('reef') };
+const terrains = Object.fromEntries(MAP_IDS.map((id) => [id, new Terrain(id)])) as Record<MapId, Terrain>;
 const all = MAP_IDS.flatMap((m) => SKY_IDS.map((s) => [m, s] as const));
 
 describe('clouds', () => {
