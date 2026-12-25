@@ -16,6 +16,16 @@ like a radio and writes two files that the game uses:
 
 When each line is said is decided in `client/src/radio.ts`.
 
+## The campaign
+
+The story's lines are in `shared/src/story.ts`. `campaign.py` speaks them and writes `client/public/sound/campaign.mp3`, which is fetched with the
+first mission, and `client/src/campaignClips.json`. `base`, `mako` and `juno` have the voices of `base`, `first` and `second` above.
+
+| Speaker | Who | Kokoro voice |
+|---|---|---|
+| `tanker`, `bomber` | The crews of the tanker and the B-21 | `am_eric`, `af_sarah` |
+| `reaper`, `cobra`, `comet`, `wraith` | The enemy aces | `bm_lewis`, `am_onyx`, `af_bella`, `bm_george` |
+
 ## Licence
 
 The speech model is [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) v1.0 under the Apache License 2.0. Neither the model nor its
@@ -28,5 +38,6 @@ Get `model_quantized.onnx` and the `voices` folder from
 
     pip install kokoro-onnx soundfile scipy
     python assets/radio/build.py model_quantized.onnx voices
+    python assets/radio/campaign.py model_quantized.onnx voices
 
-It needs ffmpeg and takes about a minute.
+It needs ffmpeg and takes a few minutes.

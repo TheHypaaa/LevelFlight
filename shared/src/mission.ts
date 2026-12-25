@@ -16,11 +16,11 @@ import { CARRIERS } from './map.ts';
 import { type Vec3, add, clamp, dist, forward, norm, scale, v3 } from './math.ts';
 import { ACES, type AceId, type Difficulty } from './pilots.ts';
 import { BATTERY_ID, RACE } from './race.ts';
-import type { StoryId } from './story.ts';
+import { STORY, type StoryId } from './story.ts';
 import { type GameEvent, type Jet, NO_TARGET, type World } from './world.ts';
 
-/** Jets that everyone together may lose. The mission is over with the last one. */
-export const MISSION_JETS = 3;
+/** Jets for everyone together. The mission is over with the last one. */
+export const missionJets = (d: Difficulty = 'normal'): number => (d === 'easy' ? 5 : 3);
 /** Seconds from the last objective, or from failing, to the end. */
 const LINGER = { won: 7, lost: 4.5 };
 /** What the chosen difficulty adds to the skill of every enemy. */
@@ -90,6 +90,8 @@ export class Mission {
   constructor(world: World, id: MissionId, random: () => number) { this.world = world; this.id = id; this.spec = MISSIONS[id]; this.random = random; this.stages = this.spec.stages(); }
 
   // --- For the missions -------------------------------------------------------
+  /** Jets to begin with. */
+  get jets(): number { return missionJets(this.world.rules.difficulty); }
   /** Everybody who plays. */
   get people(): Jet[] { return [...this.world.jets.values()].filter((j) => !j.bot || j.away); }
   /** One of them, in the air if possible. Things happen around this pilot. */
@@ -170,13 +172,15 @@ export class Mission {
     if (!this.begun) { this.begun = true; this.spec.begin?.(this); this.stage.enter?.(this); }
     this.time += DT; for (const e of news) this.note(e);
     for (const [id, at] of this.wrecks) if (this.time - at > WRECK) { if (w.jets.get(id)?.alive === false) w.removeJet(id); this.wrecks.delete(id); }
-    this.lines = this.lines.filter((l) => { if (l.at > this.time) return true; w.events.push({ t: 'story', line: l.id }); return false; });
+    this.lines = this.lines.filter((l) => { if (l.at > this.time) return true; if (!this.silenced(l.id)) w.events.push({ t: 'story', line: l.id }); return false; });
     if (this.state !== 'flying') { this.finish(); return; }
     this.herd(); this.lift(); if (this.course) this.watch(this.course);
     const s = this.stage; s.tick?.(this); this.spec.tick?.(this);
-    const why = this.tally.losses >= MISSION_JETS ? 'You are out of jets' : this.spec.lose?.(this) ?? '';
+    const why = this.tally.losses >= this.jets ? 'You are out of jets' : this.spec.lose?.(this) ?? '';
     if (why) { this.why = why; this.end('lost'); } else if (s.done(this)) this.advance();
   }
+  /** Wingmen who have been shot down say nothing more. */
+  private silenced(line: StoryId): boolean { const i = ['mako', 'juno'].indexOf(STORY[line][0]), id = this.groups.get('wing')?.[i]; return id !== undefined && !this.world.jets.get(id)?.alive; }
   private advance(): void {
     this.at++; this.since = this.time; if (this.at < this.stages.length) { this.world.events.push({ t: 'stage', n: this.at }); this.stage.enter?.(this); return; }
     this.at--; this.spec.end?.(this); this.end('won');
@@ -247,7 +251,7 @@ export class Mission {
   snapshot(): MissionSnap {
     const s = this.stage, boss = this.boss && this.bossHealth > 0 ? { ...this.boss, health: this.bossHealth } : null;
     return {
-      id: this.id, stage: this.at, stages: this.stages.length, goal: s.goal, hint: s.hint ?? '', count: s.count?.(this) ?? null, time: this.time, jets: Math.max(0, MISSION_JETS - this.tally.losses),
+      id: this.id, stage: this.at, stages: this.stages.length, goal: s.goal, hint: s.hint ?? '', count: s.count?.(this) ?? null, time: this.time, jets: Math.max(0, this.jets - this.tally.losses),
       marker: this.begun ? this.marker() : null, ring: this.begun && this.state === 'flying' ? s.ring?.(this) ?? null : null, boss, ward: this.ward ? { name: this.ward.name, health: clamp(this.ward.health(), 0, 1) } : null,
       course: this.course, alarm: this.alarm, state: this.state, why: this.why, bonus: this.bonuses(),
     };

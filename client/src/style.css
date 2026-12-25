@@ -188,6 +188,19 @@ body:has(.board) .touch :is(.fire, .small, .slider) { display: none; }
 .board .earned { margin: 14px 0 0; padding-top: 12px; border-top: 1px solid var(--line); font-size: 14.5px; } .board .earned strong { color: var(--yellow); } .board .earned span { color: var(--soft); }
 /* A phone held upright: the jet above, the hangar below */
 @media (max-width: 560px) and (orientation: portrait) { .hangar { top: auto; height: 58dvh; } }
+/* The campaign: a list of missions, the chosen one opened, and stars wherever they are counted */
+.stars { display: flex; gap: 3px; } .stars i { width: 16px; height: 16px; background: rgba(255, 255, 255, 0.24); clip-path: polygon(50% 4%, 63% 35%, 97% 38%, 71% 60%, 79% 94%, 50% 76%, 21% 94%, 29% 60%, 3% 38%, 37% 35%); } .stars i.on { background: var(--yellow); }
+.missions { display: grid; gap: 2px; padding: 4px; border-radius: var(--inner); background: var(--fill); }
+.missions button { display: grid; grid-template-columns: 24px 1fr auto; align-items: center; min-height: 44px; padding: 4px 12px; text-align: left; border-radius: calc(var(--inner) - 4px); transition: background 0.2s; } .missions button:hover:not(:disabled) { background: var(--fill); }
+.missions b { font-size: 13px; font-weight: 550; opacity: 0.8; font-variant-numeric: tabular-nums; } .missions strong { font-weight: 650; } .missions button > span { font-size: 13px; }
+.missions button[aria-pressed='true'] { background: var(--yellow); color: var(--dark); } .missions button[aria-pressed='true'] .stars i { background: rgba(26, 30, 33, 0.26); } .missions button[aria-pressed='true'] .stars i.on { background: var(--dark); }
+.brief { display: grid; gap: 10px; padding: 10px 12px 14px 36px; font-size: 14.5px; } .brief > small { font-size: 13px; color: var(--soft); } .brief ol { margin: 0; padding: 0 0 0 18px; display: grid; gap: 3px; } .brief p { color: var(--ink); }
+.sheet .goals, .goals { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; font-size: 14px; } .goals li { display: grid; grid-template-columns: 16px 1fr auto; align-items: center; gap: 9px; } .goals i { width: 16px; height: 16px; background: rgba(255, 255, 255, 0.3); clip-path: polygon(50% 4%, 63% 35%, 97% 38%, 71% 60%, 79% 94%, 50% 76%, 21% 94%, 29% 60%, 3% 38%, 37% 35%); } .goals .done i { background: var(--yellow); } .goals .gone { color: var(--soft); } .goals small { font-size: 13px; color: var(--soft); }
+.campaign > header { padding: 22px 24px 0; } .campaign .scroll { padding-top: 16px; } .campaign .scroll > div:first-child { padding: 4px; } .missions button { scroll-margin-top: 14px; }
+.campaign .opts label small { display: block; white-space: nowrap; font-size: 12.5px; color: var(--soft); } .campaign .opts small:empty { display: none; }
+.orders { padding: 14px 16px; border-radius: var(--inner); background: var(--fill); } .orders p { padding: 0; font-size: 14px; color: var(--soft); } .orders strong { color: var(--ink); font-size: 16px; } .board .orders { padding: 0; background: none; }
+.debrief header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-right: 8px; } .debrief .stars { gap: 6px; } .debrief .stars i { width: 28px; height: 28px; } .debrief .goals { padding: 14px 16px; border-radius: var(--inner); background: var(--fill); } .debrief .earned { font-size: 14px; } .debrief .earned strong { color: var(--yellow); } .debrief .earned span { color: var(--soft); }
+.go.task .primary { grid-column: 1 / -1; }
 @media (max-height: 500px) { .hangar { width: min(380px, 50vw); } .board .earned { margin-top: 8px; padding-top: 6px; font-size: 13px; } }
 
 /* Kill cam: a caption under the picture */

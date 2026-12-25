@@ -5,7 +5,6 @@
  * Blue is always the player's side. Its carrier is the Resolute, in the west; the Vanguard belongs to Red, in the east.
  */
 import type { MapId } from './terrain.ts';
-import { courseAt, courseOn } from './courses.ts';
 import { launchSwarm } from './drones.ts';
 import type { GameMode } from './escort.ts';
 import { MODE } from './flight.ts';
@@ -153,7 +152,7 @@ export const MISSIONS: Record<MissionId, MissionSpec> = {
     begin: (m) => m.say('canyon1', 1),
     stages: () => [
       { goal: 'Stay down in the canyon', hint: 'Follow the arrows. Below the rim nobody sees you', enter: (m) => m.enterCourse('grand', 1700), count: (m) => [Math.min(100, Math.round(((m.gone - 1700) / 12300) * 100)), 100], done: (m) => m.gone >= 14000,
-        marker: (m) => { const p = courseAt(courseOn(m.world.terrain, 'grand'), 14000); return v3(p.x, p.low + 120, p.z); } },
+        marker: () => null }, // The arrows on the ground show the way
       { ...clear('Shoot down Cobra', 'cobra', (m) => { m.leaveCourse(); m.say('canyon4'); m.say('canyon5', 3.5); m.say('canyon6', 7); m.duel('cobra', m.around(3800, 0.4, 700), { tough: 2.4, skill: 0.58 }); }, { hint: 'Cobra is deadly with the gun. Keep your distance' }),
         count: undefined, tick: (m) => { if (m.bossHealth < 0.66) m.say('canyon7'); if (m.bossHealth < 0.33 && m.bossHealth > 0) m.say('canyon8'); } },
     ],
@@ -242,7 +241,7 @@ export const MISSIONS: Record<MissionId, MissionSpec> = {
     tasks: ['Break through her fighters', 'Sink a destroyer', 'Sink the Vanguard'],
     bonus: [{ text: 'Sink both destroyers', met: (m) => m.world.ships.filter((s) => s.team === 1 && s.kind === 'destroyer' && s.sunkAt !== null).length > 1 }, unharmed],
     begin(m) {
-      const w = m.world, ship = w.carrier(1), at = w.carrier(0); ship.health = ship.max = 3700; m.wingmen('ship'); m.say('vanguard1', 1); m.say('vanguard2', 8);
+      const w = m.world, ship = w.carrier(1), at = w.carrier(0); ship.health = ship.max = 3100; m.wingmen('ship'); m.say('vanguard1', 1); m.say('vanguard2', 8);
       for (const [i, name] of ['Rook', 'Sable'].entries()) m.bring('friends', { jet: i ? 'falcon' : 'flanker', name, team: 0, role: 'hunt', at: v3(at.x - 900, 700 + i * 60, at.z - 500 + i * 300), to: v3(0, 0, 0) });
     },
     lose: (m) => (m.world.carrier(0).sunkAt !== null ? 'The Resolute was sunk' : ''),

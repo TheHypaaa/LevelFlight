@@ -1,5 +1,5 @@
 /** The hangar: spend points on paint schemes and upgrades. The jet on deck shows what is picked, bought or not. */
-import { AWARDS, GROUND_ATTACK, JETS, JET_IDS, type JetId, PAINTS, PAINT_IDS, type PaintId, UPGRADES, UPGRADE_IDS, UPGRADE_LEVELS, STORES, WEAPON_PRICES, WEAPON_UNLOCKS, buyPaint, buyUpgrade, buyWeapon, canCarry, ownsWeapon, upgradePrice } from '@levelflight/shared';
+import { AGAIN_POINTS, AWARDS, GROUND_ATTACK, JETS, JET_IDS, type JetId, PAINTS, PAINT_IDS, type PaintId, UPGRADES, UPGRADE_IDS, UPGRADE_LEVELS, STAR_POINTS, STORES, WEAPON_PRICES, WEAPON_UNLOCKS, buyPaint, buyUpgrade, buyWeapon, canCarry, ownsWeapon, upgradePrice } from '@levelflight/shared';
 import type { Settings } from './controls.ts';
 import type { ProfileStore } from './profile.ts';
 import { type Ui, el } from './ui.ts';
@@ -11,7 +11,7 @@ const WORTH = Object.values(GROUND_ATTACK.targets).map((t) => t.points * AWARDS.
 const EARN: [string, string][] = [
   ['Kill', `${AWARDS.kill}`], ['Assist', `${AWARDS.assist}`], ['B-21 shot down', `${AWARDS.bomber}`], ['B-21 escorted or stopped', `${AWARDS.round}`], ['Destroyer sunk', `${AWARDS.destroyer}`], ['Carrier sunk', `${AWARDS.carrier}`], ['CCA shot down', `${AWARDS.cca}`], ['Kamikaze drone shot down', `${AWARDS.drone}`], ['Kill by one of your CCAs', `${AWARDS.wingKill}`], ['Ship damage', `1 for every ${1 / AWARDS.shipDamage}`],
   ['Ground target destroyed', `${Math.min(...WORTH)} to ${Math.max(...WORTH)}`], ['Ground damage', `${AWARDS.groundDamage * 100} for every 100`],
-  ['Carrier landing', `${AWARDS.trap}, up to ${AWARDS.trapLimit} a match`], ['Refuelled in the air', `${AWARDS.refuel}, up to ${AWARDS.refuelLimit} a match`], ['Match finished', `${AWARDS.finish}`], ['Win', `${AWARDS.win} more`], ['Flying lessons', `${AWARDS.lessons}, once`],
+  ['Carrier landing', `${AWARDS.trap}, up to ${AWARDS.trapLimit} a match`], ['Refuelled in the air', `${AWARDS.refuel}, up to ${AWARDS.refuelLimit} a match`], ['Match finished', `${AWARDS.finish}`], ['Win', `${AWARDS.win} more`], ['Flying lessons', `${AWARDS.lessons}, once`], ['Campaign star', `${STAR_POINTS}, once each`], ['Mission flown again', `${AGAIN_POINTS}`],
 ];
 const swatch = (id: PaintId): HTMLElement => { const i = el('i', { cls: 'swatch' }), c = id === 'factory' ? ['#8d979e', '#5d6870', '#747f87'] : SCHEMES[id].colours; i.style.background = `linear-gradient(115deg, ${c[0]} 42%, ${c[1]} 42% 72%, ${c[2]} 72%)`; return i; };
 
