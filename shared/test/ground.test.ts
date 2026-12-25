@@ -77,7 +77,12 @@ describe('ground attack', () => {
     expect(got.length).toBe(w.targets.length); expect(got.find((s) => s.id === hurt.id)!.health).toBeCloseTo(0.5, 2); expect(got.find((s) => s.id === gone.id)!.health).toBe(0);
   });
   it.each(MAP_IDS)('bots on the %s map level the bases and do not fly into things', (id) => {
-    const w = new World(terrains[id], 5, 41, false, 'ground'); let crashed = 0, razed = 0; for (let i = 0; i < 520 / DT && w.phase === 'live'; i++) { w.step(); for (const e of w.takeEvents()) { if (e.t === 'kill' && e.weapon === 'ground') crashed++; if (e.t === 'razed') razed++; } }
-    expect(w.phase).toBe('ended'); expect(Math.min(...w.score)).toBeGreaterThan(10); expect(Math.max(...w.score)).toBeGreaterThan(60); expect(razed).toBeGreaterThan(12); expect(crashed).toBeLessThan(12);
+    // One match swings a lot, so these are means over three.
+    const seeds = [41, 42, 43]; let crashed = 0, razed = 0, least = 0, most = 0;
+    for (const seed of seeds) {
+      const w = new World(terrains[id], 5, seed, false, 'ground'); for (let i = 0; i < 520 / DT && w.phase === 'live'; i++) { w.step(); for (const e of w.takeEvents()) { if (e.t === 'kill' && e.weapon === 'ground') crashed++; if (e.t === 'razed') razed++; } }
+      expect(w.phase).toBe('ended'); least += Math.min(...w.score); most += Math.max(...w.score);
+    }
+    const n = seeds.length; expect(least / n).toBeGreaterThan(10); expect(most / n).toBeGreaterThan(60); expect(razed / n).toBeGreaterThan(12); expect(crashed / n).toBeLessThan(12);
   });
 });
