@@ -1,6 +1,6 @@
 /** Everything drawn over the 3D view while flying. */
 import {
-  HIDDEN, SHIP_ID, ORDER, aimPoint, shipsIn, GUN, HALF, JETS, type JetSnap, type JetSpec, MODE, MATCH, MISSILES, NO_TARGET, type RosterEntry, type TargetKind, TEAM_NAMES, type Team, type Terrain, targetPoint, type Vec3, WORLD_POINTS, add,
+  HIDDEN, SHIP_ID, ORDER, LADDER, nextRung, aimPoint, shipsIn, GUN, HALF, JETS, type JetSnap, type JetSpec, MODE, MATCH, MISSILES, NO_TARGET, type RosterEntry, type TargetKind, TEAM_NAMES, type Team, type Terrain, targetPoint, type Vec3, WORLD_POINTS, add,
   type GhostRun, bestTurnBand, bestTurnSpeed, turnShare, courseOn, airDensity, radarLockReach, angleBetween, availableG, clamp, dist, forward, leadPoint, len, norm, scale, sub, v3, BASE_NAMES, GROUND_ATTACK, GROUND_BASES, groundIn, isGround, siteCentre,
 } from '@levelflight/shared';
 import { type Action, label } from './bindings.ts';
@@ -251,7 +251,7 @@ export class Hud {
       if (foe) this.line([[p.x - s, y - s], [p.x, y], [p.x + s, y - s]], col, 2.2); else this.line([[p.x - s * 0.7, y - s * 0.7], [p.x, y], [p.x + s * 0.7, y - s * 0.7]], col, 1.8);
       // Aces and your wingmen stand out: a second chevron, and their name from any distance.
       const wing = r.wing === me.id, k = foe ? s : s * 0.7; if (r.ace || wing) this.line([[p.x - k, y - k * 2], [p.x, y - k], [p.x + k, y - k * 2]], col, foe ? 2.2 : 1.8);
-      if (r.ace || wing || d < (drone ? (foe ? 3000 : 900) : 4200)) this.tag(foe ? `${r.ace || j.turret ? `${r.name}  ` : ''}${this.range(d)}` : r.name, p.x, y - (r.ace || wing ? 23 : 17) * u, 12 * u, col, u, r.ace || wing ? 650 : 500);
+      if (r.ace || wing || JETS[r.type].bomber || d < (drone ? (foe ? 3000 : 900) : 4200)) this.tag(foe ? `${r.ace || j.turret || JETS[r.type].bomber ? `${r.name}  ` : ''}${this.range(d)}` : r.name, p.x, y - (r.ace || wing ? 23 : 17) * u, 12 * u, col, u, r.ace || wing ? 650 : 500);
     }
   }
   /** Half the size of the frame around a jet at this distance. */
@@ -311,12 +311,15 @@ export class Hud {
 
   /** The pilot's wingmen and CCAs: how they are doing, and what they have been told. A phone shows the order on its button instead. */
   private wingmen(f: Frame, me: JetSnap, roster: Map<number, RosterEntry>, ctl: Controls, u: number, H: number): void {
-    if (ctl.method === 'touch' || !ctl.wingmen) return; const mine = [...roster.values()].filter((r) => r.wing === me.id).sort((a, b) => a.id - b.id), line = 21 * u, w = 218 * u, h = 48 * u + mine.length * line, x = 16 * u, y = H - h - 16 * u, pad = 18 * u, o = ctl.wingOrder;
-    this.glass(x, y, w, h, 22 * u); this.text(o === ORDER.attack ? 'Attacking' : o === ORDER.free ? 'Attacking freely' : o === ORDER.regroup ? 'Beside you, not firing' : 'Covering you', x + pad, y + 21 * u, 14 * u, o === ORDER.cover ? INK : YELLOW, 'left', FONT, 650); this.text(ctl.method === 'gamepad' ? '' : `${label('order', ctl.method)}, ${label('regroup', ctl.method)}`, x + w - pad, y + 21 * u, 12 * u, DIM, 'right');
+    const rung = ctl.lessons || f.snap.race ? undefined : nextRung(f.snap.escort ? 'escort' : 'dogfight', f.self.streak), ready = ctl.lessons ? [] : [...f.self.calls].reverse(); if (ctl.method === 'touch' || !(ctl.wingmen || rung)) return; const mine = [...roster.values()].filter((r) => r.wing === me.id).sort((a, b) => a.id - b.id), line = 21 * u, w = 218 * u, h = 48 * u + (mine.length + ready.length + (rung ? 1 : 0)) * line, x = 16 * u, y = H - h - 16 * u, pad = 18 * u, o = ctl.wingOrder;
+    this.glass(x, y, w, h, 22 * u); this.text(!ctl.wingmen ? 'No wingmen' : o === ORDER.attack ? 'Attacking' : o === ORDER.free ? 'Attacking freely' : o === ORDER.regroup ? 'Beside you, not firing' : 'Covering you', x + pad, y + 21 * u, 14 * u, !ctl.wingmen || o === ORDER.cover ? INK : YELLOW, 'left', FONT, 650); this.text(ctl.method === 'gamepad' || !ctl.wingmen ? '' : `${label('order', ctl.method)}, ${label('regroup', ctl.method)}`, x + w - pad, y + 21 * u, 12 * u, DIM, 'right');
     mine.forEach((r, i) => {
       const j = f.snap.jets.find((k) => k.id === r.id), mid = y + 45 * u + i * line, up = !!j?.alive, v = up ? j.health : 0; this.text(r.name, x + pad, mid, 12.5 * u, up ? FRIEND : DIM);
-      if (up && j.mode !== MODE.air) this.text('Taking off', x + w - pad, mid, 11.5 * u, DIM, 'right'); else if (up) this.bar(x + w - pad - 70 * u, mid - 2 * u, 70 * u, 4 * u, v, v < 0.4 ? RED : INK); else this.text(JETS[r.type].uncrewed ? 'Lost, next on its way' : 'Back soon', x + w - pad, mid, 11.5 * u, DIM, 'right');
+      if (up && j.mode !== MODE.air) this.text('Taking off', x + w - pad, mid, 11.5 * u, DIM, 'right'); else if (up) this.bar(x + w - pad - 70 * u, mid - 2 * u, 70 * u, 4 * u, v, v < 0.4 ? RED : INK); else this.text(JETS[r.type].uncrewed ? 'Lost' : 'Back soon', x + w - pad, mid, 11.5 * u, DIM, 'right');
     });
+    // The scorestreak: what waits to be called, and how far the next step is.
+    ready.forEach((what, i) => { const mid = y + 45 * u + (mine.length + i) * line; this.text(`${LADDER.find((r) => r.what === what)!.name} ready`, x + pad, mid, 12.5 * u, YELLOW, 'left', FONT, 650); if (!i) this.text(label('call', ctl.method), x + w - pad, mid, 12 * u, YELLOW, 'right', FONT, 650); });
+    if (rung) { const mid = y + 45 * u + (mine.length + ready.length) * line, at = f.self.streak; this.text(`${rung.name}  ${at} / ${rung.at}`, x + pad, mid, 12.5 * u, INK); this.bar(x + w - pad - 62 * u, mid - 2 * u, 62 * u, 4 * u, at / rung.at, YELLOW); }
   }
   private radar(f: Frame, me: JetSnap, roster: Map<number, RosterEntry>, team: Team, ctl: Controls, u: number, W: number, H: number): void {
     const touch = ctl.method === 'touch', c = this.c, R = (touch ? 78 : 92) * u, edge = 9 * u, x = touch ? R + edge + 10 + this.inset : W - R - edge - 16 * u, y = touch ? R + edge + 8 : H - R - edge - 16 * u, span = 4200, k = R / span, head = Math.atan2(ctl.aim.x, ctl.aim.z);
@@ -331,7 +334,7 @@ export class Hud {
     }
     for (const j of f.snap.jets) {
       const r = roster.get(j.id); if (!r || !j.alive || j.id === me.id) continue; let px = (j.pos.x - me.pos.x) * k, py = -(j.pos.z - me.pos.z) * k; const l = Math.hypot(px, py), far = l > R - 7 * u; if (far) { px *= (R - 7 * u) / l; py *= (R - 7 * u) / l; }
-      const f2 = forward(j.rot), kind = JETS[r.type].uncrewed, big = j.id === f.snap.escort?.bomber ? 1.9 : kind === 'drone' ? 0.6 : kind ? 0.75 : 1; c.save(); c.translate(px, py); c.rotate(Math.atan2(f2.x, f2.z)); c.scale(big, big * (big > 1 ? 0.8 : 1)); c.globalAlpha = far ? 0.55 : 1; c.fillStyle = f.snap.race ? INK : r.team === team ? FRIEND : RED; c.beginPath();
+      const f2 = forward(j.rot), kind = JETS[r.type].uncrewed, big = JETS[r.type].bomber ? 1.9 : kind === 'drone' ? 0.6 : kind ? 0.75 : 1; c.save(); c.translate(px, py); c.rotate(Math.atan2(f2.x, f2.z)); c.scale(big, big * (big > 1 ? 0.8 : 1)); c.globalAlpha = far ? 0.55 : 1; c.fillStyle = f.snap.race ? INK : r.team === team ? FRIEND : RED; c.beginPath();
       if (j.turret) { // A helicopter: crossed blades over a body with a tail
         c.rect(-1.5 * u, -3.2 * u, 3 * u, 6 * u); c.rect(-0.6 * u, 2.8 * u, 1.2 * u, 4.4 * u); for (const a of [0.785, 2.356]) { const x = Math.cos(a) * 5.6 * u, y = Math.sin(a) * 5.6 * u, n = 0.75 * u; c.moveTo(x - n, y); c.lineTo(-x - n, -y); c.lineTo(-x + n, -y); c.lineTo(x + n, y); c.closePath(); }
       } else { c.moveTo(0, -6 * u); c.lineTo(4.4 * u, 5 * u); c.lineTo(0, 2.6 * u); c.lineTo(-4.4 * u, 5 * u); c.closePath(); }

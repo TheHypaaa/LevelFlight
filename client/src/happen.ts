@@ -11,7 +11,7 @@ export function happen(e: GameEvent, snap: Snapshot, stage: Stage, sound: Sound 
     case 'flare': { const j = jet(e.id); if (j) { fx.flare(j); sound?.flare(away(j.pos)); } break; }
     case 'launch': { const j = jet(e.id); if (j) sound?.launch(away(j.pos)); break; }
     case 'hit': { if (e.weapon !== 'gun') break; if (e.victim >= SHIP_ID) { if (e.at) fx.impact(e.at); break; } const j = jet(e.victim); if (j) fx.sparks(j, stage.span(j.id)); break; }
-    case 'kill': if (e.victim === snap.escort?.bomber) { const b = jet(e.victim); if (b) for (const x of [-13, -5, 6, 14]) fx.boom('jet', add(b.pos, scale(right(b.rot), x)), eye); } break;
+    case 'kill': if (stage.span(e.victim) > 15) { const b = jet(e.victim); if (b) for (const x of [-13, -5, 6, 14]) fx.boom('jet', add(b.pos, scale(right(b.rot), x)), eye); } break;
     case 'catapult': { const j = jet(e.id); if (j) sound?.catapult(away(j.pos)); break; }
     case 'touch': { const j = jet(e.id); if (j) { fx.touchdown(j); sound?.touchdown(away(j.pos)); } break; }
     case 'trap': { const j = jet(e.id); if (j) sound?.trap(away(j.pos)); break; }
