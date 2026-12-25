@@ -212,7 +212,7 @@ The game captures the mouse while you fly, and Escape gives it back. If the brow
 
 On touch, gamepad and keyboard the gun gets some aim help near the target. Turn it off in Settings. The target circle thickens when the nose is on.
 
-If frames come too slowly, the game lowers its resolution and then the reflections in the sea by itself.
+**Settings > Graphics** starts on Auto, which picks low, medium or high from what the browser says about the device. Phones and tablets get smaller pictures and fewer trees at every level. If frames still come too slowly, the game lowers its resolution, then the reflections in the sea, then the shadows, and keeps only what helps. A device that needs all of that starts one level lower for the next two weeks.
 
 Flares fool most heat seekers and some radar missiles, but only when the missile is within about 2 km. Hills between you and a missile break its lock. Flying low past your own carrier or runway repairs and rearms the jet slowly. Landing there does it in seconds.
 
@@ -285,6 +285,9 @@ The browser sends only stick and trigger input. It flies its own jet ahead with 
 - Ground attack is tuned in `GROUND_ATTACK` in `shared/src/groundwar.ts`: points, health, armour, flak and launchers. How bots fly it is in `shared/src/groundbots.ts`. The bases stand on `CLEARINGS` in `shared/src/terrain.ts`, and `client/src/view/bases.ts` draws them, from parts made in `basekit.ts`.
 - Courses are lists of bends in `shared/src/courses.ts`, and the rules of a race are the numbers in `RACE` in `shared/src/race.ts`. Red Canyon's land is in `shared/src/canyon.ts`. `client/src/view/course.ts` draws gates, arrows and walls, and `client/src/racehud.ts` the display. After changing a course or a jet, run `npm run laps`: bots race on every course, and it compares the jets' times. `TRIM` in `race.ts` evens them out.
 - A time trial is a race with the match rule `trial`. `shared/src/track.ts` records the path of one aircraft and plays it back, `shared/src/ghost.ts` turns a lap into a ghost and compares it with the pilot, `client/src/records.ts` stores it, and `client/src/view/phantom.ts` draws it. A saved ghost is dropped when the length of its course changes.
+- `npm run build` packs all models and textures with `client/pack.ts`, at full size and with smaller pictures under `lite/` for phones and low graphics. The files in `client/public` stay as they are, and `npm run dev` uses those. Load them through `asset()` in `client/src/view/assets.ts`, which picks the right version. Parts named in `STILL` are joined to the hull, so a part that should move must not be in that list.
+- The menu waits only for the chosen jet, the ships and the smallest version of everything that flies. `Stage.loadRest` brings in the rest, and `placeJet` swaps in better models as they arrive.
+- Graphics levels are `QUALITY` in `client/src/view/stage.ts`, with `pictureFor` for phones. `client/src/device.ts` guesses the level and `client/src/view/adapt.ts` reacts to slow frames. Add `?quality=low`, `medium` or `high` to the address to force one.
 - To change a jet's model, put a GLB in `client/public/models` and list it in `MODEL_FILES` in `client/src/view/jets.ts`. A jet without a file uses a simple shape made in code.
 
 ## Credits
