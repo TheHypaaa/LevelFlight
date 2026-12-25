@@ -17,7 +17,7 @@ const BEFORE = 5.5, AFTER = 3.4;
 const TOGETHER = 6;
 /** Moments kept from one match. */
 export const KEEP = 8;
-const NAMES: Record<string, string> = { gun: 'gun', drone: 'attack drone', ...Object.fromEntries(WEAPONS.map((w) => [MISSILES[w].key, MISSILES[w].name.toLowerCase()])) };
+const NAMES: Record<string, string> = { gun: 'gun', drone: 'kamikaze drone', strike: 'B-21 bombs', ...Object.fromEntries(WEAPONS.map((w) => [MISSILES[w].key, MISSILES[w].name.toLowerCase()])) };
 export const weaponName = (w: string): string => NAMES[w] ?? '';
 const far = (d: number): string => (d < 950 ? `${Math.max(1, Math.round(d / 50)) * 50} m` : `${(d / 1000).toFixed(1)} km`);
 

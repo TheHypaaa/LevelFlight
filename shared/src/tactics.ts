@@ -77,7 +77,7 @@ const corner = (j: Jet): number => j.spec.stallSpeed * Math.sqrt(j.spec.maxG) * 
 
 /** Fly beside the leader. */
 function formUp(j: Jet, lead: Jet, p: Plan): void {
-  const s = lead.flight, d = dist(s.pos, j.flight.pos), f = forward(s.rot), r = right(s.rot), flat = norm(v3(r.x, 0, r.z)), side = j.id % 2 ? 1 : -1, cca = isCca(j);
+  const s = lead.flight, d = dist(s.pos, j.flight.pos), f = forward(s.rot), r = right(s.rot), flat = norm(v3(r.x, 0, r.z)), cca = isCca(j), side = (cca ? j.bot!.slot : j.id) % 2 ? 1 : -1;
   // CCAs keep close and a little ahead, where their leader sees them. Each pair flies further out and back than the one before.
   const row = cca ? j.bot!.slot >> 1 : 0;
   const wide = side * (cca ? 42 + row * 34 : 110), slot = add(add(s.pos, scale(f, cca ? 62 - row * 45 : -90)), v3(flat.x * wide, cca ? 3 : 25, flat.z * wide)), gap = sub(slot, j.flight.pos);
