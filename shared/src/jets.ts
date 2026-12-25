@@ -59,7 +59,7 @@ export const JETS: Record<JetId, JetSpec> = {
   falcon: {
     id: 'falcon', name: 'F-16 Falcon', role: 'Dogfighter. Quickest to roll, hard to pin down, most flares.',
     stallSpeed: 65, maxG: 9.6, aoaMax: 25, dryThrust: 13.5, burnerThrust: 25, topSpeed: 425, inducedDrag: 108,
-    rollRate: 280, health: 125, flares: 6, stealth: 0,
+    rollRate: 280, health: 118, flares: 6, stealth: 0,
   },
   eagle: {
     id: 'eagle', name: 'F-15 Eagle', role: 'Interceptor. Fastest, with the most missiles and a radar that finds stealth jets sooner. Wide turns.', radarPower: 1.4,
@@ -69,17 +69,17 @@ export const JETS: Record<JetId, JetSpec> = {
   flanker: {
     id: 'flanker', name: 'Su-27 Flanker', role: 'Brawler. Points its nose anywhere and locks heat seekers far off to the side, but bleeds speed.', heatCone: 38,
     stallSpeed: 64, maxG: 9, aoaMax: 32, dryThrust: 13.5, burnerThrust: 25, topSpeed: 420, inducedDrag: 150,
-    rollRate: 230, health: 112, flares: 4, stealth: 0,
+    rollRate: 230, health: 107, flares: 4, stealth: 0,
   },
   raptor: {
     id: 'raptor', name: 'F-22 Raptor', role: 'Stealth. Radar only finds it up close, and thrust vectoring swings its nose round when slow. Carries fewer missiles.', vectoring: 28,
     stallSpeed: 68, maxG: 8.6, aoaMax: 30, dryThrust: 16, burnerThrust: 25, topSpeed: 440, inducedDrag: 124,
-    rollRate: 240, health: 83, flares: 3, stealth: 0.74,
+    rollRate: 240, health: 90, flares: 3, stealth: 0.74,
   },
   felon: {
     id: 'felon', name: 'Su-57 Felon', role: 'Stealthy brawler. Halves the reach of radar and points its nose anywhere with thrust vectoring, but bleeds speed.', vectoring: 26,
     stallSpeed: 66, maxG: 8.6, aoaMax: 34, dryThrust: 15, burnerThrust: 25, topSpeed: 435, inducedDrag: 138,
-    rollRate: 235, health: 94, flares: 3, stealth: 0.5,
+    rollRate: 235, health: 102, flares: 3, stealth: 0.5,
   },
   lightning: {
     id: 'lightning', name: 'F-35B Lightning', role: 'Stealth. Hides well from radar, hovers and lands vertically, but is no dogfighter.', hovers: true,

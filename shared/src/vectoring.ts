@@ -8,7 +8,7 @@ import { DEG, clamp, smoothstep } from './math.ts';
 /** Speeds between which the nozzles lose their grip on the nose, as shares of the speed where the wings turn best. */
 const FADE = [1, 1.65] as const;
 /** Stick position from which the nozzles add to what the wings do. A gentler pull flies like any other jet, which is how average bots fly. */
-const FROM = 0.84;
+const FROM = 0.81;
 /** Share of the peak lift that is left past the stall while the engines blow. */
 export const HELD_LIFT = 0.9;
 /** Furthest the nozzles turn up or down, in degrees. */
