@@ -9,8 +9,8 @@ import { type Quat, type Vec3, add, clamp, dot, forward, lookRotation, norm, qAx
 import type { Terrain } from './terrain.ts';
 import type { Jet, World } from './world.ts';
 
-/** First id of the tankers, clear of CCAs and attack drones. */
-export const TANKER_ID = 56;
+/** First id of the tankers, after everything else that flies and below the ships. */
+export const TANKER_ID = 190;
 export const TANKER = {
   /** Metres per second. Slower than any jet's base speed and well above where they stall. */
   speed: 160,
@@ -39,10 +39,10 @@ export function tankerPose(t: TankerTrack, metres: number): TankerPose {
   const turn = Math.atan2(b.x, b.z) - Math.atan2(a.x, a.z), most = 260 / t.radius, bank = clamp(Math.atan2(Math.sin(turn), Math.cos(turn)) / most, -1, 1) * Math.atan(TANKER.speed ** 2 / GRAVITY / t.radius);
   return { pos, dir, rot: qMul(lookRotation(dir), qAxis(v3(0, 0, 1), -bank)) };
 }
-/** The usual track of a team: over its own side of the map, across the way to the enemy and clear of every hill. */
-export function homeTrack(terrain: Terrain, team: Team): TankerTrack {
-  const side = team === 0 ? -1 : 1, t: TankerTrack = { middle: v3(side * 4300, 2100, 0), heading: team === 0 ? 0 : Math.PI, leg: 6000, radius: 3000 };
-  for (let m = 0; m < 2 * (t.leg + Math.PI * t.radius); m += 100) { const p = placeOn(t, m); t.middle.y = Math.max(t.middle.y, terrain.surface(p.x, p.z) + 500); }
+/** The usual track of a team: over its own side of the map, across the way to the enemy and clear of every hill. In a storm it is `above` the clouds, in the sun. */
+export function homeTrack(terrain: Terrain, team: Team, above = 0): TankerTrack {
+  const side = team === 0 ? -1 : 1, t: TankerTrack = { middle: v3(side * 4300, Math.max(2100, above), 0), heading: team === 0 ? 0 : Math.PI, leg: 6000, radius: 3000 };
+  for (let m = 0; m < 2 * (t.leg + Math.PI * t.radius); m += 100) { const p = placeOn(t, m); t.middle.y = Math.max(t.middle.y, terrain.cover(p.x, p.z) + 500); }
   return t;
 }
 
@@ -52,7 +52,7 @@ export interface TankerRun { track: TankerTrack; since: number }
  * Put a tanker into a match or mission. Without a `track` it flies the usual one. `metres` is how far along it starts.
  * One that is shot down is replaced after a while.
  */
-export function addTanker(w: World, team: Team, track = homeTrack(w.terrain, team), metres = 0): Jet {
+export function addTanker(w: World, team: Team, track = homeTrack(w.terrain, team, w.weather.deck ? w.weather.deck[1] + 350 : 0), metres = 0): Jet {
   const j = w.addJet('Tanker', 'pegasus', team, newBotMind(() => 0.5), undefined, undefined, TANKER_ID); w.tankers.set(j.id, { track, since: w.time - metres / TANKER.speed }); moveTanker(w, j); return j;
 }
 const poseAt = (r: TankerRun, time: number): TankerPose => tankerPose(r.track, (time - r.since) * TANKER.speed);

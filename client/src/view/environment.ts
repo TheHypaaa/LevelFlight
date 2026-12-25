@@ -16,14 +16,15 @@ import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import { CreateSphere } from '@babylonjs/core/Meshes/Builders/sphereBuilder';
 import { ReflectionProbe } from '@babylonjs/core/Probes/reflectionProbe';
 import { Scene } from '@babylonjs/core/scene';
-import { AIRFIELDS, CELL, CLEARINGS, CLEARING_RADIUS, GRID, HALF, type SkyId, type Terrain, type Vec3, Weather, clamp, fbm, noise, smoothstep, v3 } from '@levelflight/shared';
+import { AIRFIELDS, BRIDGES, CELL, CLEARINGS, CLEARING_RADIUS, GRID, HALF, ICE, type MapId, PLAN, PLOT, STREETS, type SkyId, type Terrain, fromStreets, plotAt, roadHeight, toStreets, type Vec3, Weather, clamp, fbm, noise, smoothstep, v3 } from '@levelflight/shared';
 import { CloudField } from './clouds.ts';
 import { Lamps } from './lamps.ts';
 import { AIR, AIR_GLSL, AIR_UNIFORMS, LOOKS, type Rgb, light, mixLook, setSky } from './palette.ts';
 import { plantForest } from './forest.ts';
 import { Ocean } from './ocean.ts';
 import { Rain } from './rain.ts';
-import { groundMaterial, plainLand } from './terrainMaterial.ts';
+import { buildTowers } from './city.ts';
+import { LAMPS, type Land, groundMaterial, plainLand } from './terrainMaterial.ts';
 import { StandIn } from './standin.ts';
 import { type Surfaces, groundArray } from './textures.ts';
 
@@ -58,10 +59,10 @@ void main() {
   gl_FragColor = vec4(mix(sky, aVeilColour, aVeil), 1.0);
 }`;
 
-/** How bright the runway and deck lights are. */
-const LAMPS: Record<SkyId, number> = { day: 0, sunset: 0.55, night: 1, storm: 0.8 };
+/** What the ground of each map is like. */
+const LANDS: Record<MapId, Land> = { isles: 'green', reef: 'green', city: 'city', fjords: 'snow', canyon: 'desert' };
 
-export interface Quality { trees: number; /** Cards for each round part of a cloud. */ clouds: number; /** Raindrops. */ rain: number; shadows: boolean; mirror: boolean; /** How far out the land keeps its shape: 1 is normal, less is coarser. */ land: number }
+export interface Quality { trees: number; /** Small houses around a city, which are only for show. */ houses: number; /** Cards for each round part of a cloud. */ clouds: number; /** Raindrops. */ rain: number; shadows: boolean; mirror: boolean; /** How far out the land keeps its shape: 1 is normal, less is coarser. */ land: number }
 
 export class Environment {
   readonly sun: DirectionalLight;
@@ -102,11 +103,11 @@ export class Environment {
     this.buildLand(scene, terrain, q, surfaces);
 
     this.weather = new Weather(terrain, sky); this.clouds = new CloudField(scene, this.weather, q.clouds);
-    if (this.weather.deck) this.rain = new Rain(scene, q.rain);
-    if (LAMPS[sky]) this.lamps = new Lamps(scene, LAMPS[sky]);
+    if (this.weather.deck) this.rain = new Rain(scene, q.rain, terrain.map === 'fjords');
+    if (LAMPS[sky]) this.lamps = new Lamps(scene, LAMPS[sky], (terrain.skyline?.blocks ?? []).filter((b) => b.kind === 'pylon' || (b.top > 175 && terrain.skyline!.roof(b.x, b.z) <= b.top)).slice(0, 150).map((b) => v3(b.x, b.top + 3, b.z)), terrain.skyline ? BRIDGES.flatMap((b) => Array.from({ length: 58 }, (_, i) => { const along = (Math.floor(i / 2) - 14) * 48, [x, z] = fromStreets(b.u + along, b.v + (i % 2 ? 11 : -11)); return v3(x, roadHeight(b, along) + 8, z); })) : []);
   }
 
-  private terrain: Terrain; private lit = ''; private standIn!: StandIn;
+  private terrain: Terrain; private lit = ''; private standIns: StandIn[] = [];
   private buildLand(scene: Scene, terrain: Terrain, q: Quality, surfaces: Surfaces): void {
     const h = terrain.heights, N = GRID, normals = new Float32Array(N * N * 3);
     const H = (i: number, j: number) => h[clamp(j, 0, N - 1) * N + clamp(i, 0, N - 1)];
@@ -114,11 +115,13 @@ export class Environment {
       const dx = (H(i - 1, j) - H(i + 1, j)) / (2 * CELL), dz = (H(i, j - 1) - H(i, j + 1)) / (2 * CELL), l = 1 / Math.sqrt(dx * dx + dz * dz + 1), o = (j * N + i) * 3;
       normals[o] = dx * l; normals[o + 1] = l; normals[o + 2] = dz * l;
     }
-    const light = this.bakeLight(h);
+    // Towers throw shadows and are mirrored in the water like hills.
+    const sky = terrain.skyline, tall = sky ? h.map((y, o) => (y > 0 ? Math.max(y, sky.roof(-HALF + (o % N) * CELL, -HALF + Math.floor(o / N) * CELL)) : y)) : h;
+    const light = this.bakeLight(h, tall);
     const map = (data: Uint8Array, size: number) => { const t = RawTexture.CreateRGBATexture(data, size, size, scene, true, false, Texture.TRILINEAR_SAMPLINGMODE); t.wrapU = t.wrapV = Texture.CLAMP_ADDRESSMODE; t.anisotropicFilteringLevel = 4; return t; };
-    const desert = terrain.map === 'canyon';
+    const land = LANDS[terrain.map], desert = land === 'desert', snowy = land === 'snow';
     // How wooded, and how dry, the land is. The ground shader and the trees use the same numbers.
-    const wood = (x: number, z: number, y: number) => (desert ? 0 : smoothstep(0.42, 0.56, fbm(x / 260, z / 260, 3, 201)) * smoothstep(800, 460, y) * smoothstep(8, 22, y));
+    const wood = (x: number, z: number, y: number) => (desert ? 0 : sky && this.plot(terrain, x, z) ? (this.plot(terrain, x, z) === PLOT.park ? 0.75 : 0) : smoothstep(0.42, 0.56, fbm(x / 260, z / 260, 3, 201)) * smoothstep(800, 460, y) * smoothstep(8, 22, y));
     const shape = new Uint8Array(N * N * 4), W = (N - 1) / 2 + 1, shade = new Uint8Array(W * W * 4);
     for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
       const o = j * N + i, x = -HALF + i * CELL, z = -HALF + j * CELL; let field = 0;
@@ -127,11 +130,12 @@ export class Environment {
       shape[o * 4] = normals[o * 3] * 127.5 + 127.5; shape[o * 4 + 1] = normals[o * 3 + 2] * 127.5 + 127.5; shape[o * 4 + 2] = h[o] > 0 ? wood(x, z, h[o]) * (1 - field) * 255 : 0; shape[o * 4 + 3] = 255 * (field > 0 ? 0.6 + field * 0.4 : 0.6 * smoothstep(0.72, 0.4, noise(x / 900, z / 900, 209)));
     }
     for (let o = 0; o < W * W; o++) { shade[o * 4] = light.sun[o] * 255; shade[o * 4 + 1] = light.open[o] * 255; shade[o * 4 + 3] = 255; }
-    const mat = groundMaterial(scene, { colour: groundArray(scene, surfaces.colour, surfaces.size), normal: groundArray(scene, surfaces.normal, surfaces.size), shape: map(shape, N), light: map(shade, W), desert });
-    const half = new Uint16Array(N * N); for (let o = 0; o < N * N; o++) half[o] = ToHalfFloat(h[o]);
+    const mat = groundMaterial(scene, { colour: groundArray(scene, surfaces.colour, surfaces.size), normal: groundArray(scene, surfaces.normal, surfaces.size), shape: map(shape, N), light: map(shade, W), land, plan: sky ? this.planTexture(scene, sky.plan) : undefined });
+    const half = new Uint16Array(N * N); for (let o = 0; o < N * N; o++) half[o] = ToHalfFloat(tall[o]);
     const heights = RawTexture.CreateRTexture(half, N, N, scene, false, false, Texture.BILINEAR_SAMPLINGMODE, Constants.TEXTURETYPE_HALF_FLOAT); heights.wrapU = heights.wrapV = Texture.CLAMP_ADDRESSMODE;
-    const picture = map(this.paintMap(terrain, normals, light), 1024); this.ocean = new Ocean(scene, heights, picture, q.mirror); const ground: Mesh[] = [];
-    if (q.trees && !desert) plantForest(scene, terrain, q.trees, wood, (x, z) => light.sun[clamp(Math.round((z / HALF + 1) / 2 * (W - 1)), 0, W - 1) * W + clamp(Math.round((x / HALF + 1) / 2 * (W - 1)), 0, W - 1)]);
+    const picture = map(this.paintMap(terrain, normals, light), 1024); this.ocean = new Ocean(scene, heights, picture, q.mirror, snowy); const ground: Mesh[] = [];
+    const sunAt = (x: number, z: number) => light.sun[clamp(Math.round((z / HALF + 1) / 2 * (W - 1)), 0, W - 1) * W + clamp(Math.round((x / HALF + 1) / 2 * (W - 1)), 0, W - 1)];
+    if (q.trees && !desert) plantForest(scene, terrain, q.trees, wood, sunAt, snowy); const towers = buildTowers(scene, terrain, q.houses, sunAt);
 
     // Chunks with four levels of detail. Skirts hide the seams between levels.
     const C = 64, per = (N - 1) / C;
@@ -157,20 +161,26 @@ export class Environment {
       };
       const m = build(1); m.addLODLevel(1900 * q.land, build(2)); m.addLODLevel(4200 * q.land, build(4)); m.addLODLevel(8000 * q.land, build(8));
     }
-    this.standIn = new StandIn(mat, plainLand(scene, picture), ground);
+    this.standIns = [new StandIn(mat, plainLand(scene, picture), ground), ...(towers ? [towers] : [])];
+  }
+
+  /** What the block of streets at a place is used for, as in `PLOT`. */
+  private plot(terrain: Terrain, x: number, z: number): number { const [u, v] = toStreets(x, z); return plotAt(terrain.skyline!.plan, Math.floor(u / STREETS.x), Math.floor(v / STREETS.z)); }
+  private planTexture(scene: Scene, plan: Uint8Array): RawTexture {
+    const d = new Uint8Array(plan.length * 4); plan.forEach((p, i) => { d[i * 4] = p; d[i * 4 + 3] = 255; }); return RawTexture.CreateRGBATexture(d, PLAN.size, PLAN.size, scene, false, false, Texture.NEAREST_SAMPLINGMODE);
   }
 
   /** Sun shadows and a soft occlusion term, marched over the height grid once at start-up. */
-  private bakeLight(h: Float32Array): { sun: Float32Array; open: Float32Array } {
+  private bakeLight(ground: Float32Array, h: Float32Array): { sun: Float32Array; open: Float32Array } {
     const N = GRID, S = 2, W = (N - 1) / S + 1, sun = new Float32Array(W * W), open = new Float32Array(W * W), flat = Math.hypot(AIR.dir.x, AIR.dir.z);
     const sx = AIR.dir.x / flat, sz = AIR.dir.z / flat, rise = AIR.dir.y / flat, grow = rise < 0.3 ? 1.19 : 1.13; // A low sun throws longer shadows
     for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) {
-      const h0 = Math.max(0, h[j * S * N + i * S]) + 3; let lit = 1;
+      const h0 = Math.max(0, ground[j * S * N + i * S]) + 3; let lit = 1;
       for (let d = 1.6, k = 0; k < 34; k++, d *= grow) {
         const gi = Math.round(i * S + sx * d), gj = Math.round(j * S + sz * d); if (gi < 0 || gj < 0 || gi >= N || gj >= N) break;
         const gap = h0 + rise * d * CELL - h[gj * N + gi]; lit = Math.min(lit, 0.5 + (gap / (d * CELL)) * 9); if (lit <= 0) { lit = 0; break; }
       }
-      let occ = 0; const c = h[j * S * N + i * S];
+      let occ = 0; const c = ground[j * S * N + i * S];
       for (const [a, b] of [[8, 0], [-8, 0], [0, 8], [0, -8], [20, 0], [-20, 0], [0, 20], [0, -20]]) {
         const gi = clamp(i * S + a, 0, N - 1), gj = clamp(j * S + b, 0, N - 1); occ += Math.max(0, Math.max(0, h[gj * N + gi]) - Math.max(0, c)) / (Math.hypot(a, b) * CELL);
       }
@@ -195,12 +205,17 @@ export class Environment {
       if (y > -30) {
         const ny = sample(normals, N, u, v, 3, 1), n1 = fbm(x / 260, z / 260, 3, 201), n2 = noise(x / 34, z / 34, 207), n3 = noise(x / 900, z / 900, 209);
         if (terrain.map === 'canyon') { const l = y / 41 + n1 * 0.7, t = Math.abs(Math.sin(Math.floor(l) * 12.7) * 437.5) % 1; c = [206, 150, 108]; mix(c, [178, 112, 76], n3); mix(c, t < 0.35 ? [138, 66, 46] : t < 0.72 ? [186, 108, 72] : [204, 154, 116], smoothstep(0.86, 0.68, ny + (n2 - 0.5) * 0.12)); }
+        else if (terrain.map === 'fjords') { c = [...SNOW]; mix(c, FOREST, smoothstep(0.42, 0.56, n1) * smoothstep(620, 380, y) * 0.7); mix(c, [96, 94, 98], smoothstep(0.80, 0.62, ny + (n2 - 0.5) * 0.14)); if (y < ICE + 0.2) c = y > ICE - 0.2 ? [176, 206, 218] : [104, 108, 112]; }
         else { c = [...GRASS]; mix(c, DRY, smoothstep(0.45, 0.7, n3)); mix(c, FOREST, smoothstep(0.42, 0.56, n1) * smoothstep(760, 420, y) * 0.92);
         mix(c, ROCK, smoothstep(520, 900, y + n1 * 260) * 0.8);
         const steep = smoothstep(0.86, 0.68, ny + (n2 - 0.5) * 0.12); const rock = [...ROCK]; mix(rock, DARK, n2 * 0.7 + (Math.sin(y / 17 + n1 * 9) > 0.35 ? 0.25 : 0)); mix(c, rock, steep);
         mix(c, SNOW, smoothstep(980, 1160, y + (n1 - 0.5) * 420) * smoothstep(0.6, 0.78, ny));
         mix(c, SAND, smoothstep(11, 4, y + n2 * 5) * smoothstep(0.6, 0.85, ny)); }
-        for (const a of AIRFIELDS) { const dx = Math.max(0, Math.abs(x - a.x) - 830), dz = Math.max(0, Math.abs(z - a.z) - 330), d = Math.hypot(dx, dz); if (d < 60) mix(c, FIELD, smoothstep(60, 0, d) * 0.85); }
+        if (terrain.skyline) {
+          const p = this.plot(terrain, x, z), [gu, gv] = toStreets(x, z), near = (q: number, size: number) => { const k = Math.round(q / size); return Math.abs(q - k * size) < (k % STREETS.every === 0 ? 17 : 6); };
+          if (p) { c = p === PLOT.park ? [84, 110, 58] : p === PLOT.homes ? [142, 134, 112] : p === PLOT.port ? [136, 132, 126] : [152, 148, 140]; if (near(gu, STREETS.x) || near(gv, STREETS.z)) c = [92, 94, 98]; } const roof = terrain.skyline.roof(x, z); if (roof) c = roof > 90 ? [150, 160, 170] : [172, 164, 152];
+        }
+        for (const a of AIRFIELDS) { const dx = Math.max(0, Math.abs(x - a.x) - 830), dz = Math.max(0, Math.abs(z - a.z) - 330), d = Math.hypot(dx, dz); if (d < 60) mix(c, terrain.map === 'fjords' ? [206, 210, 206] : FIELD, smoothstep(60, 0, d) * 0.85); }
         for (const a of CLEARINGS[terrain.map]) { const d = Math.hypot(x - a.x, z - a.z) - CLEARING_RADIUS; if (d < 60) mix(c, FIELD, smoothstep(60, 0, d) * 0.7); }
         const k = 0.9 + n2 * 0.2; c = [c[0] * k, c[1] * k, c[2] * k];
       }
@@ -219,7 +234,7 @@ export class Environment {
   }
 
   update(dt: number, eye: Vector3): void {
-    this.time += dt; this.air(dt, eye); this.standIn.update(eye); this.sky.setEnabled(!this.clouds.covers(eye.y)); light(this.skyMat); this.skyMat.setFloat('time', this.time);
+    this.time += dt; this.air(dt, eye); for (const s of this.standIns) s.update(eye); this.sky.setEnabled(!this.clouds.covers(eye.y)); light(this.skyMat); this.skyMat.setFloat('time', this.time);
     this.ocean.update(dt, eye); this.clouds.update(dt, eye); this.lamps?.update();
     const deck = this.weather.deck; if (this.rain && deck) this.rain.update(dt, eye, smoothstep(deck[0] + 60, deck[0] - 350, eye.y));
   }

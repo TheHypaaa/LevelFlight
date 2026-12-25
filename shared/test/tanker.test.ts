@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AWARDS, DT, FUEL, type GameEvent, type GameMode, HALF, JETS, type Jet, MODE, NO_LIMIT, TANKER, TANKER_ID, Tally, Terrain, World, add, addTanker, contactPoint, decodeSnapshot, encodeSnapshot, fuelTime, homeTrack, inBox, isCrewed, len, neutralInput, newFlightState, offContact, rotate, stepFlight, sub, tankerPose, v3 } from '../src/index.ts';
+import { AWARDS, DT, FUEL, type GameEvent, type GameMode, HALF, JETS, type Jet, MAP_IDS, MODE, NO_LIMIT, TANKER, TANKER_ID, Tally, Terrain, World, add, addTanker, contactPoint, decodeSnapshot, encodeSnapshot, fuelTime, homeTrack, inBox, isCrewed, len, neutralInput, newFlightState, offContact, rotate, stepFlight, sub, tankerPose, v3 } from '../src/index.ts';
 
 const terrain = new Terrain();
 const fly = (fuel: number, seconds: number, burner: boolean) => { const s = newFlightState(); s.pos.y = 3000; s.fuel = fuel; const i = { ...neutralInput(), throttle: 1, burner }; for (let t = 0; t < seconds; t += DT) stepFlight(s, i, JETS.falcon, DT); return s; };
@@ -31,11 +31,12 @@ describe('fuel', () => {
 
 describe('the tanker', () => {
   it('flies a smooth track inside the map and clear of every hill', () => {
-    for (const land of [terrain, new Terrain('reef')]) for (const team of [0, 1] as const) {
+    for (const land of MAP_IDS.map((id) => new Terrain(id))) for (const team of [0, 1] as const) {
       const t = homeTrack(land, team), loop = 2 * (t.leg + Math.PI * t.radius); let last = tankerPose(t, 0);
-      for (let m = 20; m <= loop + 20; m += 20) { const p = tankerPose(t, m); expect(Math.max(Math.abs(p.pos.x), Math.abs(p.pos.z))).toBeLessThan(HALF); expect(p.pos.y - land.surface(p.pos.x, p.pos.z)).toBeGreaterThan(450); expect(len(sub(p.pos, last.pos))).toBeCloseTo(20, 0); expect(len(sub(p.dir, last.dir))).toBeLessThan(0.02); last = p; }
+      for (let m = 20; m <= loop + 20; m += 20) { const p = tankerPose(t, m); expect(Math.max(Math.abs(p.pos.x), Math.abs(p.pos.z))).toBeLessThan(HALF); expect(p.pos.y - land.cover(p.pos.x, p.pos.z)).toBeGreaterThan(450); expect(len(sub(p.pos, last.pos))).toBeCloseTo(20, 0); expect(len(sub(p.dir, last.dir))).toBeLessThan(0.02); last = p; }
     }
   });
+  it('flies above the clouds of a storm', () => { const w = new World(terrain, 2, 5, false, 'ground', 'storm'); for (const id of w.tankers.keys()) expect(w.jets.get(id)!.flight.pos.y).toBeGreaterThan(w.weather.deck![1] + 200); });
   it('fills a jet that holds its place, and lets go when it is full', () => {
     const { w, me, t } = meeting(), events = hold(w, me, t, 16); expect(me.flight.fuel).toBeGreaterThan(0.9); const e = events.find((x) => x.t === 'refuelled'); expect(e).toMatchObject({ id: me.id, full: true }); expect((e as { amount: number }).amount).toBeGreaterThan(0.7); expect(me.boom).toBe(0);
   });

@@ -1,6 +1,6 @@
 /** Finding the tanker and staying behind it: what the controls do close to it, and what the screen shows. */
 import {
-  FUEL, type JetSnap, MODE, type SelfState, TANKER, TANKER_ID, DRONE_ID, type Team, type Vec3, add, angleBetween, clamp, contactPoint, dist, dot, forward, inBox, len, norm, offContact, qAxis, rotate, scale, sub, turnToward, unrotate, v3,
+  FUEL, type JetSnap, MODE, type SelfState, TANKER, TANKER_ID, SHIP_ID, type Team, type Vec3, add, angleBetween, clamp, contactPoint, dist, dot, forward, inBox, len, norm, offContact, qAxis, rotate, scale, sub, turnToward, unrotate, v3,
 } from '@levelflight/shared';
 import { say } from './bindings.ts';
 import type { Controls } from './controls.ts';
@@ -13,7 +13,7 @@ const REACH = 700, ASIDE = 170, WAIT = 45;
 /** How much faster or slower than the tanker the pilot can go while close to it, m/s. */
 const CREEP = 14;
 
-export const tankerOf = (jets: JetSnap[], team: Team, teamOf: (id: number) => Team): JetSnap | undefined => jets.find((j) => j.id >= TANKER_ID && j.id < DRONE_ID && j.alive && teamOf(j.id) === team);
+export const tankerOf = (jets: JetSnap[], team: Team, teamOf: (id: number) => Team): JetSnap | undefined => jets.find((j) => j.id >= TANKER_ID && j.id < SHIP_ID && j.alive && teamOf(j.id) === team);
 
 /** Flying behind a tanker. The jet matches its speed and turns with it, and the pilot does the rest. */
 export class Formation {

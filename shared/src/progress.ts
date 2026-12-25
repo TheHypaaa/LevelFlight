@@ -9,7 +9,7 @@ import type { GameEvent, RosterEntry } from './world.ts';
 
 export const AWARDS = {
   kill: 100, assist: 40, bomber: 300,
-  /** Uncrewed aircraft: a CCA, an attack drone, and a pilot shot down by one of your own CCAs. */
+  /** Uncrewed aircraft: a CCA, a kamikaze drone, and a pilot shot down by one of your own CCAs or drones. */
   cca: 40, drone: 25, wingKill: 50,
   /** For everyone, when their bomber gets through or the enemy's does not. */
   round: 100, destroyer: 150, carrier: 250,
@@ -29,7 +29,7 @@ export const AWARDS = {
   lessons: 300,
 };
 /** Damage that counts as an assist when somebody else gets the kill. */
-const ASSIST_DAMAGE = 25;
+export const ASSIST_DAMAGE = 25;
 
 export interface PaintInfo { name: string; about: string; price: number }
 /** Paint schemes. Bought once for every jet. How they look is in client/src/view/paint.ts. */
@@ -78,10 +78,10 @@ export class Tally {
   }
   /** What an event is worth to pilot `me`. */
   on(e: GameEvent, me: number, roster: RosterEntry[]): Award[] {
-    const who = (id: number) => roster.find((r) => r.id === id), team = who(me)?.team; if (team === undefined || this.closed) return [];
+    const who = (id: number) => roster.find((r) => r.id === id), team = who(me)?.team, /** Drones and bombers that this pilot has called in. */ sent = (id: number) => who(id)?.owner === me; if (team === undefined || this.closed) return [];
     switch (e.t) {
       case 'hit': {
-        if (e.by !== me) return [];
+        if (e.by !== me && (e.victim < SHIP_ID || !sent(e.by))) return [];
         if (e.victim < SHIP_ID) { this.hurt.set(e.victim, (this.hurt.get(e.victim) ?? 0) + e.damage); return []; }
         if (isGround(e.victim)) { if (GROUND_SITES[e.victim - GROUND_ID].team === team) return []; this.strafed += e.damage * AWARDS.groundDamage; const whole = Math.floor(this.strafed); this.strafed -= whole; return this.give('Ground damage', whole); }
         if (SHIPS.find((s) => s.id === e.victim)?.team === team) return [];
@@ -90,17 +90,17 @@ export class Tally {
       case 'spawn': this.hurt.delete(e.id); return [];
       case 'kill': {
         const dealt = this.hurt.get(e.victim) ?? 0, v = who(e.victim); this.hurt.delete(e.victim); if (!v || v.team === team) return [];
-        const kind = JETS[v.type].uncrewed; if (kind) return e.killer !== me ? [] : kind === 'cca' ? this.give('CCAs shot down', AWARDS.cca) : this.give('Attack drones shot down', AWARDS.drone);
-        const by = who(e.killer); if (by?.wing === me && JETS[by.type].uncrewed) return this.give('Kills by your CCAs', AWARDS.wingKill);
+        const kind = JETS[v.type].uncrewed; if (kind) return e.killer !== me ? [] : kind === 'cca' ? this.give('CCAs shot down', AWARDS.cca) : this.give('Kamikaze drones shot down', AWARDS.drone);
+        const by = who(e.killer); if (by?.wing === me && JETS[by.type].uncrewed) return this.give('Kills by your CCAs', AWARDS.wingKill); if (sent(e.killer)) return this.give('Kills by your drones', AWARDS.wingKill);
         const bomber = !!JETS[v.type].bomber;
         if (e.killer === me) return bomber ? this.give('Bomber shot down', AWARDS.bomber) : this.give('Kills', AWARDS.kill);
         return dealt >= ASSIST_DAMAGE ? this.give('Assists', AWARDS.assist) : [];
       }
       case 'sunk': {
-        const s = SHIPS.find((o) => o.id === e.id); if (e.by !== me || !s || s.team === team) return [];
+        const s = SHIPS.find((o) => o.id === e.id); if ((e.by !== me && !sent(e.by)) || !s || s.team === team) return [];
         return s.kind === 'carrier' ? this.give('Carrier sunk', AWARDS.carrier) : this.give('Destroyers sunk', AWARDS.destroyer);
       }
-      case 'razed': { const s = GROUND_SITES.find((o) => o.id === e.id); return e.by === me && s && s.team !== team ? this.give('Ground targets', AWARDS.razed * GROUND_ATTACK.targets[s.kind].points) : []; }
+      case 'razed': { const s = GROUND_SITES.find((o) => o.id === e.id); return (e.by === me || sent(e.by)) && s && s.team !== team ? this.give('Ground targets', AWARDS.razed * GROUND_ATTACK.targets[s.kind].points) : []; }
       case 'roundOver': return e.team === team ? (e.struck ? this.give('Bomber escorted', AWARDS.round) : []) : e.struck ? [] : this.give('Bomber stopped', AWARDS.round);
       case 'lap': return e.id === me && e.clean ? this.give('Clean laps', AWARDS.cleanLap) : [];
       case 'finished': return e.id === me ? [...this.give('Race finished', AWARDS.raced), ...this.give(`Place ${e.place}`, AWARDS.places[e.place - 1] ?? 0)] : [];

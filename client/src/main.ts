@@ -5,9 +5,9 @@ import '@fontsource/big-shoulders-stencil/700.css';
 import '@fontsource/big-shoulders-stencil/800.css';
 import './style.css';
 import {
-  FUEL, NO_LIMIT, BATTERY_ID, type RaceSnap, COURSES, COURSE_IDS, AWARDS, type Award, weaponLock, Tally, allowedLoadout, CARRIERS, CATAPULTS, ACES, DIFFICULTIES, GAME_MODES, MAPS, MAP_IDS, type GameMode, type MapId, SKIES, SKY_IDS, type SkyId, SHIP_ID, SHIPS, useMap, GEAR_HEIGHT, MODE, type Mishap, MISSILES, cleanLoadout, preset, type GameEvent, JETS, JET_IDS, type PilotJet, type JetId, NO_TARGET, type RosterEntry, TEAM_NAMES, type Team, Terrain, type Vec3, GhostRun, add, addScaled, dist, dot, footing, len, lerp3, lookRotation, norm, qAxis, qMul, right, scale, sub, v3, groundIn, BASE_NAMES, GROUND_ATTACK, GROUND_BASES, GROUND_ID, GROUND_SITES, isGround,
+  FUEL, NO_LIMIT, BATTERY_ID, nextRung, type RaceSnap, COURSES, COURSE_IDS, AWARDS, type Award, weaponLock, Tally, allowedLoadout, CARRIERS, CATAPULTS, ACES, DIFFICULTIES, GAME_MODES, MAPS, MAP_IDS, type GameMode, type MapId, SKIES, SKY_IDS, type SkyId, SHIP_ID, SHIPS, useMap, GEAR_HEIGHT, MODE, type Mishap, MISSILES, cleanLoadout, preset, type GameEvent, JETS, JET_IDS, type PilotJet, type JetId, NO_TARGET, type RosterEntry, TEAM_NAMES, type Team, Terrain, type Vec3, GhostRun, add, addScaled, dist, dot, footing, len, lerp3, lookRotation, norm, qAxis, qMul, right, scale, sub, v3, groundIn, BASE_NAMES, GROUND_ATTACK, GROUND_BASES, GROUND_ID, GROUND_SITES, isGround,
 } from '@levelflight/shared';
-import { label } from './bindings.ts';
+import { label, say as sayKey } from './bindings.ts';
 import { Contacts } from './contacts.ts';
 import { Controls, type Settings } from './controls.ts';
 import { bestOn, loadGhost, record, saveGhost } from './records.ts';
@@ -145,7 +145,7 @@ let warned = false; controls.onRefused = () => { if (!warned && controls.method 
 /** What a clip needs to know about the match it is from. */
 const about = (s: Session, f: Frame) => ({ me: s.myId, ammo: f.self.ammo, roster: s.roster, map: s.map, sky: s.sky, mode: s.mode });
 
-const WEAPON: Record<string, string> = { gun: 'gun', heat: 'heat seeker', radar: 'radar missile', antiship: 'anti-ship missile', agm: 'ground-attack missile', bomb: 'guided bomb', rockets: 'rockets', drone: 'attack drone', ground: 'forced down', bounds: 'chased out' };
+const WEAPON: Record<string, string> = { gun: 'gun', heat: 'heat seeker', radar: 'radar missile', antiship: 'anti-ship missile', agm: 'ground-attack missile', bomb: 'guided bomb', rockets: 'rockets', drone: 'kamikaze drone', strike: 'B-21 bombs', ground: 'forced down', bounds: 'chased out' };
 const MISHAP: Record<Mishap, string> = { gear: 'The landing gear was not down', sink: 'You came down too fast', attitude: 'The wings or nose were not level' };
 /** Points that arrive in crumbs, so they are only shown at the end. */
 const CRUMBS = ['Ship damage', 'Ground damage'];
@@ -159,6 +159,8 @@ function beat(q: RaceSnap): void {
 function reward(list: Award[], say = true): number {
   let n = 0; for (const a of list) { n += a.points; if (say && !CRUMBS.includes(a.label)) hud.push([[a.label.replace(/s$/, ''), '#c9d6df'], [`+${a.points} points`, YELLOW]], clock); } profile.earn(n); return n;
 }
+/** How far the scorestreak's next step is, for the line under a kill. */
+function toGo(f: Frame): string[] { const r = lessons || f.snap.race ? undefined : nextRung(modeNow(), f.self.streak); return r ? [`${r.at - f.self.streak} to ${r.what === 'swarm' ? 'drones' : r.name}`] : []; }
 function onEvent(e: GameEvent, s: Session, f: Frame): void {
   const won = lessons ? 0 : reward(tally.on(e, s.myId, s.roster), e.t !== 'kill' || e.killer !== s.myId);
   const who = (id: number): RosterEntry | undefined => s.roster.find((r) => r.id === id), myTeam = who(s.myId)?.team ?? 0, col = (r?: RosterEntry) => (r?.id === s.myId ? YELLOW : r?.team === myTeam ? FRIEND : RED);
@@ -175,16 +177,24 @@ function onEvent(e: GameEvent, s: Session, f: Frame): void {
       const v = who(e.victim), k = who(e.killer), by = SHIPS.find((o) => o.id === e.killer), guard = isGround(e.killer) ? GROUND_SITES[e.killer - GROUND_ID] : undefined, battery = e.killer === BATTERY_ID;
       const pilot = !v || !JETS[v.type].uncrewed, nameless = v?.type === 'shahed' && e.killer !== s.myId; // Drones fall all the time
       if (!nameless) hud.push(battery ? [['Missile battery', RED], ['shot down', '#c9d6df'], [v?.name ?? '', '#ffffff']] : k ? [[k.name, col(k)], [WEAPON[e.weapon] ?? '', '#c9d6df'], [v?.name ?? '', col(v)]] : by ? [[by.name, by.team === myTeam ? FRIEND : RED], ['ship weapons', '#c9d6df'], [v?.name ?? '', col(v)]] : guard ? [[GROUND_ATTACK.targets[guard.kind].name, guard.team === myTeam ? FRIEND : RED], ['shot down', '#c9d6df'], [v?.name ?? '', col(v)]] : [[v?.name ?? '', col(v)], [e.weapon === 'bounds' ? 'left the combat area' : 'crashed', '#c9d6df']], clock);
-      if (e.victim === f.snap.escort?.bomber) bomberBy = e.killer;
-      if (e.killer === s.myId) { if (pilot) streak++; hud.hit(clock, e.victim, 0, true); hud.say(v?.ace ? `You shot down the ace ${v.name}` : `${v?.name ?? 'Target'} is down`, [...(pilot && streak > 1 ? [`${streak} in a row`] : []), ...(won ? [`+${won} points`] : [])].join(', '), clock + 2.4, YELLOW); sound.kill(); controls.rumble(0.6, 160); }
+      if (v?.type === 'raider') bomberBy = e.killer;
+      if (e.killer === s.myId) { if (pilot) streak++; hud.hit(clock, e.victim, 0, true); hud.say(v?.ace ? `You shot down the ace ${v.name}` : `${v?.name ?? 'Target'} is down`, [...(pilot && streak > 1 ? [`${streak} in a row`] : []), ...toGo(f), ...(won ? [`+${won} points`] : [])].join(', '), clock + 2.4, YELLOW); sound.kill(); controls.rumble(0.6, 160); }
       if (e.victim === s.myId) { streak = 0; if (deathCam) deathCam.killer = k ? k.id : -1; }
       if (e.victim === s.myId) hud.say(battery ? 'Shot down by a battery' : k ? `Shot down by ${k.name}` : by ? `Shot down by ${by.kind === 'carrier' ? `the ${by.name}` : 'a destroyer'}` : guard ? `Shot down by a ${GROUND_ATTACK.targets[guard.kind].name.toLowerCase()}` : e.weapon === 'bounds' ? 'You left the combat area' : 'You crashed', k ? (k.ace ? `Enemy ace in the ${JETS[k.type].name}` : JETS[k.type].name) : e.why ? MISHAP[e.why] : battery ? 'Stay inside the limits' : '', clock + 3.6, RED);
       break;
     }
-    case 'swarm': { // Both teams send theirs at once
-      const at = e.targets[myTeam ? 0 : 1], site = isGround(at) ? GROUND_SITES[at - GROUND_ID] : undefined, what = site ? `your ${BASE_NAMES[GROUND_BASES[site.base].kind].toLowerCase()}` : 'your carrier';
-      if (at !== NO_TARGET) hud.push([['Enemy attack drones', RED], [`are heading for ${what}`, '#ffffff']], clock); if (e.targets[myTeam] !== NO_TARGET) hud.push([['Your attack drones', FRIEND], ['are on their way', '#ffffff']], clock); break;
+    case 'ccas': {
+      const r = who(e.lead); if (e.lead === s.myId) { hud.say(e.fresh ? 'Your CCAs are coming' : 'Your CCAs are repaired', 'They came from your scorestreak', clock + 3, FRIEND); sound.kill(); }
+      else if (r) hud.push([[r.name, col(r)], ['called in CCAs', '#c9d6df']], clock); break;
     }
+    case 'earned': if (e.id === s.myId) { const swarm = e.what === 'swarm'; hud.say(swarm ? 'Kamikaze drones ready' : 'B-21 strike ready', `Send ${swarm ? 'them' : 'it'} to your target with ${sayKey('call', controls.method)}`, clock + 5, YELLOW); sound.kill(); } break;
+    case 'called': {
+      const r = who(e.id); if (!r) break; const ours = r.team === myTeam, site = isGround(e.target) ? GROUND_SITES[e.target - GROUND_ID] : undefined, ship = SHIPS.find((o) => o.id === e.target);
+      const at = site ? `the ${BASE_NAMES[GROUND_BASES[site.base].kind].toLowerCase()}` : ship ? (ship.kind === 'carrier' ? `the ${ship.name}` : 'a destroyer') : e.what === 'strike' ? 'the air base' : 'jets', what = e.what === 'swarm' ? 'kamikaze drones' : 'a B-21';
+      hud.push([[r.name, col(r)], [`sent ${what} at ${at}`, '#c9d6df']], clock);
+      if (e.id === s.myId) hud.say(e.what === 'swarm' ? 'Drones on their way' : 'B-21 on its way', `Going for ${at}`, clock + 3, FRIEND); else if (!ours && e.what === 'strike') hud.say('Enemy B-21', `It is heading for ${at.replace('the', 'your')}. Shoot it down`, clock + 5, RED); break;
+    }
+    case 'struck': hud.push([[who(e.lead)?.name ?? 'A B-21', e.team === myTeam ? FRIEND : RED], [`bombed the air base, ${e.points} for ${TEAM_NAMES[e.team]}`, '#c9d6df']], clock); break;
     case 'ace': { // The first time an ace comes for you, and only once
       const a = who(e.id), ace = a?.ace && ACES[a.ace]; if (e.target === s.myId && ace && !met.has(a.name)) { met.add(a.name); hud.say(`Enemy ace ${a.name} is after you`, ace.warning, clock + 4, RED); } break;
     }
@@ -219,7 +229,7 @@ function onEvent(e: GameEvent, s: Session, f: Frame): void {
       const b = record(f.snap.race.course, 'race', e.time); hud.say(e.place === 1 ? 'You won the race' : `You finished ${nth(e.place)}`, `${lapTime(e.time)}${b.best && b.was ? ', your best race here' : ''}`, clock + 5, e.place < 4 ? YELLOW : undefined); sound.kill(); controls.rumble(0.6, 200); break;
     }
     case 'back': if (e.id === s.myId) { hud.say(e.why === 'missed' ? 'You missed a gate' : 'Too long off the course', 'Back to the last gate', clock + 2.2, RED); sound.denied(); } break;
-    case 'refuelled': if (e.id === s.myId && !lessons) { if (e.full) hud.say('Tank full', '', clock + 2.4, YELLOW); else if (e.amount > 0.05) hud.say('Lost the boom', 'Get back behind the tanker for more', clock + 2.4); } break;
+    case 'refuelled': if (e.id === s.myId && !lessons) { if (e.full) hud.say('Tank full', '', clock + 2.4, YELLOW); else if (e.amount > 0.05 && !controls.formation.off) hud.say('Lost the boom', 'Get back behind the tanker for more', clock + 2.4); } break;
     case 'razed': {
       const o = GROUND_SITES[e.id - GROUND_ID], t = GROUND_ATTACK.targets[o.kind], ours = o.team === myTeam, by = who(e.by);
       hud.push([[by?.name ?? '', col(by)], ['destroyed', '#c9d6df'], [t.name.toLowerCase(), ours ? FRIEND : RED]], clock); const base = GROUND_BASES[o.base], place = BASE_NAMES[base.kind].toLowerCase(), fell = groundIn(f.snap).every((s) => s.base !== o.base || s.health <= 0 || s.id === o.id);
@@ -304,7 +314,7 @@ function play(s: Session, dt: number): void {
   if (me?.alive) {
     const speed = len(me.vel), v = controls.camera(me, speed), shake = st.effects.shake * 0.9 + (me.firing ? 0.16 : 0) + Math.max(0, me.engine - 1) * 0.05 + (me.g > 7 ? 0.08 : 0) + (me.mode === MODE.stroke || me.mode === MODE.trap ? speed * 0.0025 : 0), j = () => (calm.matches ? 0 : (Math.random() - 0.5) * shake);
     // Never let hills or deck swallow the camera.
-    const inside = controls.view === 'cockpit', floor = inside ? -Infinity : Math.max(terrain.surface(v.pos.x, v.pos.z) + 3, (footing(v.pos)?.height ?? -9) + 1.2); cam.position.set(v.pos.x + j(), Math.max(floor, v.pos.y) + j(), v.pos.z + j()); cam.rotationQuaternion!.set(v.rot.x, v.rot.y, v.rot.z, v.rot.w);
+    const inside = controls.view === 'cockpit', floor = inside ? -Infinity : Math.max(terrain.height(v.pos.x, v.pos.z) + 3, 3, (footing(v.pos)?.height ?? -9) + 1.2); cam.position.set(v.pos.x + j(), Math.max(floor, v.pos.y) + j(), v.pos.z + j()); cam.rotationQuaternion!.set(v.rot.x, v.rot.y, v.rot.z, v.rot.w);
     const want = (inside ? 1.18 : 0.98) + Math.min(0.16, Math.max(0, speed - 180) / 1500) + Math.max(0, me.engine - 1) * 0.06; cam.fov += (want - cam.fov) * (1 - Math.exp(-dt * 3));
     deathCam = { pos: v3(cam.position.x, cam.position.y, cam.position.z), vel: scale(me.vel, 0.55), look: { ...me.pos }, away: norm(sub(cam.position, me.pos)), killer: -1 };
   } else if (deathCam) { // Coast after the wreck while it falls, then look for whoever did it.

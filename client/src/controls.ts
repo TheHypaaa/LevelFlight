@@ -1,6 +1,6 @@
 /** Mouse, keyboard, touch and gamepad, turned into stick input and a camera direction. */
 import {
-  type CourseId, CCA_ID, DRONE_ID, type FlightState, type Difficulty, type GameMode, type MapId, type SkyId, SHIP_ID, aimPoint, shipsIn, JETS, type JetId, type JetSnap, type JetSpec, type Loadout, MISSILES, MODE, type MissileType, type TargetKind, type Upgrades, WEAPONS, flownSpec, loadoutStats, NO_TARGET, ORDER, type Order, type PlayerInput, type Quat, type Sides, type Snapshot, type Team, type Vec3, add, angleBetween, groundIn, isGround, siteCentre,
+  type CourseId, CCA_ID, DRONE_ID, STRIKE_ID, type FlightState, type Difficulty, type GameMode, type MapId, type SkyId, SHIP_ID, aimPoint, shipsIn, JETS, type JetId, type JetSnap, type JetSpec, type Loadout, MISSILES, MODE, type MissileType, type TargetKind, type Upgrades, WEAPONS, flownSpec, loadoutStats, NO_TARGET, ORDER, type Order, type PlayerInput, type Quat, type Sides, type Snapshot, type Team, type Vec3, add, angleBetween, groundIn, isGround, siteCentre,
   CONVERT_SPEED, DT, FULL, TIP, baseSpeed, holdSpeed, clamp, climbingAway, dist, dot, forward, len, lerp3, lookRotation, leadPoint, GUN, hoverToward, neutralPlayerInput, norm, qAxis, qMul, right, rotate, roomBelow, scale, smoothstep, steerToward, sub, takeoffInput, turnToward, unrotate, up, v3, NO_LIMIT, TANKER, TANKER_ID,
 } from '@levelflight/shared';
 import type { Graphics } from './device.ts';
@@ -201,7 +201,7 @@ export class Controls {
       const next = ranked[0]?.j.id === this.target ? ranked[1] ?? ranked[0] : ranked[0]; if (next) this.target = next.j.id;
     } else if (!now) {
       let best = Infinity; this.target = NO_TARGET;
-      for (const j of all) { const c = dist(j.pos, me.pos) * (1 + angleBetween(this.aim, sub(j.pos, me.pos))) * (j.id === run?.bomber ? 0.3 : j.id >= DRONE_ID && j.id < SHIP_ID ? 2.2 : j.id >= TANKER_ID && j.id < DRONE_ID ? 1.6 : j.id >= CCA_ID && j.id < SHIP_ID ? 1.25 : j.id >= SHIP_ID && this.weapon < 2 ? 1.4 : 1) * (this.suits(j.kind) ? 1 : 6); if (c < best) { best = c; this.target = j.id; } }
+      for (const j of all) { const c = dist(j.pos, me.pos) * (1 + angleBetween(this.aim, sub(j.pos, me.pos))) * (j.id === run?.bomber ? 0.3 : j.id >= TANKER_ID && j.id < SHIP_ID ? 1.6 : j.id >= STRIKE_ID && j.id < SHIP_ID ? 0.8 : j.id >= DRONE_ID && j.id < SHIP_ID ? 2.2 : j.id >= CCA_ID && j.id < SHIP_ID ? 1.25 : j.id >= SHIP_ID && this.weapon < 2 ? 1.4 : 1) * (this.suits(j.kind) ? 1 : 6); if (c < best) { best = c; this.target = j.id; } }
     }
     this.command(dt, me, all.some((j) => j.id === this.orderTarget));
     this.lead = this.findLead(me, snap);
@@ -254,6 +254,8 @@ export class Controls {
       if (on && !this.padHeld.has(a)) { if (a === 'pause') this.onEscape(); else this.pressed.add(a); }
       if (on) this.padHeld.add(a); else this.padHeld.delete(a);
     }
+    // Looking back leaves the target button free for calling support.
+    if (this.padHeld.has('lookBack') && this.pressed.delete('target')) this.pressed.add('call');
     return g;
   }
 
@@ -338,7 +340,7 @@ export class Controls {
   }
   private burst = 0;
   private triggers(i: PlayerInput, alive: boolean): PlayerInput {
-    const now = (a: Action) => this.held(a) || this.pressed.has(a); /* A tap can be over before the next frame */ i.gun = now('gun') || this.burst > 0; this.burst--; i.missile = now('missile'); i.flare = now('flare'); i.launch ||= this.held('launch') || (this.racing && this.active); if (this.racing) i.gun = i.missile = false; // In a race, launch means ready
+    const now = (a: Action) => this.held(a) || this.pressed.has(a); /* A tap can be over before the next frame */ i.gun = now('gun') || this.burst > 0; this.burst--; i.missile = now('missile'); i.flare = now('flare'); i.call = now('call') && !this.lessons; i.launch ||= this.held('launch') || (this.racing && this.active); if (this.racing) i.gun = i.missile = false; // In a race, launch means ready
     if (!alive) { i.gun = i.missile = i.flare = false; }
     return i;
   }

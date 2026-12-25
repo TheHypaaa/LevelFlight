@@ -90,17 +90,17 @@ export const JETS: Record<JetId, JetSpec> = {
     rollRate: 30, health: 420, flares: 5, stealth: 0.45,
   },
   fury: {
-    id: 'fury', name: 'YFQ-44A Fury', role: 'CCA. Small and quick, and fights beside an American jet.', uncrewed: 'cca', noGun: true, arms: [2, 2], respawn: 25,
+    id: 'fury', name: 'YFQ-44A Fury', role: 'CCA. Small and quick, and fights beside an American jet.', uncrewed: 'cca', noGun: true, arms: [2, 2], respawn: 6,
     stallSpeed: 63, maxG: 9, aoaMax: 26, dryThrust: 15, burnerThrust: 27, topSpeed: 440, inducedDrag: 112,
     rollRate: 260, health: 55, flares: 2, stealth: 0.45,
   },
   hunter: {
-    id: 'hunter', name: 'S-70 Okhotnik', role: 'CCA. A flying wing that is hard to find, and fights beside a Russian jet.', uncrewed: 'cca', noGun: true, arms: [2, 2], respawn: 25,
+    id: 'hunter', name: 'S-70 Okhotnik', role: 'CCA. A flying wing that is hard to find, and fights beside a Russian jet.', uncrewed: 'cca', noGun: true, arms: [2, 2], respawn: 6,
     stallSpeed: 61, maxG: 8.2, aoaMax: 24, dryThrust: 14.5, burnerThrust: 26, topSpeed: 425, inducedDrag: 112,
     rollRate: 210, health: 66, flares: 2, stealth: 0.6,
   },
   shahed: {
-    id: 'shahed', name: 'Attack drone', role: 'Slow and cheap. Flies into its target and explodes.', uncrewed: 'drone', noGun: true,
+    id: 'shahed', name: 'Kamikaze drone', role: 'Flies into its target and explodes.', uncrewed: 'drone', noGun: true,
     stallSpeed: 30, maxG: 3, aoaMax: 14, dryThrust: 4, burnerThrust: 4, topSpeed: 150, inducedDrag: 60,
     rollRate: 60, health: 20, flares: 0, stealth: 0.35,
   },

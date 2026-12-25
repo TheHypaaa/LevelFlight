@@ -5,6 +5,7 @@ import type { EscortState, RoundState } from './escort.ts';
 import type { Team } from './map.ts';
 import type { Order } from './drones.ts';
 import { clamp } from './math.ts';
+import type { Support } from './streak.ts';
 import { type JetSnap, type MissileSnap, type PlayerInput, type SelfState, type Snapshot } from './world.ts';
 import { type Mode, newFlightState } from './flight.ts';
 
@@ -38,6 +39,9 @@ class Reader {
 
 // Positions stay as floats because 0.3 m steps would show; everything else is packed.
 const STATES: RoundState[] = ['flying', 'struck', 'lost'];
+/** Support that waits to be called, two bits each with the newest in the lowest. */
+const CALLS: Support[] = ['swarm', 'strike'];
+const readCalls = (n: number): Support[] => { const out: Support[] = []; for (; n; n >>= 2) out.unshift(CALLS[(n & 3) - 1]); return out; };
 const VEL = 40, QUAT = 32767, DIR = 32767;
 
 export function encodeSnapshot(s: Snapshot, self: SelfState | null): Uint8Array {
@@ -70,7 +74,7 @@ export function encodeSnapshot(s: Snapshot, self: SelfState | null): Uint8Array 
     for (const v of [f.pos.x, f.pos.y, f.pos.z, f.vel.x, f.vel.y, f.vel.z, f.rot.x, f.rot.y, f.rot.z, f.rot.w, f.rates.x, f.rates.y, f.rates.z, f.engine, f.gear, f.vtol, f.g, f.aoa, f.fuel]) w.f32(v);
     for (const k of WEAPONS) { w.u8(self.ammo[k]); w.unit(self.reload[k]); }
     w.u8(self.flares); w.unit(self.flareReload); w.unit(self.gunHeat); w.u8(self.lockTarget); w.unit(self.lock);
-    w.f32(self.respawnIn); w.f32(self.outFor); w.unit(self.boom);
+    w.f32(self.respawnIn); w.f32(self.outFor); w.unit(self.boom); w.u16(self.streak); w.u8(self.calls.reduce((n, c) => n * 4 + 1 + CALLS.indexOf(c), 0));
   }
   return w.done();
 }
@@ -112,7 +116,7 @@ export function decodeSnapshot(b: Uint8Array): { snap: Snapshot; self: SelfState
   const self: SelfState = {
     id, ack, flight: f, alive: !!(fl & 1), jammed: !!(fl & 2), repairing: !!(fl & 4),
     ...arms, flares: r.u8(), flareReload: r.unit(), gunHeat: r.unit(),
-    lockTarget: r.u8(), lock: r.unit(), respawnIn: r.f32(), outFor: r.f32(), boom: r.unit(),
+    lockTarget: r.u8(), lock: r.unit(), respawnIn: r.f32(), outFor: r.f32(), boom: r.unit(), streak: r.u16(), calls: readCalls(r.u8()),
   };
   return { snap, self };
 }
@@ -123,7 +127,7 @@ export function encodeInputs(seq: number, viewDelay: number, inputs: PlayerInput
   w.u32(seq); w.u8(clamp(Math.round(viewDelay), 0, 255)); w.u8(inputs.length);
   for (const i of inputs) {
     w.i16(i.pitch * 32767); w.i16(i.roll * 32767); w.i16(i.yaw * 32767); w.unit(i.throttle); w.i16(i.tilt * 32767);
-    w.u16((i.burner ? 1 : 0) | (i.brake ? 2 : 0) | (i.gun ? 4 : 0) | (i.missile ? 8 : 0) | (i.flare ? 16 : 0) | (i.weapon << 10) | (i.gear ? 64 : 0) | (i.hook ? 128 : 0) | (i.launch ? 256 : 0) | (i.hover ? 512 : 0) | (i.order << 13));
+    w.u16((i.burner ? 1 : 0) | (i.brake ? 2 : 0) | (i.gun ? 4 : 0) | (i.missile ? 8 : 0) | (i.flare ? 16 : 0) | (i.weapon << 10) | (i.gear ? 64 : 0) | (i.hook ? 128 : 0) | (i.launch ? 256 : 0) | (i.hover ? 512 : 0) | (i.order << 13) | (i.call ? 32768 : 0));
     w.u8(i.target); w.u8(i.orderTarget);
   }
   return w.done();
@@ -132,7 +136,7 @@ export function decodeInputs(b: Uint8Array): { seq: number; viewDelay: number; i
   const r = new Reader(b), seq = r.u32(), viewDelay = r.u8(), inputs: PlayerInput[] = [];
   for (let n = r.u8(); n > 0; n--) {
     const pitch = r.i16() / 32767, roll = r.i16() / 32767, yaw = r.i16() / 32767, throttle = r.unit(), tilt = r.i16() / 32767, f = r.u16(), target = r.u8(), orderTarget = r.u8();
-    inputs.push({ pitch, roll, yaw, throttle, tilt, burner: !!(f & 1), brake: !!(f & 2), gun: !!(f & 4), missile: !!(f & 8), flare: !!(f & 16), weapon: Math.min(WEAPONS.length - 1, (f >> 10) & 7) as MissileType, gear: !!(f & 64), hook: !!(f & 128), launch: !!(f & 256), hover: !!(f & 512), target, order: ((f >> 13) & 3) as Order, orderTarget });
+    inputs.push({ pitch, roll, yaw, throttle, tilt, burner: !!(f & 1), brake: !!(f & 2), gun: !!(f & 4), missile: !!(f & 8), flare: !!(f & 16), weapon: Math.min(WEAPONS.length - 1, (f >> 10) & 7) as MissileType, gear: !!(f & 64), hook: !!(f & 128), launch: !!(f & 256), hover: !!(f & 512), call: !!(f & 32768), target, order: ((f >> 13) & 3) as Order, orderTarget });
   }
   return { seq, viewDelay, inputs };
 }
