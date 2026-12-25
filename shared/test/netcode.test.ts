@@ -7,7 +7,7 @@ const terrain = new Terrain();
 
 it('snapshots survive the trip', () => {
   const w = new World(terrain, 5, 4); for (let i = 0; i < 60 * 70; i++) w.step(); const j = w.jets.get(3)!, a = w.snapshot(), bytes = encodeSnapshot(a, w.selfState(j, 77)), { snap: b, self } = decodeSnapshot(bytes);
-  expect(b.tick).toBe(a.tick); expect(b.jets.length).toBe(16); // With two CCAs and a helicopter on each team
+  expect(b.tick).toBe(a.tick); expect(b.jets.length).toBe(12); // With a helicopter on each team
   expect(b.missiles.length).toBe(a.missiles.length); expect(self!.ack).toBe(77); expect(self!.ammo).toEqual(j.ammo); expect(self!.flares).toBe(j.flares); expect(bytes.length).toBeLessThan(1150);
   a.jets.forEach((x, i) => { expect(dist(x.pos, b.jets[i].pos)).toBeLessThan(0.01); expect(dist(x.vel, b.jets[i].vel)).toBeLessThan(0.05); expect(b.jets[i].health).toBeCloseTo(x.health, 1); expect(!!b.jets[i].turret).toBe(!!x.turret); if (x.turret) { expect(b.jets[i].turret!.yaw).toBeCloseTo(x.turret.yaw, 1); expect(b.jets[i].turret!.pitch).toBeCloseTo(x.turret.pitch, 1); } });
   expect(dist(self!.flight.pos, j.flight.pos)).toBeLessThan(0.01);

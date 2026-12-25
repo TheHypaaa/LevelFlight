@@ -2,7 +2,7 @@
 import type { BotMind } from './bots.ts';
 import type { JetId } from './jets.ts';
 import { ANTISHIP } from './combat.ts';
-import { ORDER, dealCcas, isCca } from './drones.ts';
+import { ORDER, isCca } from './drones.ts';
 import { type Loadout, defaultLoadout, preset } from './loadouts.ts';
 import type { CourseId } from './courses.ts';
 import type { Team } from './map.ts';
@@ -35,10 +35,8 @@ export interface MatchRules {
   aces?: number;
   /** The same skill for every bot, 0..1. For tuning jets and modes. */
   skill?: number;
-  /** CCAs on each team, instead of the number that goes with the people in the match. */
-  ccas?: number;
-  /** Whether waves of attack drones fly in modes that have them. */
-  swarm?: boolean;
+  /** False to leave out scorestreaks, and with them CCAs, kamikaze drones and strikes. */
+  streaks?: boolean;
   /** Leave out the helicopters. For tests, and for tuning jets without them. */
   noHelicopters?: boolean;
   /** Which course to race on, in a race. */
@@ -116,12 +114,12 @@ export function castBot(w: World, j: Jet, random: () => number): void {
 }
 
 /** Gives every person their wingmen. Called whenever somebody joins or leaves. */
-export function pairUp(w: World, random: () => number): void {
+export function pairUp(w: World): void {
   for (const t of [0, 1] as Team[]) {
     const leads = people(w, t), bots = w.team(t).filter((j) => isPilot(w, j)).sort((a, b) => a.id - b.id), each = wingmenEach(w, leads.length);
     bots.forEach((b, i) => { b.bot!.lead = i < leads.length * each ? leads[i % leads.length].id : NO_TARGET; });
   }
-  dealCcas(w, random); w.rosterDirty = true;
+  w.rosterDirty = true;
 }
 /** Whom a wingman covers, while they are in the air and have not sent it off on its own. */
 export function leadOf(w: World, m: BotMind): Jet | null {
