@@ -117,9 +117,9 @@ export class Effects {
   missiles(list: MissileSnap[]): void {
     const seen = new Set<number>();
     for (const m of list) {
-      seen.add(m.id); if (MISSILES[m.type].class === 'bomb') continue; const thin = m.type === 2 ? 0.4 : m.type === 5 ? 0.22 : 1, tail = addScaled({ ...m.pos }, m.dir, -1.6), last = this.lastMissile.get(m.id);
-      const s = scale(m.dir, -2.4); this.fire.add({ ...addScaled({ ...tail }, m.dir, -2), size: 0.6, sx: s.x, sy: s.y, sz: s.z, life: 0.03, age: 0.01, r: 6, g: 3.4, b: 1.5 });
-      this.fire.add({ ...tail, size: 4.2, life: 0.03, age: 0.01, r: 0.9, g: 0.42, b: 0.16 });
+      seen.add(m.id); const bomb = MISSILES[m.type].class === 'bomb', thin = bomb ? 0.2 : m.type === 2 ? 0.4 : m.type === 5 ? 0.22 : 1, tail = addScaled({ ...m.pos }, m.dir, -1.6), last = this.lastMissile.get(m.id);
+      const s = scale(m.dir, -2.4); if (!bomb) this.fire.add({ ...addScaled({ ...tail }, m.dir, -2), size: 0.6, sx: s.x, sy: s.y, sz: s.z, life: 0.03, age: 0.01, r: 6, g: 3.4, b: 1.5 });
+      if (!bomb) this.fire.add({ ...tail, size: 4.2, life: 0.03, age: 0.01, r: 0.9, g: 0.42, b: 0.16 });
       if (!last) { this.lastMissile.set(m.id, tail); continue; }
       const d = len(v3(tail.x - last.x, tail.y - last.y, tail.z - last.z));
       if (d > 9) {

@@ -1,11 +1,12 @@
 /** Mouse, keyboard, touch and gamepad, turned into stick input and a camera direction. */
 import {
   type CourseId, CCA_ID, DRONE_ID, STRIKE_ID, type FlightState, type Difficulty, type GameMode, type MapId, type SkyId, SHIP_ID, aimPoint, shipsIn, JETS, type JetId, type JetSnap, type JetSpec, type Loadout, MISSILES, MODE, type MissileType, type TargetKind, type Upgrades, WEAPONS, flownSpec, loadoutStats, NO_TARGET, ORDER, type Order, type PlayerInput, type Quat, type Sides, type Snapshot, type Team, type Vec3, add, angleBetween, groundIn, isGround, siteCentre,
-  CONVERT_SPEED, DT, FULL, TIP, baseSpeed, holdSpeed, clamp, climbingAway, dist, dot, forward, len, lerp3, lookRotation, leadPoint, GUN, hoverToward, neutralPlayerInput, norm, qAxis, qMul, right, rotate, roomBelow, scale, smoothstep, steerToward, sub, takeoffInput, turnToward, unrotate, up, v3,
+  CONVERT_SPEED, DT, FULL, TIP, baseSpeed, holdSpeed, clamp, climbingAway, dist, dot, forward, len, lerp3, lookRotation, leadPoint, GUN, hoverToward, neutralPlayerInput, norm, qAxis, qMul, right, rotate, roomBelow, scale, smoothstep, steerToward, sub, takeoffInput, turnToward, unrotate, up, v3, NO_LIMIT, TANKER, TANKER_ID,
 } from '@levelflight/shared';
 import type { Graphics } from './device.ts';
 import { type Action, BINDINGS, type Method, liftKey } from './bindings.ts';
-import { chase } from './steer.ts';
+import { Formation, tankerOf } from './refuel.ts';
+import { chase, formate } from './steer.ts';
 import { SEATS, headTurn } from './view/cockpit.ts';
 
 export interface Settings { sensitivity: number; invert: boolean; volume: number; /** How loud wingmen and the carrier are on the radio. 0 leaves only their words on the screen. */ radio: number; graphics: Graphics; name: string; jet: string; server: string; mode: GameMode; map: MapId; /** For races, instead of the map. */ course: CourseId; /** Race against the clock when flying alone, and whether the best lap flies along. */ trial: boolean; ghost: boolean; sky: SkyId; difficulty: Difficulty; /** Where friends fly in a match you start. */ sides: Sides; method: Method; autoLevel: boolean; aimHelp: boolean; trained: boolean; takeoff: 'manual' | 'automatic'; /** Show who got you, and how. */ killCam: boolean; /** What the pilot hung on each jet for each mode, under `jet:mode`. */ loadouts: Record<string, Loadout> }
@@ -70,6 +71,11 @@ export class Controls {
   active = false; onEscape: () => void = () => {};
   /** The browser keeps refusing to capture the mouse. Steering works, but the pointer can leave the window. */
   onRefused: () => void = () => {};
+
+  /** What is left in the tank, or less than 0 where fuel doesn't count, and how far in a tanker's boom is. Set every frame. */
+  fuel = NO_LIMIT; boom = 0; readonly formation = new Formation();
+  /** The team's tanker, if it is in the air. */
+  tanker: JetSnap | undefined;
 
   constructor(canvas: HTMLCanvasElement, settings: Settings) {
     this.canvas = canvas; this.settings = settings;
@@ -163,7 +169,7 @@ export class Controls {
     if ((this.edge.x || this.edge.y) && !this.locked && this.active && this.method === 'mouse') {
       const x = this.edge.x * dt * 1.8, y = this.edge.y * dt * 1.5; if (this.held('look')) this.turnGaze(x * 1.6, y * 1.6); else this.turnAim(x, y);
     }
-    if (this.active && this.method === 'touch' && !this.hovering) { // The thumb pushes the aim circle around; the jet chases it.
+    if (this.active && this.method === 'touch' && !this.hovering && !this.formation.off) { // The thumb pushes the aim circle around; the jet chases it.
       const f = (v: number) => Math.sign(v) * Math.abs(v) ** 1.5 * this.settings.sensitivity; this.turnAim(f(this.touch.x) * dt * 1.9, f(this.touch.y) * dt * 1.5);
       if (me) { const nose = forward(me.rot), off = angleBetween(nose, this.aim), most = 0.75; if (off > most) this.aim = norm(lerp3(nose, this.aim, most / off)); }
     }
@@ -179,7 +185,8 @@ export class Controls {
     this.ordered = false; this.triedMissile = p.has('missile'); this.scoreboard = this.held('scores'); this.lookBack = this.held('lookBack');
 
     this.above += ((me && this.hovering ? nearGround(me) : 0) - this.above) * (1 - Math.exp(-dt * 1.2));
-    this.lead = null; if (!me?.alive) return;
+    this.lead = null; this.tanker = this.fuel >= 0 ? tankerOf(snap.jets, team, this.teamOf) : undefined; if (!me?.alive) { this.formation.leave(); return; }
+    this.join(dt, me);
     if (this.racing) { this.target = NO_TARGET; return; }
     if (p.has('gear')) this.pace = null; if (p.has('gear')) this.gear = me.mode !== MODE.air || !this.gear; // Weight on the wheels locks the lever.
     if (!JETS[this.jet].hovers) { if (p.has('hook')) this.hook = !this.hook; }
@@ -194,7 +201,7 @@ export class Controls {
       const next = ranked[0]?.j.id === this.target ? ranked[1] ?? ranked[0] : ranked[0]; if (next) this.target = next.j.id;
     } else if (!now) {
       let best = Infinity; this.target = NO_TARGET;
-      for (const j of all) { const c = dist(j.pos, me.pos) * (1 + angleBetween(this.aim, sub(j.pos, me.pos))) * (j.id === run?.bomber ? 0.3 : j.id >= STRIKE_ID && j.id < SHIP_ID ? 0.8 : j.id >= DRONE_ID && j.id < SHIP_ID ? 2.2 : j.id >= CCA_ID && j.id < SHIP_ID ? 1.25 : j.id >= SHIP_ID && this.weapon < 2 ? 1.4 : 1) * (this.suits(j.kind) ? 1 : 6); if (c < best) { best = c; this.target = j.id; } }
+      for (const j of all) { const c = dist(j.pos, me.pos) * (1 + angleBetween(this.aim, sub(j.pos, me.pos))) * (j.id === run?.bomber ? 0.3 : j.id >= TANKER_ID && j.id < SHIP_ID ? 1.6 : j.id >= STRIKE_ID && j.id < SHIP_ID ? 0.8 : j.id >= DRONE_ID && j.id < SHIP_ID ? 2.2 : j.id >= CCA_ID && j.id < SHIP_ID ? 1.25 : j.id >= SHIP_ID && this.weapon < 2 ? 1.4 : 1) * (this.suits(j.kind) ? 1 : 100); if (c < best) { best = c; this.target = j.id; } }
     }
     this.command(dt, me, all.some((j) => j.id === this.orderTarget));
     this.lead = this.findLead(me, snap);
@@ -203,6 +210,11 @@ export class Controls {
       const push = Math.min(1, Math.hypot(this.touch.x, this.touch.y)), gun = this.held('gun');
       if ((gun || push > 0.05) && angleBetween(this.aim, this.lead) < 0.17) this.aim = turnToward(this.aim, this.lead, dt * (gun ? 0.6 : 0.3) * (1 - push * push * 0.85));
     }
+  }
+  /** Close behind the tanker, with room in the tank. Holding the afterburner button breaks off. */
+  private join(dt: number, me: JetSnap): void {
+    const f = this.formation, t = this.tanker; f.frame(dt, me, t, this.active && me.mode === MODE.air && me.gear === 0 && !this.gear && me.vtol === 0 && !this.hover && !this.autopilot && (this.boom > 0 || this.fuel < TANKER.topUp) && !this.held('burner')); if (!f.off || !t) return;
+    if (this.method === 'mouse') this.aim = f.guide(this.aim, dt, me, t, this.settings.aimHelp ? 0.15 : 0); else if (this.method === 'touch') this.aim = f.slide(this.touch.x, this.touch.y, dt, t, this.settings.aimHelp);
   }
   /** Orders to wingmen: a tap sends them after the target or has them cover their leader, holding the button lets them loose. Another button calls them back. */
   private command(dt: number, me: JetSnap, there: boolean): void {
@@ -277,12 +289,12 @@ export class Controls {
     // Look a little above the horizon off the bow, so the jet climbs away.
     if (s.mode === MODE.stroke && this.aim.y < 0.14) this.aim = norm(v3(this.aim.x, this.aim.y + dt * 0.12, this.aim.z));
     // With the gear down a stick moves the flight path instead of the nose: let go and the jet holds its line to the ground.
-    const slope = this.byStick && this.settings.autoLevel && flying && s.gear > 0.5 && !this.hover;
+    const slope = this.byStick && this.settings.autoLevel && flying && (s.gear > 0.5 || !!this.formation.off) && !this.hover;
     if (slope && !this.onSlope) { this.aim = norm(s.vel); if (this.grounded) this.aim = norm(v3(this.aim.x, Math.max(0.14, this.aim.y), this.aim.z)); }
     this.onSlope = slope; this.grounded = !flying;
     if (slope) {
       const y = clamp(this.aim.y + stick.pitch * dt * 0.16, -0.35, 0.45), flat = norm(rotate(qAxis(v3(0, 1, 0), stick.roll * dt * 0.28), v3(this.aim.x, 0, this.aim.z))), h = Math.sqrt(1 - y * y);
-      this.aim = v3(flat.x * h, y, flat.z * h); Object.assign(i, steerToward(s, this.aim)); if (Math.abs(stick.yaw) > 0.01) i.yaw = stick.yaw;
+      this.aim = this.formation.off && this.tanker ? this.formation.slide(stick.roll, stick.pitch, dt, this.tanker, this.settings.aimHelp) : v3(flat.x * h, y, flat.z * h); Object.assign(i, this.formation.off ? formate(s, this.aim, this.spec, this.formation.rate) : steerToward(s, this.aim)); if (Math.abs(stick.yaw) > 0.01) i.yaw = stick.yaw;
     } else if (this.byStick || arrows) {
       const bank = Math.atan2(-right(s.rot).y, up(s.rot).y), help = this.settings.autoLevel; // Bank in radians, right wing down is positive.
       if (!flying) { /* On the wheels, roll and rudder steer. */ } else if (Math.abs(stick.roll) < 0.05 && Math.abs(stick.pitch) < 0.05) { // Hands off: wings level and, with help on, back to level flight.
@@ -297,7 +309,7 @@ export class Controls {
     } else {
       // The nose trails a moving circle, so on a target steer past it by as much as it trails.
       const nose = forward(s.rot), hold = this.method === 'touch' && this.settings.aimHelp && this.lead && this.held('gun') && angleBetween(this.aim, this.lead) < 0.03 && angleBetween(nose, this.lead) < 0.12;
-      Object.assign(i, chase(s, hold ? norm(add(this.aim, scale(sub(this.lead!, nose), 1.5))) : this.aim, this.spec));
+      Object.assign(i, this.formation.off ? formate(s, this.aim, this.spec, this.formation.rate) : chase(s, hold ? norm(add(this.aim, scale(sub(this.lead!, nose), 1.5))) : this.aim, this.spec));
       if (Math.abs(ks.roll) > 0.01) { i.roll = ks.roll; i.pitch = clamp(i.pitch, -0.2, 1); } if (Math.abs(ks.yaw) > 0.01) i.yaw = ks.yaw;
     }
     if (this.autopilot) {
@@ -322,6 +334,7 @@ export class Controls {
     if (this.hover) { this.order = 0; i.throttle = this.throttle = 0.5; return; } // Waiting for the doors
     this.order = clamp(keys + more - less + (slide ? slideOrder(t.throttle) : 0), -1, 1); if (Math.abs(this.order) > 0.05) this.pace = null;
     if (this.order < 0 || (!this.gear && s.gear === 0)) this.departing = false;
+    if (this.formation.off && !down) { this.base = this.formation.speed(this.order, this.settings.aimHelp); Object.assign(i, holdSpeed(s, this.spec, this.base, 0, true)); this.throttle = i.throttle; return; }
     const landing = this.gear && !this.departing; this.base = this.pace ?? baseSpeed(this.spec, landing);
     Object.assign(i, holdSpeed(s, this.spec, this.base, this.order, landing)); this.throttle = i.throttle;
   }

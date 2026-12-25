@@ -1,7 +1,7 @@
 /** Per-jet tuning. Every number a designer would want to change lives here. */
 export type JetId = 'falcon' | 'eagle' | 'flanker' | 'raptor' | 'felon' | 'lightning' | SupportId;
 /** Aircraft that a match adds beside the pilots. They take no seat, and nobody can pick one. */
-export type SupportId = 'raider' | 'fury' | 'hunter' | 'shahed' | HeliId;
+export type SupportId = 'raider' | 'fury' | 'hunter' | 'shahed' | 'pegasus' | HeliId;
 export type HeliId = 'apache' | 'alligator';
 /** The jets a pilot can fly. */
 export type PilotJet = Exclude<JetId, SupportId>;
@@ -39,6 +39,8 @@ export interface JetSpec {
   hovers?: boolean;
   /** Flown by the match itself along a fixed path, never by a pilot. */
   bomber?: boolean;
+  /** Flown by the match itself on a long oval, to refuel jets, see `tanker.ts`. */
+  tanker?: boolean;
   /** Flown by the match itself on rotors, see `helicopters.ts`. */
   helicopter?: boolean;
   /** Has nobody on board, see `drones.ts`: a jet that fights beside a pilot, or a slow one that blows up on its target. */
@@ -104,6 +106,11 @@ export const JETS: Record<JetId, JetSpec> = {
     stallSpeed: 30, maxG: 3, aoaMax: 14, dryThrust: 4, burnerThrust: 4, topSpeed: 150, inducedDrag: 60,
     rollRate: 60, health: 20, flares: 0, stealth: 0.35,
   },
+  pegasus: {
+    id: 'pegasus', name: 'KC-46 Pegasus', role: 'Tanker. Fly close below its tail to refuel.', tanker: true, noGun: true, respawn: 60, hitPoints: [[0, 18], [0, 9], [0, 0], [0, -9], [0, -18], [8, 2], [-8, 2], [16, -5], [-16, -5]],
+    stallSpeed: 60, maxG: 2, aoaMax: 12, dryThrust: 6, burnerThrust: 6, topSpeed: 260, inducedDrag: 100,
+    rollRate: 20, health: 340, flares: 5, stealth: 0,
+  },
   // How the helicopters fly and what their guns can reach is in `helicopters.ts`. The wing numbers here are unused.
   apache: {
     id: 'apache', name: 'AH-64 Apache', role: 'Attack helicopter. Hides behind hills, and its gun looks wherever the gunner does.', helicopter: true, respawn: 25, arms: [2, 0, 0, 6, 0, 3],
@@ -119,4 +126,4 @@ export const JETS: Record<JetId, JetSpec> = {
 /** The jets a pilot can fly. */
 export const JET_IDS = (Object.keys(JETS) as JetId[]).filter(isCrewed);
 /** Whether people can fly this and it takes one of a team's seats. */
-export function isCrewed(id: JetId): id is PilotJet { return !JETS[id].bomber && !JETS[id].helicopter && !JETS[id].uncrewed; }
+export function isCrewed(id: JetId): id is PilotJet { return !JETS[id].bomber && !JETS[id].helicopter && !JETS[id].tanker && !JETS[id].uncrewed; }

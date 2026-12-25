@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { APPROACHES, MODE, approachSpeed, clamp, glidePoint, guide, takeoffInput, DT, JETS, JET_IDS, type JetId, NO_TARGET, Terrain, World, dist, leadPoint, GUN, len, angleBetween, forward, neutralPlayerInput, steerToward, sub } from '@levelflight/shared';
 import { hoverToward } from '@levelflight/shared';
+import { TANKER_ID, TANKER, add, contactPoint, norm, offContact, scale } from '@levelflight/shared';
+import { formate } from '../src/steer.ts';
 import { type Action, BINDINGS, METHODS, type Method, keyRows, label } from '../src/bindings.ts';
 import type { Controls } from '../src/controls.ts';
 import { Tutorial } from '../src/tutorial.ts';
@@ -26,6 +28,10 @@ function fly(type: JetId, seed: number, limit = 600): { t: Tutorial; seen: strin
     }
     const m = w.missiles.find((x) => x.target === me.id); if (m && dist(m.pos, s.pos) < 1500) i.flare = w.tick % 30 < 5;
     i.weapon = ctl.weapon; Object.assign(i, steerToward(s, goal));
+    if (title === 'Refuelling') { // Creeps up behind the tail and stays there
+      const tanker = w.jets.get(TANKER_ID)!.flight, off = offContact(tanker, s.pos), v = TANKER.speed + clamp(-off.z * 0.12, -4, 60) - len(s.vel);
+      Object.assign(i, formate(s, sub(add(contactPoint(tanker), scale(norm(tanker.vel), Math.max(130, 60 - off.z))), s.pos), JETS[type])); i.throttle = clamp(0.35 + v * 0.08, 0, 1); i.brake = v < -6; i.missile = i.gun = false;
+    }
     if (title.endsWith('takeoff')) Object.assign(i, takeoffInput(s, JETS[type]));
     if (title.endsWith('landing')) {
       const a = title.startsWith('Carrier') ? carrier : runway, g = guide(a, s.pos), down = s.mode !== MODE.air, v = approachSpeed(JETS[type]); i.gear = true; i.hook = a === carrier;
@@ -46,7 +52,7 @@ function fly(type: JetId, seed: number, limit = 600): { t: Tutorial; seen: strin
 
 describe('flying lessons', () => {
   it.each(JET_IDS)('can be finished by following the card in the %s', (type) => {
-    for (const seed of [1, 2, 3]) { const r = fly(type, seed); expect(r.t.finished, `stuck at ${r.seen.at(-1)}`).toBe(true); expect(r.deaths).toBe(0); expect(r.seen.length).toBe(JETS[type].hovers ? 14 : 12); expect(r.seconds).toBeLessThan(400); }
+    for (const seed of [1, 2, 3]) { const r = fly(type, seed); expect(r.t.finished, `stuck at ${r.seen.at(-1)}`).toBe(true); expect(r.deaths).toBe(0); expect(r.seen.length).toBe(JETS[type].hovers ? 15 : 13); expect(r.seconds).toBeLessThan(400); }
   });
   it('fires again when the pilot does not drop flares, and never shoots them down', () => {
     const w = new World(terrain, 0, 4, true), me = w.addPlayer('Me', 'falcon', 0); me.input.throttle = 0.8;

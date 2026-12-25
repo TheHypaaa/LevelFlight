@@ -22,7 +22,7 @@ export const STORES: Record<StoreId, Store> = {
   radar: weapon(1, 1.6, 'Locks jets from far away.'),
   antiship: weapon(2, 5, 'Skims the waves to a ship from beyond its guns. Ships only.'),
   agm: weapon(3, 2.4, 'Homes in on vehicles, buildings and ships.'),
-  bomb: weapon(4, 3.6, 'The biggest blast. Drop it from high up.'),
+  bomb: weapon(4, 3.6, 'The biggest blast. Falls where the ring on the ground is, and needs no lock.'),
   rockets: weapon(5, 0.9, 'Four at a time, straight ahead. No lock needed.'),
   flares: { name: 'Extra flares', about: 'More chances to fool a missile.', weapon: null, load: 0.5 },
 };
