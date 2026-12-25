@@ -4,6 +4,7 @@ import { METHODS, type Method, keyRows } from './bindings.ts';
 import { lapTime } from './racehud.ts';
 import { bestOn, ghostOn } from './records.ts';
 import type { Settings } from './controls.ts';
+import { LEVELS, type Level } from './device.ts';
 import { loadoutScreen, summary } from './loadout.ts';
 import { MODEL_FILES } from './view/jets.ts';
 
@@ -30,7 +31,9 @@ const keyList = (m: Method) => el('dl', { cls: 'keys' }, ...keyRows(m).flatMap((
 
 /** One lesson, as shown on the card at the top of the screen. */
 export interface Lesson { title: string; text: string; step: number; steps: number; progress: number; done: boolean; skip: string; tap: boolean }
-export interface UiActions { solo(): void; learn(): void; skip(): void; padName(): string | null; online(): void; jet(id: JetId): void; changed(): void; /** The mode being played, or picked in the menu. */ mode(): GameMode; /** What a jet carries in that mode. */ loadout(id: JetId): Loadout; /** Why a store cannot be hung, such as its price, or null. */ locked?: (jet: JetId, store: StoreId, mode: GameMode) => string | null; resume(): void; quit(): void; click(): void; hangar(): void; points(): number; replays(): void }
+export interface UiActions {
+  /** What automatic graphics come to on this device, and what to do when the player picks something else. */
+  automatic(): Level; graphics(): void; solo(): void; learn(): void; skip(): void; padName(): string | null; online(): void; jet(id: JetId): void; changed(): void; /** The mode being played, or picked in the menu. */ mode(): GameMode; /** What a jet carries in that mode. */ loadout(id: JetId): Loadout; /** Why a store cannot be hung, such as its price, or null. */ locked?: (jet: JetId, store: StoreId, mode: GameMode) => string | null; resume(): void; quit(): void; click(): void; hangar(): void; points(): number; replays(): void }
 
 export class Ui {
   private root = document.getElementById('ui')!; private layers = new Map<string, HTMLElement>(); private settings: Settings; private act: UiActions; private boardKey = ''; private coachKey = ''; private padWas: boolean[] = [];
@@ -57,7 +60,7 @@ export class Ui {
     const inv = el('input', { type: 'checkbox', checked: s.invert }); inv.onchange = () => { s.invert = inv.checked; ch(); };
     const lev = el('input', { type: 'checkbox', checked: s.autoLevel }); lev.onchange = () => { s.autoLevel = lev.checked; ch(); };
     const aid = el('input', { type: 'checkbox', checked: s.aimHelp }); aid.onchange = () => { s.aimHelp = aid.checked; ch(); };
-    const q = el('select', {}, ...(['low', 'medium', 'high'] as const).map((v) => el('option', { value: v, selected: v === s.quality }, v[0].toUpperCase() + v.slice(1)))); q.onchange = () => { s.quality = q.value as Settings['quality']; ch(); this.toast('Graphics quality changes the next time you load the page.'); };
+    const q = el('select', {}, ...(['auto', ...LEVELS] as const).map((v) => el('option', { value: v, selected: v === s.graphics }, v === 'auto' ? `Auto (${this.act.automatic()})` : v[0].toUpperCase() + v.slice(1)))); q.onchange = () => { s.graphics = q.value as Settings['graphics']; ch(); this.act.graphics(); };
     const cam = el('input', { type: 'checkbox', checked: s.killCam }); cam.onchange = () => { s.killCam = cam.checked; ch(); };
     const off = el('select', {}, ...(['manual', 'automatic'] as const).map((v) => el('option', { value: v, selected: v === s.takeoff }, v[0].toUpperCase() + v.slice(1)))); off.onchange = () => { s.takeoff = off.value as Settings['takeoff']; ch(); };
     return el('div', { cls: 'opts' }, el('label', {}, 'Takeoff', off), range('Aim speed', 0.3, 2.5, 'sensitivity'), range('Volume', 0, 1, 'volume'), range('Radio voices', 0, 1, 'radio'), el('label', {}, 'Flip up and down', inv), el('label', {}, 'Level out when I let go', lev), el('label', {}, 'Help aim the gun (not with a mouse)', aid), el('label', {}, 'Kill cam when I am shot down', cam), el('label', {}, 'Graphics', q));

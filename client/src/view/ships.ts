@@ -4,6 +4,7 @@
  */
 import '@babylonjs/loaders/glTF/2.0';
 import '@babylonjs/loaders/glTF/2.0/Extensions/KHR_mesh_quantization';
+import { asset } from './assets.ts';
 import { LoadAssetContainerAsync } from '@babylonjs/core/Loading/sceneLoader';
 import { Material } from '@babylonjs/core/Materials/material';
 import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture';
@@ -85,10 +86,9 @@ export class Ships {
     const s = solid('sign', this.scene, [[q[0], q[1], q[2]], [q[0], q[2], q[3]]], () => uv[at[i++]]); s.material = m; s.parent = root; s.isPickable = false; s.receiveShadows = true;
   }
 
-  /** Bring in the models and park some jets. Without the files, the decks are still there to fly from. */
-  async load(library: JetLibrary): Promise<void> {
-    await Promise.all((Object.keys(FILES) as ShipKind[]).map(async (kind) => {
-      const box = await LoadAssetContainerAsync(`${import.meta.env.BASE_URL}models/${FILES[kind]}`, this.scene).catch((e) => { console.warn(`Could not load ${FILES[kind]}`, e); return null; }); if (!box) return;
+  /** Bring in the model of one kind. Without the file, the decks are still there to fly from. Returns what casts shadows. */
+  async load(kind: ShipKind): Promise<AbstractMesh[]> {
+      const casters: AbstractMesh[] = [], box = await LoadAssetContainerAsync(asset(`models/${FILES[kind]}`), this.scene).catch((e) => { if (!this.scene.isDisposed) console.warn(`Could not load ${FILES[kind]}`, e); return null; }); if (!box) return casters; if (this.scene.isDisposed) { box.dispose(); return casters; }
       const masters = box.meshes.filter((m): m is Mesh => m instanceof Mesh && m.getTotalVertices() > 0).map((m) => {
         const name = m.name.replace(/_primitive\d+$/, ''), look = m.material?.name; m.computeWorldMatrix(true); const holder = m.name === name ? m : (m.parent as TransformNode); holder.computeWorldMatrix(true);
         const pivot = holder.getAbsolutePosition().clone(), world = m.getWorldMatrix().clone(); m.parent = null; m.rotationQuaternion = null; m.position.setAll(0); m.rotation.setAll(0); m.scaling.setAll(1); m.bakeTransformIntoVertices(world);
@@ -109,14 +109,21 @@ export class Ships {
         for (const { m, name, moving, pivot } of masters) {
           let parent = d.root;
           if (moving) { parent = nodes.get(name) ?? new TransformNode(name, this.scene); if (!nodes.has(name)) { nodes.set(name, parent); parent.parent = d.root; parent.position.copyFrom(pivot); if (name === 'Radar') d.radar.push(parent); else d.guns[+name.slice(4)] = parent; } }
-          const c = m.createInstance(name); c.parent = parent; c.isPickable = false; d.parts.push({ mesh: c, range: RANGE[name.replace(/_\d+$/, '')] ?? Infinity }); if (name !== 'Fine') this.casters.push(c);
+          const c = m.createInstance(name); c.parent = parent; c.isPickable = false; d.parts.push({ mesh: c, range: RANGE[name.replace(/_\d+$/, '')] ?? Infinity }); if (name !== 'Fine') casters.push(c);
         }
         d.guns.forEach((g, i) => { g.rotation.y = SHIP_ARMS[kind].guns[i].facing; });
       }
-    }));
+      return casters;
+  }
+  private parkedOf = 0;
+  /** Park jets on the carriers, or replace them once better models have arrived. Null when nothing changed. */
+  park(library: JetLibrary): { gone: AbstractMesh[]; casters: AbstractMesh[] } | null {
+    const of = library.detail('flanker') + library.detail('raptor') + library.detail('falcon'); if (of === this.parkedOf) return null; this.parkedOf = of; const gone: AbstractMesh[] = [], casters: AbstractMesh[] = [];
+    for (const d of this.drawn) { for (const j of d.parked) { gone.push(...j.meshes); j.dispose(); } d.parked = []; }
     for (const d of this.drawn) if (d.site.kind === 'carrier') for (const [i, [x, z, turn]] of PARKED.entries()) {
-      const type = d.site.team ? 'flanker' : i % 3 === 1 ? 'raptor' : 'falcon', j = library.create(type, d.site.team); j.root.parent = d.root; j.root.position.set(x, DECK_HEIGHT + 1.98, z); j.root.rotationQuaternion!.set(0, Math.sin(turn / 2), 0, Math.cos(turn / 2)); d.parked.push(j); this.casters.push(...j.meshes);
+      const type = d.site.team ? 'flanker' : i % 3 === 1 ? 'raptor' : 'falcon', j = library.create(type, d.site.team, false, '', false, true); j.root.parent = d.root; j.root.position.set(x, DECK_HEIGHT + 1.98, z); j.root.rotationQuaternion!.set(0, Math.sin(turn / 2), 0, Math.cos(turn / 2)); d.parked.push(j); casters.push(...j.meshes);
     }
+    return { gone, casters };
   }
 
   /** Something the match reports: a burst from a gun, or a missile leaving its hatch. */

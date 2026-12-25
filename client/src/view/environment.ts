@@ -62,7 +62,7 @@ void main() {
 /** What the ground of each map is like. */
 const LANDS: Record<MapId, Land> = { isles: 'green', reef: 'green', city: 'city', fjords: 'snow', canyon: 'desert' };
 
-export interface Quality { trees: number; /** Small houses around a city, which are only for show. */ houses: number; /** Cards for each round part of a cloud. */ clouds: number; /** Raindrops. */ rain: number; shadows: boolean; mirror: boolean }
+export interface Quality { trees: number; /** Small houses around a city, which are only for show. */ houses: number; /** Cards for each round part of a cloud. */ clouds: number; /** Raindrops. */ rain: number; shadows: boolean; mirror: boolean; /** How far out the land keeps its shape: 1 is normal, less is coarser. */ land: number }
 
 export class Environment {
   readonly sun: DirectionalLight;
@@ -159,7 +159,7 @@ export class Environment {
         vd.positions = pos; vd.normals = nor; vd.uvs = uv; vd.indices = idx; vd.applyToMesh(m);
         m.isPickable = false; m.applyFog = false; m.freezeWorldMatrix(); m.doNotSyncBoundingInfo = true; ground.push(m); return m;
       };
-      const m = build(1); m.addLODLevel(1900, build(2)); m.addLODLevel(4200, build(4)); m.addLODLevel(8000, build(8));
+      const m = build(1); m.addLODLevel(1900 * q.land, build(2)); m.addLODLevel(4200 * q.land, build(4)); m.addLODLevel(8000 * q.land, build(8));
     }
     this.standIns = [new StandIn(mat, plainLand(scene, picture), ground), ...(towers ? [towers] : [])];
   }
@@ -263,6 +263,6 @@ export class Environment {
   wakes(on: boolean[]): void { this.ocean.wakes(on); const key = on.join(); if (key !== this.lit) { this.lit = key; this.lamps?.place(on); } }
   get skyMesh(): Mesh { return this.sky; }
   /** Turn off the costliest part of the sea. */
-  simplify(): void { this.ocean.mirror = false; }
+  simplify(on = true): void { this.ocean.mirror = !on; }
   get seaMesh(): Mesh { return this.ocean.mesh; }
 }
