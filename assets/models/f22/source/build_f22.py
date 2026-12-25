@@ -42,9 +42,9 @@ node('Airframe', 'F22')
 node('gear', 'Airframe')
 
 # ================================================================= hull skins
-xs = [0, .03, .07, .13, .22, .34, .5] + seg((.5, 2.2, 13), (2.2, 5.7, 38), (5.7, 8.51, 20), (8.51, 14.7, 28), (14.7, S.X_END, 2))[1:]
+xs = [0, .03, .07, .13, .22, .34, .5] + seg((.5, 2.2, 13), (2.2, 5.7, 58), (5.7, 8.51, 24), (8.51, 14.7, 28), (14.7, S.X_END, 2))[1:]
 xs = sorted(set(round(x, 4) for x in xs) | {S.X_A, S.X_B})
-cols = [(i / 28) ** 1.08 for i in range(29)]
+cols = [(i / 38) ** 1.08 for i in range(39)]
 
 
 def top_row(x):
@@ -65,7 +65,7 @@ skinF.sheet([[S.fore_lower(x, v if x < 5.7 else v * .42) for v in vv] for x in f
 skinN = Skin()
 nt = ls(0, 1, 15)
 nx = seg((8.0, 8.51, 3), (8.51, 14.7, 26), (14.7, S.X_END, 2))[1:]
-nv = seg((0, .145, 5), (.145, .42, 9), (.42, .58, 6), (.58, 1, 13))
+nv = seg((0, .145, 5), (.145, .42, 9), (.42, .58, 6), (.58, .86, 9), (.86, 1, 7))
 rows = [[S.nacelle(S.lip_x(v) + (8.0 - S.lip_x(v)) * t, v) for v in nv] for t in nt]
 rows += [[S.nacelle(x, v) for v in nv] for x in nx]
 skinN.sheet(rows, lambda c: np.array([0, .8 if c[1] > 1.2 else 0, -.6]),
@@ -77,8 +77,8 @@ def saw(x, y0, y1, n, d):
     return [(x + (d if i % 2 else 0), y) for i, y in enumerate(ls(y0, y1, 2 * n + 1))]
 
 
-can_o = [(2.36, -.02), (2.36, 0), (2.80, .455), (3.25, .515), (5.02, .575), (5.34, .50), (5.80, 0), (5.80, -.02)]
-can_i = [(2.47, -.02), (2.47, 0), (2.845, .40), (3.27, .462), (5.0, .515), (5.27, .455), (5.66, 0), (5.66, -.02)]
+can_o = [(2.36, -.02)] + S.CANOPY_O + [(5.80, -.02)]
+can_i = [(2.47, -.02)] + S.CANOPY_I + [(5.66, -.02)]
 glass = skinT.cut(can_i, 'xy')
 frame = skinT.cut(can_o, 'xy')
 
@@ -144,7 +144,7 @@ ce = np.mean(np.array(outer), axis=0)
 inner = []
 for p in outer:
     d = ce - np.array(p)
-    inner.append(tuple(np.array(p) + d * .062 + np.array([.07, 0, 0])))
+    inner.append(tuple(np.array(p) + d / np.linalg.norm(d) * .125 + np.array([.07, 0, 0])))
 
 
 def rect_loop(x, y0, y1, z0, z1):
@@ -155,10 +155,10 @@ def rect_loop(x, y0, y1, z0, z1):
 
 v, f = grid([outer, inner], close=True)
 lip = Mesh().add(v, orient(v, f, lambda c: np.array([-1, 0, 0])), 'SkinEdge')
-mid = [tuple(np.array(a) * .45 + np.array(b) * .55) for a, b in zip(inner, rect_loop(6.95, .74, 1.22, -.36, .06))]
+mid = [tuple(np.array(a) * .70 + np.array(b) * .30) for a, b in zip(inner, rect_loop(6.95, .74, 1.22, -.36, .06))]
 loft(lip, [inner, mid, rect_loop(6.95, .74, 1.22, -.36, .06), rect_loop(8.3, .50, 1.12, -.36, .12)], 'Duct', (False, True), inward=True)
 plate = [D] + DA + [lipA]
-back = [(7.25, y - .13, z) for x, y, z in plate]
+back = [(7.25, y - .17, z) for x, y, z in plate]
 v, f = grid([plate, [tuple(np.array(a) * .5 + np.array(b) * .5) for a, b in zip(plate, back)], back])
 lip.add(v, orient(v, f, lambda c: np.array([0, -1, 0])), 'Skin2')
 hull.extend(lip)
@@ -171,28 +171,38 @@ v, f = grid([[(x, S.half_width(x), S.top(x, S.half_width(x))) for x in wx], [(x,
 hull.add(v, orient(v, f, lambda c: np.array([.3, 1, 0])), 'Skin2')
 
 
+BOOM_IN = ([14.95, 15.6, 16.3, 17, 17.4, 17.6], [.43, .36, .21, .09, .005, -.03], [-.51, -.41, -.29, -.155, -.075, -.045])     # x, top and bottom at the inner wall
+BOOM_OUT = ([14.95, 15.6, 16.3, 17, 17.4, 17.8, 18.1], [.17, .165, .16, .12, .09, .06, .035], [-.12, -.11, -.10, -.06, -.035, -.012, .01])      # and beside the stabilator
+
+
+def boom_z(x, y, side):
+    k = (y - 1.14) / (1.955 - 1.14)
+    a, b = (S.lin(x, q[0], q[1 if side > 0 else 2]) for q in (BOOM_IN, BOOM_OUT))
+    z = a * (1 - k) + b * k + side * .05 * math.sin(math.pi * k) * (1 - S.smoothstep((x - 16.2) / 1.7))
+    if side < 0:                                                    # housing of the stabilator drive
+        z -= .15 * S.smoothstep((x - 15.1) / 1.1) * (1 - S.smoothstep((x - 16.7) / 1.2)) * math.exp(-((y - 1.69) / .13) ** 2)
+    return z
+
+
 def boom_loop(t):
     pts = []
-    ys = ls(1.14, 1.90, 7)
+    ys = ls(1.14, 1.955, 12)
     for side in (1, -1):
         for y in (ys if side > 0 else ys[::-1]):
-            xe = 17.52 + (y - 1.14) * .85
+            xe = 17.43 + (y - 1.14) * .90
             x = XE + (xe - XE) * t
-            if side > 0:
-                z0 = S.top(XE, y)
-            else:
-                vq = min((abs(S.nacelle(XE, q)[1] - y), q) for q in ls(0, 1, 400))[1]
-                z0 = S.nacelle(XE, vq)[2]
-            e = t ** 1.15
-            z = z0 * (1 - e) + (.02 + side * .012) * e
-            pts.append((x, y, z))
+            start = S.top(XE, y) if side > 0 else S.belly_z(XE, y)
+            end = (boom_z(xe, y, 1) + boom_z(xe, y, -1)) / 2 + side * .008
+            z = boom_z(x, y, side) + (start - boom_z(XE, y, side)) * (1 - S.smoothstep((x - XE) / .7))
+            e = S.smoothstep((t - .8) / .2)
+            pts.append((x, y, z * (1 - e) + end * e))
     return pts
 
 
 boom = Mesh()
-loops = [boom_loop(t) for t in ls(0, 1, 13)]
+loops = [boom_loop(t) for t in ls(0, 1, 18)]
 v, f = grid(loops, close=True)
-f = orient(v, f, lambda c: c - np.array([c[0], 1.52, .02 - .10 * max(0, 1 - (c[0] - XE) / 2.6)]))
+f = orient(v, f, lambda c: c - np.array([c[0], 1.55, (boom_z(c[0], c[1], 1) + boom_z(c[0], c[1], -1)) / 2]))
 for q in f:
     c = np.mean([v[i] for i in q], axis=0)
     ys_ = [v[i][1] for i in q]
@@ -206,12 +216,12 @@ boom.add(l, orient(l, [tuple(range(len(l)))], lambda c: np.array([1, 0, 0])), 'S
 hull.extend(boom)
 # bulkhead closing the body behind the last station (hidden behind the nozzles)
 ys = ls(0, 1.16, 8)
-v, f = grid([[(XE, y, S.top(XE, y)) for y in ys], [(XE, y, S._belly(XE)) for y in ys]])
+v, f = grid([[(XE, y, S.top(XE, y)) for y in ys], [(XE, y, S.belly_z(XE, y)) for y in ys]])
 hull.add(v, orient(v, f, lambda c: np.array([1, 0, 0])), 'Hot')
 
 st = Mesh()
 loops = []
-for x, w, zt, zb in ((14.6, .165, .46, -.62), (15.3, .165, .40, -.56), (16.2, .15, .26, -.40), (16.9, .13, .13, -.20), (17.3, .10, .06, -.08), (17.47, .012, .01, -.02)):
+for x, w, zt, zb in ((14.6, .13, .42, -.72), (15.3, .13, .36, -.62), (16.0, .13, .27, -.51), (16.3, .13, .21, -.46), (16.55, .14, .17, -.36), (16.8, .145, .13, -.19), (17.2, .14, .06, -.13), (17.4, .10, 0, -.07), (17.47, .012, -.02, -.04)):
     b = min(.05, (zt - zb) * .3)
     loops.append([(x, -w, zt - b), (x, -w * .6, zt), (x, w * .6, zt), (x, w, zt - b), (x, w, zb + b), (x, w * .6, zb), (x, -w * .6, zb), (x, -w, zb + b)])
 loft(st, loops, 'Skin2')
@@ -317,16 +327,16 @@ wing.extend(foil_panel(WP, ls(2.5 - G_, 5.87, 14), lambda y: hle(y) + G_, lambda
 wing.extend(foil_panel(WP, ls(5.87, 6.42 + G_, 4), lambda y: hle(y) + G_, S.wing_te, 14, tb))
 wing.extend(foil_panel(WP, ls(6.42 + G_, 6.78, 3), S.wing_le, S.wing_te, 14, tb, le=True))
 # flap actuator fairings
-for y, x0, x1, r in ((4.94, 12.55, 14.55, .125), (2.62, 13.35, 15.05, .15)):
+for y, x0, x1, r in ((4.95, 13.10, 14.75, .15), (2.38, 13.75, 15.35, .10)):
     loops = []
     for t in ls(0, 1, 13):
         x = x0 + (x1 - x0) * t
         k = max(.02, math.sin(math.pi * t ** .8) ** .75)
         z = S.wing_lo(min(x, hte(y) - .02), y) if x < hte(y) else S.wing_lo(hte(y) - .02, y) + (x - hte(y)) * .06
-        loops.append([(x, y + r * k * .8 * math.cos(a), z + .02 + (r * k * math.sin(a) if math.sin(a) < 0 else .02 * math.sin(a))) for a in ls(0, 2 * math.pi, 13)[:-1]])
+        loops.append([(x, y + r * k * 1.1 * math.cos(a), z + .02 + (r * k * math.sin(a) if math.sin(a) < 0 else .02 * math.sin(a))) for a in ls(0, 2 * math.pi, 13)[:-1]])
     loft(wing, loops, 'Skin2')
 # wingtip formation light + nav light
-box(wing, (12.98, 6.775, S.wing_mid(6.78)), (.22, .03, .035), 'NavL', .008)
+box(wing, (12.98, 6.775, S.wing_mid(12.98, 6.78)), (.22, .03, .035), 'NavL', .008)
 
 fin = Mesh()
 FP = lambda s, c, sd: S.fin_point(s, c, sd)
@@ -336,7 +346,7 @@ fin.extend(foil_panel(FP, ls(.055, 1, 12), lambda a: 0, lambda a: HC - .003, 16,
 rud = foil_panel(FP, ls(.062, 1, 11), lambda a: HC + .003, lambda a: 1, 8, ('fin_out', 'fin_in'), bulge=True)
 
 SP = lambda y, x, sd: (x, y, S.stab_z(x, y, sd))
-stab = foil_panel(SP, sorted(set(ls(1.925, 4.40, 12)) | {2.79}), S.stab_le, S.stab_te, 22, tb, le=True)
+stab = foil_panel(SP, sorted(set(ls(1.978, 4.40, 12)) | {2.79}), S.stab_le, S.stab_te, 22, tb, le=True)
 
 for sd in (1, -1):
     T, s = left_right(sd)
@@ -355,18 +365,18 @@ for sd in (1, -1):
         RIG[name] = dict(axis='local X', min_deg=-lim, max_deg=lim, positive=note)
 
     te = 'trailing edge down'
-    control(f'Aileron_{T}', (hte(4.5), 4.5, S.wing_mid(4.5)), (hte(5.86), 5.86, S.wing_mid(5.86)),
+    control(f'Aileron_{T}', (hte(4.5), 4.5, S.wing_mid(hte(4.5), 4.5)), (hte(5.86), 5.86, S.wing_mid(hte(5.86), 5.86)),
             foil_panel(WP, ls(4.50, 5.87 - 2 * G_, 6), lambda y: hte(y) + G_, S.wing_te, 8, tb, bulge=True), 25, te)
-    control(f'Flaperon_{T}', (hte(2.32), 2.32, S.wing_mid(2.32)), (hte(4.48), 4.48, S.wing_mid(4.48)),
+    control(f'Flaperon_{T}', (hte(2.32), 2.32, S.wing_mid(hte(2.32), 2.32)), (hte(4.48), 4.48, S.wing_mid(hte(4.48), 4.48)),
             foil_panel(WP, sorted(set(ls(2.3 + G_, 4.5 - 2 * G_, 8)) | {2.95}), lambda y: hte(y) + G_, S.wing_te, 8, tb, bulge=True), 30, te)
-    control(f'LEFlap_{T}', (hle(2.5), 2.5, S.wing_mid(2.5)), (hle(6.42), 6.42, S.wing_mid(6.42)),
+    control(f'LEFlap_{T}', (hle(2.5), 2.5, S.wing_mid(hle(2.5), 2.5)), (hle(6.42), 6.42, S.wing_mid(hle(6.42), 6.42)),
             foil_panel(WP, ls(2.5 + G_, 6.42 - G_, 12), S.wing_le, hle, 8, tb, le=True), 35, 'leading edge UP (use negative to droop)')
-    control(f'Stabilator_{T}', (16.45, 1.92, .02), (16.45, 4.4, .02), stab, 30, te)
+    control(f'Stabilator_{T}', (16.45, 1.98, .028), (16.45, 4.4, .028), stab, 30, te)
     p0, p1 = S.fin_point(.06, HC, 0), S.fin_point(1, HC, 0)
     control(f'Rudder_{T}', p0, p1, rud, 30, 'trailing edge right', up=(-1, 0, 0))
     # stabilator pivot shaft
     m = Mesh()
-    tube(m, [(16.45, 1.7, .02), (16.45, 1.96, .02)], [.07, .07], 'MetalDark', 14)
+    tube(m, [(16.45, 1.7, .028), (16.45, 2.0, .028)], [.07, .07], 'MetalDark', 14)
     build(f'StabShaft_{T}', side_mesh(m, s), 'Airframe')
 
 # ================================================================= engines
@@ -377,9 +387,9 @@ def noz(sd):
     """Thrust-vectoring flap: sd +1 upper, -1 lower."""
     m = Mesh()
     ys = ls(YC - HW, YC + HW, 15)
-    xe = lambda y: 16.34 + .40 * (1 - abs(y - YC) / HW)
-    root = (lambda y: S.top(XE, y) - .004) if sd > 0 else (lambda y: S._belly(XE) + .004 + .05 * (max(0, abs(y - YC) - .35) / .12) ** 2)
-    tipz = .235 * sd - .02
+    xe = lambda y: 16.32 + .40 * (1 - abs(y - YC) / HW)
+    root = (lambda y: S.top(XE, y) - .004) if sd > 0 else (lambda y: S.belly_z(XE, y) + .004)
+    tipz = .17 * sd - .04
     rows = []
     for t in ls(0, 1, 11):
         rows.append([(XE - .02 + (xe(y) - XE + .02) * t, y,
@@ -393,7 +403,7 @@ def noz(sd):
         r = []
         for y in ys:
             x = 15.12 + (xe(y) - 15.12) * t
-            z = sd * S.lin(t, [0, .28, 1], [.34, .185, .235]) - .02 * t - sd * .010
+            z = sd * S.lin(t, [0, .28, 1], [.34, .185, .165]) - .04 * t - sd * .010
             r.append((x, y, z))
         ir.append(r)
     v, f = grid(ir)
@@ -600,28 +610,28 @@ def wheel(m, c, r, w, hub, spokes):
             tube(m, [p, (p[0], p[1] + sg * .022, p[2])], [.011, .011], 'MetalDark', 6, (sg < 0, sg > 0))
 
 
-GP, AX = S.MAIN_PIVOT, (11.58, 1.635, -1.51)
-LA = (11.58, 1.465, -1.51)                                   # foot of the leg, inboard of the wheel
+GP, AX = S.MAIN_PIVOT, (11.58, 1.635, -1.52)
+LA = (11.58, 1.465, -1.52)                                   # foot of the leg, inboard of the wheel
 leg = lambda t, dx=0, dy=0: tuple(GP[i] + (LA[i] - GP[i]) * t + (dx, dy, 0)[i] for i in range(3))
 main = Mesh()
 ax = Vector(S.MAIN_AXIS).normalized()
-tube(main, [tuple(Vector(GP) - ax * .17), tuple(Vector(GP) + ax * .17)], [.055, .055], 'MetalDark', 14)
-tube(main, [tuple(Vector(GP) - ax * .11), tuple(Vector(GP) + ax * .11)], [.085, .085], 'GearWhite', 14)
+tube(main, [tuple(Vector(GP) - ax * .17), tuple(Vector(GP) + ax * .06)], [.055, .055], 'MetalDark', 14)
+tube(main, [tuple(Vector(GP) - ax * .11), tuple(Vector(GP) + ax * .02)], [.085, .085], 'GearWhite', 14)
 tube(main, [leg(0), leg(.2), leg(.55)], [.098, .090, .086], 'GearWhite', 14)
 tube(main, [leg(.53), leg(.565)], [.098, .098], 'MetalDark', 18)
 tube(main, [leg(.55), leg(.93)], [.058, .058], 'Chrome', 12)
 tube(main, [leg(.89), leg(1.05)], [.085, .078], 'GearWhite', 12)
-tube(main, [(11.58, 1.42, -1.51), (11.58, 1.60, -1.51)], [.055, .055], 'GearWhite', 14)
-lathe(main, (11.58, 1.515, -1.51), (0, 1, 0), [(0, .06), (0, .19), (.05, .19), (.05, .06)], 'MetalDark', 20)
+tube(main, [(11.58, 1.42, -1.52), (11.58, 1.60, -1.52)], [.055, .055], 'GearWhite', 14)
+lathe(main, (11.58, 1.515, -1.52), (0, 1, 0), [(0, .06), (0, .19), (.05, .19), (.05, .06)], 'MetalDark', 20)
 for dy in (-.035, .035):
     tube(main, [leg(.50, .07, dy), leg(.72, .20, dy)], [.020, .017], 'GearWhite', 8)
     tube(main, [leg(.72, .20, dy), leg(.94, .06, dy)], [.017, .020], 'GearWhite', 8)
 tube(main, [leg(.72, .20, -.06), leg(.72, .20, .06)], [.018, .018], 'MetalDark', 8)
-tube(main, [leg(.40, 0, -.15), leg(.40, 0, .02)], [.026, .030], 'MetalDark', 10)     # brace lug
+tube(main, [leg(.40), leg(.40, .14)], [.026, .030], 'MetalDark', 10)     # brace lug
 tube(main, [leg(.12, -.08, .05), leg(.50, -.10, .03), leg(.75, -.10, .02), leg(.98, -.07, .02)], [.011] * 4, 'Rubber', 6)
 tube(main, [leg(.12, -.08, -.03), leg(.50, -.095, -.03)], [.009] * 2, 'Chrome', 6)
 mw = Mesh()
-wheel(mw, AX, .47, .28, .235, 9)
+wheel(mw, AX, .46, .26, .235, 9)
 
 NP, NA = S.NOSE_PIVOT, (5.42, 0, -1.69)
 nose = Mesh()
@@ -695,7 +705,7 @@ for sd in (1, -1):
     n = f'Gear_Main_{T}'
     hinge_open(n, flip(GP, s), flip(S.MAIN_AXIS, s), side_mesh(main, s), 'gear', S.MAIN_SWING, (1, 0, .3))
     track_leg(n)
-    folding_brace(n, flip((12.02, 1.22, .06), s), flip(leg(.40, 0, -.14), s), (0, 0, -1), .028)
+    folding_brace(n, flip((11.607, 1.216, .074), s), flip(leg(.40, .13), s), (.93, s * .34, -.15), .028)
     node(f'Wheel_Main_{T}_axle', n, flip(AX, s), (0, -1, 0))
     build(f'Wheel_Main_{T}', side_mesh(mw, s), f'Wheel_Main_{T}_axle')
 hinge_open('Gear_Nose', NP, (0, -1, 0), nose, 'gear', S.NOSE_SWING, (-1, 0, 0))

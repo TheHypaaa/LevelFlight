@@ -8,15 +8,15 @@ Original procedural models, built like the F-22 and sharing its toolkit (`../f22
 | `f15_cockpit.glb` | Its cockpit, with two displays and round dials | 21,100 | 2.2 MB |
 | `f16.glb`, `f16_lod1.glb`, `f16_lod2.glb` | F-16C, 15.0 m long | 61,300 / 12,900 / 2,900 | 2.8 / 0.85 / 0.36 MB |
 | `su27.glb`, `su27_lod1.glb`, `su27_lod2.glb` | Su-27, 21.9 m long | 85,000 / 19,000 / 2,800 | 3.5 / 1.0 / 0.4 MB |
-| `su57.glb`, `su57_lod1.glb`, `su57_lod2.glb` | Su-57, 20.1 m long | 96,800 / 20,400 / 2,800 | 3.8 / 1.0 / 0.37 MB |
+| `su57.glb`, `su57_lod1.glb`, `su57_lod2.glb` | Su-57, 20.1 m long, 14.5 m span | 100,700 / 21,700 / 2,800 | 3.9 / 1.0 / 0.34 MB |
 | `su57_cockpit.glb` | Its cockpit, with displays instead of dials | 21,700 | 2.3 MB |
 | `f35b.glb`, `f35b_lod1.glb`, `f35b_lod2.glb` | F-35B, 15.6 m long | 71,800 / 16,900 / 2,800 | 3.1 / 0.97 / 0.33 MB |
 | `f35b_cockpit.glb` | Its cockpit, with one wide display and no sight | 14,100 | 1.8 MB |
 | `f16_cockpit.glb`, `su27_cockpit.glb` | Cockpits seen from the pilot's eye | 20,700 / 20,400 | 2.3 MB each |
 
 Sizes and proportions follow published figures; cross-sections, panel lines and the cockpit layouts are judged by eye from
-photographs. The F-15 and Su-57 were shaped without photographs to measure from,
-from their published length, span, height, wing area, sweep angles and bay sizes. Markings, panel labels and warning lamps are made up for the game.
+photographs. The F-15 was shaped without photographs to measure from,
+from its published length, span, height, wing area, sweep angles and bay sizes. Markings, panel labels and warning lamps are made up for the game.
 
 Units are metres, Y up, nose toward +Z, left wing +X, origin near the centre of gravity. The wheels stand 1.98 m below it.
 
@@ -29,6 +29,17 @@ Units are metres, Y up, nose toward +Z, left wing +X, origin near the centre of 
 - In the cockpits the game draws on the materials `Screen*`, `Dials` and `HudGlass`, and turns `Throttle` and `Stick`.
   The position of the sight's glass is written in both `source/cockpit.py` and `client/src/view/cockpit.ts` and must match.
   `Dials` is one sheet of 4 by 3 round instruments, drawn by `client/src/view/dials.ts`.
+
+## Photographs measured for the Su-57
+
+From [Wikimedia Commons](https://commons.wikimedia.org/wiki/Category:Sukhoi_Su-57), used only to measure outlines and heights and to follow the paint
+scheme. No part of a photograph is in the model or its textures. The outer shape was then adjusted to measurements of a reference model that is not in the repository,
+which is why the span is 14.5 m instead of the published 14.1 m. No mesh or texture was copied from it.
+
+- `Sukhoi T-50 in 2011.jpg`, `Sukhoi T-50 in 2011 (4).jpg`, `Sukhoi T-50 in 2012 (8).jpg`
+- `Sukhoi T-50 at the MAKS-2013 (01).jpg`, `Sukhoi T-50 - front view.jpg`, `MAKS Airshow 2013 (Ramenskoye Airport, Russia) (526-12).jpg`
+- `T-50 PAK FA - MAKS-2013Firstpixflights01.jpg`, `T-50 PAK FA - MAKS-2013Firstpixflights03.jpg`
+- `Sukhoi T-50, Russia - Air Force AN2311351.jpg`, `Су-57.jpg`
 
 ## Rebuild
 
