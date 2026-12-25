@@ -4,7 +4,8 @@ Design frame, metres: x aft from the nose tip, y outboard (left), z up from the
 nose waterline. Every function here describes the left half; the right half is
 a mirror. Stations were measured from public-domain orthographic views
 (DVIDS 9081649 / 9081653 / 9081638 / 9081672 / 9081641) scaled to the published
-span (13.56 m) and length (18.92 m).
+span (13.56 m) and length (18.92 m). The curves were then adjusted to measurements of
+a reference model that is not in the repository.
 """
 import math
 import numpy as np
@@ -64,7 +65,7 @@ Y_ROOT = 2.17
 def half_width(x):
     if x <= X_A:
         return _nose(x)
-    return lin(x, [X_A, X_B, X_WING, 14.70, X_END], [.85, 1.905, Y_ROOT, Y_ROOT, 1.90])
+    return lin(x, [X_A, X_B, X_WING, 14.70, X_END], [.85, 1.905, Y_ROOT, Y_ROOT, 1.955])
 
 
 # ---------------------------------------------------------------- wing
@@ -81,8 +82,21 @@ def wing_te_full(y):
     return 14.55 + .2867 * (5.88 - y)
 
 
-def wing_mid(y):
-    return .08 - .042 * (y - 2.2)
+_mid_le, _mid_c, _mid_te = (Curve(*zip((2.17, 2.9, 3.5, 4.1, 4.7, 5.3, 5.9, 6.78), q)) for q in (
+    (.145, .099, .062, .025, -.012, -.050, -.090, -.147), (.094, .063, .048, .046, .038, .002, -.046, -.120), (-.018, -.008, -.008, -.006, -.008, -.031, -.064, -.106)))
+_thick = Curve((2.17, .142), (2.9, .120), (3.5, .108), (4.1, .095), (4.7, .087), (5.3, .069), (5.9, .044), (6.78, .026))
+_wedge = Curve((2.17, .16), (2.9, .17), (3.5, .20), (4.1, .24), (4.7, .30), (5.3, .38), (5.9, .45), (6.78, .50))     # share of the chord that tapers to the trailing edge
+
+
+def _chord(x, y):
+    le = wing_le(y)
+    return min(1.0, max(0.0, (x - le) / (max(wing_te(y), wing_te_full(y)) - le)))
+
+
+def wing_mid(x, y):
+    """Camber line: the leading edge twists down towards the tip, the trailing edge stays level inboard."""
+    t, a, b, c = min(.85, _chord(x, y)), _mid_le(y), _mid_c(y), _mid_te(y)
+    return a * (1 - t / .42) * (1 - t / .85) + b * t / .42 * (.85 - t) / .43 + c * t / .85 * (t - .42) / .43
 
 
 def _foil(t):
@@ -91,30 +105,31 @@ def _foil(t):
 
 
 def wing_half_t(x, y):
-    le, te = wing_le(y), max(wing_te(y), wing_te_full(y))
-    tmax = lin(y, [2.17, 6.78], [.165, .030])
-    return .006 + tmax * _foil((x - le) / (te - le)) * (1 if x > le else 0)
+    """Rounded nose, a long flat middle and a straight wedge to the trailing edge."""
+    t = _chord(x, y)
+    a, b = 1 - max(0, 1 - 2 * t) ** 4.3, (1 - t) / _wedge(y)
+    h = max(.25 - abs(a - b), 0) / .25
+    return .004 + _thick(y) * max(0, min(a, b) - h * h * .0625)
 
 
 def wing_up(x, y):
-    return wing_mid(y) + wing_half_t(x, y)
+    return wing_mid(x, y) + wing_half_t(x, y)
 
 
 def wing_lo(x, y):
-    return wing_mid(y) - wing_half_t(x, y)
+    return wing_mid(x, y) - wing_half_t(x, y)
 
 
 # ---------------------------------------------------------------- body, upper
-_deck = Curve((0, .004), (.1, .07), (.3, .15), (.6, .255), (1, .36), (1.5, .465), (2, .55), (2.4, .62),
-              (3, .70), (4, .76), (5, .775), (6, .745), (7, .765), (8, .775), (9, .755), (10, .735),
-              (11, .71), (12, .69), (13, .64), (14, .555), (14.95, .44))
-_canopy = Curve((2.0, .30), (2.2, .52), (2.4, .70), (2.6, .83), (2.8, .94), (3.1, 1.11), (3.5, 1.315),
-                (3.8, 1.405), (4.1, 1.43), (4.5, 1.41), (5, 1.35), (5.5, 1.25), (6, 1.165), (6.5, 1.06),
-                (7, .965), (8, .82), (9, .70), (10, .45))
-_canopy_c = Curve((2, 2.2), (2.8, 2.4), (3.4, 2.9), (5, 2.9), (6, 2.4), (7, 1.5), (8, .9), (10, .5))
-_chine = Curve((0, 0), (1, .04), (2, .09), (3, .15), (4, .21), (4.77, .25), (6, .27), (15, .27))
-_shoulder = Curve((0, .01), (4.77, .85), (5.5, 1.2), (6.5, 1.65), (8, 2.05), (10, 2.15), (15, 2.1))
-_power = Curve((0, 1.9), (4.77, 1.9), (6.5, 2.0), (9, 2.4), (12, 2.9), (15, 3.2))
+_deck = Curve((0, .004), (0.1, .05), (0.3, .113), (0.6, .230), (1, .338), (1.5, .433), (2, .534), (2.4, .645), (3, .818), (4, 1.225),
+              (5, 1.323), (6, 1.027), (7, .890), (8, .780), (9, .754), (10, .742), (11, .714), (12, .654), (13, .604), (14, .553), (14.95, .499))
+_canopy = Curve((2, .297), (2.2, .582), (2.4, .698), (2.6, .770), (2.8, .911), (3.1, 1.063), (3.5, 1.290), (3.8, 1.381), (4.1, 1.410),
+                (4.5, 1.392), (5, 1.299), (5.5, 1.204), (6, 1.145), (6.5, 1.033), (7, .922), (8, .718), (9, .534), (10, -.010))
+_canopy_c = Curve((2, 2.387), (2.8, 3.137), (3.4, 3.493), (5, 2.222), (6, 1.667), (7, 1.022), (8, .752), (10, .083))
+_chine = Curve((0, 0), (1, .069), (2, .112), (3, .155), (4, .213), (4.77, .277), (6, .279), (15, .105))
+_shoulder = Curve((0, .01), (4.77, .812), (5.5, 1.060), (6.5, 1.812), (8, 2.454), (10, 2.320), (15, 1.651))
+_hump = Curve((10.5, 0), (11.5, .056), (12.5, .085), (13.5, .099), (14.2, .127), (15, .144))
+_power = Curve((0, 2.723), (4.77, 1.627), (6.5, .740), (9, 1.692), (12, 2.297), (15, 6.496))
 
 
 def top(x, y):
@@ -125,9 +140,8 @@ def top(x, y):
     k = lin(x, [0, .5, 4.4, 5.6], [.0005, .004, .008, .06])
     z = zc + softpos((_deck(x) - _chine(x)) * (1 - (y / s) ** _power(x)), k)
     # engine humps with a shallow valley between them
-    if x > 11.5:
-        a = smoothstep((x - 11.5) / 2.5)
-        z += a * .105 * (math.exp(-((y - .66) / .36) ** 2) - .6 * math.exp(-(y / .22) ** 2))
+    if x > 10.5:
+        z += _hump(x) * (math.exp(-((y - .66) / .36) ** 2) - .6 * math.exp(-(y / .22) ** 2))
     if x > 2.0:
         z = smax(z, _canopy(x) - _canopy_c(x) * y ** 2.46, lin(x, [2, 5, 8], [.012, .03, .10]))
     if x > 7.3:
@@ -137,9 +151,15 @@ def top(x, y):
 
 
 # ---------------------------------------------------------------- body, lower
-_keel = Curve((0, -.004), (.1, -.07), (.3, -.15), (.6, -.24), (1, -.335), (1.5, -.425), (2, -.50), (2.5, -.56),
-              (3, -.615), (3.5, -.665), (4, -.70), (4.5, -.73), (5, -.765), (5.5, -.79), (6.5, -.82), (7.4, -.80))
-_belly = Curve((5.45, -.80), (6, -.85), (6.65, -.88), (11.8, -.88), (12.8, -.83), (13.5, -.79), (14, -.74), (14.95, -.62))
+_keel = Curve((0, -.004), (0.1, -.101), (0.3, -.182), (0.6, -.275), (1, -.365), (1.5, -.452), (2, -.528), (2.5, -.587),
+              (3, -.644), (3.5, -.702), (4, -.738), (4.5, -.775), (5, -.810), (5.5, -.842), (6.5, -.900), (7.4, -.910))
+_belly = Curve((5.3, -.60), (5.7, -.67), (6.05, -.79), (6.6, -.905), (11.8, -.910), (12.8, -.840), (13.5, -.800), (14, -.752), (14.95, -.665))
+
+
+_flat = Curve((0, .648), (2, .345), (4, .249), (5.7, .226))                                     # half width of the nose belly, as a share of the chine's
+_low_y = Curve((5.3, 1.02), (6.05, 1.13), (6.6, 1.245), (7, 1.259), (9.6, 1.271), (12.8, 1.083), (14.95, 1.014))          # lower corner of the body
+_knee_y = Curve((5.69, 1.78), (8, 1.909), (9.5, 1.896), (11, 1.813), (13, 1.906), (14.95, 1.706))   # where its side turns outward under the wing
+_knee_z = Curve((5.69, .13), (8, .051), (9.5, .048), (11, -.189), (13, -.135), (14.95, -.174))
 
 
 def _corner(yb, zb, ye, ze, r, v):
@@ -161,8 +181,8 @@ def _corner(yb, zb, ye, ze, r, v):
 def fore_lower(x, v):
     w = half_width(x) if x <= X_A else .85 - .05 * (x - X_A)
     ze = top(x, w) if x <= X_A else _chine(x)
-    y, z = _corner(.44 * w, _keel(x), w, ze, lin(x, [0, 2, 5], [.02, .15, .10]), v)
-    return x, y, z + .10 * abs(_keel(x)) * (min(1, y / (.44 * w + 1e-6)) ** 2) * (1 - v)
+    y, z = _corner(_flat(x) * w, _keel(x), w, ze, lin(x, [0, 2, 5], [.02, .15, .10]), v)
+    return x, y, z + .10 * abs(_keel(x)) * (min(1, y / (_flat(x) * w + 1e-6)) ** 2) * (1 - v)
 
 
 def body_edge_low(x):
@@ -174,14 +194,22 @@ def body_edge_low(x):
 def lip_x(v):
     """Station where the nacelle skin begins (swept intake lip)."""
     if v <= .42:
-        return lin(v, [0, .145, .42], [6.65, 5.45, 6.20])
-    return lin(v, [.42, .58, 1], [6.20, 6.22, X_B])
+        return lin(v, [0, .145, .42], [6.65, 5.36, 6.05])
+    return lin(v, [.42, .58, 1], [6.05, 6.05, X_B])
 
 
 def nacelle(x, v):
-    # the box leans in more at the mouth, with a rounder lower corner, and reaches its full width behind the side bays
-    y, z = _corner(lin(x, [7.0, 9.6, 12.8, X_END], [1.17, 1.27, 1.27, 1.21]), _belly(x), half_width(x), body_edge_low(x), lin(x, [6.6, 8.0, 12.8, X_END], [.19, .13, .13, .24]), v)
-    return x, y, z
+    """Belly, rounded lower corner, slanted side up to the knee, then outward under the wing root."""
+    ky, kz, ye, ze = _knee_y(x), _knee_z(x), half_width(x), body_edge_low(x)
+    side = lambda q: _corner(_low_y(x), _belly(x), ky, kz, lin(x, [6.6, 8.0, 12.8, X_END], [.19, .15, .22, .35]), q)
+    if v <= .86:
+        y, z = side(v if v < .58 else .58 + (v - .58) * 1.23)
+        z += .10 * smoothstep((x - 12.5) / 2) * math.exp(-(y / .3) ** 2)        # valley between the engines
+        if 10.9 < x < 13.1:                                                     # bulge of the main gear door
+            z -= .11 * smoothstep((x - 10.9) / .8) * smoothstep((13.1 - x) / .8) * math.exp(-((y - 1.80) / .12) ** 2)
+        return x, y, z
+    (a, b), t = side(.9244), (v - .86) / .14
+    return (x,) + tuple((1 - t) ** 2 * p + 2 * t * (1 - t) * q + t * t * r for p, q, r in ((a, ky, ye), (b, kz, ze)))
 
 
 def belly_z(x, y):
@@ -196,11 +224,11 @@ def belly_z(x, y):
 # Landing gear. The main leg swings aft about a skewed trunnion that also tilts the wheel,
 # so the stowed tyre fits between the belly skin and the upper skin.
 MAIN_DOOR = [(11.00, 1.40), (11.27, 1.06), (13.00, 1.06), (13.25, 1.40), (13.25, 1.85), (13.05, 2.02), (11.20, 2.02), (11.00, 1.85)]
-MAIN_PIVOT, MAIN_AXIS, MAIN_SWING = (11.367, 1.428, -.296), (.4076, 1.0, -.2379), 94.5
+MAIN_PIVOT, MAIN_AXIS, MAIN_SWING = (11.170, 1.599, -.229), (.6211, 1.0, -.3521), 82.76
 NOSE_PIVOT, NOSE_SWING = (5.58, 0, -.42), 88.0
 
 # ---------------------------------------------------------------- tails
-FIN = dict(root_le=12.99, root_te=16.86, tip_le=14.36, tip_te=15.66, z0=.36, z1=3.11, y0=1.42, y1=2.98)
+FIN = dict(root_le=13.03, root_te=16.95, tip_le=14.38, tip_te=15.68, z0=.36, z1=3.11, y0=1.521, y1=2.991)
 
 
 def fin_point(s, c, side):
@@ -209,8 +237,11 @@ def fin_point(s, c, side):
     le, te = f['root_le'] + s * (f['tip_le'] - f['root_le']), f['root_te'] + s * (f['tip_te'] - f['root_te'])
     dy, dz = f['y1'] - f['y0'], f['z1'] - f['z0']
     L = math.hypot(dy, dz)
-    t = side * (.005 + (.075 - .05 * s) * _foil(c))
-    return le + c * (te - le), f['y0'] + s * dy + t * dz / L, f['z0'] + s * dz - t * dy / L
+    t = side * (.004 + (.092 - .063 * s + .045 * math.exp(-max(0, s) / .07)) * _foil(c))
+    x = le + c * (te - le)
+    if side < 0:                                                # inboard: fillet to the body and the housing of the rudder drive
+        t -= .09 * math.exp(-max(0, s) / .035) * min(1, 5 * c * (1 - c)) + .075 * math.exp(-((x - 15.8) / .30) ** 2 - ((s - .15) / .075) ** 2)
+    return x, f['y0'] + s * dy + t * dz / L, f['z0'] + s * dz - t * dy / L
 
 
 def stab_le(y):
@@ -218,12 +249,12 @@ def stab_le(y):
 
 
 def stab_te(y):
-    return lin(y, [1.92, 2.79, 4.40], [18.17, 18.92, 18.40])
+    return lin(y, [1.92, 2.79, 4.40], [18.17, 18.94, 18.42])
 
 
 def stab_z(x, y, side):
     c = (x - stab_le(y)) / (stab_te(y) - stab_le(y))
-    return .02 + side * (.004 + lin(y, [1.9, 4.4], [.075, .022]) * _foil(c))
+    return .028 + side * (.003 + lin(y, [1.95, 3, 4.4], [.112, .066, .006]) * _foil(c))
 
 
 # ---------------------------------------------------------------- texture atlas (20 m x 20 m)

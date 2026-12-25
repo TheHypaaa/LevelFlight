@@ -1,16 +1,17 @@
 # F-22 Raptor model
 
 Original procedural model. Shape measured from public-domain US Navy orthographic views on DVIDS
-(images 9081649, 9081653, 9081638, 9081672, 9081641) and scaled to the published 18.92 m length and 13.56 m span.
+(images 9081649, 9081653, 9081638, 9081672, 9081641) and scaled to the published 18.92 m length and 13.56 m span. The outer shape was then adjusted to measurements of a reference model that is not in the repository;
+no mesh or texture was copied from it.
 
 The game loads the files from `client/public/models/`.
 
 | File | Use | Triangles | Draw calls |
 |---|---|---|---|
-| `f22.glb` | player and nearby jets, 2K textures | 89,504 | 103 |
+| `f22.glb` | player and nearby jets, 2K textures | 91,760 | 103 |
 | `f22_cockpit.glb` | detailed cockpit for the view from the pilot's seat | 26,298 | 10 |
-| `f22_raptor_lod1.glb` | medium distance, 1K textures | 18,130 | 36 |
-| `f22_raptor_lod2.glb` | far distance, 1K textures | 3,257 | 4 |
+| `f22_raptor_lod1.glb` | medium distance, 1K textures | 18,607 | 36 |
+| `f22_raptor_lod2.glb` | far distance, 1K textures | 3,246 | 4 |
 
 Units are metres, Y up, nose toward +Z, left wing +X. The origin is on the fuselage waterline 11.3 m aft of the nose
 (centre of gravity). With gear down the wheels touch the ground at about y = -1.98.

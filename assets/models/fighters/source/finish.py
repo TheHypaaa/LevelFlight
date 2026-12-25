@@ -4,6 +4,7 @@ Usage: python finish.py f15|f16|su27|su57|f35b outdir [--ao]. Needs the .blend a
 import bpy, sys, math, json, os, struct
 import numpy as np
 from PIL import Image
+from mathutils.bvhtree import BVHTree
 
 JET, out = sys.argv[1], sys.argv[2]
 os.makedirs(out, exist_ok=True)
@@ -100,6 +101,7 @@ if (not os.path.exists(AO) or '--ao' in sys.argv) and '--rig' not in sys.argv:
     bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
     si = [i for i, s in enumerate(whole.material_slots) if s.material.name == 'Skin'][0]
     bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='DESELECT'); bpy.ops.object.mode_set(mode='OBJECT')
+    solid = BVHTree.FromPolygons([v.co for v in whole.data.vertices], [tuple(p.vertices) for p in whole.data.polygons])
     for p in whole.data.polygons:
         v = 1 - whole.data.uv_layers[0].data[p.loop_start].uv[1]                 # both halves of the top view, the left half of the rest
         p.select = p.material_index == si and (p.center.x > 0 or (A.right and A.rows['topR'] <= v * A.ATLAS < A.rows['bot'] and p.normal.z > 0))
@@ -108,8 +110,9 @@ if (not os.path.exists(AO) or '--ao' in sys.argv) and '--rig' not in sys.argv:
             p.select = False
         if JET == 'f15' and 5.3 < x < 6.87 and y < 1.25 and abs(p.normal.z) < .7:           # nose and inner wall behind the intake trunk
             p.select = False
-        if JET == 'su57' and 9.3 < x < 14.05 and 2.46 < y < 2.98 and abs(z - J.ZW + J.shoulder_t(x, y)) < .02:      # skin hidden by the missile fairing
-            p.select = False
+        if JET == 'su57' and p.select:                      # skin inside another part, such as under the missile fairings
+            hit = solid.ray_cast(p.center + p.normal * .002, p.normal, .6)
+            p.select = hit[0] is None or hit[1].dot(p.normal) < 0
     bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.separate(type='SELECTED'); bpy.ops.object.mode_set(mode='OBJECT')
     tgt = [o for o in bpy.context.selected_objects if o != whole][0]
     tgt.data.materials.clear()

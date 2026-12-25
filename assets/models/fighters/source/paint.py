@@ -415,7 +415,7 @@ def su57_lines():
         seam('bot', [(9.2, y), (14.4, y)]); rivets('bot', [(9.2, y), (14.4, y)])
     for x0, x1 in ((9.8, 10.2), (13.05, 13.75)):
         panel('bot', x0, x1, 1.32, 1.68)
-    panel('side', 13.05, 13.75, -.8, -.35); grille('side', 9.55, 10.05, -.80, -.30); grille('bot', 9.3, 9.7, 1.0, 1.30)
+    panel('side', 13.05, 13.75, -.8, -.35); grille('side', 9.55, 10.05, -.68, -.40); grille('bot', 9.3, 9.7, 1.0, 1.30)
     line('bot', J.NOSE_DOOR, 'seal', .05, 255, True)
     for a, b in J.BAYS.values():
         line('bot', [(a, 0), (a, J.BAY_Y), (b, J.BAY_Y), (b, 0)], 'seal', .06); line('bot', [(a, .012), (b, .012)], 'groove', .016)
@@ -424,7 +424,9 @@ def su57_lines():
         rivets('bot', [(a, J.BAY_Y + .03), (b, J.BAY_Y + .03)])
     lo, hi = J.MAIN_LO, J.MAIN_HI
     line('bot', [(lo[0], 2.3), (lo[0], lo[1]), (hi[0], lo[1]), (hi[0], 2.3)], 'seal', .06); line('side', [(lo[0], -1.2), (lo[0], hi[2]), (hi[0], hi[2]), (hi[0], -1.2)], 'seal', .06)
-    seam('bot', [(9.6, J.FAIR), (13.6, J.FAIR)], 255); seam('bot', [(10.2, J.FAIR - .2), (10.2, J.FAIR + .2)]); seam('bot', [(13.3, J.FAIR - .2), (13.3, J.FAIR + .2)])      # missile fairing
+    seam('bot', [(x, J.FAIR(x)) for x in ls(8.9, 12.7, 6)], 255)
+    for x in (9.4, 12.4):
+        seam('bot', [(x, J.FAIR(x) - .15), (x, J.FAIR(x) + .15)])      # missile fairing
     for x in (2.6, 3.4):
         seam('bot', [(x, 0), (x, .42)]); rivets('bot', [(x, 0), (x, .4)])
     MX, y0, y1 = 13.9, J.YN - .66, J.YN + .66               # bare metal engine covers, ribbed at the front like the real ones
@@ -530,7 +532,7 @@ def skin_height():
     end = J.END - .01
     xs = np.linspace(.02, end, 150)
     ref = {'f16': (1.7, -1.25, 1.55, lambda x: lin(x, [0, 1.2], [.08, 0])), 'su27': (2.75, -1.3, 2.15, lambda x: lin(x, [0, 1.5], [.06, .15])),
-           'su57': (3.4, -1.3, 1.85, lambda x: J.chine(x)), 'f15': (2.4, -1.0, 1.8, lambda x: lin(x, [0, 1.75, 5, 6.84, 6.85], [-.10, -.05, .04, .06, .47]) if x < 6.85 else J.plane(x)), 'f35b': (2.0, -1.3, 1.45, lambda x: lin(x, [0, 1.2, 5], [-.12, -.07, .13]))}[JET]
+           'su57': (3.4, -1.15, 1.85, lambda x: J.chine(x)), 'f15': (2.4, -1.0, 1.8, lambda x: lin(x, [0, 1.75, 5, 6.84, 6.85], [-.10, -.05, .04, .06, .47]) if x < 6.85 else J.plane(x)), 'f35b': (2.0, -1.3, 1.45, lambda x: lin(x, [0, 1.2, 5], [-.12, -.07, .13]))}[JET]
     rows = [np.array(r)[:27, 1:] for r in sections(xs, J.field, ref[0], ref[1], ref[2], 26, 8, ref[3])]
     ty, tz = np.linspace(0, A.half, 200), np.linspace(-1.3, 2.2, 200)
     top = np.array([np.interp(ty, r[:, 0], r[:, 1]) for r in rows], np.float32)
