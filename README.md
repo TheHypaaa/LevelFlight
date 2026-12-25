@@ -35,6 +35,19 @@ And four skies, which work everywhere:
 
 Heat seekers cannot see through clouds. Fly into one, or put it between you and the enemy, and they cannot lock you, and one already chasing you loses you after half a second. Radar missiles see through clouds. The rule is the same for players and bots.
 
+### Fuel and the tanker
+
+Jets burn fuel in the two long modes, carrier battle and ground attack. The other modes are too short for it, and bots never run dry. A full tank lasts about nine minutes at the base speed and about two with the afterburner. An empty jet still flies home, but without the afterburner and with little thrust.
+
+Stop on your carrier or runway to fill up, or meet your team's **tanker**, a KC-46 that flies a long oval over your side of the map, above the clouds in a storm:
+
+- A marker shows the way, and turns yellow when your fuel is low.
+- Fly up behind it through the green frames. Close to it your jet matches the tanker's speed by itself.
+- Creep closer with small corrections until the ball sits in the green square. W moves up and S drops back. The boom comes to you and fills an empty tank in 14 seconds.
+- Stay with it until the tank is full. If you drift out, you keep what you got. Shift breaks off.
+
+The enemy has a tanker too. One that is shot down is replaced after a while.
+
 ### Racing
 
 | Course | Where | Laps |
@@ -248,7 +261,7 @@ Coming down with the gear up, too fast or tilted wrecks the jet.
 
 ## Points and the hangar
 
-Every match earns points: 100 for a kill, 40 for an assist, more for ships, ground targets, bombers, carrier landings and wins. A race pays for your place and for laps flown inside the limits. Spend them in the **Hangar**, from the menu:
+Every match earns points: 100 for a kill, 40 for an assist, more for ships, ground targets, bombers, carrier landings, refuelling in the air and wins. A race pays for your place and for laps flown inside the limits. Spend them in the **Hangar**, from the menu:
 
 - **Paint.** Twelve schemes. Buy one once and use it on every jet. Pick one to see it on the jet before you buy.
 - **Weapons.** Unlock rockets, extra flares, bombs, ground-attack and anti-ship missiles for every jet and mode. A mode that needs a weapon lends it for free.
@@ -282,6 +295,7 @@ The browser sends only stick and trigger input. It flies its own jet ahead with 
 - What radar and eyes can find is in `shared/src/sensing.ts`, and how each jet flies is in `shared/src/jets.ts`. After changing jets, weapons or loadouts, run `npm run balance`: bots play a few hundred matches on all processor cores and it prints how each jet did. `npm run balance -- --compare loadouts --mode ground` compares the ready-made loadouts. All options are at the top of `shared/tools/balance.ts`.
 - Difficulty, aces and wingmen are in `shared/src/pilots.ts`, how bots fight is in `shared/src/tactics.ts`, and how they fly is in `shared/src/bots.ts`. `new World(..., { difficulty, aces, skill })` sets them for a match.
 - What scorestreaks bring, and for how many points, is `LADDER` in `shared/src/streak.ts`. CCAs, their orders and kamikaze drones are in `shared/src/drones.ts`, the B-21 strike in `shared/src/strike.ts`. The match rule `streaks` switches them all off for tests. The models are built by the scripts in `assets/models/drones`.
+- How long fuel lasts is `FUEL` in `shared/src/fuel.ts`. The tanker, its track and the box behind it are in `shared/src/tanker.ts`, and `client/src/refuel.ts` has the help for flying behind it. The match rules `fuel` and `tankers` switch both on or off in any mode, and `addTanker(world, team, track, metres)` puts a tanker on a track of your own. The model is built by the script in `assets/models/tanker`.
 - Tune a jet in `shared/src/jets.ts` and weapons in `shared/src/combat.ts`. What fits on each station, the ready-made sets and the cost of weight are in `shared/src/loadouts.ts`, and where each weapon hangs on a model is `POINTS` in `client/src/view/stores.ts`.
 - How ships defend themselves is `SHIP_DEFENCE` in `shared/src/warships.ts`. Their models and how to rebuild them are in `assets/models/ships`.
 - What earns points and what things cost is in `shared/src/progress.ts`. What upgrades do is `UPGRADES` in `shared/src/upgrades.ts`.
@@ -296,4 +310,4 @@ The browser sends only stick and trigger input. It flies its own jet ahead with 
 
 ## Credits
 
-The F-15, F-16, Su-27, Su-57, F-22, F-35B, B-21, YFQ-44A, S-70, kamikaze drone, AH-64, Ka-52, aircraft carrier and destroyer models are original work made for this project. Ground, rock, runway and building textures are photo scans from [Poly Haven](https://polyhaven.com), CC0. The voices on the radio are computer speech made for this game with [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) (Apache License 2.0), see `assets/radio`. Other sounds, the shape of the land, trees, sky and water are generated in code. Fonts: Inter, B612 Mono and Big Shoulders Stencil, all under the SIL Open Font License.
+The F-15, F-16, Su-27, Su-57, F-22, F-35B, B-21, KC-46, YFQ-44A, S-70, kamikaze drone, AH-64, Ka-52, aircraft carrier and destroyer models are original work made for this project. Ground, rock, runway and building textures are photo scans from [Poly Haven](https://polyhaven.com), CC0. The voices on the radio are computer speech made for this game with [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) (Apache License 2.0), see `assets/radio`. Other sounds, the shape of the land, trees, sky and water are generated in code. Fonts: Inter, B612 Mono and Big Shoulders Stencil, all under the SIL Open Font License.

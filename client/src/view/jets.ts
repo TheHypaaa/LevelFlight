@@ -15,12 +15,13 @@ import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Scene } from '@babylonjs/core/scene';
-import { type JetId, isCrewed, type Team, type Turret } from '@levelflight/shared';
+import { type JetId, isCrewed, type Team, type Turret, type Vec3 } from '@levelflight/shared';
 import { type P3, loft, panel, ring } from './geometry.ts';
 import { GearKit } from './gear.ts';
 import { TEAM_COLOURS } from './palette.ts';
 import { Texture } from '@babylonjs/core/Materials/Textures/texture';
 import { Paint, markRest, schemeOf } from './paint.ts';
+import { boomParts } from './boom.ts';
 import { rotorParts } from './rotors.ts';
 import { asset } from './assets.ts';
 import { LIFT_PARTS, nozzleAngle, nozzleExit } from './swivel.ts';
@@ -117,6 +118,13 @@ export const SHAPES: Record<JetId, Shape> = {
     wing: { root: [1.6, -2], tip: [-1.4, -2.1], span: 2.2, y: 0, x: 0.2 }, tail: { root: [-1, -1.2], tip: [-1, -1.2], span: 0.4, y: 0, x: 0.2 }, fins: both({ x: 2.2, root: [-1.2, -2.1], tip: [-1.6, -2.2], h: 0.6, cant: 0, y: -0.3 }),
     intakes: [], engines: [{ x: 0, y: 0, z: -2.3, r: 0.1 }],
   },
+  pegasus: {
+    length: 50.5, grey: [0.5, 0.52, 0.55], accentGrey: [0.4, 0.42, 0.44],
+    body: [[25.2, 0.1, 0.1, -0.7, 2], [23, 1.5, 1.5, -0.4, 2], [18, 2.5, 2.7, 0, 2], [-9, 2.5, 2.7, 0, 2], [-18, 1.8, 1.8, 0.7, 2], [-25, 0.2, 0.3, 1.6, 2]],
+    canopy: { z: 22.4, y: 0.9, l: 1.8, w: 1.4, h: 0.8 },
+    wing: { root: [9.6, -3.9], tip: [-7, -9], span: 24, y: -0.8, x: 1.6 }, tail: { root: [-16.6, -22.6], tip: [-22, -24.3], span: 9.3, y: 1.6, x: 0.6 }, fins: [{ x: 0, root: [-13.4, -22.8], tip: [-21.9, -25.4], h: 8.8, cant: 0, y: 2 }],
+    intakes: both({ x: 7.9, y: -3, z: [10.9, 5] as [number, number], w: 1.4, h: 1.4 }), engines: both({ x: 7.9, y: -3.05, z: 3.5, r: 0.6 }),
+  },
   apache: {
     length: 15.5, grey: [0.13, 0.14, 0.1], accentGrey: [0.08, 0.085, 0.07],
     body: [[5.7, 0.2, 0.3, -0.5, 2], [4, 0.6, 0.8, -0.2, 2.4], [1, 0.75, 1.2, 0.1, 2.6], [-2, 0.6, 0.9, 0.2, 2.4], [-5, 0.3, 0.4, 0.2, 2], [-9, 0.15, 0.4, 0.4, 2]],
@@ -172,6 +180,7 @@ export const MODEL_FILES: Partial<Record<JetId, ModelFile>> = {
     wear: 'su57_wear.webp', far: [{ file: 'su57_lod1.glb', beyond: 78 }, { file: 'su57_lod2.glb', beyond: 330 }],
   },
   raider: { file: 'b21.glb', credit: 'B-21 Raider, made for LevelFlight', licence: 'original work', source: 'assets/models/b21', exact: true },
+  pegasus: { file: 'kc46.glb', credit: 'KC-46 Pegasus, made for LevelFlight', licence: 'original work', source: 'assets/models/tanker', exact: true },
   fury: { file: 'fury.glb', credit: 'YFQ-44A Fury, made for LevelFlight', licence: 'original work', source: 'assets/models/drones', exact: true },
   hunter: { file: 'okhotnik.glb', credit: 'S-70 Okhotnik, made for LevelFlight', licence: 'original work', source: 'assets/models/drones', exact: true },
   shahed: { file: 'shahed.glb', credit: 'Kamikaze drone, made for LevelFlight', licence: 'original work', source: 'assets/models/drones', exact: true },
@@ -186,7 +195,7 @@ export const MODEL_FILES: Partial<Record<JetId, ModelFile>> = {
 };
 
 /** What the moving parts follow. Rates are in rad/s: nose up, right wing down, nose right. */
-export interface Motion { pitch: number; roll: number; yaw: number; engine: number; /** 0 up to 1 down. */ gear: number; hook: boolean; /** Lift doors and nozzle, 0 closed to 1 pointing down. */ vtol: number; /** Weapon bay, 0 shut to 1 open. */ bay?: number; /** Seconds it has been in sight, and where the gun points, for a helicopter. */ clock?: number; turret?: Turret }
+export interface Motion { pitch: number; roll: number; yaw: number; engine: number; /** 0 up to 1 down. */ gear: number; hook: boolean; /** Lift doors and nozzle, 0 closed to 1 pointing down. */ vtol: number; /** Weapon bay, 0 shut to 1 open. */ bay?: number; /** Where a tanker's boom should point, see boom.ts. */ boom?: Vec3 | null; /** Seconds it has been in sight, and where the gun points, for a helicopter. */ clock?: number; turret?: Turret }
 export interface JetModel {
   root: TransformNode; meshes: AbstractMesh[];
   /** How far the engine nozzles are turned, in radians. Positive pushes the exhaust down. */
@@ -313,7 +322,7 @@ export class JetLibrary {
       holder.parent = root;
       const nodes = new Map(holder.getDescendants().map((n) => [n.name, n as TransformNode]));
       const moving = SURFACES.flatMap(([name, by]) => { const n = nodes.get(name); return n ? [{ n, by, rest: n.rotationQuaternion?.clone() ?? Quaternion.Identity(), at: 0 }] : []; });
-      return { ...l, holder, inst, moving, nodes, rotor: rotorParts(nodes), gear: inst.animationGroups.find((g) => g.name === 'Gear') };
+      return { ...l, holder, inst, moving, nodes, rotor: rotorParts(nodes), boom: boomParts(nodes), gear: inst.animationGroups.find((g) => g.name === 'Gear') };
     });
     if (!this.exhausts.has(id)) {
       const found = [...levels[0].nodes].filter(([n]) => n.startsWith('Exhaust')).map(([, n]) => { n.computeWorldMatrix(true); const p = n.getAbsolutePosition(); return { x: p.x, y: p.y, z: p.z, r: SHAPES[id].engines[0].r }; });
@@ -335,7 +344,7 @@ export class JetLibrary {
         let i = levels.length - 1; while (i > 0 && distance < levels[i].beyond) i--; show(i); const l = levels[i];
         for (const p of l.moving) { p.at += (p.by(m) - p.at) * 0.22; const a = (p.at * Math.PI) / 360; turn.set(Math.sin(a), 0, 0, Math.cos(a)); p.rest.multiplyToRef(turn, (p.n.rotationQuaternion ??= new Quaternion())); }
         if (propeller) { spin += 1.9; propeller.rotationQuaternion ??= new Quaternion(); propeller.rotationQuaternion.set(0, 0, Math.sin(spin / 2), Math.cos(spin / 2)); }
-        under?.update(m.gear, m.hook); l.rotor?.(m.clock ?? 0, m.turret ?? AHEAD);
+        under?.update(m.gear, m.hook); l.rotor?.(m.clock ?? 0, m.turret ?? AHEAD); l.boom?.(m.boom ?? null);
         if (doors[0] && (m.bay ?? 0) !== open) { open = m.bay ?? 0; const a = open * 0.84; doors.forEach((d, k) => (d!.rotationQuaternion ??= new Quaternion()).set(0, 0, Math.sin(k ? -a : a), Math.cos(a))); }
         // Hold the clip wherever the simulation says the gear is.
         if (clip && m.gear !== gear) { if (gear < 0) { clip.start(false, 1, clip.from, clip.to); clip.pause(); } if ((gear > 0) !== (m.gear > 0) || gear < 0) for (const n of legs) n.setEnabled(m.gear > 0); /* Nobody sees them behind closed doors */ gear = m.gear; clip.goToFrame(clip.from + (clip.to - clip.from) * gear); }
