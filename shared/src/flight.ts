@@ -13,6 +13,7 @@ import {
   type Quat, type Vec3, DEG, addScaled, clamp, dot, forward, len, norm, qAxis, qMul, qNorm, right, scale, smoothstep,
   unrotate, up, v3,
 } from './math.ts';
+import { HELD_LIFT, extraAoa, nozzleGrip } from './vectoring.ts';
 import { climbOrder, convert, poweredLift } from './vtol.ts';
 
 export const TICK_RATE = 60;
@@ -110,6 +111,14 @@ const attitude = (heading: number, pitch: number, roll: number): Quat =>
   qNorm(qMul(qMul(qAxis(v3(0, 1, 0), heading), qAxis(v3(1, 0, 0), -pitch)), qAxis(v3(0, 0, 1), roll)));
 const rollOf = (q: Quat): number => Math.asin(clamp(right(q).y / Math.max(0.2, Math.cos(pitchOf(q))), -1, 1));
 
+/** Angle of attack that a stick position asks for, in radians. `holdG` is the lift that keeps the present path, `maxLiftG` the most the wings can make. */
+export function askedAoa(spec: JetSpec, pitch: number, holdG: number, maxLiftG: number, grip: number): number {
+  const wantG = pitch >= 0 ? holdG + (spec.maxG - holdG) * clamp(pitch, 0, 1) : holdG + (-3 - holdG) * clamp(-pitch, 0, 1);
+  const ratio = clamp(wantG / Math.max(0.05, maxLiftG), -0.6, 1);
+  // Inverse of the lift curve on its attached side, and what turning nozzles add.
+  return spec.aoaMax * DEG * (Math.abs(ratio) <= 0.9 ? ratio / 1.125 : Math.sign(ratio) * (0.8 + (Math.abs(ratio) - 0.9) * 2)) + extraAoa(spec, grip, pitch);
+}
+
 /** Advance one tick. Returns why the jet was wrecked if this tick was a touchdown it could not survive. */
 export function stepFlight(s: FlightState, input: FlightInput, spec: JetSpec, dt: number): Mishap | null {
   const throttle = clamp(input.throttle, 0, 1);
@@ -136,7 +145,9 @@ export function stepFlight(s: FlightState, input: FlightInput, spec: JetSpec, dt
   // --- Aerodynamic forces -------------------------------------------------
   const aoaMax = spec.aoaMax * DEG;
   const maxLiftG = availableG(spec, speed, density, s.gear);
-  const liftG = clamp(maxLiftG * liftCurve(aoa, aoaMax), -4, spec.maxG * 1.1);
+  const grip = nozzleGrip(spec, speed, density, s.engine, s.gear);
+  const lifting = aoa > aoaMax ? Math.max(liftCurve(aoa, aoaMax), Math.min(1, HELD_LIFT * grip)) : liftCurve(aoa, aoaMax);
+  const liftG = clamp(maxLiftG * lifting, -4, spec.maxG * 1.1);
   const liftDir = norm(addScaled({ ...u }, vHat, -dot(u, vHat)));
   const sideDir = norm(addScaled({ ...r }, vHat, -dot(r, vHat)));
   const v2 = speed * speed * density;
@@ -161,21 +172,20 @@ export function stepFlight(s: FlightState, input: FlightInput, spec: JetSpec, dt
   // --- Fly-by-wire --------------------------------------------------------
   // Neutral stick asks for the lift that holds the current flight path.
   const holdG = clamp(dot(liftDir, v3(0, 1, 0)) - (thrust * dot(f, liftDir)) / GRAVITY, -1, 1);
-  const wantG = input.pitch >= 0
-    ? holdG + (spec.maxG - holdG) * clamp(input.pitch, 0, 1)
-    : holdG + (-3 - holdG) * clamp(-input.pitch, 0, 1);
-  const ratio = clamp(wantG / Math.max(0.05, maxLiftG), -0.6, 1);
-  // Inverse of the lift curve on its attached side.
-  const wantAoa = aoaMax * (Math.abs(ratio) <= 0.9 ? ratio / 1.125 : Math.sign(ratio) * (0.8 + (Math.abs(ratio) - 0.9) * 2));
+  const wantAoa = askedAoa(spec, input.pitch, holdG, maxLiftG, grip);
   const pathRate = ((liftG - holdG) * GRAVITY) / speed;
-  const authority = clamp(speed / (spec.stallSpeed * 1.4), 0.25, 1);
+  // Turning nozzles steer the jet even when the air is too slow to.
+  const authority = Math.max(clamp(speed / (spec.stallSpeed * 1.4), 0.25, 1), grip * 0.9);
 
-  let pitchRate = clamp((wantAoa - aoa) * 5.5 + pathRate, -1.4, 2.0) * authority;
-  let rollRate = clamp(input.roll, -1, 1) * spec.rollRate * DEG * clamp(speed / 170, 0.35, 1);
-  const wantSlip = -clamp(input.yaw, -1, 1) * 7 * DEG;
+  let pitchRate = clamp((wantAoa - aoa) * 5.5 + pathRate, -1.4, 2 + 0.6 * grip) * authority;
+  let rollRate = clamp(input.roll, -1, 1) * spec.rollRate * DEG * clamp(speed / 170, 0.35 + 0.3 * grip, 1);
+  // Nose high, a roll goes around the flight path rather than the fuselage, or the jet would fly sideways.
+  const high = spec.vectoring ? smoothstep(aoaMax * 0.8, aoaMax * 1.4, aoa) : 0, cone = rollRate * 0.55 * Math.sin(aoa) * high;
+  rollRate += (rollRate * 0.55 * Math.cos(aoa) - rollRate) * high;
+  const wantSlip = -clamp(input.yaw, -1, 1) * (7 + 11 * grip) * DEG;
   // Gravity slides a banked jet sideways; follow the path so turns stay coordinated.
   const pathYaw = (dot(acc, sideDir)) / speed;
-  let yawRate = clamp((slip - wantSlip) * 4 + pathYaw, -0.8, 0.8) * authority;
+  let yawRate = clamp((slip - wantSlip) * 4 + pathYaw, -0.8 - 0.6 * grip, 0.8 + 0.6 * grip) * authority + cone;
   if (powered) { pitchRate += (powered.rates.x - pitchRate) * lifted; rollRate += (powered.rates.z - rollRate) * lifted; yawRate += (powered.rates.y - yawRate) * lifted; }
 
   const kp = 1 - Math.exp(-dt * 9), kr = 1 - Math.exp(-dt * 8), ky = 1 - Math.exp(-dt * 6);

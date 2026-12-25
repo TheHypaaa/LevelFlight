@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DT, type Jet, type JetId, MISSILES, SENSE, Terrain, World, decodeSnapshot, encodeSnapshot, newFlightState, radarReach, senses, v3 } from '../src/index.ts';
+import { DT, type Jet, type JetId, JETS, MISSILES, SENSE, Terrain, World, decodeSnapshot, encodeSnapshot, newFlightState, radarReach, senses, v3 } from '../src/index.ts';
 
 const terrain = new Terrain();
 function pair(type: JetId, gap: number): { w: World; me: Jet; foe: Jet } {
@@ -31,6 +31,6 @@ describe('stealth', () => {
   });
   it('leaves every jet visible before it can be locked, and reaches the browser', () => {
     expect(radarReach(0) * SENSE.lock).toBeGreaterThanOrEqual(MISSILES[1].lockRange);
-    const { w } = pair('raptor', 3000), back = decodeSnapshot(encodeSnapshot(w.snapshot(), null)).snap; expect(back.jets.map((j) => Math.round(j.stealth * 100))).toEqual([0, 80]);
+    const { w } = pair('raptor', 3000), back = decodeSnapshot(encodeSnapshot(w.snapshot(), null)).snap; expect(back.jets.map((j) => Math.round(j.stealth * 100))).toEqual([0, JETS.raptor.stealth * 100]);
   });
 });

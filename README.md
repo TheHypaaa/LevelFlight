@@ -91,9 +91,11 @@ Once the winner is home, the others have 35 seconds to finish. Your best lap on 
 | F-16 Falcon | Rolls quickest and has the most flares |
 | F-15 Eagle | Fastest, carries the most missiles, and its radar finds stealth jets sooner |
 | Su-27 Flanker | Points its nose anywhere and locks heat seekers far off to the side |
-| F-22 Raptor | Hides best from radar, but takes the least damage |
-| Su-57 Felon | Hides from radar and still turns tight |
+| F-22 Raptor | Hides best from radar and swings its nose round with its engines, but takes the least damage |
+| Su-57 Felon | Hides from radar, and with its turning nozzles points its nose further off its path than any other jet |
 | F-35B Lightning | Hides from radar, hovers and lands vertically |
+
+The F-22 and Su-57 have **thrust vectoring**: engine nozzles that turn. Slow down to about the green stretch of the speed bar or below it, then pull hard. The nose swings through 90° in about a second and a half, half the time other jets need, and can stay far off the path. It costs a lot of speed, so do it when it wins the shot. When fast, both fly like other jets.
 
 A stealth jet that radar cannot find is missing from your map, your markers and your missile locks until it comes close. Firing, lowering the wheels or hanging weapons outside gives it away. Cloud and darkness hide any jet from eyes and heat seekers, but never from radar. Each pilot sees only what their own jet finds. A line on the screen says whether enemies see you.
 
@@ -315,7 +317,7 @@ The browser sends only stick and trigger input. It flies its own jet ahead with 
 - The campaign's missions are in `shared/src/campaign.ts`: map, briefing, objectives, bonus goals and who turns up when. `shared/src/mission.ts` runs them inside a normal match, through the match rule `mission`. It treats everybody in the match as one crew, so several people could fly a mission together, but `protocol.ts` does not send a mission over the network yet. `client/src/campaign.ts` has the screens and `client/src/missionhud.ts` the readouts.
 - What people say in the campaign is in `shared/src/story.ts`. After changing a line, run `assets/radio/campaign.py`, or it is only written on the screen. The tests in `shared/test/missions-*.test.ts` fly every mission with a simulated pilot, `shared/test/help/copilot.ts`.
 - Ship health, hit boxes and the length of a carrier battle are in `shared/src/ships.ts`. What a weapon does to a ship is `shipDamage` in `shared/src/combat.ts`.
-- What radar and eyes can find is in `shared/src/sensing.ts`, and how each jet flies is in `shared/src/jets.ts`. After changing jets, weapons or loadouts, run `npm run balance`: bots play a few hundred matches on all processor cores and it prints how each jet did. `npm run balance -- --compare loadouts --mode ground` compares the ready-made loadouts. All options are at the top of `shared/tools/balance.ts`.
+- What radar and eyes can find is in `shared/src/sensing.ts`, and how each jet flies is in `shared/src/jets.ts`. After changing jets, weapons or loadouts, run `npm run balance`: bots play a few hundred matches on all processor cores and it prints how each jet did. `npm run balance -- --compare loadouts --mode ground` compares the ready-made loadouts. `--compare jets` gives a whole team the same jet, which shows differences that mixed teams hide, and `--skill 0.9` makes the bots pull harder, which matters for thrust vectoring. All options are at the top of `shared/tools/balance.ts`.
 - Difficulty, aces and wingmen are in `shared/src/pilots.ts`, how bots fight is in `shared/src/tactics.ts`, and how they fly is in `shared/src/bots.ts`. `new World(..., { difficulty, aces, skill })` sets them for a match.
 - What scorestreaks bring, and for how many points, is `LADDER` in `shared/src/streak.ts`. CCAs, their orders and kamikaze drones are in `shared/src/drones.ts`, the B-21 strike in `shared/src/strike.ts`. The match rule `streaks` switches them all off for tests. The models are built by the scripts in `assets/models/drones`.
 - How long fuel lasts is `FUEL` in `shared/src/fuel.ts`. The tanker, its track and the box behind it are in `shared/src/tanker.ts`, and `client/src/refuel.ts` has the help for flying behind it. The match rules `fuel` and `tankers` switch both on or off in any mode, and `addTanker(world, team, track, metres)` puts a tanker on a track of your own. The model is built by the script in `assets/models/tanker`.
