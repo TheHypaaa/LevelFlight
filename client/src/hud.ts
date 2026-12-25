@@ -64,6 +64,11 @@ export class Hud {
     if (!s) return; this.c.font = `${weight} ${size}px ${FONT}`; const w = this.c.measureText(s).width + 8 * u, h = size * 1.25, at = placeTag(this.taken, x, y, w, h, w / 2 + 60 * u); if (!at) return;
     this.taken.push({ x0: at.x - w / 2, y0: at.y - h / 2, x1: at.x + w / 2, y1: at.y + h / 2 }); this.text(s, at.x, at.y, size, colour, 'center', FONT, weight);
   }
+  private width(s: string, size: number, weight = 500): number { this.c.font = `${weight} ${size}px ${FONT}`; return this.c.measureText(s).width; }
+  /** How far words centred on x, between y0 and y1, have to move to be clear of the readouts. They stay where nothing near is free. */
+  private aside(x: number, y0: number, y1: number, w: number, u: number): { x: number; y: number } {
+    const y = (y0 + y1) / 2, h = y1 - y0, wide = w + 8 * u, at = placeTag(this.taken, x, y, wide, h, wide / 2 + 130 * u) ?? { x, y }; this.taken.push({ x0: at.x - wide / 2, y0: at.y - h / 2, x1: at.x + wide / 2, y1: at.y + h / 2 }); return { x: at.x - x, y: at.y - y };
+  }
   line(pts: [number, number][], colour: string, w = 1.6, close = false): void {
     const c = this.c; c.beginPath(); pts.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); if (close) c.closePath(); c.lineCap = 'round'; c.strokeStyle = 'rgba(8,14,20,0.4)'; c.lineWidth = w + 2; c.stroke(); c.strokeStyle = colour; c.lineWidth = w; c.stroke();
   }
@@ -89,7 +94,8 @@ export class Hud {
       let astray = ''; if (race) { raceNames(this, f, stage, roster, u, W, H); if (race.trial && this.ghost && this.showGhost) ghostMark(this, this.ghost, me.pos, stage, u, W, H); astray = raceMarks(this, f, course!, stage, u, W, H); }
       else {
         this.taken = []; const x = readoutEdge(W, u), y = H * 0.5, block = (x0: number, y0: number, x1: number, y1: number) => { this.taken.push({ x0, y0: y + y0 * u, x1, y1: y + y1 * u }); };
-        if (flying) block(x - 122 * u, -104, x - 86 * u, 88); if (ctl.view !== 'cockpit' || this.training) { block(x - 78 * u, -57, x + 46 * u, 58); block(W - x - 6 * u, -20, W - x + 126 * u, 40); } // The turning meter, speed and height
+        block(-1e4, -1e4, 0, 1e4); block(W, -1e4, W + 1e4, 1e4); // Beyond the edges of the screen
+        if (flying) { block(x - 122 * u, -90, x - 86 * u, 88); block(x - 134 * u, -107, x - 70 * u, -88); } if (ctl.view !== 'cockpit' || this.training) { block(x - 78 * u, -57, x + 46 * u, 58); block(W - x - 6 * u, -20, W - x + 126 * u, 40); } // The turning meter, speed and height
         this.target(f, me, stage, roster, ctl, u, W, H); this.others(f, me, stage, roster, team, ctl, u, W, H); this.mission(f, me, stage, team, ctl, u, W, H, now); this.fleet(f, me, stage, team, ctl, u, W, H, now); this.sites(f, me, stage, team, ctl, u, W, H, now);
       }
       if (this.marker) { const p = stage.project(this.marker), d = dist(this.marker, me.pos); if (this.on(p, W, H, 10)) this.text(this.range(d), p.x, p.y, 14 * u, YELLOW, 'center', NUM, 700); else this.arrow(stage, me.pos, this.marker, W, H, Math.min(W, H) * 0.3, YELLOW, 15 * u); }
@@ -256,12 +262,16 @@ export class Hud {
     const t = site ? { pos: siteCentre(site), vel: v3(), health: site.health } : ship ? { pos: aimPoint(ship, me.pos), vel: v3(), health: ship.health } : jet; if (!t || (!r && !ship && !site)) return; const big = !!r && !!JETS[r.type].bomber, name = site ? GROUND_ATTACK.targets[site.kind].name : ship ? (ship.kind === 'carrier' ? `Carrier ${ship.name}` : 'Destroyer') : big || JETS[r!.type].helicopter || JETS[r!.type].uncrewed === 'drone' ? JETS[r!.type].name : `${r!.ace ? 'Ace ' : ''}${r!.name}  ${JETS[r!.type].name}`; const d = dist(t.pos, me.pos), p = stage.project(t.pos);
     if (!this.on(p, W, H, 10)) { this.arrow(stage, me.pos, t.pos, W, H, Math.min(W, H) * 0.36, RED, 13 * u); return; }
     const b = this.box(ship ? d * (ship.kind === 'carrier' ? 0.12 : 0.24) : big ? d * 0.45 : d, u, H), k = b * 0.45; for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) this.line([[p.x + x * b, p.y + y * (b - k)], [p.x + x * b, p.y + y * b], [p.x + x * (b - k), p.y + y * b]], RED, 2.2);
-    this.text(name, p.x, p.y - b - 25 * u, 13 * u, RED, 'center'); this.bar(p.x - 28 * u, p.y - b - 13 * u, 56 * u, 4 * u, t.health, RED); this.text(this.range(d), p.x, p.y + b + 15 * u, 14 * u, INK, 'center', NUM);
     const on = !!ctl.lead && angleBetween(forward(me.rot), ctl.lead) < (GUN.radius * 0.9) / Math.max(120, d);
-    const lock = f.self.lockTarget === ctl.target ? f.self.lock : 0;
-    if (lock > 0) { const s = lock >= 1 ? b * 1.02 : b * (1.02 + (1 - lock) * 2.4); this.line([[p.x, p.y - s], [p.x + s, p.y], [p.x, p.y + s], [p.x - s, p.y]], lock >= 1 ? YELLOW : INK, lock >= 1 ? 3 : 1.8, true); if (lock >= 1) this.text(f.self.ammo[ctl.weapon] ? 'Locked' : 'Reloading', p.x, p.y + b + 34 * u, 15 * u, YELLOW, 'center', FONT, 700); }
-    else { const why = this.hindrance(ctl, site ? 'ground' : ship ? 'ship' : 'air', me.pos, t.pos, jet?.stealth) || (MISSILES[ctl.weapon].key === 'heat' && !this.training && stage.environment.weather.clear(me.pos, t.pos) <= HIDDEN ? 'Behind cloud. Use radar' : ''); if (why) this.text(why, p.x, p.y + b + 33 * u, 12 * u, DIM, 'center'); }
-    if (ctl.wingOrder === ORDER.attack && ctl.orderTarget === ctl.target) this.text(ctl.wingmen > 1 ? 'Wingmen attacking' : 'Wingman attacking', p.x, p.y - b - 42 * u, 12 * u, FRIEND, 'center', FONT, 650);
+    const lock = f.self.lockTarget === ctl.target ? f.self.lock : 0, locked = lock >= 1; if (lock > 0) { const s = locked ? b * 1.02 : b * (1.02 + (1 - lock) * 2.4); this.line([[p.x, p.y - s], [p.x + s, p.y], [p.x, p.y + s], [p.x - s, p.y]], locked ? YELLOW : INK, locked ? 3 : 1.8, true); }
+    const attack = ctl.wingOrder === ORDER.attack && ctl.orderTarget === ctl.target ? (ctl.wingmen > 1 ? 'Wingmen attacking' : 'Wingman attacking') : '';
+    const state = locked ? (f.self.ammo[ctl.weapon] ? 'Locked' : 'Reloading') : lock > 0 ? '' : this.hindrance(ctl, site ? 'ground' : ship ? 'ship' : 'air', me.pos, t.pos, jet?.stealth) || (MISSILES[ctl.weapon].key === 'heat' && !this.training && stage.environment.weather.clear(me.pos, t.pos) <= HIDDEN ? 'Behind cloud. Use radar' : '');
+    // The words above and below the frame step aside for the readouts, and names of others step aside for them
+    this.taken.push({ x0: p.x - b, y0: p.y - b, x1: p.x + b, y1: p.y + b });
+    const above = this.aside(p.x, p.y - b - (attack ? 50 : 33) * u, p.y - b - 8 * u, Math.max(56 * u, this.width(name, 13 * u), this.width(attack, 12 * u, 650)), u), ax = p.x + above.x, ay = p.y - b + above.y;
+    this.text(name, ax, ay - 25 * u, 13 * u, RED, 'center'); this.bar(ax - 28 * u, ay - 13 * u, 56 * u, 4 * u, t.health, RED); if (attack) this.text(attack, ax, ay - 42 * u, 12 * u, FRIEND, 'center', FONT, 650);
+    const range = this.range(d), below = this.aside(p.x, p.y + b + 6 * u, p.y + b + (state ? 42 : 24) * u, Math.max(this.width(range, 14 * u), this.width(state, (locked ? 15 : 12) * u, locked ? 700 : 500)), u), bx = p.x + below.x, by = p.y + b + below.y;
+    this.text(range, bx, by + 15 * u, 14 * u, INK, 'center', NUM); if (state) this.text(state, bx, by + (locked ? 34 : 33) * u, (locked ? 15 : 12) * u, locked ? YELLOW : DIM, 'center', FONT, locked ? 700 : 500);
     // Where to put the nose to hit with the gun
     if (d < 1450) { const l = leadPoint(me.pos, me.vel, t.pos, t.vel, GUN.speed), q = stage.project(add(me.pos, scale(norm(sub(l, me.pos)), 1400))); if (q.front) { this.line([[p.x, p.y], [q.x, q.y]], 'rgba(255,208,46,0.4)', 1); this.circle(q.x, q.y, (on ? 11 : 9) * u, YELLOW, on ? 4 : 2.2); if (!on) this.circle(q.x, q.y, 1.5 * u, YELLOW, 2); } }
   }

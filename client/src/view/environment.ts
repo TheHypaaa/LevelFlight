@@ -19,7 +19,7 @@ import { Scene } from '@babylonjs/core/scene';
 import { AIRFIELDS, BRIDGES, CELL, CLEARINGS, CLEARING_RADIUS, GRID, HALF, ICE, type MapId, PLAN, PLOT, STREETS, type SkyId, type Terrain, fromStreets, plotAt, roadHeight, toStreets, type Vec3, Weather, clamp, fbm, noise, smoothstep, v3 } from '@levelflight/shared';
 import { CloudField } from './clouds.ts';
 import { Lamps } from './lamps.ts';
-import { AIR, AIR_GLSL, AIR_UNIFORMS, LOOKS, type Rgb, light, mixLook, setSky } from './palette.ts';
+import { AIR, AIR_GLSL, AIR_UNIFORMS, type Rgb, light, mixAir, setSky } from './palette.ts';
 import { plantForest } from './forest.ts';
 import { Ocean } from './ocean.ts';
 import { Rain } from './rain.ts';
@@ -240,9 +240,10 @@ export class Environment {
   }
   /** The light where the camera is: above or below the clouds, inside one, or lit by lightning. */
   private air(dt: number, eye: Vector3): void {
-    const l = LOOKS[AIR.sky], deck = this.weather.deck; if (l.above && deck) mixLook(l.below, l.above, smoothstep(deck[0], deck[1], eye.y));
+    const deck = this.weather.deck;
     const thick = this.weather.density(eye); AIR.veil += (thick - AIR.veil) * (dt > 0 ? 1 - Math.exp(-dt * 7) : 1); if (AIR.veil < 0.002) AIR.veil = 0;
-    AIR.veilColour = AIR.shade.map((v, i) => v * 1.02 + AIR.glow[i] * 0.42) as typeof AIR.veilColour; AIR.density += AIR.veil ** 1.5 * 0.0052;
+    mixAir(deck ? smoothstep(deck[0], deck[1], eye.y) : 0);
+    AIR.veilColour = AIR.shade.map((v, i) => v * 1.02 + AIR.glow[i] * 0.42) as typeof AIR.veilColour;
     if (deck && eye.y < deck[1] && dt > 0) {
       if ((this.strikeIn -= dt) < 0) { this.strikeIn = 5 + Math.random() * 11; this.strike(eye); } this.flashAge += dt;
       // Two or three quick pulses, then a fading glow
