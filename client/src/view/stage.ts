@@ -175,7 +175,7 @@ export class Stage {
       this.placeJet(j.id, i.type, i.team, j.pos, j.rot, j.alive && j.id !== hideId, j.engine, j.gear, dt, j.hook, j.vtol, i.paint, j.turret, j.vel);
       const eye = this.camera.position; this.arm(j.id, i.type, i.loadout, Math.hypot(j.pos.x - eye.x, j.pos.y - eye.y, j.pos.z - eye.z), j.id === own?.id ? own.ammo : undefined);
       const v = this.jets.get(j.id)!; v.motion.bay = j.id === run?.bomber ? this.bay : i.type === 'raider' && this.time - this.droppedAt < 3.5 ? 1 : (v.bayUntil ?? 0) > this.time ? 1 : 0; v.rack?.bay(v.motion.bay > 0); if (j.alive) v.seen = j; const inside = j.id === flight?.me.id; if (inside) { v.model.root.setEnabled(false); this.cockpits.get(i.type)?.update(this.camera.position, j.rot, flight!, v.motion, this.library, this.armoury); }
-      if (j.alive && j.id !== hideId) this.effects.jet(j, inside ? [] : v.model.exhaust ?? this.library.engines(i.type), SHAPES[i.type].wing.span, dt, this.time, v.model.thrustAngle, !!v.model.exhaust, j.turret && { at: muzzle(i.type, j, j.turret), dir: barrel(j, j.turret) });
+      if (j.alive && j.id !== hideId) this.effects.jet(j, inside ? [] : v.model.exhaust ?? this.library.engines(i.type), SHAPES[i.type].wing.span, dt, this.time, v.model.thrustAngle, j.turret && { at: muzzle(i.type, j, j.turret), dir: barrel(j, j.turret) });
       if (j.alive && (j.vtol > 0.5 || j.turret) && dt > 0) { const on = footing(j.pos), hill = this.terrain.height(j.pos.x, j.pos.z); this.effects.downwash(j, on?.height ?? Math.max(0, hill), !on && hill <= 0, dt); }
     }
     for (const id of [...this.jets.keys()]) if (!seen.has(id) && !this.wrecks.has(id) && !this.fell(id)) this.dropJet(id);

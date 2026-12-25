@@ -404,9 +404,19 @@ def main():
     lev = foil_panel(LP, ls(LV0, 2.55, 12) + [2.60, LV1], lev_le, lambda y: XH - .012, 16, tb, le=True)
 
     eng = Mesh()
-    lathe(eng, (END - .1, YN, ZE), (1, 0, 0), [(0, .640), (.14, .640), (.16, .626), (.30, .612), (.32, .622), (.40, .600)], 'NozzleOuter', 48)
-    burner(eng, END + .2, YN, ZE, .46, 1.9)
+    # The nozzle turns in a ball joint: its front end is part of a ball around the pivot, inside a fixed collar, so no gap opens at any angle.
+    PIVOT, BALL = END + .10, .630
+    lathe(eng, (END - .1, YN, ZE), (1, 0, 0), [(0, .640), (.10, .642), (.17, .650), (.20, .650), (.205, .642), (.10, .640)], 'NozzleOuter', 48)
+    burner(eng, PIVOT, YN, ZE, .46, 1.8)
+    spin = [2 * math.pi * k / 48 for k in range(48)]
+    tube_of = lambda rows: grid([[(PIVOT + d, YN + r * math.cos(a), ZE + r * math.sin(a)) for a in spin] for d, r in rows], close=True)
+    v, f = tube_of([(-.48, .46), (-.48, .638), (.10, .638)])         # lining behind the ball, seen through the slit beside the pipe
+    eng.add(v, orient(v, f, lambda c: np.array([1.2 if c[0] < PIVOT - .47 else 0, YN - c[1], ZE - c[2]])), 'Hot')
     noz = petals(Mesh(), END + .28, YN, ZE, [(0, .602), (.26, .562), (.55, .510), (.85, .460), (1.07, .428)], [(-.04, .50), (.25, .40), (.42, .365), (1.07, .410)], 18)
+    on_ball = lambda deg: (BALL * math.sin(math.radians(deg)), BALL * math.cos(math.radians(deg)))
+    lathe(noz, (PIVOT, YN, ZE), (1, 0, 0), [on_ball(a) for a in ls(-23, 17.5, 10)], 'NozzleOuter', 48)
+    v, f = tube_of([on_ball(-23), (.14, .50)])             # inside, from the ball to the first flap
+    noz.add(v, orient(v, f, lambda c: -np.array([0, c[1] - YN, c[2] - ZE])), 'Hot')
     for sd in (1, -1):
         T, s = left_right(sd)
         w = Mesh().extend(side_mesh(wing, s))
@@ -433,8 +443,8 @@ def main():
         m = Mesh(); tube(m, [(STAB_AXIS, 2.80, ZW(STAB_AXIS)), (STAB_AXIS, 3.04, ZW(STAB_AXIS))], [.026, .026], 'MetalDark', 12)
         build(f'StabShaft_{T}', side_mesh(m, s), 'Airframe')
         build(f'Engine_{T}', side_mesh(eng, s), 'Airframe', 40)
-        control(f'Nozzle_{T}', (END + .30, YN, ZE), (END + .30, YN - 1, ZE), noz, 16, 'exhaust down')
-        node(f'Exhaust_{T}', 'Airframe', flip((END + 1.30, YN, ZE), s))
+        control(f'Nozzle_{T}', (PIVOT, YN, ZE), (PIVOT, YN - 1, ZE), noz, 20, 'exhaust down')
+        node(f'Exhaust_{T}', 'Airframe', flip((END + 1.35, YN, ZE), s))
 
     # ---------------------------------------------------------------- canopy and cockpit
     node('canopy', 'Airframe', (6.7 + DX, 0, 1.32 + DZ), (0, -1, 0))

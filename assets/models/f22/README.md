@@ -8,10 +8,10 @@ The game loads the files from `client/public/models/`.
 
 | File | Use | Triangles | Draw calls |
 |---|---|---|---|
-| `f22.glb` | player and nearby jets, 2K textures | 91,760 | 103 |
+| `f22.glb` | player and nearby jets, 2K textures | 92,840 | 103 |
 | `f22_cockpit.glb` | detailed cockpit for the view from the pilot's seat | 26,298 | 10 |
-| `f22_raptor_lod1.glb` | medium distance, 1K textures | 18,607 | 36 |
-| `f22_raptor_lod2.glb` | far distance, 1K textures | 3,246 | 4 |
+| `f22_raptor_lod1.glb` | medium distance, 1K textures | 18,657 | 36 |
+| `f22_raptor_lod2.glb` | far distance, 1K textures | 3,282 | 4 |
 
 Units are metres, Y up, nose toward +Z, left wing +X. The origin is on the fuselage waterline 11.3 m aft of the nose
 (centre of gravity). With gear down the wheels touch the ground at about y = -1.98.

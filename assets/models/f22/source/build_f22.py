@@ -381,6 +381,8 @@ for sd in (1, -1):
 
 # ================================================================= engines
 YC, HW = .64, .47
+XN, ZN = XE - .02, {1: .30, -1: -.36}          # hinge lines of the upper and lower nozzle flaps, below and above the skin they carry on from
+DROP = .018                                    # step down from the body to the flaps, which slide under it. Any closer and the two flicker through each other
 
 
 def noz(sd):
@@ -388,11 +390,17 @@ def noz(sd):
     m = Mesh()
     ys = ls(YC - HW, YC + HW, 15)
     xe = lambda y: 16.32 + .40 * (1 - abs(y - YC) / HW)
-    root = (lambda y: S.top(XE, y) - .004) if sd > 0 else (lambda y: S.belly_z(XE, y) + .004)
+    root = (lambda y: S.top(XE, y) - DROP) if sd > 0 else (lambda y: S.belly_z(XE, y) + DROP)
     tipz = .17 * sd - .04
-    rows = []
+    # Ahead of the hinge the flap runs on under the body in an arc around the hinge line, so turning it opens no gap.
+    # Bare metal, because it lies over the body's part of the paint sheet and its shading would be baked onto the body.
+    zn = ZN[sd]
+    rows = [[(XN - abs(root(y) - zn) * math.sin(math.radians(a)), y, zn + (root(y) - zn) * math.cos(math.radians(a))) for y in ys] for a in ls(45, 0, 10)]
+    v, f = grid(rows)
+    m.add(v, orient(v, f, lambda c: np.array([-.3, 0, sd])), 'MetalDark')
+    arc = rows[:-1]; rows = []
     for t in ls(0, 1, 11):
-        rows.append([(XE - .02 + (xe(y) - XE + .02) * t, y,
+        rows.append([(XN + (xe(y) - XN) * t, y,
                       root(y) + (tipz - root(y)) * (t ** 1.25) ) for y in ys])
     v, f = grid(rows)
     ref = lambda c: np.array([0, 0, sd])
@@ -408,6 +416,8 @@ def noz(sd):
         ir.append(r)
     v, f = grid(ir)
     m.add(v, orient(v, f, lambda c: np.array([0, 0, -sd])), 'NozzleInner')
+    rows = arc + rows
+    ir = [ir[0]] * (len(rows) - len(ir)) + ir          # the sides also close the part ahead of the hinge
     for A, C, d in ((rows[-1], ir[-1], (1, 0, 0)), (rows[0], ir[0], (-1, 0, 0)),
                     ([r[0] for r in rows], [r[0] for r in ir], (0, -1, 0)), ([r[-1] for r in rows], [r[-1] for r in ir], (0, 1, 0))):
         v, f = grid([A, C])
@@ -432,7 +442,7 @@ def sq(x, hw, hz):
     return out
 
 
-loft(eng, [sq(15.5, HW, .345), sq(15.10, HW, .345), [tuple(np.array(a) * .5 + np.array(b) * .5) for a, b in zip(sq(14.7, .45, .38), circ(14.7, .44))], circ(14.2, .45), circ(13.0, .45)],
+loft(eng, [sq(15.12, HW, .345), sq(15.0, HW, .345), [tuple(np.array(a) * .5 + np.array(b) * .5) for a, b in zip(sq(14.7, .45, .38), circ(14.7, .44))], circ(14.2, .45), circ(13.0, .45)],
      'Hot', (False, False), inward=True)
 for x in np.arange(13.25, 14.3, .14):          # liner corrugations
     lathe(eng, (x, YC, 0), (1, 0, 0), [(0, .449), (.03, .425), (.06, .449)], 'NozzleInner', 36)
@@ -469,9 +479,9 @@ for y, d in ((YC - HW - .004, 1), (YC + HW + .004, -1)):
 for sd in (1, -1):
     T, s = left_right(sd)
     build(f'Engine_{T}', side_mesh(eng, s), 'Airframe', 40)
-    node(f'nozzle_{T}', 'Airframe', flip((XE + .05, YC, 0), s))
+    node(f'nozzle_{T}', 'Airframe', flip((XN, YC, 0), s))
     for nm, k in (('Upper', 1), ('Lower', -1)):
-        node(f'Nozzle_{nm}_{T}_hinge', f'nozzle_{T}', flip((XE + .05, YC, .36 * k - (.1 if k < 0 else 0)), s), (0, -1, 0))
+        node(f'Nozzle_{nm}_{T}_hinge', f'nozzle_{T}', flip((XN, YC, ZN[k]), s), (0, -1, 0))
         build(f'Nozzle_{nm}_{T}', side_mesh(noz(k), s), f'Nozzle_{nm}_{T}_hinge', 40)
         RIG[f'Nozzle_{nm}_{T}'] = dict(axis='local X', min_deg=-20, max_deg=20, positive='thrust deflected down (nose down)')
     node(f'Exhaust_{T}', f'nozzle_{T}', flip((16.35, YC, 0), s))
