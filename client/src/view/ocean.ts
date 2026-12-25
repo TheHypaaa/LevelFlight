@@ -7,6 +7,7 @@
 import { ShaderStore } from '@babylonjs/core/Engines/shaderStore';
 import { RawTexture } from '@babylonjs/core/Materials/Textures/rawTexture';
 import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial';
+import { Color3 } from '@babylonjs/core/Maths/math.color';
 import { Texture } from '@babylonjs/core/Materials/Textures/texture';
 import type { BaseTexture } from '@babylonjs/core/Materials/Textures/baseTexture';
 import type { Vector3 } from '@babylonjs/core/Maths/math.vector';
@@ -62,7 +63,7 @@ void main() {
 }`;
 ShaderStore.ShadersStore.oceanFragmentShader = `
 precision highp float; varying vec3 vP; ${AIR_GLSL}
-uniform vec3 eye; uniform float time; uniform float mirror; uniform sampler2D waves; uniform sampler2D foamTex; uniform sampler2D heights; uniform sampler2D land; uniform vec4 ships[${SHIPS.length}]; uniform vec4 hulls[${SHIPS.length}];
+uniform vec3 eye; uniform float time; uniform float mirror; uniform vec3 bed; uniform sampler2D waves; uniform sampler2D foamTex; uniform sampler2D heights; uniform sampler2D land; uniform vec4 ships[${SHIPS.length}]; uniform vec4 hulls[${SHIPS.length}];
 vec2 mapUv(vec2 p) { return p / ${f(2 * HALF)} + 0.5; }
 float ground(vec2 p) { vec2 u = mapUv(p); return any(greaterThan(abs(u - 0.5), vec2(0.5))) ? -200.0 : texture2D(heights, u).r; }
 vec3 sky(vec3 d) {
@@ -105,7 +106,7 @@ void main() {
   }
 #endif
   // Light coming back up out of the water: sand through clear shallows, deep blue-green further out.
-  vec3 fade = exp(-depth * vec3(0.36, 0.085, 0.065)), sand = vec3(0.50, 0.43, 0.29) * (0.8 + 0.2 * w3.z), body = vec3(0.0035, 0.034, 0.052), glow = vec3(0.012, 0.115, 0.125) * exp(-depth * 0.045);
+  vec3 fade = exp(-depth * vec3(0.36, 0.085, 0.065)), sand = bed * (0.8 + 0.2 * w3.z), body = vec3(0.0035, 0.034, 0.052), glow = vec3(0.012, 0.115, 0.125) * exp(-depth * 0.045);
   float light = (0.35 + 0.95 * lit); vec3 deep = (body + glow) * (1.0 - fade.g) + sand * fade * 0.75;
   float crest = clamp(w1.z * 0.35 + w2.z * 0.25 + 0.25, 0.0, 1.0); deep += vec3(0.006, 0.055, 0.052) * crest * (0.35 + 0.9 * pow(max(dot(-V.xz, normalize(aDir.xz)), 0.0), 3.0)); deep += vec3(0.05, 0.16, 0.17) * clamp(churn, 0.0, 1.0);
   vec3 col = mix(deep * light * aAmbient + flashFrom(p) * 0.05, refl, F);
@@ -126,10 +127,10 @@ void main() {
 
 export class Ocean {
   readonly mesh: Mesh; private mat: ShaderMaterial; private time = 0; private wakeKey = '';
-  /** `heights` is metres above the sea. `land` is the lit map picture, with sunlight in its alpha. */
-  constructor(scene: Scene, heights: BaseTexture, land: BaseTexture, mirror: boolean) {
-    const mat = (this.mat = new ShaderMaterial('ocean', scene, 'ocean', { attributes: ['position'], uniforms: ['viewProjection', 'eye', 'time', 'mirror', 'ships', 'hulls', ...AIR_UNIFORMS], samplers: ['waves', 'foamTex', 'heights', 'land'], defines: mirror ? ['#define MIRROR'] : [] }));
-    mat.backFaceCulling = false; mat.setFloat('mirror', 1); mat.setTexture('waves', waveTexture(scene, 512)); mat.setTexture('foamTex', foamTexture(scene)); mat.setTexture('heights', heights); mat.setTexture('land', land);
+  /** `heights` is metres above the sea. `land` is the lit map picture, with sunlight in its alpha. `cold` water has dark stones on its bed instead of sand. */
+  constructor(scene: Scene, heights: BaseTexture, land: BaseTexture, mirror: boolean, cold = false) {
+    const mat = (this.mat = new ShaderMaterial('ocean', scene, 'ocean', { attributes: ['position'], uniforms: ['viewProjection', 'eye', 'time', 'mirror', 'bed', 'ships', 'hulls', ...AIR_UNIFORMS], samplers: ['waves', 'foamTex', 'heights', 'land'], defines: mirror ? ['#define MIRROR'] : [] }));
+    mat.backFaceCulling = false; mat.setFloat('mirror', 1); mat.setColor3('bed', cold ? new Color3(0.13, 0.17, 0.18) : new Color3(0.50, 0.43, 0.29)); mat.setTexture('waves', waveTexture(scene, 512)); mat.setTexture('foamTex', foamTexture(scene)); mat.setTexture('heights', heights); mat.setTexture('land', land);
     this.wakes(SHIPS.map(() => true)); mat.setArray4('hulls', SHIPS.flatMap((s) => [s.length / 2, s.beam / 2, 0, 0]));
 
     // Rings that follow the camera, fine underneath and huge at the horizon.

@@ -38,12 +38,12 @@ import type { Surfaces } from './textures.ts';
 
 interface Picture extends Quality { scale: number; ground: number; sharp: number; msaa: number; bloom: boolean; /** Pixels across the shadow picture. */ shade: number; /** Full models for every jet, not only the pilot's own. */ allJets: boolean; /** Files with smaller pictures. */ lite: boolean }
 export const QUALITY: Record<Level, Picture> = {
-  low: { trees: 5000, clouds: 1, rain: 500, shadows: false, mirror: false, ground: 512, sharp: 2, scale: 1.5, msaa: 1, bloom: false, shade: 1024, land: 0.6, allJets: false, lite: true },
-  medium: { trees: 34000, clouds: 3, rain: 1200, shadows: true, mirror: true, ground: 1024, sharp: 4, scale: 1, msaa: 2, bloom: true, shade: 2048, land: 1, allJets: true, lite: false },
-  high: { trees: 70000, clouds: 4, rain: 1800, shadows: true, mirror: true, ground: 1024, sharp: 8, scale: 1, msaa: 4, bloom: true, shade: 2048, land: 1, allJets: true, lite: false },
+  low: { trees: 5000, houses: 1500, clouds: 1, rain: 500, shadows: false, mirror: false, ground: 512, sharp: 2, scale: 1.5, msaa: 1, bloom: false, shade: 1024, land: 0.6, allJets: false, lite: true },
+  medium: { trees: 34000, houses: 7000, clouds: 3, rain: 1200, shadows: true, mirror: true, ground: 1024, sharp: 4, scale: 1, msaa: 2, bloom: true, shade: 2048, land: 1, allJets: true, lite: false },
+  high: { trees: 70000, houses: 14000, clouds: 4, rain: 1800, shadows: true, mirror: true, ground: 1024, sharp: 8, scale: 1, msaa: 4, bloom: true, shade: 2048, land: 1, allJets: true, lite: false },
 };
 /** The same level on a phone or tablet: a smaller screen forgives more, and there is far less memory. */
-export const pictureFor = (level: Level, phone: boolean): Picture => { const q = QUALITY[level]; return phone ? { ...q, trees: Math.round(q.trees * 0.45), clouds: Math.max(1, q.clouds - 1), ground: 512, shade: 1024, land: Math.min(q.land, level === 'high' ? 0.8 : 0.6), allJets: false, lite: true } : q; };
+export const pictureFor = (level: Level, phone: boolean): Picture => { const q = QUALITY[level]; return phone ? { ...q, trees: Math.round(q.trees * 0.45), houses: Math.round(q.houses * 0.45), clouds: Math.max(1, q.clouds - 1), ground: 512, shade: 1024, land: Math.min(q.land, level === 'high' ? 0.8 : 0.6), allJets: false, lite: true } : q; };
 
 interface JetView { /** How many of the jet's files it was made from. */ detail: number; type: JetId; team: Team; paint: string; model: JetModel; last: Quat | null; motion: Motion; /** As last seen flying. */ seen: JetSnap | null; /** Shot down, and about to be a wreck. */ doomed: boolean; /** What hangs under it, and the loadout that is. */ rack: Rack | null; hung: string }
 

@@ -30,7 +30,7 @@ export interface Falling { pos: Vec3; at: number; /** From a strike: the bomber,
 /** Sends a B-21 for `lead`. Returns the id of what it is going to bomb, or NO_TARGET over an air base. */
 export function launchStrike(w: World, lead: Jet, random: () => number): number {
   const team = lead.team, target = pickTarget(w, lead), goal = overhead(w, team, target), home = w.carrier(team), dir = norm(v3(goal.x - home.x, 0, goal.z - home.z)), from = addScaled({ ...goal }, dir, -STRIKE.run);
-  let y = goal.y + STRIKE.height; for (let d = 0; d < STRIKE.run + STRIKE.away; d += 120) y = Math.max(y, w.terrain.surface(from.x + dir.x * d, from.z + dir.z * d) + STRIKE.clear);
+  let y = goal.y + STRIKE.height; for (let d = 0; d < STRIKE.run + STRIKE.away; d += 120) y = Math.max(y, w.terrain.cover(from.x + dir.x * d, from.z + dir.z * d) + STRIKE.clear);
   const mind = newBotMind(random); mind.lead = NO_TARGET; const j = w.addJet('B-21', 'raider', team, mind, undefined, undefined, STRIKE_ID); j.owner = lead.id; j.sortie = { target, dir, flown: 0, dropped: false };
   Object.assign(j.flight, { pos: v3(from.x, y, from.z), vel: scale(dir, STRIKE.speed), rot: lookRotation(dir), mode: MODE.air, gear: 0, engine: 0.8 }); j.flown = true; j.protectUntil = 0; j.history = []; return target;
 }

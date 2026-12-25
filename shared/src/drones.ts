@@ -66,13 +66,13 @@ export function readyCca(w: World, j: Jet): void {
 /** A place behind a pilot in the air, clear of the hills. */
 function behindOf(w: World, lead: Jet, side: number, behind: number, wide: number): { pos: Vec3; heading: number } {
   const s = lead.flight, f = forward(s.rot), way = norm(Math.hypot(f.x, f.z) > 0.05 ? v3(f.x, 0, f.z) : v3(0, 0, 1)), x = s.pos.x - way.x * behind + way.z * side * wide, z = s.pos.z - way.z * behind - way.x * side * wide;
-  return { pos: v3(x, Math.max(s.pos.y + 60, w.terrain.surface(x, z) + 250), z), heading: Math.atan2(way.x, way.z) };
+  return { pos: v3(x, Math.max(s.pos.y + 60, w.terrain.cover(x, z) + 250), z), heading: Math.atan2(way.x, way.z) };
 }
 /** Where a CCA arrives: from behind its leader, or near home while they are not in the air. */
 export function ccaStart(w: World, j: Jet): { pos: Vec3; heading: number } {
   const lead = w.jets.get(j.bot!.lead), side = j.bot!.slot % 2 ? 1 : -1; if (lead?.alive && lead.flight.mode === MODE.air) return behindOf(w, lead, side, CCA.behind, 120);
   const p = LAUNCH_POINTS[j.team].find((l) => l.from === 'carrier' || w.carrier(j.team).sunkAt !== null)!, x = p.pos.x + Math.cos(p.heading) * side * 160, z = p.pos.z - Math.sin(p.heading) * side * 160 ;
-  return { pos: v3(x, Math.max(p.pos.y, w.terrain.surface(x, z)) + CCA.height, z), heading: p.heading };
+  return { pos: v3(x, Math.max(p.pos.y, w.terrain.cover(x, z)) + CCA.height, z), heading: p.heading };
 }
 /** What a wingman or CCA has been told to do. A leader who is not flying gives no orders but the one to fight freely. */
 export function orderFor(w: World, j: Jet): { order: Order; target: number } {
@@ -115,7 +115,7 @@ export function launchSwarm(w: World, lead: Jet, size: number, random: () => num
     if (chasing(w)) { release(w, j, lead); continue; }
     const goal = w.mark(j.input.target, j.flight.pos)?.pos; if (!goal) { w.removeJet(j.id); continue; }
     const a = AIRFIELDS.filter((f) => f.team === lead.team).reduce((p, q) => (Math.hypot(q.x - goal.x, q.z - goal.z) < Math.hypot(p.x - goal.x, p.z - goal.z) ? q : p)), way = norm(v3(goal.x - a.x, 0, goal.z - a.z)), side = (i - (size - 1) / 2) * 70;
-    const x = a.x + way.z * side - way.x * (i % 2) * 90, z = a.z - way.x * side - way.z * (i % 2) * 90; Object.assign(j.flight, { pos: v3(x, w.terrain.surface(x, z) + 25, z), vel: scale(way, SWARM.speed), rot: lookRotation(way), mode: MODE.air, gear: 0, engine: 0.25 }); j.flown = true; j.protectUntil = 0;
+    const x = a.x + way.z * side - way.x * (i % 2) * 90, z = a.z - way.x * side - way.z * (i % 2) * 90; Object.assign(j.flight, { pos: v3(x, w.terrain.cover(x, z) + 25, z), vel: scale(way, SWARM.speed), rot: lookRotation(way), mode: MODE.air, gear: 0, engine: 0.25 }); j.flown = true; j.protectUntil = 0;
   }
   return first;
 }
@@ -151,7 +151,7 @@ export function stepDrone(w: World, j: Jet): void {
 function chase(w: World, j: Jet): void {
   const s = j.flight, C = SWARM.chase, from = { ...s.pos }; let t = w.jets.get(j.input.target); if (!t?.alive) { j.input.target = pickGoal(w, j); t = w.jets.get(j.input.target); }
   const f = forward(s.rot); let want = f; if (t) want = norm(sub(addScaled({ ...t.flight.pos }, t.flight.vel, Math.min(2.5, dist(t.flight.pos, s.pos) / C.speed)), s.pos));
-  for (const d of [150, 350, 650]) { const x = s.pos.x + f.x * d, z = s.pos.z + f.z * d, least = (w.terrain.surface(x, z) + 45 - s.pos.y) / d; if (want.y < least) want = norm(v3(want.x, least + 0.1, want.z)); }
+  for (const d of [150, 350, 650]) { const x = s.pos.x + f.x * d, z = s.pos.z + f.z * d, least = (w.terrain.cover(x, z) + 45 - s.pos.y) / d; if (want.y < least) want = norm(v3(want.x, least + 0.1, want.z)); }
   const dir = turnToward(f, want, C.turn * DT); s.rot = lookRotation(dir); s.vel = scale(dir, C.speed); addScaled(s.pos, s.vel, DT); j.history.push({ ...s.pos }); if (j.history.length > 40) j.history.shift();
   if (t && dist(t.flight.pos, s.pos) < C.fuse) { detonate(w, j, s.pos); w.damage(t, C.damage, j.id, 'drone'); return; }
   const hit = impact(w, j, from); if (hit) detonate(w, j, hit.at); else if (w.time > j.bot!.fireWait) detonate(w, j, s.pos);
@@ -161,7 +161,7 @@ function pickWay(w: World, from: Vec3, rel: Vec3, flat: number): Vec3 {
   let least = Infinity, best = rel;
   for (const turn of [0, 0.4, -0.4, 0.8, -0.8]) {
     const x = (rel.x * Math.cos(turn) + rel.z * Math.sin(turn)) / flat, z = (rel.z * Math.cos(turn) - rel.x * Math.sin(turn)) / flat; let slope = -0.25;
-    for (let d = 60; d < Math.min(flat, 4800); d += d < 900 ? 70 : 160) slope = Math.max(slope, (w.terrain.surface(from.x + x * d, from.z + z * d) + SWARM.height - from.y) / Math.max(d, 260));
+    for (let d = 60; d < Math.min(flat, 4800); d += d < 900 ? 70 : 160) slope = Math.max(slope, (w.terrain.cover(from.x + x * d, from.z + z * d) + SWARM.height - from.y) / Math.max(d, 260));
     const cost = Math.max(0, slope - 0.1) * 4 + Math.abs(turn); if (cost < least) { least = cost; best = norm(v3(x, Math.min(slope, SWARM.climb), z)); } if (!turn && slope < 0.1) break;
   }
   return best;

@@ -91,8 +91,8 @@ export const PRESETS: Record<PresetId, Record<PilotJet, Loadout>> = {
     raptor: ['heat', 'radar', 'empty', 'empty'], felon: ['heat', 'radar', 'radar', 'empty', 'empty'], lightning: ['heat', 'radar', 'empty', 'empty'],
   },
   ship: {
-    falcon: ['radar', 'heat', 'radar', 'antiship', 'empty'], eagle: ['heat', 'empty', 'radar', 'empty', 'antiship', 'bomb'], flanker: ['heat', 'empty', 'antiship', 'empty', 'antiship'],
-    raptor: ['heat', 'radar', 'antiship', 'empty'], felon: ['heat', 'antiship', 'antiship', 'radar', 'empty'], lightning: ['heat', 'radar', 'antiship', 'empty'],
+    falcon: ['radar', 'heat', 'empty', 'antiship', 'bomb'], eagle: ['heat', 'empty', 'radar', 'empty', 'antiship', 'bomb'], flanker: ['heat', 'empty', 'antiship', 'empty', 'bomb'],
+    raptor: ['heat', 'radar', 'antiship', 'empty'], felon: ['heat', 'antiship', 'antiship', 'agm', 'empty'], lightning: ['heat', 'radar', 'antiship', 'empty'],
   },
   ground: {
     falcon: ['heat', 'rockets', 'agm', 'bomb', 'empty'], eagle: ['heat', 'empty', 'agm', 'bomb', 'agm', 'bomb'], flanker: ['heat', 'rockets', 'agm', 'bomb', 'bomb'],

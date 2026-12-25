@@ -21,10 +21,12 @@ Each jet carries what you hang on it. **Loadout** in the menu, or in the pause s
 | Guided bomb | The biggest blast. Drop it from high up |
 | Rockets | Four at a time, straight ahead, with no lock |
 
-And two maps, which work with every mode but the race:
+And four maps, which work with every mode but the race:
 
 - **Mountain Isles.** High peaks, a canyon and snow.
 - **Limestone Reef.** Rock towers in shallow lagoons, and open sea around the carriers.
+- **Harbour City.** Two skylines across a strait, with three bridges to fly under. Towers and bridges stop jets, missiles and radar, so use them as cover. Bots stay above the roofs. At night the windows and streets are lit.
+- **Frozen Fjords.** Snowy peaks up to 1,600 m with deep, narrow fjords between them, some of them frozen over. In a storm it snows.
 
 And four skies, which work everywhere:
 
@@ -274,7 +276,9 @@ The browser sends only stick and trigger input. It flies its own jet ahead with 
 - Runways, decks, catapults, wires and glide paths are in `shared/src/deck.ts`. The rolling, launch and arrest physics are in `shared/src/flight.ts`. Hovering is in `shared/src/vtol.ts`, and any jet with `hovers` set can do it.
 - Bomber routes, speed, bombs and points are in `shared/src/escort.ts`. The bomber's health and flares are in `shared/src/jets.ts` with the other jets.
 - Helicopters are in `shared/src/helicopters.ts`: how they lean and climb, how the turret aims, how many each mode has and what their crews do. Health, weapon counts and the wait for the next one are in `jets.ts`. `client/src/view/rotors.ts` turns the rotors and the gun. Set `noHelicopters` in the match rules, or pass `--no-helicopters` to `npm run balance`, to leave them out. Their models and how to rebuild them are in `assets/models/helicopters`.
-- Maps are in `shared/src/terrain.ts` (land and air bases) and `shared/src/map.ts` (names and carriers), with bomber routes in `escort.ts`. `useMap` picks the one that lists such as `CARRIERS` and `STRUCTURES` describe, so read those when you need them and don't keep a copy.
+- Maps are in `shared/src/terrain.ts` (land and air bases; Harbour City in `city.ts` and Frozen Fjords in `fjords.ts`) and `shared/src/map.ts` (names and carriers), with bomber routes in `escort.ts`. `useMap` picks the one that lists such as `CARRIERS` and `STRUCTURES` describe, so read those when you need them and don't keep a copy.
+- What is built on Harbour City follows from its land and the street grid, in `buildCity` in `shared/src/city.ts`. `Terrain.skyline` holds the boxes that jets hit. `terrain.height` is the ground alone, `surface` includes roofs, and `cover` is the height that bots stay above. `client/src/view/city.ts` draws the towers and bridges with a shader and no pictures, and adds houses for show, as many as `houses` in `QUALITY`.
+- The land of both newer maps is computed for one team and turned half a circle for the other, so neither has the better hills. A new map can do the same with `FAR_SIDE` in `terrain.ts`, if the line between the halves lies in water.
 - Skies and clouds are in `shared/src/weather.ts`: how many clouds, how high, and what they hide. The browser draws exactly those clouds. How each sky looks is `LOOKS` in `client/src/view/palette.ts`, and every shader reads the light from there.
 - Ship health, hit boxes and the length of a carrier battle are in `shared/src/ships.ts`. What a weapon does to a ship is `shipDamage` in `shared/src/combat.ts`.
 - What radar and eyes can find is in `shared/src/sensing.ts`, and how each jet flies is in `shared/src/jets.ts`. After changing jets, weapons or loadouts, run `npm run balance`: bots play a few hundred matches on all processor cores and it prints how each jet did. `npm run balance -- --compare loadouts --mode ground` compares the ready-made loadouts. All options are at the top of `shared/tools/balance.ts`.
