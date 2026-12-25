@@ -1,5 +1,6 @@
 """Materials, ambient-occlusion bake, animation clips and GLB export. Usage: python finish.py f22.blend outdir"""
 import bpy, sys, math, json, os
+from mathutils.bvhtree import BVHTree
 import numpy as np
 from PIL import Image
 
@@ -85,8 +86,12 @@ if not os.path.exists(AO) or '--ao' in sys.argv:
     bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
     si = [i for i, s in enumerate(J.material_slots) if s.material.name == 'Skin'][0]
     bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='DESELECT'); bpy.ops.object.mode_set(mode='OBJECT')
+    solid = BVHTree.FromPolygons([v.co for v in J.data.vertices], [tuple(p.vertices) for p in J.data.polygons])
     for p in J.data.polygons:
         p.select = p.material_index == si and p.center.x > 0
+        if p.select:                                    # skin that lies under other skin would put its own dark spot on the same place of the sheet
+            hit = solid.ray_cast(p.center + p.normal * .003, p.normal, .6)
+            p.select = hit[0] is None or hit[1].dot(p.normal) < 0
     bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.separate(type='SELECTED'); bpy.ops.object.mode_set(mode='OBJECT')
     tgt = [o for o in bpy.context.selected_objects if o != J][0]
     tgt.data.materials.clear()
@@ -197,7 +202,8 @@ def stash(o, name, clip):
 op = lambda n: RIG[n]['open_deg']
 if '--static' not in sys.argv:
     for T in 'LR':
-        key(f'GearDoor_Main_{T}', 'Gear', [(0, 0), (1.0, op(f'GearDoor_Main_{T}'))])
+        for n in ('Main', 'MainInner'):
+            key(f'GearDoor_{n}_{T}', 'Gear', [(0, 0), (1.0, op(f'GearDoor_{n}_{T}'))])
         key(f'GearDoor_Nose_{T}', 'Gear', [(0, 0), (1.0, op(f'GearDoor_Nose_{T}'))])
         key(f'BayDoor_Outer_{T}', 'MainBay', [(0, 0), (.8, op(f'BayDoor_Outer_{T}'))])
         key(f'BayDoor_Inner_{T}', 'MainBay', [(0, 0), (.8, op(f'BayDoor_Inner_{T}'))])
