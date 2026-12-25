@@ -1,6 +1,6 @@
 /** How a player's jet chases the aim circle. Bots keep the calmer `steerToward`, so that they are no harder to fight. */
 import {
-  type FlightState, GRAVITY, type JetSpec, MODE, type Vec3, add, airDensity, askedAoa, availableG, clamp, dot, forward, len, nozzleGrip, norm, right, scale, smoothstep, steerToward, sub, thrustOf, unrotate, up, v3,
+  turnGain, type FlightState, GRAVITY, type JetSpec, MODE, type Vec3, add, airDensity, askedAoa, availableG, clamp, dot, forward, len, nozzleGrip, norm, right, scale, smoothstep, steerToward, sub, thrustOf, unrotate, up, v3,
 } from '@levelflight/shared';
 
 /** How fast the nose closes on the circle: turn rate asked for, per radian still to go. */
@@ -16,8 +16,8 @@ const PUSH = 3;
  */
 export function chase(s: FlightState, dir: Vec3, spec: JetSpec): { pitch: number; roll: number; yaw: number } {
   if (s.mode !== MODE.air || s.gear > 0.5 || s.vtol > 0) return steerToward(s, dir);
-  const aim = norm(dir), nose = forward(s.rot), u = up(s.rot), r = right(s.rot), d = unrotate(s.rot, aim), off = Math.acos(clamp(d.z, -1, 1)), speed = Math.max(60, len(s.vel)), density = airDensity(s.pos.y);
-  const across = sub(aim, scale(nose, d.z)), side = len(across), most = Math.min(spec.maxG, availableG(spec, speed, density)) * GRAVITY;
+  const aim = norm(dir), nose = forward(s.rot), u = up(s.rot), r = right(s.rot), d = unrotate(s.rot, aim), off = Math.acos(clamp(d.z, -1, 1)), speed = Math.max(60, len(s.vel)), density = airDensity(s.pos.y), gain = turnGain(spec, speed, density, s.gear);
+  const across = sub(aim, scale(nose, d.z)), side = len(across), most = Math.min(spec.maxG, availableG(spec, speed, density)) * GRAVITY * gain;
   const reach = Math.min(off * CLOSING * speed, most * 3);
   const turn = side > 1e-5 ? scale(across, reach / side) : v3(), pull = add(turn, v3(0, GRAVITY, 0)), y = dot(pull, u);
   // The rudder swings the nose over before the path has turned. Banking by the nose alone would rock the wings, so close in it is the path that counts.
@@ -26,7 +26,7 @@ export function chase(s: FlightState, dir: Vec3, spec: JetSpec): { pitch: number
   if (y < 0 && y > -PUSH * GRAVITY && Math.abs(x) < -y * 1.2) bank = Math.atan2(-x, -y);
   const roll = clamp((bank - s.rates.z * 0.25) * weight, -1, 1);
   // Turn the pull into stick: the flight computer adds stick to the lift that holds the present path.
-  const hold = clamp(u.y - (thrustOf(spec, s.engine, density) * Math.max(0, Math.sin(s.aoa))) / GRAVITY, -1, 1), want = y / GRAVITY;
+  const hold = clamp(u.y - (thrustOf(spec, s.engine, density) * Math.max(0, Math.sin(s.aoa))) / GRAVITY, -1, 1), asked = y / GRAVITY, want = asked > hold ? hold + (asked - hold) / gain : asked;
   let pitch = want >= hold ? (want - hold) / (spec.maxG - hold) : (want - hold) / (hold + 3);
   // Turning nozzles can point the nose where the path does not go yet, so pull as hard as it takes to keep it on the circle.
   const grip = nozzleGrip(spec, speed, density, s.engine, s.gear);

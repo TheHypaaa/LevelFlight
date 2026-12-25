@@ -24,6 +24,8 @@ export interface JetSpec {
   inducedDrag: number;
   /** Peak roll rate, degrees per second. */
   rollRate: number;
+  /** How much tighter than other jets its wings let it turn at the same G, see `agility.ts`. 1 if left out. */
+  turning?: number;
   health: number;
   /** Flares before any extra ones from the loadout. Weapons are in `loadouts.ts`. */
   flares: number;
@@ -59,12 +61,12 @@ export const JETS: Record<JetId, JetSpec> = {
   falcon: {
     id: 'falcon', name: 'F-16 Falcon', role: 'Dogfighter. Quickest to roll, hard to pin down, most flares.',
     stallSpeed: 65, maxG: 9.6, aoaMax: 25, dryThrust: 13.5, burnerThrust: 25, topSpeed: 425, inducedDrag: 108,
-    rollRate: 280, health: 118, flares: 6, stealth: 0,
+    rollRate: 280, health: 112, flares: 6, stealth: 0,
   },
   eagle: {
     id: 'eagle', name: 'F-15 Eagle', role: 'Interceptor. Fastest, with the most missiles and a radar that finds stealth jets sooner. Wide turns.', radarPower: 1.4,
     stallSpeed: 68, maxG: 9.2, aoaMax: 26, dryThrust: 15, burnerThrust: 29, topSpeed: 460, inducedDrag: 116,
-    rollRate: 220, health: 145, flares: 4, stealth: 0,
+    turning: 0.87, rollRate: 220, health: 126, flares: 4, stealth: 0,
   },
   flanker: {
     id: 'flanker', name: 'Su-27 Flanker', role: 'Brawler. Points its nose anywhere and locks heat seekers far off to the side, but bleeds speed.', heatCone: 38,
@@ -74,17 +76,17 @@ export const JETS: Record<JetId, JetSpec> = {
   raptor: {
     id: 'raptor', name: 'F-22 Raptor', role: 'Stealth. Radar only finds it up close, and thrust vectoring swings its nose round when slow. Carries fewer missiles.', vectoring: 28,
     stallSpeed: 68, maxG: 8.6, aoaMax: 30, dryThrust: 16, burnerThrust: 25, topSpeed: 440, inducedDrag: 124,
-    rollRate: 240, health: 90, flares: 3, stealth: 0.74,
+    turning: 1.04, rollRate: 240, health: 88, flares: 3, stealth: 0.74,
   },
   felon: {
     id: 'felon', name: 'Su-57 Felon', role: 'Stealthy brawler. Halves the reach of radar and points its nose anywhere with thrust vectoring, but bleeds speed.', vectoring: 26,
     stallSpeed: 66, maxG: 8.6, aoaMax: 34, dryThrust: 15, burnerThrust: 25, topSpeed: 435, inducedDrag: 138,
-    rollRate: 235, health: 102, flares: 3, stealth: 0.5,
+    turning: 1.03, rollRate: 235, health: 102, flares: 3, stealth: 0.5,
   },
   lightning: {
     id: 'lightning', name: 'F-35B Lightning', role: 'Stealth. Hides well from radar, hovers and lands vertically, but is no dogfighter.', hovers: true,
     stallSpeed: 68, maxG: 8.2, aoaMax: 28, dryThrust: 13.7, burnerThrust: 26, topSpeed: 410, inducedDrag: 126,
-    rollRate: 225, health: 103, flares: 4, stealth: 0.7,
+    rollRate: 225, health: 98, flares: 4, stealth: 0.7,
   },
   raider: {
     id: 'raider', name: 'B-21 Raider', role: 'Stealth bomber. Flies itself, and needs an escort.', bomber: true, hitPoints: [[0, 1], [7, 0], [-7, 0], [14, -3], [-14, -3], [19, -6], [-19, -6]],

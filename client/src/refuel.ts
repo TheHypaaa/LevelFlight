@@ -4,8 +4,9 @@ import {
 } from '@levelflight/shared';
 import { say } from './bindings.ts';
 import type { Controls } from './controls.ts';
-import { type Hud, readoutEdge } from './hud.ts';
-import { FONT, FRIEND, GREEN, INK, RED, YELLOW } from './look.ts';
+import { besideBar } from './gauges.ts';
+import type { Hud } from './hud.ts';
+import { FONT, FRIEND, GREEN, INK, YELLOW } from './look.ts';
 import type { Stage } from './view/stage.ts';
 
 /** From how far behind the jet starts to match the tanker's speed, how far to the side it may be, and where it waits for the pilot, in metres. */
@@ -65,15 +66,11 @@ export function refuelAdvice(off: Vec3): keyof typeof TIPS | 'closer' | 'back' |
   if (off.z > b.z) return 'back'; if (Math.max(x, y) > 0.85) return x > y ? (off.x > 0 ? 'left' : 'right') : off.y > 0 ? 'down' : 'up'; return 'closer';
 }
 
-/** The fuel gauge, the way to the tanker, and the help close behind it. */
+/** The way to the tanker, and the help close behind it. */
 export class RefuelHelp {
   /** Whether it has something to say that other advice should make way for. */
   busy = false;
   private kilometres = (d: number): string => (d >= 1000 ? `${(d / 1000).toFixed(1)} km` : `${Math.round(d / 10) * 10} m`);
-  /** Beside the health bar, from `x` on and `w` wide. */
-  gauge(hud: Hud, fuel: number, x: number, y: number, w: number, h: number, size: number): void {
-    const low = fuel < FUEL.low, name = hud.text('Fuel', x, y + h / 2, size, low ? YELLOW : INK, 'left', FONT, 600) + size * 0.6; hud.bar(x + name, y, w - name, h, fuel, fuel < FUEL.low / 2 ? RED : low ? YELLOW : INK);
-  }
   draw(hud: Hud, me: JetSnap, self: SelfState, tanker: JetSnap | undefined, stage: Stage, ctl: Controls, u: number, W: number, H: number, quiet: boolean): void {
     this.busy = false; const fuel = self.flight.fuel; if (fuel < 0 || !tanker) return;
     const off = ctl.formation.off, d = dist(tanker.pos, me.pos), low = fuel < FUEL.low, col = low ? YELLOW : FRIEND, p = stage.project(add(tanker.pos, v3(0, 13, 0)));
@@ -91,7 +88,7 @@ export class RefuelHelp {
       hud.line(pts.map((q) => [q.x, q.y]), z ? `rgba(125,240,160,${clamp(1.05 - (z - off.z) / 520, 0.25, 0.9)})` : GREEN, z ? 1.6 : 2.4, true);
     }
     // The same from behind in small: the green square is where to be, the ball is the jet.
-    const R = 40 * u, x = readoutEdge(W, u) - 34 * u, y = H * 0.5 + 168 * u, s = R / (b.x * 4), at = (v: number) => clamp(v * s, -R + 5 * u, R - 5 * u), tip = refuelAdvice(off), good = tip === 'hold' || on;
+    const R = 40 * u, x = besideBar(W, u), y = H * 0.5 + 10 * u, s = R / (b.x * 4), at = (v: number) => clamp(v * s, -R + 5 * u, R - 5 * u), tip = refuelAdvice(off), good = tip === 'hold' || on;
     hud.glass(x - R, y - R, R * 2, R * 2, 14 * u); const gx = b.x * s, gy = b.y * s; hud.line([[x - gx, y - gy], [x + gx, y - gy], [x + gx, y + gy], [x - gx, y + gy]], GREEN, 2.2, true); hud.circle(x + at(off.x), y - at(off.y), 5 * u, good ? GREEN : YELLOW, 4 * u);
     hud.text(off.z < -b.z ? `${Math.round(-off.z)} m behind` : off.z > b.z ? `${Math.round(off.z)} m too close` : 'Right distance', x, y + R + 14 * u, 13 * u, Math.abs(off.z) <= b.z ? GREEN : YELLOW, 'center');
     if (quiet) return;

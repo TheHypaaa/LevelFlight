@@ -15,6 +15,10 @@ export interface TouchState { x: number; y: number; steering: boolean; /** Where
 
 /** On the ground the slider's top part is afterburner and its bottom part the brakes. In the air the same parts give full boost and the air brake. */
 export const SLIDER = { burner: 0.86, brake: 0.08 };
+/** The chase camera turns toward the aim circle this quickly, per second, and never lets it get further from the middle of the view than this, in radians. So the circle moves over the screen first and the view follows. */
+const FOLLOW = 4.5, LEASH = 0.4;
+/** How quickly the camera picks up a change of the jet's speed, per second, how far it falls behind meanwhile, in seconds, and at most, in metres. */
+const CATCH_UP = 4, TRAIL = 0.055, SLACK = 3.2;
 /** Seconds to hold the order button to let the wingmen loose. */
 const HOLD = 0.4;
 /** Ticks that the shortest press of the trigger fires for, so that at least one round always leaves. */
@@ -29,6 +33,8 @@ export class Controls {
   /** Where the player wants the jet to go. The camera follows this, and the jet chases it. */
   aim: Vec3 = v3(0, 0, 1);
   private camUp: Vec3 = v3(0, 1, 0);
+  /** Where the chase camera looks, on its way to `aim`, and the speed it moves at, on its way to the jet's. */
+  private look: Vec3 = v3(0, 0, 1); private drift: Vec3 | null = null;
   /** On the ground the throttle lever, which stays where it is put. In the air what the engine is told, to fly at the speed the pilot wants. */
   throttle = 0.8; /** Speed the jet returns to by itself, m/s. */ base = 250; /** How much faster (up to 1) or slower (down to -1) than that the pilot wants to fly. */ order = 0;
   /** Lessons: a base speed for the time until the pilot touches the speed or the gear. */
@@ -154,7 +160,7 @@ export class Controls {
   suits(kind: TargetKind): boolean { return MISSILES[this.weapon].targets.includes(kind); }
   /** Point the view along the jet, for spawns. */
   reset(s: Pick<JetSnap, 'mode' | 'rot'>): void {
-    const down = s.mode !== MODE.air && s.mode !== MODE.grid; this.aim = forward(s.rot); if (s.mode === MODE.grid) this.aim = norm(v3(this.aim.x, 0.045, this.aim.z)); /* Holds the height, so close to the water */ this.camUp = v3(0, 1, 0); this.throttle = down ? 0 : 0.8; this.touch.throttle = down ? 0 : 0.5; this.order = 0; this.pace = null; this.departing = false; this.wheels = down; this.base = baseSpeed(this.spec); this.target = NO_TARGET;
+    const down = s.mode !== MODE.air && s.mode !== MODE.grid; this.aim = forward(s.rot); if (s.mode === MODE.grid) this.aim = norm(v3(this.aim.x, 0.045, this.aim.z)); /* Holds the height, so close to the water */ this.camUp = v3(0, 1, 0); this.look = this.aim; this.drift = null; this.throttle = down ? 0 : 0.8; this.touch.throttle = down ? 0 : 0.5; this.order = 0; this.pace = null; this.departing = false; this.wheels = down; this.base = baseSpeed(this.spec); this.target = NO_TARGET;
     this.gear = down; this.hook = this.hover = this.converted = false; this.above = 0; this.orderHeld = -1; if (this.wingOrder === ORDER.attack) this.wingOrder = ORDER.cover; this.orderTarget = NO_TARGET; this.gaze = { yaw: 0, pitch: 0 }; this.grounded = down; this.autopilot = down && this.automatic; if (this.settings.method === 'gamepad' && this.pad()) this.usingPad = true;
   }
   private get automatic(): boolean { return this.settings.takeoff === 'automatic' && !this.lessons; }
@@ -186,7 +192,7 @@ export class Controls {
 
     this.above += ((me && this.hovering ? nearGround(me) : 0) - this.above) * (1 - Math.exp(-dt * 1.2));
     this.lead = null; this.tanker = this.fuel >= 0 ? tankerOf(snap.jets, team, this.teamOf) : undefined; if (!me?.alive) { this.formation.leave(); return; }
-    this.join(dt, me);
+    this.join(dt, me); this.trail(dt, me);
     if (this.racing) { this.target = NO_TARGET; return; }
     if (p.has('gear')) this.pace = null; if (p.has('gear')) this.gear = me.mode !== MODE.air || !this.gear; // Weight on the wheels locks the lever.
     if (!JETS[this.jet].hovers) { if (p.has('hook')) this.hook = !this.hook; }
@@ -363,13 +369,19 @@ export class Controls {
     const high = leaving ? 0 : Math.tan(i.tilt * TIP - 0.06 - 0.32 * this.above); this.aim = norm(lerp3(this.aim, norm(v3(f.x / flat, high, f.z / flat)), 0.06)); this.camUp = norm(lerp3(this.camUp, v3(0, 1, 0), 0.1));
   }
 
+  /** The camera trails both the aim circle and the jet, so that a hard turn swings the jet out of the middle and a burst of speed pulls it away. */
+  private trail(dt: number, me: JetSnap): void {
+    const off = angleBetween(this.look, this.aim), want = me.mode === MODE.air && !this.hovering ? Math.min(LEASH, off * Math.exp(-dt * FOLLOW)) : 0; if (off > want) this.look = turnToward(this.look, this.aim, off - want);
+    if (!this.drift || dist(this.drift, me.vel) > 150) this.drift = { ...me.vel }; this.drift = lerp3(this.drift, me.vel, 1 - Math.exp(-dt * CATCH_UP));
+  }
   /** Camera position and rotation for this frame. */
   camera(me: JetSnap, speed: number): { pos: Vec3; rot: Quat } {
     this.head = null; const g = this.gaze, turned = (q: Quat): Quat => (g.yaw || g.pitch ? qMul(qMul(q, qAxis(v3(0, 1, 0), g.yaw)), qAxis(v3(1, 0, 0), -g.pitch)) : q);
     if (this.view === 'cockpit') { const rot = headTurn(me.rot, this.lookBack ? scale(forward(me.rot), -1) : this.aim); this.head = rot; return { pos: add(me.pos, rotate(me.rot, SEATS[this.jet]!.eye)), rot: turned(rot) }; }
     if (this.view === 'nose') { const q = this.lookBack ? lookRotation(scale(forward(me.rot), -1), up(me.rot)) : me.rot; return { pos: add(me.pos, rotate(me.rot, v3(0, 1.5, this.lookBack ? -9 : 6.4))), rot: turned(q) }; }
-    const q = turned(lookRotation(this.lookBack ? scale(this.aim, -1) : this.aim, this.camUp)), far = 25 + clamp((speed - 150) / 300, 0, 1) * 7 + this.above * 5;
-    return { pos: add(add(me.pos, scale(forward(q), -far)), scale(up(q), 6.2 + this.above * 2)), rot: q };
+    const q = turned(lookRotation(this.lookBack ? scale(this.look, -1) : this.look, this.camUp)), far = 25 + clamp((speed - 150) / 300, 0, 1) * 7 + this.above * 5;
+    const behind = this.drift ? scale(sub(this.drift, me.vel), TRAIL) : v3(), most = len(behind) > SLACK ? SLACK / len(behind) : 1;
+    return { pos: add(add(add(me.pos, scale(behind, most)), scale(forward(q), -far)), scale(up(q), 6.2 + this.above * 2)), rot: q };
   }
 }
 /** Standing on something. The run-up to a race counts as flying. */

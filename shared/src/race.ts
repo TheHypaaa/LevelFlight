@@ -46,8 +46,8 @@ const MUZZLE = 5;
 
 /** Changes to thrust, top speed and turning that make lap times even, worked out with `npm run laps`. Upgrades, weapons and stealth count for nothing in a race. */
 const TRIM: Record<PilotJet, { thrust: number; topSpeed: number; maxG: number }> = {
-  falcon: { thrust: 0.96, topSpeed: 0.99, maxG: 0.98 }, eagle: { thrust: 0.88, topSpeed: 0.945, maxG: 0.98 }, flanker: { thrust: 1.05, topSpeed: 1.02, maxG: 1.02 },
-  raptor: { thrust: 0.95, topSpeed: 0.97, maxG: 0.98 }, felon: { thrust: 0.99, topSpeed: 0.99, maxG: 1 }, lightning: { thrust: 1.12, topSpeed: 1.06, maxG: 1.13 },
+  falcon: { thrust: 0.96, topSpeed: 0.983, maxG: 0.98 }, eagle: { thrust: 0.88, topSpeed: 0.945, maxG: 0.98 }, flanker: { thrust: 1.05, topSpeed: 1.02, maxG: 1.02 },
+  raptor: { thrust: 1.02, topSpeed: 0.99, maxG: 0.98 }, felon: { thrust: 1.04, topSpeed: 1.004, maxG: 1 }, lightning: { thrust: 1.06, topSpeed: 1.037, maxG: 1.13 },
 };
 /** The jet as it flies in a mode. The match and the browser both ask this, so that they agree. */
 export function flownSpec(mode: GameMode, type: JetId, loadout: Loadout, upgrades?: Upgrades): JetSpec {
@@ -195,7 +195,7 @@ export function raceThink(w: World, race: Race, j: Jet): void {
   const high = p.low + 42 + ((j.id * 5) % 9) * 6, aim = beside(c, at.s + ahead, clamp(lane, -p.half * 0.4, p.half * 0.4), high), to = sub(aim, s.pos);
   Object.assign(inp, steerToward(s, norm(v3(to.x, clamp(to.y, -ahead * 0.35, ahead * 0.45), to.z)), 1.1));
   // The fastest that each curve ahead allows, and how soon the brakes must go on for it.
-  const pull = j.spec.maxG * (0.42 + 0.31 * m.skill) * GRAVITY, slows = 30 + 14 * m.skill; let most = j.spec.topSpeed * (0.8 + 0.2 * m.skill);
+  const pull = j.spec.maxG * (0.52 + 0.39 * m.skill) * GRAVITY, slows = 30 + 14 * m.skill; let most = j.spec.topSpeed * (0.8 + 0.2 * m.skill);
   for (let d = 0; d < 1100; d += 40) { const turn = Math.abs(courseAt(c, at.s + d).turn); if (turn > 1e-5) most = Math.min(most, Math.sqrt(pull / turn + 2 * slows * Math.max(0, d - speed * 0.35))); }
   if (speed > most) { inp.burner = false; inp.throttle = speed > most * 1.03 ? 0 : 0.6; inp.brake = speed > most * 1.05; }
   // Terrain dead ahead comes before everything else.

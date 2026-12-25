@@ -37,7 +37,9 @@ Heat seekers cannot see through clouds. Fly into one, or put it between you and 
 
 ### Fuel and the tanker
 
-Jets burn fuel in the two long modes, carrier battle and ground attack. The other modes are too short for it, and bots never run dry. A full tank lasts about nine minutes at the base speed and about two with the afterburner. An empty jet still flies home, but without the afterburner and with little thrust.
+Jets burn fuel in the two long modes, carrier battle and ground attack. Bots never run dry there. A full tank lasts about nine minutes at the base speed and about two with the afterburner. An empty jet still flies home, but without the afterburner and with little thrust.
+
+In dogfights, bomber escort, short missions and lessons only the afterburner is limited. It burns for 16 seconds and fills up again in 24 seconds without it, for bots too. A race has no limit. The bar on the right shows the tank or the afterburner, whichever counts. The numbers are in `shared/src/fuel.ts`.
 
 Stop on your carrier or runway to fill up, or meet your team's **tanker**, a KC-46 that flies a long oval over your side of the map, above the clouds in a storm:
 
@@ -95,7 +97,7 @@ Once the winner is home, the others have 35 seconds to finish. Your best lap on 
 | Su-57 Felon | Hides from radar, and with its turning nozzles points its nose further off its path than any other jet |
 | F-35B Lightning | Hides from radar, hovers and lands vertically |
 
-The F-22 and Su-57 have **thrust vectoring**: engine nozzles that turn. Slow down to about the green stretch of the speed bar or below it, then pull hard. The nose swings through 90° in about a second and a half, half the time other jets need, and can stay far off the path. It costs a lot of speed, so do it when it wins the shot. When fast, both fly like other jets.
+The F-22 and Su-57 have **thrust vectoring**: engine nozzles that turn. Slow down to about the thick mark on the speed bar or below it, then pull hard. The nose swings through 90° in about a second and a half, half the time other jets need, and can stay far off the path. It costs a lot of speed, so do it when it wins the shot. When fast, both fly like other jets.
 
 A stealth jet that radar cannot find is missing from your map, your markers and your missile locks until it comes close. Firing, lowering the wheels or hanging weapons outside gives it away. Cloud and darkness hide any jet from eyes and heat seekers, but never from radar. Each pilot sees only what their own jet finds. A line on the screen says whether enemies see you.
 
@@ -236,7 +238,9 @@ Pick a control method in the menu or the pause screen. Touch is picked for you o
 
 Every jet has a base speed and returns to it by itself. Hold the faster or slower control to leave it, and let go to come back. With the gear down on the way in, the base speed is the landing speed. On the ground the same controls set the throttle, which stays where you leave it with keys and the slider.
 
-The bar beside your speed shows where the jet turns best. The green stretch is the best turning speed, which rises with height, the white mark is the base speed, and the number above says how quickly the jet can turn right now compared with its best. Speeds and the automatic throttle are in `shared/src/pace.ts`.
+The orange circle is where you steer, and the green one is where the nose and the gun point. Arrows between them show the way while the jet is still turning. The ring around the green circle is how far to the side the chosen missile can lock.
+
+The bar on the left is your speed. The big arrow is the speed now, the small one the base speed, and the thick mark the best turning speed, which rises with height. The arrow turns yellow there. The numbers below are speed, height, how fast the jet is turning and how fast it could turn at this speed. The thin instruments are drawn in `client/src/gauges.ts`. Jets turn about 60% tighter than their wings alone would allow, see `shared/src/agility.ts`. Speeds and the automatic throttle are in `shared/src/pace.ts`.
 
 The camera button goes from behind the jet to the cockpit to the nose. Inside the cockpit the displays work, and your head turns toward where you steer.
 

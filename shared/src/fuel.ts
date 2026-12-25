@@ -9,6 +9,13 @@ export const FUEL = {
   /** Seconds to fill an empty tank after stopping on a deck or runway. */
   service: 8,
 };
+/** Afterburner reserve, in matches that don't count fuel. It runs down while the afterburner is lit and refills by itself. */
+export const BOOST = {
+  /** Seconds of full afterburner in a full reserve, and to fill an empty one. */
+  burn: 16, refill: 24,
+  /** Share that has to be there before the afterburner lights again, so that it does not flicker. */
+  relight: 0.12,
+};
 /** In place of an amount of fuel: nobody counts it for this aircraft. */
 export const NO_LIMIT = -1;
 

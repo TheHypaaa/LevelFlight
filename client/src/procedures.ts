@@ -5,7 +5,8 @@ import {
 import { type Action, say } from './bindings.ts';
 import type { Controls } from './controls.ts';
 import { DIM, FONT, GREEN, INK, NUM, RED, YELLOW } from './look.ts';
-import { type Hud, readoutEdge } from './hud.ts';
+import { BAR, barAt, besideBar } from './gauges.ts';
+import type { Hud } from './hud.ts';
 import { HoverHelp } from './hover.ts';
 import type { Stage } from './view/stage.ts';
 
@@ -62,8 +63,8 @@ export class Procedures {
     const top = ctl.view === 'cockpit' ? H * 0.1 : H * 0.34; // In the cockpit, above the head-up display instead of over it
     if (s) { hud.text(s.text, W / 2, top, 22 * u, s.colour ?? INK, 'center', FONT, 700); if (s.sub) hud.text(s.sub, W / 2, top + 25 * u, 15 * u, INK, 'center'); }
 
-    // Levers, under the speed
-    const lx = readoutEdge(W, u), y = H * 0.5 + 54 * u, moving = me.gear > 0 && me.gear < 1;
+    // Levers, beside the speed
+    const lx = barAt(W, u) - 14 * u, y = H * 0.5 + (BAR + 15) * u, moving = me.gear > 0 && me.gear < 1;
     hud.text(moving ? 'Gear moving' : me.gear ? 'Gear down' : 'Gear up', lx, y, 13 * u, moving ? YELLOW : me.gear ? GREEN : DIM, 'right');
     if (me.hook || ctl.hook) hud.text('Hook down', lx, y + 19 * u, 13 * u, GREEN, 'right');
     if (JETS[type].hovers && (me.vtol > 0 || ctl.hover)) { const turning = me.vtol > 0 && me.vtol < 1; hud.text(turning ? 'Nozzle moving' : me.vtol ? 'Nozzle down' : 'Hover on', lx, y + 19 * u, 13 * u, turning ? YELLOW : GREEN, 'right'); this.hovering.draw(hud, me, terrain, stage, u, W - lx, H, ctl.view === 'chase'); return; }
@@ -72,11 +73,11 @@ export class Procedures {
     // Where the jet is really going; the nose points higher than that on the way in.
     const path = stage.project(add(me.pos, scale(norm(me.vel), 1400)));
     if (path.front) { const r = 7 * u; hud.circle(path.x, path.y, r, GREEN, 2); hud.line([[path.x - r * 2.4, path.y], [path.x - r, path.y]], GREEN, 2); hud.line([[path.x + r, path.y], [path.x + r * 2.4, path.y]], GREEN, 2); hud.line([[path.x, path.y - r], [path.x, path.y - r * 1.9]], GREEN, 2); }
-    if (way && way.guide.left > 0) this.wayIn(hud, way.approach, way.guide, len(me.vel), approachSpeed(JETS[type]), stage, u, lx, H);
+    if (way && way.guide.left > 0) this.wayIn(hud, way.approach, way.guide, len(me.vel), approachSpeed(JETS[type]), stage, u, besideBar(W, u), H);
     else if (!way) this.nearest(hud, me.pos, team, stage, u, W, H);
   }
 
-  private wayIn(hud: Hud, a: Approach, g: Guide, speed: number, want: number, stage: Stage, u: number, lx: number, H: number): void {
+  private wayIn(hud: Hud, a: Approach, g: Guide, speed: number, want: number, stage: Stage, u: number, x: number, H: number): void {
     const q = qAxis(v3(0, 1, 0), a.heading), corner = (left: number, x: number, y: number) => stage.project(add(glidePoint(a, left), rotate(q, v3(x, y, 0))));
     // Gates along the glide path, closest first.
     for (let i = 1, left = Math.floor((g.left - 60) / 300) * 300; i <= 5 && left >= 300; i++, left -= 300) {
@@ -86,7 +87,7 @@ export class Procedures {
     const aim = stage.project(a.aim); if (aim.front) { const r = 6 * u; hud.line([[aim.x - r, aim.y], [aim.x, aim.y - r], [aim.x + r, aim.y], [aim.x, aim.y + r]], GREEN, 2, true); }
 
     // Landing light: amber ball against the green row, and a line for left and right.
-    const x = lx - 34 * u, y = H * 0.5 + 162 * u, R = 34 * u, v = clamp(g.highAngle / 0.03, -1, 1), h = clamp(g.acrossAngle / 0.06, -1, 1), { path, pace } = approachAdvice(g, speed, want), low = path === 'low';
+    const y = H * 0.5 + 4 * u, R = 34 * u, v = clamp(g.highAngle / 0.03, -1, 1), h = clamp(g.acrossAngle / 0.06, -1, 1), { path, pace } = approachAdvice(g, speed, want), low = path === 'low';
     hud.line([[x - R * 1.35, y], [x - R * 0.45, y]], GREEN, 4); hud.line([[x + R * 0.45, y], [x + R * 1.35, y]], GREEN, 4); hud.circle(x, y - v * R, 6 * u, low ? RED : YELLOW, 5 * u);
     hud.line([[x - h * R * 1.35, y + R * 1.25], [x - h * R * 1.35, y + R * 1.6]], Math.abs(h) > 0.35 ? YELLOW : GREEN, 3); hud.line([[x, y + R * 1.32], [x, y + R * 1.52]], DIM, 1.5);
     hud.text(TIPS[path], x, y + R * 2.05, 14 * u, path === 'on' ? GREEN : low ? RED : YELLOW, 'center');
