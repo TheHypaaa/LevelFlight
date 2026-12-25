@@ -12,16 +12,16 @@ import { type P3, loft, ring, solid } from './geometry.ts';
 /**
  * Where each station is on the model, in the order of `STATIONS`, on the right side: x right, y up, z forward from the centre.
  * `at` is where the top of the store sits, or its middle on a wingtip or side rail (`tip`). `pylon` is how far it hangs below the wing, when the model has no pylon of its own.
- * A station carried inside is null: the bay doors hide it.
+ * `inside` is a place in a weapon bay whose doors open, so its stores are drawn only then. A station inside a bay that never opens is null.
  */
-interface Point { at: P3; pylon?: number; tip?: boolean }
+interface Point { at: P3; pylon?: number; tip?: boolean; inside?: boolean }
 export const POINTS: Record<PilotJet, (Point | null)[]> = {
   falcon: [{ at: [4.82, 0, -1.68], tip: true }, { at: [3.92, -0.33, -1.45] }, { at: [3.05, -0.33, -0.65] }, { at: [1.95, -0.42, -0.75], pylon: 0.36 }, { at: [0, -1.06, -0.6], pylon: 0.2 }],
   eagle: [{ at: [3.21, 0.206, -1.06], tip: true }, { at: [2.6, 0.206, -1.06], tip: true }, { at: [0.66, -0.845, 1.32] }, { at: [0.66, -0.845, -2.98] }, { at: [2.95, 0.026, -1] }, { at: [0, -0.7, -0.3], pylon: 0.12 }],
   flanker: [{ at: [7.2, 0.15, -2.5], tip: true }, { at: [5.55, -0.22, -2] }, { at: [4.1, -0.27, -0.95] }, { at: [1.3, -1.16, -1.2], pylon: 0.12 }, { at: [0, -0.47, -0.25], pylon: 0.2 }],
   raptor: [null, null, { at: [3.2, -0.44, -1], pylon: 0.42 }, { at: [4.75, -0.39, -1.5], pylon: 0.38 }],
   felon: [null, null, null, { at: [3.9, -0.47, -2.1], pylon: 0.4 }, { at: [5.3, -0.39, -2.9], pylon: 0.36 }],
-  lightning: [null, null, { at: [2.5, -0.24, -0.5], pylon: 0.44 }, { at: [3.9, -0.16, -0.7], pylon: 0.38 }],
+  lightning: [{ at: [0.6, -0.6, 1.35], inside: true }, { at: [0.95, -0.36, 1], inside: true }, { at: [2.45, -0.42, -0.5], pylon: 0.44 }, { at: [3.9, -0.31, -0.7], pylon: 0.38 }],
 };
 
 type Tone = [number, number, number];
@@ -33,7 +33,7 @@ const GIRTH: Record<Kind, number> = { heat: 0.07, radar: 0.09, antiship: 0.18, a
 const IN_FLIGHT = 1.5;
 
 /** Everything hung on one jet. */
-export interface Rack { meshes: AbstractMesh[]; /** Leave only this many of each weapon in place. */ left(ammo: number[]): void; show(on: boolean): void; dispose(): void }
+export interface Rack { meshes: AbstractMesh[]; /** Leave only this many of each weapon in place. */ left(ammo: number[]): void; show(on: boolean): void; /** Show what hangs in the weapon bays, while their doors are open. */ bay(open: boolean): void; dispose(): void }
 
 export class Armoury {
   private masters = new Map<string, Mesh>(); private paint: PBRMaterial; private scene: Scene;
@@ -47,11 +47,11 @@ export class Armoury {
   }
   /** Hang a loadout on a jet. `own` gives it meshes of its own, for the view from the cockpit. */
   hang(jet: JetId, loadout: Loadout, onto: TransformNode, own = false): Rack {
-    const holder = new TransformNode('stores', this.scene), meshes: AbstractMesh[] = [], hung: { w: MissileType; mesh: AbstractMesh; share: number }[] = []; holder.parent = onto;
-    const put = (kind: string, x: number, y: number, z: number): AbstractMesh => { const master = this.master(kind), m = own ? master.clone('store', holder) : master.createInstance('store'); m.parent = holder; m.position.set(x, y, z); m.isVisible = true; m.isPickable = false; meshes.push(m); return m; };
+    const holder = new TransformNode('stores', this.scene), meshes: AbstractMesh[] = [], hung: { w: MissileType; mesh: AbstractMesh; share: number }[] = []; holder.parent = onto; const bay = new TransformNode('bay', this.scene); bay.parent = holder; bay.setEnabled(false); let into = holder;
+    const put = (kind: string, x: number, y: number, z: number): AbstractMesh => { const master = this.master(kind), m = own ? master.clone('store', into) : master.createInstance('store'); m.parent = into; m.position.set(x, y, z); m.isVisible = true; m.isPickable = false; meshes.push(m); return m; };
     if (isCrewed(jet)) stationsOf(jet).forEach((s, i) => {
       const p = POINTS[jet][i], id = loadout[i], n = s.fits[id] ?? 0; if (!p || id === 'empty' || !n) return;
-      const [x, y, z] = p.at, r = GIRTH[id], pods = id === 'rockets' || id === 'flares', sides = x ? [1, -1] : [1], weapon = STORES[id].weapon;
+      into = p.inside ? bay : holder; const [x, y, z] = p.at, r = GIRTH[id], pods = id === 'rockets' || id === 'flares', sides = x ? [1, -1] : [1], weapon = STORES[id].weapon;
       for (const side of sides) {
         const each = pods ? 1 : Math.floor(n / sides.length) + (side > 0 ? n % sides.length : 0); if (!each) continue;
         if (p.pylon) put(`pylon${p.pylon}`, x * side, y, z);
@@ -62,7 +62,7 @@ export class Armoury {
       }
     });
     return {
-      meshes, show: (on) => holder.setEnabled(on), dispose: () => holder.dispose(),
+      meshes, show: (on) => holder.setEnabled(on), bay: (open) => { if (bay.isEnabled(false) !== open) bay.setEnabled(open); }, dispose: () => holder.dispose(),
       left: (ammo) => { const used = new Map<MissileType, number>(); for (const h of hung) { const at = used.get(h.w) ?? 0; h.mesh.setEnabled(h.share > 1 || at < (ammo[h.w] ?? 0)); used.set(h.w, at + h.share); } }, // Pods stay on when they are empty
     };
   }

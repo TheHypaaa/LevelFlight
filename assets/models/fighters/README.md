@@ -10,8 +10,8 @@ Original procedural models, built like the F-22 and sharing its toolkit (`../f22
 | `su27.glb`, `su27_lod1.glb`, `su27_lod2.glb` | Su-27, 21.9 m long | 85,000 / 19,000 / 2,800 | 3.5 / 1.0 / 0.4 MB |
 | `su57.glb`, `su57_lod1.glb`, `su57_lod2.glb` | Su-57, 20.1 m long, 14.5 m span | 100,700 / 21,700 / 2,800 | 3.9 / 1.0 / 0.34 MB |
 | `su57_cockpit.glb` | Its cockpit, with displays instead of dials | 21,700 | 2.3 MB |
-| `f35b.glb`, `f35b_lod1.glb`, `f35b_lod2.glb` | F-35B, 15.6 m long | 71,800 / 16,900 / 2,800 | 3.1 / 0.97 / 0.33 MB |
-| `f35b_cockpit.glb` | Its cockpit, with one wide display and no sight | 14,100 | 1.8 MB |
+| `f35b.glb`, `f35b_lod1.glb`, `f35b_lod2.glb` | F-35B, 15.6 m long, 10.7 m span | 122,700 / 28,600 / 2,900 | 4.6 / 1.3 / 0.34 MB |
+| `f35b_cockpit.glb` | Its cockpit, with one wide display and no sight | 14,100 | 1.7 MB |
 | `f16_cockpit.glb`, `su27_cockpit.glb` | Cockpits seen from the pilot's eye | 20,700 / 20,400 | 2.3 MB each |
 
 Sizes and proportions follow published figures; cross-sections, panel lines and the cockpit layouts are judged by eye from
@@ -25,6 +25,7 @@ Units are metres, Y up, nose toward +Z, left wing +X, origin near the centre of 
 - The Su-57 also has `Aileron_*`, `Levcon_*` (the hinged surfaces ahead of the wing roots) and `Nozzle_*`. Its fins turn as one piece, under the name `Rudder_*`.
 - `VTOL` is the F-35B's clip from wing flight to hover: the doors `FanDoor*`, `AuxDoor_*`, `SwivelDoor_*` and `RollDoor_*` open and `Swivel_A`, `Swivel_B` and `Swivel_C` turn together to point the nozzle down. `LiftFan` spins about its own axle. The turn angles are in `source/f35b.py` and, for the game, in `client/src/view/swivel.ts`; both must match. The file holds `Swivel_A` already turned by 90 degrees, so code that turns it itself has to subtract that; playing the clip needs no correction.
 - `WeaponBay` opens the Su-57's four belly doors. The missiles inside are named `Store_*`; the game hides them, since the doors stay shut in flight.
+  The F-35B has the clip too, for `WeaponDoor_Inner_*` and `WeaponDoor_Outer_*`. Its doors open in the game for a moment when it fires a weapon carried inside. The bays are empty in the file; the game hangs the chosen weapons.
 - `Gear` is a clip from gear up to gear down. `Exhaust*` marks each nozzle.
 - In the cockpits the game draws on the materials `Screen*`, `Dials` and `HudGlass`, and turns `Throttle` and `Stick`.
   The position of the sight's glass is written in both `source/cockpit.py` and `client/src/view/cockpit.ts` and must match.
@@ -40,6 +41,18 @@ which is why the span is 14.5 m instead of the published 14.1 m. No mesh or text
 - `Sukhoi T-50 at the MAKS-2013 (01).jpg`, `Sukhoi T-50 - front view.jpg`, `MAKS Airshow 2013 (Ramenskoye Airport, Russia) (526-12).jpg`
 - `T-50 PAK FA - MAKS-2013Firstpixflights01.jpg`, `T-50 PAK FA - MAKS-2013Firstpixflights03.jpg`
 - `Sukhoi T-50, Russia - Air Force AN2311351.jpg`, `Су-57.jpg`
+
+## Drawings and measurements used for the F-35B
+
+The numbers in `source/f35shape.py` are curves fitted to measurements. No mesh, texture or drawing was copied into the model.
+
+- Sizes: Lockheed Martin's F-35 fast facts (15.6 m long, 10.7 m span, 6.65 m across the tailplane).
+- Wing and tail seen from above, lift fan hump and its doors, canopy length and nozzle: Lockheed Martin's public drawings on Wikimedia Commons, `F-35B Top.jpg`, `F-35B three-view.PNG` and `F-35 A B C Config.png`.
+- Cross-sections of the nose, intakes and body, which the variants share: a freely licensed reference model of the F-35C that is not in the repository.
+  The belly, the wing roots with the main gear's fairings, the outlines of the gear doors, the weapon bays, and the heights of wing, tail and spine follow it too. No mesh or texture is copied.
+  The weapon bays start 0.4 m further back than in that model, to stay clear of the intake ducts.
+- Nose gear with one arm and a single wheel (the F-35C has two wheels): photos of a US Marine Corps F-35B on Wikimedia Commons, `U.S. Marine Corps F-35B Lightning II(169164) of VMFA-121 nose landing gear ...`.
+- What sets the F-35B apart from the F-35C: the hump and doors of the lift fan behind a shorter canopy, the smaller wing and tail, the roll posts under the wing, the swivelling nozzle, and no tail hook.
 
 ## Rebuild
 

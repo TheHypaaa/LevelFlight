@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  DT, type GameEvent, JETS, JET_IDS, type Jet, LOAD, MISSILES, MODE, type MissileType, PRESETS, type PresetId, STORES, Terrain, World, allLoadouts, cleanLoadout, defaultLoadout, dist, isLoadout, loadedSpec, loadoutStats, lookRotation,
+  DT, type GameEvent, JETS, JET_IDS, type Jet, LOAD, MISSILES, MODE, type MissileType, PRESETS, type PresetId, STORES, Terrain, World, allLoadouts, cleanLoadout, defaultLoadout, dist, fromBay, isLoadout, loadedSpec, loadoutStats, lookRotation,
   neutralPlayerInput, norm, preset, scale, stationsOf, v3,
 } from '../src/index.ts';
 
@@ -69,5 +69,12 @@ describe('strike weapons', () => {
     const { w, me } = strike(); w.setJet(me.id, 'flanker', PRESETS.ground.flanker); const foe = w.addPlayer('Foe', 'eagle', 1); let most = 0;
     for (const [j, z] of [[me, 0], [foe, 500]] as const) { Object.assign(j.flight, { pos: v3(0, 3000, z), vel: v3(0, 0, 230), mode: MODE.air, gear: 0, rot: lookRotation(v3(0, 0, 1)) }); j.flown = true; j.protectUntil = 0; j.input.throttle = 0.8; }
     me.input.weapon = 5; me.input.missile = true; const had = me.ammo[5]; for (let i = 0; i < 180; i++) { w.step(); most = Math.max(most, w.missiles.length); } expect(me.ammo[5]).toBe(had - 1); expect(most).toBe(MISSILES[5].salvo); expect(foe.health).toBeLessThan(foe.spec.health);
+  });
+});
+
+describe('weapon bays', () => {
+  it('opens for what hangs inside, not for what hangs under the wings', () => {
+    expect(fromBay('lightning', ['heat', 'radar', 'antiship', 'empty'], 1)).toBe(true); expect(fromBay('lightning', ['heat', 'radar', 'antiship', 'empty'], 2)).toBe(false);
+    expect(fromBay('falcon', preset('falcon', 'air'), 1)).toBe(false);
   });
 });

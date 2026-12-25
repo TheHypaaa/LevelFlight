@@ -118,6 +118,8 @@ export const LOAD = {
 };
 
 export const stationsOf = (type: JetId): Station[] => (isCrewed(type) ? STATIONS[type] : []);
+/** Whether a jet with this loadout carries a weapon in a bay, so that firing it opens the doors. */
+export const fromBay = (type: JetId, loadout: Loadout, weapon: MissileType): boolean => stationsOf(type).some((s, i) => !!s.inside && loadout[i] !== undefined && loadout[i] !== 'empty' && STORES[loadout[i]].weapon === weapon);
 export const preset = (type: JetId, id: PresetId): Loadout => (isCrewed(type) ? [...PRESETS[id][type]] : []);
 export const defaultLoadout = (type: JetId, mode: string): Loadout => (mode === 'race' ? bare(type) : preset(type, MODE_PRESET[mode] ?? 'air'));
 export const fits = (s: Station, id: StoreId): boolean => id === 'empty' || (s.fits[id] ?? 0) > 0;
