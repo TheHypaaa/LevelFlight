@@ -4,6 +4,7 @@
  */
 import { botThink, newBotMind, type BotMind } from './bots.ts';
 import { FLARE, GUN, MATCH, MISSILES, type MissileSpec, type MissileType, type TargetKind, WEAPONS, type WeaponKey } from './combat.ts';
+import { BOMBING, bombReach, fall, fallPoint } from './bombs.ts';
 import { DT, type FlightInput, type FlightState, neutralInput, type Mishap, MODE, type Mode, newFlightState, stepFlight, leadPoint, approachSpeed } from './flight.ts';
 import { type Order, CCA, addCca, callCcas, ccaArms, ccaStart, isAttackDrone, isCca, linked, readyCca, stepDrone } from './drones.ts';
 import { ESCORT, type EscortState, type GameMode, ROUTE_COUNT, bombPoints, bomberPath } from './escort.ts';
@@ -574,7 +575,7 @@ export class World {
   canLock(j: Jet, t: Mark, w: MissileType): boolean {
     const spec = MISSILES[w], rel = sub(t.pos, j.flight.pos), d = len(rel);
     const range = w === 1 ? radarLockReach(spec.lockRange, t.stealth, j.spec.radarPower) : spec.lockRange;
-    if (!spec.targets.includes(t.kind) || spec.class === 'rocket' || d > range || (t.jet && !this.seen(j, t.jet)) || (spec.glide && Math.hypot(rel.x, rel.z) > -rel.y * spec.glide)) return false;
+    if (!spec.targets.includes(t.kind) || spec.class === 'rocket' || d > range || (t.jet && !this.seen(j, t.jet)) || (spec.glide && Math.hypot(rel.x, rel.z) > bombReach(j.flight.vel, -rel.y))) return false;
     if (dot(rel, forward(j.flight.rot)) < d * Math.cos((w === 0 ? j.spec.heatCone ?? spec.lockCone : spec.lockCone) * DEG)) return false;
     if (spec.skim) return true;
     if ((this.tick + j.id) % 6 === 0) {
@@ -587,17 +588,23 @@ export class World {
   private fireMissile(j: Jet): void {
     const w = j.input.weapon, spec = MISSILES[w];
     if (spec.class === 'rocket') { if (j.ammo[w] > 0 && j.salvo <= 0 && j.flight.mode === MODE.air) { j.ammo[w]--; j.salvo = spec.salvo ?? 1; j.salvoWait = 0; j.protectUntil = Math.min(j.protectUntil, this.time); this.events.push({ t: 'launch', id: j.id, weapon: w, target: NO_TARGET }); } return; }
-    if (j.lock < 1 || j.ammo[w] <= 0 || j.missileCooldown > 0 || j.flight.mode !== MODE.air) return;
+    const bomb = spec.class === 'bomb'; if ((j.lock < 1 && !bomb) || j.ammo[w] <= 0 || j.missileCooldown > 0 || j.flight.mode !== MODE.air) return;
     j.ammo[w]--; j.missileCooldown = 0.7; j.protectUntil = Math.min(j.protectUntil, this.time); j.loudUntil = this.time + SENSE.loudFor;
     const s = j.flight, side = j.ammo[w] % 2 ? 1 : -1, pos = { ...s.pos };
     addScaled(pos, right(s.rot), side * (j.rotor ? 2.3 : 4)); addScaled(pos, up(s.rot), j.rotor ? -0.7 : -1.6);
-    const at = this.jets.get(j.lockTarget);
+    const target = j.lock >= 1 ? j.lockTarget : this.underFall(j), at = this.jets.get(target); // A bomb falls with or without a lock
     this.missiles.push({
-      id: this.nextMissile, type: w, owner: j.id, team: j.team, target: j.lockTarget, pos, dir: spec.class === 'bomb' ? norm(s.vel) : forward(s.rot), speed: len(s.vel) + (spec.class === 'bomb' ? 0 : 20),
+      id: this.nextMissile, type: w, owner: j.id, team: j.team, target, pos, dir: bomb ? norm(s.vel) : forward(s.rot), speed: len(s.vel) + (bomb ? 0 : 20),
       age: 0, decoy: null, lastSalvo: at && at.flareUntil > this.time ? at.flareSalvo : 0, lost: false, blind: 0,
     });
     this.nextMissile = (this.nextMissile % 65000) + 1;
-    this.events.push({ t: 'launch', id: j.id, weapon: w, target: j.lockTarget });
+    this.events.push({ t: 'launch', id: j.id, weapon: w, target });
+  }
+  /** The enemy target nearest to where a bomb let go now would fall, if one is close enough. */
+  private underFall(j: Jet): number {
+    const p = fallPoint(this.terrain, j.flight.pos, j.flight.vel); let best = BOMBING.catch, id = NO_TARGET; if (!p) return id;
+    for (const o of [...this.targets, ...this.ships]) { const t = o.team === j.team ? null : this.mark(o.id, p); if (t && dist(t.pos, p) < best) { best = dist(t.pos, p); id = o.id; } }
+    return id;
   }
 
   private fireRocket(j: Jet): void {
@@ -628,7 +635,7 @@ export class World {
       const spec = m.spec ?? MISSILES[m.type], boost = spec.boost ?? 0; m.age += DT;
       if (m.age > spec.life) { this.events.push({ t: 'boom', kind: 'missile', pos: m.pos }); return false; }
       const burning = m.age < spec.burnTime;
-      if (spec.class === 'bomb') m.speed = clamp(m.speed + (-m.dir.y * 9.81 * 1.6 - 1.5) * DT, 120, spec.maxSpeed);
+      if (spec.class === 'bomb') { if (!m.lost) m.speed = clamp(m.speed + (-m.dir.y * 9.81 * 1.6 - 1.5) * DT, 120, spec.maxSpeed); }
       else m.speed = burning ? Math.min(spec.maxSpeed, m.speed + spec.accel * DT) : Math.max(260, m.speed - 95 * DT);
 
       const t = this.jets.get(m.target), ship = m.target >= SHIP_ID ? this.mark(m.target, m.pos) : null;
@@ -646,6 +653,7 @@ export class World {
           if (m.blind > 0.5) m.lost = true;
         }
       }
+      if (spec.class === 'bomb' && m.lost) fall(m, DT);
       if (m.decoy) { m.decoy.y -= 22 * DT; }
       if (!m.lost && m.age > (boost ? 0.45 : 0.25)) {
         const aim = m.decoy ?? (ship && spec.skim ? this.skimming(m, ship.pos, spec.skim) : ship?.pos) ?? leadPoint(m.pos, v3(), t!.flight.pos, scale(t!.flight.vel, 0.92), m.speed);

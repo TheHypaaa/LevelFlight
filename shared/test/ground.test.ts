@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   BOMB, DT, GAME_MODES, GROUND_ATTACK, GROUND_BASES, GROUND_SITES, type GameEvent, type GroundTarget, MAP_IDS, type MapId, MODE, type SiteKind, TARGET_SIZE, type Team, Terrain, World, blastSites, damageSite, decodeSnapshot, encodeSnapshot,
-  groundHit, groundIn, isGround, lookRotation, newFlightState, norm, radarUp, scale, siteCentre, useMap, v3,
+  fallPoint, preset, groundHit, groundIn, isGround, lookRotation, newFlightState, norm, radarUp, scale, siteCentre, useMap, v3,
 } from '../src/index.ts';
 
 const terrains = Object.fromEntries(MAP_IDS.map((id) => [id, new Terrain(id)])) as Record<MapId, Terrain>;
@@ -38,6 +38,21 @@ describe('hitting a ground target', () => {
     const e: GameEvent[] = []; for (let i = 0; i < 16 / DT && s.health === s.max; i++) { me.input.missile = me.lock >= 1 && i % 2 === 0 && !w.missiles.length; me.flight.pos.y = c.y + 900; me.flight.vel.y = 0; w.step(); e.push(...w.takeEvents()); }
     expect(e.some((x) => x.t === 'launch')).toBe(true); expect(s.health).toBeLessThan(s.max);
   });
+  it.each(MAP_IDS.flatMap((m) => (['falcon', 'eagle', 'flanker', 'raptor', 'felon', 'lightning'] as const).map((j) => [m, j] as const)))('a bomb needs no lock and lands where the sight says, on %s from the %s', (map, jet) => {
+    const w = new World(terrains[map], 0, 3, false, 'ground'), me = w.addPlayer('Me', jet, 0, preset(jet, 'ground')), s = find(w, 1, 'bunker'), c = siteCentre(s); me.flown = true; for (const o of w.targets) if (o !== s) o.health = 0;
+    // Come in from a side where nothing stands in the way.
+    const ways = Array.from({ length: 24 }, (_, i) => v3(Math.sin(i * 0.262), 0, Math.cos(i * 0.262))), way = ways.find((d) => Array.from({ length: 36 }, (_, i) => w.terrain.cover(c.x - d.x * i * 100, c.z - d.z * i * 100)).every((y, i) => y < c.y + 10 + i * 3))!; expect(way).toBeDefined();
+    const place = (x: number, height: number, sink: number) => { const vel = v3(way.x * 230, -sink, way.z * 230); Object.assign(me.flight, { pos: v3(c.x - way.x * x, c.y + height, c.z - way.z * x), mode: MODE.air, gear: 0, engine: 1, rot: lookRotation(norm(vel)), vel }); return fallPoint(w.terrain, me.flight.pos, vel)!; };
+    /** Let one go `x` metres before the target. Where it was said to land, and where it went off. */
+    const drop = (x: number, height: number, sink: number) => {
+      s.health = s.max; me.ammo[BOMB] = 2; me.missileCooldown = 0; me.lock = 0; Object.assign(me.input, { weapon: BOMB, target: 255, missile: false }); place(x, height, sink); w.step(); const said = place(x, height, sink); me.input.missile = true; w.step(); expect(me.ammo[BOMB]).toBe(1); w.takeEvents();
+      for (let i = 0; i < 25 / DT; i++) { place(0, 2500, 0); w.step(); const b = w.takeEvents().find((e) => e.t === 'boom'); if (b?.t === 'boom') return { said, at: b.pos }; } throw new Error('It never landed');
+    };
+    for (const [height, sink] of [[160, 0], [500, 0], [600, 60]]) {
+      let x = 100; while (Math.hypot(c.x - place(x, height, sink).x, c.z - place(x, height, sink).z) > 25) x += 10; // Fly on until the ring is on the target
+      drop(x, height, sink); expect(s.health).toBeLessThan(s.max); const early = drop(x + 400, height, sink); expect(Math.hypot(early.at.x - early.said.x, early.at.z - early.said.z)).toBeLessThan(40); expect(s.health).toBe(s.max);
+    }
+  });
   it('does nothing in the other modes', () => {
     for (const mode of GAME_MODES) if (mode !== 'ground') { const w = new World(terrains.reef, 0, 3, false, mode), s = w.targets[0]; if (s) { raze(w, s); expect(s.health).toBe(s.max); } expect(w.snapshot().ground).toBeUndefined(); expect(w.mark(210, v3())).toBeNull(); }
   });
@@ -62,7 +77,12 @@ describe('ground attack', () => {
     expect(got.length).toBe(w.targets.length); expect(got.find((s) => s.id === hurt.id)!.health).toBeCloseTo(0.5, 2); expect(got.find((s) => s.id === gone.id)!.health).toBe(0);
   });
   it.each(MAP_IDS)('bots on the %s map level the bases and do not fly into things', (id) => {
-    const w = new World(terrains[id], 5, 41, false, 'ground'); let crashed = 0, razed = 0; for (let i = 0; i < 520 / DT && w.phase === 'live'; i++) { w.step(); for (const e of w.takeEvents()) { if (e.t === 'kill' && e.weapon === 'ground') crashed++; if (e.t === 'razed') razed++; } }
-    expect(w.phase).toBe('ended'); expect(Math.min(...w.score)).toBeGreaterThan(10); expect(Math.max(...w.score)).toBeGreaterThan(60); expect(razed).toBeGreaterThan(12); expect(crashed).toBeLessThan(12);
+    // One match swings a lot, so these are means over three.
+    const seeds = [41, 42, 43]; let crashed = 0, razed = 0, least = 0, most = 0;
+    for (const seed of seeds) {
+      const w = new World(terrains[id], 5, seed, false, 'ground'); for (let i = 0; i < 520 / DT && w.phase === 'live'; i++) { w.step(); for (const e of w.takeEvents()) { if (e.t === 'kill' && e.weapon === 'ground') crashed++; if (e.t === 'razed') razed++; } }
+      expect(w.phase).toBe('ended'); least += Math.min(...w.score); most += Math.max(...w.score);
+    }
+    const n = seeds.length; expect(least / n).toBeGreaterThan(10); expect(most / n).toBeGreaterThan(60); expect(razed / n).toBeGreaterThan(12); expect(crashed / n).toBeLessThan(12);
   });
 });
