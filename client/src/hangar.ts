@@ -9,7 +9,7 @@ export const points = (n: number): string => `${n.toLocaleString('en-US')} ${n =
 const TABS = { paint: 'Paint', weapons: 'Weapons', upgrades: 'Upgrades' };
 const WORTH = Object.values(GROUND_ATTACK.targets).map((t) => t.points * AWARDS.razed);
 const EARN: [string, string][] = [
-  ['Kill', `${AWARDS.kill}`], ['Assist', `${AWARDS.assist}`], ['B-21 shot down', `${AWARDS.bomber}`], ['B-21 escorted or stopped', `${AWARDS.round}`], ['Destroyer sunk', `${AWARDS.destroyer}`], ['Carrier sunk', `${AWARDS.carrier}`], ['CCA shot down', `${AWARDS.cca}`], ['Attack drone shot down', `${AWARDS.drone}`], ['Kill by one of your CCAs', `${AWARDS.wingKill}`], ['Ship damage', `1 for every ${1 / AWARDS.shipDamage}`],
+  ['Kill', `${AWARDS.kill}`], ['Assist', `${AWARDS.assist}`], ['B-21 shot down', `${AWARDS.bomber}`], ['B-21 escorted or stopped', `${AWARDS.round}`], ['Destroyer sunk', `${AWARDS.destroyer}`], ['Carrier sunk', `${AWARDS.carrier}`], ['CCA shot down', `${AWARDS.cca}`], ['Kamikaze drone shot down', `${AWARDS.drone}`], ['Kill by one of your CCAs', `${AWARDS.wingKill}`], ['Ship damage', `1 for every ${1 / AWARDS.shipDamage}`],
   ['Ground target destroyed', `${Math.min(...WORTH)} to ${Math.max(...WORTH)}`], ['Ground damage', `${AWARDS.groundDamage * 100} for every 100`],
   ['Carrier landing', `${AWARDS.trap}, up to ${AWARDS.trapLimit} a match`], ['Match finished', `${AWARDS.finish}`], ['Win', `${AWARDS.win} more`], ['Flying lessons', `${AWARDS.lessons}, once`],
 ];

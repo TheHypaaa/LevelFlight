@@ -61,7 +61,7 @@ function blocked(w: World, pos: Vec3, dir: Vec3, speed: number, ahead = 6): numb
   let worst = 0;
   for (const look of [0.6, 1.3, 2.1, 3, 4, 5.2]) {
     if (look > ahead) break; const p = add(pos, scale(dir, speed * look));
-    worst = Math.max(worst, clamp((110 - (p.y - w.terrain.surface(p.x, p.z))) / 130, 0, 1) * (1.35 - look * 0.14));
+    worst = Math.max(worst, clamp((110 - (p.y - w.terrain.cover(p.x, p.z))) / 130, 0, 1) * (1.35 - look * 0.14));
   }
   return worst;
 }

@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
-  BOMB, DT, GAME_MODES, GROUND_ATTACK, GROUND_BASES, GROUND_SITES, type GameEvent, type GroundTarget, MAP_IDS, MODE, type SiteKind, TARGET_SIZE, type Team, Terrain, World, blastSites, damageSite, decodeSnapshot, encodeSnapshot,
+  BOMB, DT, GAME_MODES, GROUND_ATTACK, GROUND_BASES, GROUND_SITES, type GameEvent, type GroundTarget, MAP_IDS, type MapId, MODE, type SiteKind, TARGET_SIZE, type Team, Terrain, World, blastSites, damageSite, decodeSnapshot, encodeSnapshot,
   groundHit, groundIn, isGround, lookRotation, newFlightState, norm, radarUp, scale, siteCentre, useMap, v3,
 } from '../src/index.ts';
 
-const terrains = { isles: new Terrain('isles'), reef: new Terrain('reef') };
+const terrains = Object.fromEntries(MAP_IDS.map((id) => [id, new Terrain(id)])) as Record<MapId, Terrain>;
 const quiet = () => { const w = new World(terrains.reef, 0, 3, false, 'ground'), me = w.addPlayer('Me', 'eagle', 0); w.takeEvents(); return { w, me }; };
 const find = (w: World, team: Team, kind: SiteKind): GroundTarget => w.targets.find((s) => s.team === team && s.kind === kind)!;
 const raze = (w: World, s: GroundTarget, by = 0) => damageSite(w, s, 1e6, by, 'bomb', siteCentre(s), 'bomb');

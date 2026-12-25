@@ -174,7 +174,7 @@ export const MODEL_FILES: Partial<Record<JetId, ModelFile>> = {
   raider: { file: 'b21.glb', credit: 'B-21 Raider, made for LevelFlight', licence: 'original work', source: 'assets/models/b21', exact: true },
   fury: { file: 'fury.glb', credit: 'YFQ-44A Fury, made for LevelFlight', licence: 'original work', source: 'assets/models/drones', exact: true },
   hunter: { file: 'okhotnik.glb', credit: 'S-70 Okhotnik, made for LevelFlight', licence: 'original work', source: 'assets/models/drones', exact: true },
-  shahed: { file: 'shahed.glb', credit: 'Attack drone, made for LevelFlight', licence: 'original work', source: 'assets/models/drones', exact: true },
+  shahed: { file: 'shahed.glb', credit: 'Kamikaze drone, made for LevelFlight', licence: 'original work', source: 'assets/models/drones', exact: true },
   apache: {
     file: 'apache.glb', credit: 'AH-64D Apache, made for LevelFlight', licence: 'original work', source: 'assets/models/helicopters', exact: true,
     far: [{ file: 'apache_lod1.glb', beyond: 65 }, { file: 'apache_lod2.glb', beyond: 280 }],

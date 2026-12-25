@@ -17,7 +17,7 @@ export class Contacts {
     // The pilot also sees what their own CCAs see.
     const eyes: JetSnap[] = [me, ...f.snap.jets.filter((j) => { const r = roster.get(j.id); return j.alive && r?.wing === me.id && JETS[r.type].uncrewed; })], power = (id: number) => JETS[roster.get(id)?.type ?? 'falcon'].radarPower;
     const jets = f.snap.jets.filter((j) => {
-      if (!foe(j.id) || j.id === bomber || !j.alive) return true;
+      if (!foe(j.id) || j.id === bomber || JETS[roster.get(j.id)!.type].bomber || !j.alive) return true;
       if (JETS[roster.get(j.id)!.type].uncrewed !== 'drone' && senses(j.pos, me.pos, me.stealth, power(j.id), view)) this.spotted = true;
       if (eyes.some((o) => senses(o.pos, j.pos, j.stealth, power(o.id), view))) this.seenAt.set(j.id, now);
       return now - (this.seenAt.get(j.id) ?? -99) < MEMORY;
