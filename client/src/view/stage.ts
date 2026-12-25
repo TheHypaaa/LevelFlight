@@ -16,6 +16,7 @@ import type { InstancedMesh } from '@babylonjs/core/Meshes/instancedMesh';
 import { RenderingGroup } from '@babylonjs/core/Rendering/renderingGroup';
 import { DefaultRenderingPipeline } from '@babylonjs/core/PostProcesses/RenderPipeline/Pipelines/defaultRenderingPipeline';
 import { Scene } from '@babylonjs/core/scene';
+import { boomGoal } from './boom.ts';
 import { type CourseId, COURSES, COURSE_IDS, courseOn, MODE, WEAPONS, type Loadout, preset, footing, type BombDrop, type MapId, type SkyId, SHIPS, useMap, groundIn, shipsIn, lerp3, lookRotation, qInv, qMul, v3, type JetId, JETS, unrotate, isCrewed, type JetSnap, barrel, muzzle, type Turret, type MissileSnap, type Quat, type Snapshot, type Team, type Terrain, type Vec3, type Pose } from '@levelflight/shared';
 import { Bases } from './bases.ts';
 import { CourseView } from './course.ts';
@@ -167,6 +168,7 @@ export class Stage {
       if (this.wrecks.has(j.id)) { if (!j.alive) { seen.add(j.id); continue; } this.wrecks.stop(j.id); }
       if (!j.alive && this.fell(j.id)) { seen.add(j.id); continue; }
       const i = info.get(j.id); if (!i) continue; seen.add(j.id);
+      const tanks = this.jets.get(j.id); if (i.type === 'pegasus' && tanks) tanks.motion.boom = boomGoal(j, snap.jets.filter((o) => info.get(o.id)?.team === i.team));
       this.placeJet(j.id, i.type, i.team, j.pos, j.rot, j.alive && j.id !== hideId, j.engine, j.gear, dt, j.hook, j.vtol, i.paint, j.turret, j.vel);
       const eye = this.camera.position; this.arm(j.id, i.type, i.loadout, Math.hypot(j.pos.x - eye.x, j.pos.y - eye.y, j.pos.z - eye.z), j.id === own?.id ? own.ammo : undefined);
       const v = this.jets.get(j.id)!; v.motion.bay = j.id === run?.bomber ? this.bay : i.type === 'raider' && this.time - this.droppedAt < 3.5 ? 1 : 0; if (j.alive) v.seen = j; const inside = j.id === flight?.me.id; if (inside) { v.model.root.setEnabled(false); this.cockpits.get(i.type)?.update(this.camera.position, j.rot, flight!, v.motion, this.library, this.armoury); }

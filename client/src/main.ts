@@ -5,7 +5,7 @@ import '@fontsource/big-shoulders-stencil/700.css';
 import '@fontsource/big-shoulders-stencil/800.css';
 import './style.css';
 import {
-  BATTERY_ID, nextRung, type RaceSnap, COURSES, COURSE_IDS, AWARDS, type Award, weaponLock, Tally, allowedLoadout, CARRIERS, CATAPULTS, ACES, DIFFICULTIES, GAME_MODES, MAPS, MAP_IDS, type GameMode, type MapId, SKIES, SKY_IDS, type SkyId, SHIP_ID, SHIPS, useMap, GEAR_HEIGHT, MODE, type Mishap, MISSILES, cleanLoadout, preset, type GameEvent, JETS, JET_IDS, type PilotJet, type JetId, NO_TARGET, type RosterEntry, TEAM_NAMES, type Team, Terrain, type Vec3, GhostRun, add, addScaled, dist, dot, footing, len, lerp3, lookRotation, norm, qAxis, qMul, right, scale, sub, v3, groundIn, BASE_NAMES, GROUND_ATTACK, GROUND_BASES, GROUND_ID, GROUND_SITES, isGround,
+  FUEL, NO_LIMIT, BATTERY_ID, nextRung, type RaceSnap, COURSES, COURSE_IDS, AWARDS, type Award, weaponLock, Tally, allowedLoadout, CARRIERS, CATAPULTS, ACES, DIFFICULTIES, GAME_MODES, MAPS, MAP_IDS, type GameMode, type MapId, SKIES, SKY_IDS, type SkyId, SHIP_ID, SHIPS, useMap, GEAR_HEIGHT, MODE, type Mishap, MISSILES, cleanLoadout, preset, type GameEvent, JETS, JET_IDS, type PilotJet, type JetId, NO_TARGET, type RosterEntry, TEAM_NAMES, type Team, Terrain, type Vec3, GhostRun, add, addScaled, dist, dot, footing, len, lerp3, lookRotation, norm, qAxis, qMul, right, scale, sub, v3, groundIn, BASE_NAMES, GROUND_ATTACK, GROUND_BASES, GROUND_ID, GROUND_SITES, isGround,
 } from '@levelflight/shared';
 import { label, say as sayKey } from './bindings.ts';
 import { Contacts } from './contacts.ts';
@@ -229,6 +229,7 @@ function onEvent(e: GameEvent, s: Session, f: Frame): void {
       const b = record(f.snap.race.course, 'race', e.time); hud.say(e.place === 1 ? 'You won the race' : `You finished ${nth(e.place)}`, `${lapTime(e.time)}${b.best && b.was ? ', your best race here' : ''}`, clock + 5, e.place < 4 ? YELLOW : undefined); sound.kill(); controls.rumble(0.6, 200); break;
     }
     case 'back': if (e.id === s.myId) { hud.say(e.why === 'missed' ? 'You missed a gate' : 'Too long off the course', 'Back to the last gate', clock + 2.2, RED); sound.denied(); } break;
+    case 'refuelled': if (e.id === s.myId && !lessons) { if (e.full) hud.say('Tank full', '', clock + 2.4, YELLOW); else if (e.amount > 0.05 && !controls.formation.off) hud.say('Lost the boom', 'Get back behind the tanker for more', clock + 2.4); } break;
     case 'razed': {
       const o = GROUND_SITES[e.id - GROUND_ID], t = GROUND_ATTACK.targets[o.kind], ours = o.team === myTeam, by = who(e.by);
       hud.push([[by?.name ?? '', col(by)], ['destroyed', '#c9d6df'], [t.name.toLowerCase(), ours ? FRIEND : RED]], clock); const base = GROUND_BASES[o.base], place = BASE_NAMES[base.kind].toLowerCase(), fell = groundIn(f.snap).every((s) => s.base !== o.base || s.health <= 0 || s.id === o.id);
@@ -291,9 +292,17 @@ function link(s: NetSession): void {
   ui.set('link', s.reconnecting ? el('div', { cls: 'toast glass link', role: 'status' }, s.downText) : null); if (!s.reconnecting) wasAlive = false; // Take the controls over from the bot
 }
 
+let tank = NO_LIMIT, hose = 0;
+/** Says when the fuel gets low, and when the boom is in. */
+function watchFuel(f: Frame): void {
+  const now = f.self.flight.fuel, was = tank, at = hose; tank = now; hose = f.self.boom; if (now < 0 || !f.me?.alive || lessons) { if (hose === 1 && at < 1) sound.gate(); return; }
+  if (hose === 1 && at < 1) sound.gate();
+  if (was >= FUEL.low && now < FUEL.low && !controls.formation.off) hud.say('Fuel is low', controls.tanker ? 'Follow the arrow to the tanker, or land' : 'Land to fill up. The tanker is down', clock + 5, YELLOW); else if (was > 0 && now === 0) hud.say('Running on the reserve', 'No afterburner until you refuel', clock + 5, RED);
+}
+
 function play(s: Session, dt: number): void {
   const f = s.update(dt, (st, alive) => controls.tick(st, alive && !paused)); if (s.lost) { leave(s.lost, s instanceof NetSession && s.canReturn); return; } if (s instanceof NetSession) link(s); if (!f) { stage.render(dt, stage.camera.position); return; }
-  frame = f; const team: Team = s.roster.find((r) => r.id === s.myId)?.team ?? 0; { const r = s.roster.find((o) => o.id === s.myId); if (r) controls.fit(s.mode, r.type, r.loadout, r.upgrades); } controls.cockpit = stage.hasCockpit(controls.jet); controls.wingmen = s.roster.filter((r) => r.wing === s.myId).length; controls.teamOf = (id) => s.roster.find((r) => r.id === id)?.team ?? 0;
+  frame = f; const team: Team = s.roster.find((r) => r.id === s.myId)?.team ?? 0; { const r = s.roster.find((o) => o.id === s.myId); if (r) controls.fit(s.mode, r.type, r.loadout, r.upgrades); } controls.cockpit = stage.hasCockpit(controls.jet); controls.fuel = f.self.flight.fuel; controls.boom = f.self.boom; watchFuel(f); controls.wingmen = s.roster.filter((r) => r.wing === s.myId).length; controls.teamOf = (id) => s.roster.find((r) => r.id === id)?.team ?? 0;
   const me = f.me; if (me?.alive && !wasAlive) { controls.reset(me); deathCam = null; }
   const roster = new Map(s.roster.map((r) => [r.id, r])), known = f.snap.race ? f.snap : contacts.known(f, roster, team, clock, s.weather.view); controls.frame(dt, me, known, team);
   if (controls.ordered) { sound.click(); radio.answer(f, s.roster, s.myId, controls.wingOrder, clock); }

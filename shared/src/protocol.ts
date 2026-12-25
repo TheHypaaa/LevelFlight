@@ -55,7 +55,7 @@ export function encodeSnapshot(s: Snapshot, self: SelfState | null): Uint8Array 
   w.u8(s.jets.length);
   for (const j of s.jets) {
     w.u8(j.id);
-    w.u8((j.alive ? 1 : 0) | (j.firing ? 2 : 0) | (j.hook ? 4 : 0) | (j.protected ? 8 : 0) | (j.turret ? 16 : 0));
+    w.u8((j.alive ? 1 : 0) | (j.firing ? 2 : 0) | (j.hook ? 4 : 0) | (j.protected ? 8 : 0) | (j.turret ? 16 : 0) | (j.fuelling ? 32 : 0));
     w.f32(j.pos.x); w.f32(j.pos.y); w.f32(j.pos.z);
     w.i16(j.vel.x * VEL); w.i16(j.vel.y * VEL); w.i16(j.vel.z * VEL);
     w.i16(j.rot.x * QUAT); w.i16(j.rot.y * QUAT); w.i16(j.rot.z * QUAT); w.i16(j.rot.w * QUAT);
@@ -71,10 +71,10 @@ export function encodeSnapshot(s: Snapshot, self: SelfState | null): Uint8Array 
     const f = self.flight;
     w.u8(self.id); w.u32(self.ack);
     w.u8((self.alive ? 1 : 0) | (self.jammed ? 2 : 0) | (self.repairing ? 4 : 0) | (f.hook ? 8 : 0)); w.u8(f.mode | (f.wire << 4));
-    for (const v of [f.pos.x, f.pos.y, f.pos.z, f.vel.x, f.vel.y, f.vel.z, f.rot.x, f.rot.y, f.rot.z, f.rot.w, f.rates.x, f.rates.y, f.rates.z, f.engine, f.gear, f.vtol, f.g, f.aoa]) w.f32(v);
+    for (const v of [f.pos.x, f.pos.y, f.pos.z, f.vel.x, f.vel.y, f.vel.z, f.rot.x, f.rot.y, f.rot.z, f.rot.w, f.rates.x, f.rates.y, f.rates.z, f.engine, f.gear, f.vtol, f.g, f.aoa, f.fuel]) w.f32(v);
     for (const k of WEAPONS) { w.u8(self.ammo[k]); w.unit(self.reload[k]); }
     w.u8(self.flares); w.unit(self.flareReload); w.unit(self.gunHeat); w.u8(self.lockTarget); w.unit(self.lock);
-    w.f32(self.respawnIn); w.f32(self.outFor); w.u16(self.streak); w.u8(self.calls.reduce((n, c) => n * 4 + 1 + CALLS.indexOf(c), 0));
+    w.f32(self.respawnIn); w.f32(self.outFor); w.unit(self.boom); w.u16(self.streak); w.u8(self.calls.reduce((n, c) => n * 4 + 1 + CALLS.indexOf(c), 0));
   }
   return w.done();
 }
@@ -96,6 +96,7 @@ export function decodeSnapshot(b: Uint8Array): { snap: Snapshot; self: SelfState
     };
     const m = r.u8(); j.mode = (m & 15) as Mode; j.wire = m >> 4; j.gear = r.unit(); j.vtol = r.unit(); j.stealth = r.unit();
     if (fl & 16) j.turret = { yaw: ((r.u8() - 128) / 127) * Math.PI, pitch: ((r.u8() - 128) / 254) * Math.PI };
+    if (fl & 32) j.fuelling = true;
     snap.jets.push(j);
   }
   for (let n = r.u8(); n > 0; n--) {
@@ -110,12 +111,12 @@ export function decodeSnapshot(b: Uint8Array): { snap: Snapshot; self: SelfState
   f.hook = !!(fl & 8); f.mode = (m & 15) as Mode; f.wire = m >> 4;
   f.pos = { x: r.f32(), y: r.f32(), z: r.f32() }; f.vel = { x: r.f32(), y: r.f32(), z: r.f32() };
   f.rot = { x: r.f32(), y: r.f32(), z: r.f32(), w: r.f32() }; f.rates = { x: r.f32(), y: r.f32(), z: r.f32() };
-  f.engine = r.f32(); f.gear = r.f32(); f.vtol = r.f32(); f.g = r.f32(); f.aoa = r.f32();
+  f.engine = r.f32(); f.gear = r.f32(); f.vtol = r.f32(); f.g = r.f32(); f.aoa = r.f32(); f.fuel = r.f32();
   const arms = { ammo: [] as number[], reload: [] as number[] }; for (const k of WEAPONS) { arms.ammo[k] = r.u8(); arms.reload[k] = r.unit(); }
   const self: SelfState = {
     id, ack, flight: f, alive: !!(fl & 1), jammed: !!(fl & 2), repairing: !!(fl & 4),
     ...arms, flares: r.u8(), flareReload: r.unit(), gunHeat: r.unit(),
-    lockTarget: r.u8(), lock: r.unit(), respawnIn: r.f32(), outFor: r.f32(), streak: r.u16(), calls: readCalls(r.u8()),
+    lockTarget: r.u8(), lock: r.unit(), respawnIn: r.f32(), outFor: r.f32(), boom: r.unit(), streak: r.u16(), calls: readCalls(r.u8()),
   };
   return { snap, self };
 }
