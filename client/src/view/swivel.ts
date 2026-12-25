@@ -1,4 +1,4 @@
-/** The F-35B's lift parts: which way each door opens, and how the nozzle's three slanted bearings turn together to point it down. */
+/** The F-35B's lift parts and weapon bays: which way each door opens, and how the nozzle's three slanted bearings turn together to point it down. */
 import type { Motion } from './jets.ts';
 
 /**
@@ -25,4 +25,8 @@ export const LIFT_PARTS: [string, (m: Motion) => number][] = [
   ['FanDoor_Lower_L', (m) => doors(m) * -96], ['FanDoor_Lower_R', (m) => doors(m) * 96], ['SwivelDoor_L', (m) => doors(m) * -88], ['SwivelDoor_R', (m) => doors(m) * 88],
   ['RollDoor_L', (m) => doors(m) * 95], ['RollDoor_R', (m) => doors(m) * -95],
   ['Swivel_A', (m) => bend(nozzleAngle(m.vtol), 0) - BENDS[0][0]], ['Swivel_B', (m) => bend(nozzleAngle(m.vtol), 1)], ['Swivel_C', (m) => -bend(nozzleAngle(m.vtol), 1)],
+];
+/** The weapon bay doors, an inner and an outer one on each side, in the same form. */
+export const BAY_PARTS: [string, (m: Motion) => number][] = [
+  ['WeaponDoor_Inner_L', (m) => (m.bay ?? 0) * 96], ['WeaponDoor_Inner_R', (m) => (m.bay ?? 0) * -96], ['WeaponDoor_Outer_L', (m) => (m.bay ?? 0) * -100], ['WeaponDoor_Outer_R', (m) => (m.bay ?? 0) * 100],
 ];

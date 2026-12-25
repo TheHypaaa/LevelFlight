@@ -20,7 +20,7 @@ from f35shape import edge              # noqa: E402
 # ================================================================= shape
 BLEND, END = 6.02, 13.30                                  # where the intake trunks join the body, end of the hull
 ZE = .04                                                  # height of the engine's axis
-WZ = .24                                                  # height of the wing plane
+WZ = .115                                                 # height of the wing plane
 YR = 2.42                                                 # wing root
 part = lambda x: F.FRONT if x < BLEND else F.REAR
 width, mid = (lambda x: part(x)['width'](x)), (lambda x: part(x)['mid'](x))
@@ -28,7 +28,7 @@ width, mid = (lambda x: part(x)['width'](x)), (lambda x: part(x)['mid'](x))
 
 def mark(x):
     """Height of the widest line."""
-    return F.FRONT['mid'](x) if x < BLEND else lin(x, [BLEND, 6.5, 7, 7.5, 14], [.15, .18, .235, .25, .21])
+    return F.FRONT['mid'](x) if x < BLEND else lin(x, [BLEND, 7, 7.6, 8.3, 9.3, 10.5, 11.5, 12.7, 14], [.15, .15, .14, .117, .10, .05, .05, .10, .12])
 
 
 def section_of(x, rear):
@@ -67,7 +67,13 @@ def wing_t(x, y):
 def wing_z(x, y):
     """Middle of the wing: it droops towards the trailing edge, less so at the tip."""
     t = min(1, max(0, (x - wing_le(y)) / (wing_te(y) - wing_le(y))))
-    return WZ + lin(t, [0, .3, .6, 1], [.01, 0, -.03, -.09]) * lin(y, [2.4, 5.3], [1, .5])
+    return WZ + lin(t, [0, .3, .6, .8, 1], [.003, -.012, -.055, -.085, -.13]) * lin(y, [2.4, 5.3], [1, .5])
+
+
+def flaperon_low(x, y):
+    """How far the gear fairing's tail hangs below the flaperon: full at the hinge, gone at the trailing edge."""
+    h, e = hte(y), wing_te(y); t = min(1, max(0, (x - h) / (e - h)))
+    return min(0, float(F.across(F.ROOT_LOW, 11.6, np.array([y]))[0]) - wing_z(h, y) + wing_t(h, y)) * (1 - t) ** 1.1 * (1 - smoothstep(min(1, max(0, (y - 2.36) / .10))))
 
 
 def fin_y(z):
@@ -102,8 +108,9 @@ def stab_te(y):
 
 def stab_z(x, y, sd):
     c = (x - stab_le(y)) / (stab_te(y) - stab_le(y))
-    root = lin(y, [STAB_IN, 1.15, SIDE, SIDE + .35], [.05, .10, .035, 0]) * min(1, max(0, (stab_te(y) - x) / (stab_te(y) - joint(min(y, SIDE)))))
-    return lin(y, [1.0, SIDE, 3.33], [.15, .20, .34]) + sd * (.004 + lin(y, [1.40, 3.33], [.060, .018]) * foil(c) + root)
+    u = min(1, max(0, (stab_te(y) - x) / (stab_te(y) - joint(min(y, SIDE)))))
+    root = lin(y, [STAB_IN, 1.15, SIDE, SIDE + .35], [.09, .11, .035, 0]) * u if sd > 0 else lin(y, [STAB_IN, 1.2, 1.5, SIDE, SIDE + .35], [.34, .33, .21, .04, 0]) * u ** 1.3      # it carries on the boom's shape
+    return lin(y, [1.0, SIDE, 3.33], [.12, .135, .21]) + sd * (.004 + lin(y, [1.40, 3.33], [.045, .016]) * foil(c) + root)
 
 
 hle = lambda y: 8.365 + .682 * (y - 2.373)                             # leading edge flap hinge
@@ -113,9 +120,15 @@ FIN_HINGE = lambda z: 13.29 + .434 * (z - .50)
 GLASS = [(1.90, .66), (1.80, .82), (2.6, 1.9), (4.10, 1.9), (4.17, 1.30), (4.06, 1.08), (3.80, .84), (3.55, .745), (3.3, .70), (2.86, .635), (2.3, .625)]
 FRAME = [(1.80, .60), (1.68, .78), (2.5, 2.0), (4.20, 2.0), (4.27, 1.30), (4.14, 1.03), (3.86, .775), (3.58, .685), (3.3, .64), (2.86, .575), (2.3, .565)]
 SILL = [p for p in FRAME if p[1] < 1.31][::-1]
-MAIN_FRONT = [(8.06, 2.33), (7.88, 2.12), (7.95, 1.94), (7.86, 1.76), (7.96, 1.455), (9.25, 1.455), (9.25, 2.33)]       # main gear doors under the wing root, front leaf
-MAIN_REAR = [(9.25, 2.33), (9.25, 1.455), (10.06, 1.455), (10.16, 1.72), (10.06, 1.92), (10.16, 2.10), (10.04, 2.33)]   # and rear leaf
-NOSE_DOOR = [(2.42, -.02), (2.42, .12), (2.54, .20), (4.26, .20), (4.38, .12), (4.38, -.02)]
+# gear doors: two leaves under each wing root that meet along a slanted joint, two long ones under the nose and one behind the nose leg
+MAIN_FRONT = [(8.02, 1.475), (9.45, 1.475), (9.08, 2.09), (9.00, 2.255), (8.40, 2.25), (8.03, 2.195), (7.96, 2.12), (7.85, 2.04), (7.94, 1.875), (7.84, 1.765), (7.93, 1.625)]
+MAIN_REAR = [(9.45, 1.475), (10.30, 1.475), (10.45, 1.625), (10.42, 1.69), (10.31, 1.80), (10.47, 1.895), (10.35, 2.04), (10.28, 2.16), (10.21, 2.27), (9.61, 2.28), (9.39, 2.265), (9.08, 2.09)]
+NOSE_DOOR = [(1.99, -.02), (1.89, .155), (1.97, .22), (1.90, .28), (2.04, .34), (2.90, .33), (3.39, .30), (3.91, .285), (4.15, .28), (4.08, .155), (4.19, -.02)]
+NOSE_AFT = [(4.19, -.02), (4.08, .155), (4.15, .28), (4.22, .325), (4.42, .32), (4.46, .22), (4.46, -.02)]
+# weapon bay doors: an inner and an outer leaf on each side
+BAY_JOINT = [(6.24, .865), (6.37, .88), (7.16, .95), (7.31, 1.03), (8.20, 1.09), (8.30, 1.01), (9.44, 1.06), (9.60, 1.14), (10.12, 1.14)]
+BAY_INNER = [*BAY_JOINT, (10.17, 1.08), (10.12, 1.01), (10.18, .94), (10.09, .82), (10.00, .71), (9.79, .71), (9.64, .49), (9.03, .46), (8.44, .43), (8.36, .49), (6.84, .41), (6.75, .36), (6.42, .335), (6.20, .42), (6.08, .585)]
+BAY_OUTER = [*BAY_JOINT, (10.17, 1.21), (10.12, 1.27), (10.21, 1.36), (10.06, 1.45), (6.62, 1.45), (6.30, 1.29), (6.13, 1.03)]
 FAN, FAN_R, FAN_R2 = (5.15, 0), .635, .50                 # middle of the lift fan, its radius at the top and at the bottom
 FAN_TOP = [(4.32, -.02), (4.32, .62), (4.42, .74), (5.80, .74), (5.95, .62), (5.95, -.02)]
 FAN_LOW = [(4.50, -.02), (4.50, .46), (4.58, .55), (5.74, .55), (5.82, .46), (5.82, -.02)]
@@ -175,7 +188,7 @@ def main():
     TOP, LOW = 30, 52
     ZB, YB = (-1.3, 1.50), 2.6
     fore = [0, .03, .07, .13, .22, .35, .5] + seg((.5, 2.2, 13), (2.2, BLEND, 42))[1:]
-    aft = seg((BLEND, 7.0, 9), (7.0, 8.05, 14), (8.05, 11.44, 30), (11.44, 11.50, 2), (11.50, END, 18))
+    aft = seg((BLEND, 7.0, 9), (7.0, 8.05, 14), (8.05, 11.48, 31), (11.48, 11.66, 7), (11.66, END, 17))
     front = sections([min(max(x, .004), BLEND - 1e-4) for x in fore], field, YB, *ZB, TOP, LOW, mark)
     tuck = lambda r: [(BLEND + .006, y * .9985, z * .9985) for _, y, z in r]        # slips under the next sheet, so no hairline shows between them
     front.append(tuck(front[-1]))
@@ -192,21 +205,33 @@ def main():
     sk = Wound(); sk.sheet(front, mode); sk.sheet(rear, mode)
     hull = Mesh()
     glass = sk.cut(GLASS, 'xz'); frame = sk.cut(FRAME, 'xz')
-    under, over = (lambda c, n: n.z < -.05), (lambda c, n: n.z > .05)
-    nose_bay = sk.cut(NOSE_DOOR, 'xy', under)
+    under, over = (lambda c, n: n.z < -.05 and c.z < .1), (lambda c, n: n.z > .05)
+    nose_bay, nose_aft = sk.cut(NOSE_DOOR, 'xy', under), sk.cut(NOSE_AFT, 'xy', under)
+    bay_in, bay_out = sk.cut(BAY_INNER, 'xy', under), sk.cut(BAY_OUTER, 'xy', under)
     main_front, main_rear = sk.cut(MAIN_FRONT, 'xy', under), sk.cut(MAIN_REAR, 'xy', under)
     fan_top, aux = sk.cut(FAN_TOP, 'xy', over), sk.cut(AUX, 'xy', over)
     fan_low, sw_door = sk.cut(FAN_LOW, 'xy', under), sk.cut(SWIVEL_DOOR, 'xy', lambda c, n: n.z < .95 and c.z < 0)
     hull.extend(sk.rest())
-    hull.extend(nose_bay.cavity(lambda p: (p[0], p[1] * .99, -.055), 'Bay'))
+    hull.extend(merged(nose_bay, nose_aft).cavity(lambda p: (p[0], p[1] * .99, -.055), 'Bay'))
 
     # main gear bays in the wing roots
-    hull.extend(merged(main_front, main_rear).cavity(lambda p: (p[0], p[1], edge_z(min(rear, key=lambda r: abs(r[0][0] - p[0])), p[1]) - .035), 'Bay', skip_center=False))
+    hull.extend(merged(main_front, main_rear).cavity(lambda p: (p[0], lin(p[1], [1.475, 1.62, 2.10, 2.28], [1.26, 1.55, 2.12, 2.30]), edge_z(min(rear, key=lambda r: abs(r[0][0] - p[0])), p[1]) - .035), 'Bay', skip_center=False))
+    # weapon bays: low under the intake ducts, then up to the wing's height; the walls lean in towards the roof
+    roof = lambda x: lin(x, [6.0, 6.96, 7.10], [-.43, -.36, -.10])
+    hull.extend(merged(bay_in, bay_out).cavity(lambda p: (min(max(p[0], 6.16), 10.10), lin(p[1], [.33, .60, 1.15, 1.45], [.42, .66, 1.05, 1.22]), roof(p[0])), 'Bay', skip_center=False))
     det = Mesh()
+    box(det, (8.10, .95, -.22), (1.15, .46, .25), 'Bay', .02); box(det, (8.10, .95, -.352), (.90, .10, .02), 'MetalDark')          # what the big stores hang from
+    box(det, (7.75, .60, -.53), (1.05, .09, .12), 'Bay', .01)                                                                      # and the missile's own rail
+    for x in (7.40, 8.10):
+        box(det, (x, .60, -.36), (.06, .05, .42), 'Bay')
+    for x in ls(7.45, 9.80, 6):
+        box(det, (x, .88, -.115), (.035, .42, .035), 'Bay')
+    for y, z in ((.735, -.135), (1.10, -.135), (1.14, -.135)):
+        tube(det, [(7.40, y, z), (9.95, y, z)], [.012, .012], 'Chrome' if y < 1 else 'MetalDark', 6)
     for x in ls(8.90, 9.95, 5):
-        box(det, (x, 1.482, 0), (.035, .02, .40), 'Bay')
+        box(det, (x, 1.475, -.03), (.035, .02, .30), 'Bay')
     for z in (-.02, -.16):
-        tube(det, [(8.85, 1.490, z), (9.95, 1.490, z)], [.010, .010], 'Chrome', 6)
+        tube(det, [(8.85, 1.485, z), (9.95, 1.485, z)], [.010, .010], 'Chrome', 6)
     for x in ls(2.59, 4.24, 7):
         box(det, (x, .1, -.062), (.03, .19, .014), 'Bay')
 
@@ -320,7 +345,6 @@ def main():
     # the trunk's inner edge joins the belly
     seam_ = [ring_at(b, 0)[N - 1] for b in (.0, .15, .3, .45, .62, BLEND - LIP[N - 1, 0])]
     v, f = grid([seam_, [(x, y - .03, max(below(min(x, BLEND - 1e-3))(y - .03), z) + .02) for x, y, z in seam_]]); hull.add(v, orient(v, f, lambda c: np.array([-.3, -1, -.3])), 'Skin2')
-    bump = Mesh(); blob(bump, (9.60, 1.13, .42), (.95, .13, .28), 'Skin2', 30, 12); hull.extend(bump)               # fairings either side of the spine
     v, f = grid([[(BLEND + .001, y, z) for y, z in RT[-1]], [(BLEND + .001, y * .93, z * .9) for y, z in RT[-1]]]); hull.add(v, orient(v, f, lambda c: np.array([-1, 0, 0])), 'Hot')
 
     # ---------------------------------------------------------------- tail booms that carry the tailplanes
@@ -343,18 +367,22 @@ def main():
     height = lambda pan, x, y: min(pan.v, key=lambda p: math.dist(p[:2], (x, y)))[2]
     for sd in (1, -1):
         T, s = left_right(sd)
-        for nm, pan, x0, x1 in (('Main', main_rear, 9.25, 10.04), ('MainFront', main_front, 8.06, 9.25)):
-            za, zb = height(pan, x0, 2.33), height(pan, x1, 2.33); leaf = pan.slab(.02, 'Bay'); k = len(pan.rim(False)); leaf.m[-k:] = ['SkinEdge'] * k       # edges in body colour, so the closed joint stays dark
-            hinge_open(f'GearDoor_{nm}_{T}', flip((x0, 2.332, za), s), (x1 - x0, 0, zb - za), side_mesh(leaf, s), 'gear', 68, (0, s, -.2))
-        RIG[f'GearDoor_MainFront_{T}']['recloses'] = True         # shut again once the leg is down
-        za, zb = height(nose_bay, 2.54, .20), height(nose_bay, 4.26, .20)
-        hinge_open(f'GearDoor_Nose_{T}', flip((2.54, .202, za), s), (1.72, 0, zb - za), side_mesh(nose_bay.slab(.02, 'Bay'), s), 'gear', 94, (0, s, -.5))
+        def door(name, pan, a, b, group, deg, want, extras=None):
+            """Leaf hinged along a line from a to b on the skin; its edges are in body colour, so the closed joint stays dark."""
+            p, q = ((x, y, height(pan, x, y)) for x, y in (a, b)); leaf = pan.slab(.02, 'Bay'); k = len(pan.rim(False)); leaf.m[-k:] = ['SkinEdge'] * k
+            hinge_open(name, flip(p, s), tuple(np.array(flip(q, s)) - np.array(flip(p, s))), side_mesh(leaf, s), group, deg, want, extras)
+        door(f'GearDoor_Main_{T}', main_rear, (9.39, 2.265), (10.21, 2.27), 'gear', 80, (0, s, -.2))
+        door(f'GearDoor_MainFront_{T}', main_front, (8.03, 2.195), (9.00, 2.255), 'gear', 90, (0, s, -.2), dict(recloses=True))         # shut again once the leg is down
+        door(f'GearDoor_Nose_{T}', nose_bay, (2.04, .34), (3.91, .285), 'gear', 94, (0, s, -.5))
+        door(f'WeaponDoor_Inner_{T}', bay_in, (6.42, .335), (9.64, .49), 'Airframe', 96, (0, -s, -.5))
+        door(f'WeaponDoor_Outer_{T}', bay_out, (6.62, 1.45), (10.06, 1.45), 'Airframe', 100, (0, s, -.5))
         za, zb = height(fan_low, 4.58, .55), height(fan_low, 5.74, .55)
         hinge_open(f'FanDoor_Lower_{T}', flip((4.58, .552, za), s), (1.16, 0, zb - za), side_mesh(fan_low.slab(.022, 'Duct'), s), 'lift', 96, (0, s, -.5))
         za, zb = height(aux, 6.70, .53), height(aux, 7.92, .53)
         hinge_open(f'AuxDoor_{T}', flip((6.70, .532, za), s), (1.22, 0, zb - za), side_mesh(aux.slab(.022, 'Duct'), s), 'lift', 82, (0, s, .5))
         za, zb = height(sw_door, 11.40, .70), height(sw_door, 13.28, .70)
         hinge_open(f'SwivelDoor_{T}', flip((11.40, .662, za), s), (1.88, 0, zb - za), side_mesh(sw_door.slab(.022, 'Duct'), s), 'lift', 88, (0, s, -.5))
+    aft_leaf = nose_aft.slab(.02, 'Bay', skip_center=True); hinge_open('GearDoor_NoseAft', (4.462, 0, height(nose_aft, 4.46, 0)), (0, -1, 0), aft_leaf.both(), 'gear', 88, (0, 0, -1))
     hinge_open('FanDoor', (5.96, 0, height(fan_top, 5.95, 0) + .005), (0, -1, 0), fan_top.slab(.03, 'Duct', skip_center=True).both(), 'lift', 66, (0, 0, 1))
     fan = Mesh()
     lathe(fan, (fx, 0, .30), (0, 0, 1), [(-.10, .20), (.06, .20), (.14, .17), (.20, .10), (.22, 0)], 'MetalDark', 28)
@@ -383,7 +411,7 @@ def main():
     wing.extend(foil_panel(WP, ls(2.48 - G, 4.70, 11), lambda y: hle(y) + G, lambda y: hte(y) - G, 12, tb, ends=(False, True)))
     wing.extend(foil_panel(WP, ls(4.70, 5.20, 4), lambda y: hle(y) + G, wing_te, 14, tb))
     wing.extend(foil_panel(WP, [5.20 + G, TIP], lambda y: wing_le(y) + (y - 5.20) * .3, wing_te, 14, tb, le=True))
-    box(wing, (10.35, TIP - .012, WZ), (.20, .03, .035), 'NavL', .008)
+    box(wing, (10.35, TIP - .012, wing_z(10.35, TIP)), (.20, .03, .035), 'NavL', .008)
     for y, x0_, L in ((2.95, 10.45, 1.75), (4.05, 10.30, 1.45)):             # flap actuator fairings
         loops = []
         for t in ls(0, 1, 11):
@@ -402,7 +430,7 @@ def main():
     fin.extend(foil_panel(FP, ls(.62 - G, 2.40, 12), fin_le, lambda z: FIN_HINGE(z) - G, 16, fu, le=True))
     fin.extend(foil_panel(FP, [2.40, 2.48, 2.55], lambda z: fin_le(z) + max(0, z - 2.48) * .5, fin_te, 18, fu, le=True))
     rud = foil_panel(FP, ls(.62 + G, 2.40 - 2 * G, 11), lambda z: FIN_HINGE(z) + G, fin_te, 8, fu, bulge=True)
-    STZ = .18; SP = lambda y, x, sd: (x, y, stab_z(x, y, sd))
+    STZ = .14; SP = lambda y, x, sd: (x, y, stab_z(x, y, sd))
     stab = foil_panel(SP, ls(SIDE, STAB_TIP, 10), stab_le, stab_te, 20, tb, le=True)
     stab.extend(foil_panel(SP, ls(STAB_IN, SIDE, 7), joint, stab_te, 12, tb))
     stab.extend(foil_panel(SP, [.86, STAB_IN], joint, lambda y: joint(y) + max(.02, (stab_te(STAB_IN) - joint(y)) * (y - .86) / (STAB_IN - .86)), 12, tb))
@@ -418,7 +446,7 @@ def main():
                 d = d if d[1] < 0 else -d                      # + rotation = trailing edge down
             node(name + '_hinge', 'Airframe', a, tuple(d), up); build(name, side_mesh(mesh, s), name + '_hinge', 40)
             RIG[name] = dict(axis='local X', min_deg=-lim, max_deg=lim, positive=note)
-        control(f'Flaperon_{T}', (hte(1.83), 1.83, wing_z(hte(1.83), 1.83)), (hte(4.68), 4.68, wing_z(hte(4.68), 4.68)), foil_panel(WP, ls(1.81 + G, 4.70 - 2 * G, 11), lambda y: hte(y) + G, wing_te, 8, tb, bulge=True), 25, 'trailing edge down')
+        control(f'Flaperon_{T}', (hte(1.83), 1.83, wing_z(hte(1.83), 1.83)), (hte(4.68), 4.68, wing_z(hte(4.68), 4.68)), foil_panel(lambda y, x, sd: (x, y, WP(y, x, sd)[2] + (flaperon_low(x, y) if sd < 0 else 0)), [1.81 + G, 1.9, 2.0, 2.1, 2.2, 2.3, 2.36, 2.42, 2.47, *ls(2.75, 4.70 - 2 * G, 7)], lambda y: hte(y) + G, wing_te, 8, tb, bulge=True), 25, 'trailing edge down')
         control(f'LEFlap_{T}', (hle(2.50), 2.50, wing_z(hle(2.50), 2.50)), (hle(5.18), 5.18, wing_z(hle(5.18), 5.18)), foil_panel(WP, ls(2.48 + G, 5.20 - G, 11), wing_le, hle, 8, tb, le=True), 30, 'leading edge UP (use negative to droop)')
         control(f'Stabilator_{T}', (14.02, 1.0, STZ), (14.02, 3.33, STZ), stab, 25, 'trailing edge down')
         control(f'Rudder_{T}', (FIN_HINGE(.62), fin_y(.62), .62), (FIN_HINGE(2.4), fin_y(2.4), 2.4), rud, 30, 'trailing edge right', up=(-1, 0, 0))
@@ -499,7 +527,7 @@ def main():
     # ---------------------------------------------------------------- landing gear
     # main legs hang straight down from the wing roots; they fold forwards while the lower half turns, so the wheel lies flat in its bay
     R = .37
-    GP, foot, AX, STOW = (9.86, 1.75, -.10), (9.80, 1.75, -1.98 + R), (9.80, 1.95, -1.98 + R), (8.35, 1.910, -.066)
+    GP, foot, AX, STOW = (9.96, 1.75, -.10), (9.80, 1.75, -1.98 + R), (9.80, 1.95, -1.98 + R), (8.42, 1.727, .085)
     leg = lambda t, dx=0, dy=0: tuple(GP[i] + (foot[i] - GP[i]) * t + (dx, dy, 0)[i] for i in range(3))
     mg, ml = Mesh(), Mesh()
     tube(mg, [(GP[0], GP[1] - .07, GP[2]), (GP[0], GP[1] + .13, GP[2])], [.05, .05], 'GearWhite', 12)
@@ -538,28 +566,16 @@ def main():
         T, s = left_right(sd); n = f'Gear_Main_{T}'
         a_, b_ = (np.array(flip(q, s)) - np.array(flip(GP, s)) for q in (foot, STOW)); a_, b_ = a_ / np.linalg.norm(a_), b_ / np.linalg.norm(b_)
         hinge_open(n, flip(GP, s), tuple(np.cross(a_, b_)), side_mesh(mg, s), 'gear', math.degrees(math.acos(a_ @ b_)), tuple(b_ - a_)); track_leg(n)
-        piston(n, flip((10.02, 1.61, .12), s), flip(leg(.42, .02, -.13), s), .034)
+        piston(n, flip((10.12, 1.61, .10), s), flip(leg(.42, .02, -.13), s), .034)
         node(f'{n}_Lower_hinge', n, flip(foot, s), tuple(a_), (-1, 0, 0)); build(f'{n}_Lower', side_mesh(ml, s), f'{n}_Lower_hinge')
         up_leg, turn = P.NODES[n].to_3x3() @ Matrix.Rotation(math.radians(RIG[n]['stowed_deg']), 3, 'X') @ P.NODES[n].to_3x3().inverted(), P.NODES[f'{n}_Lower_hinge'].to_3x3()
-        axle = turn.inverted() @ Vector((s, 0, 0)); lift = lambda q: (up_leg @ turn @ Matrix.Rotation(math.radians(q), 3, 'X') @ axle) @ Vector((-s * .26, 0, .966))      # the outer rim lies a little higher, like the skin above it
+        axle = turn.inverted() @ Vector((s, 0, 0)); lift = lambda q: (up_leg @ turn @ Matrix.Rotation(math.radians(q), 3, 'X') @ axle) @ Vector((s * .50, 0, -.866))      # the wheel ends up under the leg, its outer rim higher, like the skin below it
         flat = max(range(-120, 121), key=lift); RIG[f'{n}_Lower'] = dict(axis='local X', stowed_deg=flat, track=[flat * (1 - smoothstep(min(1, max(0, (k / P.STEPS - .30) / .60)))) for k in range(P.STEPS + 1)])
         node(f'Wheel_Main_{T}_axle', f'{n}_Lower', flip(AX, s), (0, -1, 0)); build(f'Wheel_Main_{T}', side_mesh(mw, s), f'Wheel_Main_{T}_axle')
     stowed = math.degrees(math.atan2(NP[0] - NA[0], NP[2] - NA[2]))
     hinge_open('Gear_Nose', NP, (0, -1, 0), ng, 'gear', 90 - stowed + 3.2, (-1, 0, .3)); track_leg('Gear_Nose')
     folding_brace('Gear_Nose', (3.50, 0, -.13), at(.25, 0, -.05), (-.3, 0, -1), .02, (-.145, .145))
     node('Wheel_Nose_axle', 'Gear_Nose', NA, (0, -1, 0)); build('Wheel_Nose', nw, 'Wheel_Nose_axle')
-
-    # ---------------------------------------------------------------- gun pod on the centre line
-    pod, loops = Mesh(), []
-    for x, w, h_, zc in ((7.70, .01, .01, -1.27), (7.74, .07, .09, -1.27), (7.85, .15, .18, -1.265), (8.05, .22, .27, -1.265), (8.4, .285, .345, -1.265), (8.9, .31, .375, -1.265), (9.5, .31, .375, -1.265), (9.9, .27, .33, -1.24), (10.2, .18, .22, -1.18), (10.4, .07, .10, -1.12), (10.46, .01, .01, -1.10)):
-        loops.append([(x, w * abs(math.cos(a)) ** .85 * math.copysign(1, math.cos(a)), zc + h_ * abs(math.sin(a)) ** .85 * math.copysign(1, math.sin(a))) for a in ls(0, 2 * math.pi, 33)[:-1]])
-    loft(pod, loops, 'Skin2')
-    neck = []                                                          # fairing up to the belly; the gun fires through its front end
-    for x, w, lo in ((7.32, .012, -.90), (7.42, .055, -1.10), (7.60, .10, -1.17), (8.0, .16, -1.22), (8.6, .22, -1.25), (9.6, .22, -1.25), (10.1, .14, -1.18), (10.40, .012, -1.08)):
-        neck.append([(x, 0, lo), (x, -w * .7, lo + .03), (x, -w, lo + .10 if lo < -1 else lo), (x, -w * 1.1, -.80), (x, w * 1.1, -.80), (x, w, lo + .10 if lo < -1 else lo), (x, w * .7, lo + .03)])
-    loft(pod, neck, 'Skin2')
-    tube(pod, [(7.62, 0, -1.10), (7.36, 0, -1.10)], [.046, .046], 'MetalDark', 14); q = ring((7.359, 0, -1.10), (1, 0, 0), .034, 12); pod.add(q, orient(q, [tuple(range(12))], lambda c: np.array([-1, 0, 0])), 'Hot')
-    build('GunPod', pod, 'Airframe', 40)
 
     # ---------------------------------------------------------------- fittings
     ft = Mesh()

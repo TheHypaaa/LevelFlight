@@ -24,7 +24,7 @@ import { Paint, markRest, schemeOf } from './paint.ts';
 import { boomParts } from './boom.ts';
 import { rotorParts } from './rotors.ts';
 import { asset } from './assets.ts';
-import { LIFT_PARTS, nozzleAngle, nozzleExit } from './swivel.ts';
+import { BAY_PARTS, LIFT_PARTS, nozzleAngle, nozzleExit } from './swivel.ts';
 
 interface Shape {
   length: number; grey: [number, number, number]; accentGrey: [number, number, number];
@@ -78,8 +78,8 @@ export const SHAPES: Record<JetId, Shape> = {
     length: 15.6, grey: [0.27, 0.285, 0.3], accentGrey: [0.17, 0.18, 0.195],
     body: [[9.1, 0.03, 0.04, 0.02, 2], [7.3, 0.56, 0.52, -0.05, 1.8], [5.2, 0.86, 0.82, 0.2, 2], [4.4, 1.6, 0.85, 0.2, 2.2], [2, 1.72, 0.84, 0.05, 2.4], [0, 1.72, 0.8, 0.05, 2.4], [-3, 1.75, 0.7, 0.15, 2.4], [-4.2, 1.72, 0.6, 0.1, 2.4]],
     canopy: { z: 5.9, y: 0.6, l: 2.7, w: 1.2, h: 1.4 },
-    wing: { root: [1.7, -3.3], tip: [-0.9, -2.4], span: 5.33, y: 0.24, x: 1.6 },
-    tail: { root: [-3.5, -6.4], tip: [-4.7, -5.9], span: 3.32, y: 0.2, x: 1.5 }, fins: both({ x: 1.45, root: [-2.4, -4.7], tip: [-4.3, -5.8], h: 2.1, cant: 0.37, y: 0.45 }),
+    wing: { root: [1.7, -3.3], tip: [-0.9, -2.4], span: 5.33, y: 0.11, x: 1.6 },
+    tail: { root: [-3.5, -6.4], tip: [-4.7, -5.9], span: 3.32, y: 0.15, x: 1.5 }, fins: both({ x: 1.45, root: [-2.4, -4.7], tip: [-4.3, -5.8], h: 2.1, cant: 0.37, y: 0.45 }),
     intakes: both({ x: 1.15, y: -0.15, z: [4.6, -1] as [number, number], w: 0.4, h: 0.5 }), engines: [{ x: 0, y: 0.04, z: -4.6, r: 0.42 }],
   },
   felon: {
@@ -220,7 +220,7 @@ const SURFACES: [string, (m: Motion) => number][] = [
   ['Rudder_L', (m) => clampTo(m.yaw * 40, 20)], ['Rudder_R', (m) => clampTo(m.yaw * 40, 20)], ['Rudder', (m) => clampTo(m.yaw * 40, 20)],
   ['Levcon_L', (m) => -clampTo(Math.abs(m.pitch) * 12 + m.gear * 8, 18)], ['Levcon_R', (m) => -clampTo(Math.abs(m.pitch) * 12 + m.gear * 8, 18)],
   ['Nozzle_L', nozzleL], ['Nozzle_R', nozzleR], ['Nozzle_Upper_L', nozzleL], ['Nozzle_Upper_R', nozzleR], ['Nozzle_Lower_L', nozzleL], ['Nozzle_Lower_R', nozzleR],
-  ...LIFT_PARTS,
+  ...BAY_PARTS, ...LIFT_PARTS,
 ];
 
 /** The loader plays a file's first clip by default, which left the weapons bay half open on every F-22. */
