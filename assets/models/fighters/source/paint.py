@@ -328,58 +328,61 @@ def hatch(mode, x0, x1, y0, y1, t=.10):
 def f35b_lines():
     lo, hi = J.MAIN_LO, J.MAIN_HI
     for m, a, b in (('top', 0, .9), ('bot', 0, .9), ('side', -1.2, 1.3)):
-        poly(m, 'radome', [(-1, a), (1.30, a), (1.30, b), (-1, b)])
-    for m, a, b in (('top', 0, .5), ('bot', 0, .5), ('side', -.6, .4)):
-        saw(m, (1.32, a), (1.32, b), .12, .06)
-    for x in (2.35, 5.38):
-        for m, a, b in (('top', 0, 1.6), ('bot', 0, 1.6), ('side', -1.3, .45)):
-            saw(m, (x, a), (x, b), .2, .08)
+        poly(m, 'radome', [(-1, a), (1.46, a), (1.46, b), (-1, b)])
+    for m, a, b in (('top', 0, .6), ('bot', 0, .6), ('side', -.75, .6)):
+        saw(m, (1.48, a), (1.48, b), .12, .06)
+    for m, b in (('bot', .8),):
+        saw(m, (4.24, 0), (4.24, b), .2, .08)
+    saw('side', (4.24, -.70), (4.24, .95), .2, .08); saw('side', (2.32, -.66), (2.32, .50), .2, .08)
+    for m, b in (('top', 1.75), ('bot', 1.4)):
+        saw(m, (6.05, .8 if m == 'bot' else 0), (6.05, b), .2, .08)
+    saw('side', (6.05, -.95), (6.05, .45), .2, .08)
     # nose and cockpit sides
-    hatch('side', 1.55, 2.2, -.30, -.10); hatch('side', 2.55, 3.35, -.42, -.12); hatch('side', 3.5, 4.2, -.44, -.14); hatch('side', 2.5, 3.2, .02, .24); hatch('side', 4.5, 5.2, .10, .32)
-    tape('side', [(1.35, -.06), (4.3, .02)], .05)
+    hatch('side', 1.60, 2.2, -.34, -.14); hatch('side', 2.50, 3.25, -.42, -.14); hatch('side', 3.40, 4.1, -.44, -.14); hatch('side', 2.45, 3.1, -.02, .14)
+    tape('side', [(1.52, .10), (2.4, .17), (4.2, .34)], .05)
     # upper body: spine joints either side of the lift fan and engine, then cross joints
-    tape('top', [(5.3, .80), (6.95, .82), (8.6, .66), (11.8, .62), (13.3, .66)]); tape('top', [(5.6, 1.30), (7.0, 1.46), (11.6, 1.46), (13.3, 1.20)], .07)
-    for x in (7.12, 8.55, 9.75, 10.9, 12.0, 12.75):
-        saw('top', (x, 0), (x, 1.44 if x < 11.8 else 1.16), .24, .09)
-    tape('top', J.FAN_TOP, .07, True, 240); tape('top', J.AUX, .07, True, 240); tape('top', [(7.16, 0), (8.40, 0)], .05)
-    hatch('top', 8.8, 9.5, .10, .42); hatch('top', 9.95, 10.7, .10, .42); hatch('top', 8.9, 9.6, .86, 1.24); hatch('top', 10.1, 10.75, .86, 1.24); hatch('top', 11.1, 11.8, .12, .44); hatch('top', 7.3, 8.3, .88, 1.26)
-    grille('top', 5.60, 5.95, .95, 1.10); hatch('top', 12.15, 12.65, .72, 1.05)
+    tape('top', [(6.1, .97), (8.2, .87), (11.6, .82), (13.2, .78)]); tape('top', [(6.1, 1.42), (7.2, 1.46), (11.5, 1.46), (13.2, 1.44)], .07)
+    for x in (8.30, 9.40, 10.55, 11.5, 12.35):
+        saw('top', (x, 0), (x, 1.44), .24, .09)
+    saw('top', (7.05, .97), (7.05, 1.70), .24, .09)
+    tape('top', J.FAN_TOP, .07, True, 240); tape('top', J.AUX, .07, True, 240); tape('top', [(6.62, 0), (8.02, 0)], .05)
+    hatch('top', 8.5, 9.2, .10, .42); hatch('top', 9.6, 10.35, .10, .42); hatch('top', 8.6, 9.25, 1.52, 1.9); hatch('top', 10.75, 11.35, .12, .44); hatch('top', 7.3, 8.1, 1.0, 1.36); hatch('top', 9.6, 10.3, 1.62, 2.0)
+    grille('top', 6.25, 6.55, .60, .76); hatch('top', 11.65, 12.2, .30, .62)
     # belly: long weapons bay doors, fan doors, gear doors
-    tape('bot', [(6.95, 0), (11.3, 0)], .05); tape('bot', [(7.15, .10), (7.0, .28), (7.0, .52), (7.15, .68), (11.0, .70), (11.2, .54), (11.2, .28), (11.05, .10)], .07, True)
-    tape('bot', [(7.02, .39), (11.2, .39)], .05)
+    tape('bot', [(6.15, 0), (10.9, 0)], .05); tape('bot', [(6.40, .10), (6.25, .28), (6.25, .52), (6.40, .68), (10.5, .70), (10.7, .54), (10.7, .28), (10.55, .10)], .07, True)
+    tape('bot', [(6.27, .39), (10.7, .39)], .05)
     tape('bot', J.FAN_LOW, .07, True, 240); tape('bot', J.NOSE_DOOR, .07, True, 240); tape('bot', J.SWIVEL_DOOR, .07, True, 240)
     tape('bot', [(lo[0], 1.6), (lo[0], lo[1]), (hi[0], lo[1]), (hi[0], 1.6)], .07, False, 240)
     tape('side', [(lo[0], -1.2), (lo[0], hi[2]), (hi[0], hi[2]), (hi[0], -1.2)], .07, False, 240)
-    for x in (11.35, 11.95):
-        saw('bot', (x, 0), (x, 1.4), .24, .09)
-    hatch('bot', 11.45, 11.9, .15, .5); hatch('bot', 5.0, 5.4, .3, .7); hatch('bot', 1.5, 2.3, .20, .34)
+    saw('bot', (11.0, 0), (11.0, 1.45), .24, .09); saw('bot', (12.3, .7), (12.3, 1.7), .24, .09)
+    hatch('bot', 11.5, 12.1, .85, 1.25); hatch('bot', 5.3, 5.8, .80, 1.10); hatch('bot', 1.6, 2.25, .22, .34)
     # sides of the intake trunks
-    saw('side', (6.7, -.95), (6.7, .3), .2, .08); saw('side', (10.4, -.95), (10.4, .3), .2, .08)
-    hatch('side', 5.6, 6.4, -.62, -.42); hatch('side', 8.0, 9.3, -.22, -.02); hatch('side', 10.6, 11.4, -.45, -.18); hatch('side', 11.7, 12.4, -.20, .02)
+    saw('side', (10.2, -.95), (10.2, .2), .2, .08)
+    hatch('side', 5.0, 5.8, -.40, -.16); hatch('side', 6.3, 7.0, -.42, -.18); hatch('side', 8.0, 9.3, -.16, .02); hatch('side', 10.5, 11.4, -.45, -.18); hatch('side', 11.7, 12.4, -.30, -.06)
     # wing and tail
     for m in ('top', 'bot'):
         for t in (.34, .68):
-            tape(m, [(J.hle(y) + (J.hte(y) - J.hle(y)) * t, y) for y in ls(1.75, 5.1, 9)], .05, False, 150)
-        for y in (2.55, 3.45, 4.35):
+            tape(m, [(J.hle(y) + (J.hte(y) - J.hle(y)) * t, y) for y in ls(2.45, 5.1, 9)], .05, False, 150)
+        for y in (2.62, 3.45, 4.35):
             saw(m, (J.hle(y) + .05, y), (J.hte(y) - .05, y), .3, .06, .045)
-        line(m, [(J.hle(y), y) for y in ls(1.9, 5.2, 9)], 'seal', .07, 230); line(m, [(J.hte(y), y) for y in ls(1.9, 4.98, 9)], 'seal', .07, 230)
-        for e, y0, y1, d in ((J.wing_le, 1.7, 5.36, 1), (J.wing_te, 1.7, 5.36, -1), (J.stab_le, 1.45, 3.35, 1), (J.stab_te, 1.45, 3.35, -1)):
+        line(m, [(J.hle(y), y) for y in ls(2.48, 5.2, 9)], 'seal', .07, 230); line(m, [(J.hte(y), y) for y in ls(1.82, 4.70, 9)], 'seal', .07, 230)
+        for e, y0, y1, d in ((J.wing_le, 2.05, 5.36, 1), (J.wing_te, 1.8, 5.36, -1), (J.stab_le, 1.74, 3.35, 1), (J.stab_te, .99, 3.35, -1)):
             poly(m, 'band', [(e(y) - .03 * d, y) for y in ls(y0, y1, 9)] + [(e(y) + .09 * d, y) for y in ls(y1, y0, 9)], 200)
             line(m, [(e(y) + .11 * d, y) for y in ls(y0, y1, 9)], 'groove', .006, 120)
-        for x, y in ((9.0, 2.2), (9.7, 3.0), (10.0, 3.9), (10.1, 4.7)):
-            hatch(m, x - .2, x + .2, y - .09, y + .09, .07)
-        seam(m, [(12.9, 1.72), (15.5, 1.72)], 140); tape(m, [(J.stab_le(y) * .6 + J.stab_te(y) * .4, y) for y in (1.8, 3.2)], .05, False, 150)
-        poly(m, 'metal', [(13.9, 1.40), (14.15, 1.40), (14.15, 1.56), (13.9, 1.56)], 60)
+        for x, y in ((9.1, 2.95), (9.9, 3.3), (10.0, 3.9), (10.2, 4.8)):
+            if m == 'top' or math.dist((x, y), J.ROLL_POST) > .7:
+                hatch(m, x - .2, x + .2, y - .09, y + .09, .07)
+        tape(m, [(J.stab_le(y) * .6 + J.stab_te(y) * .4, y) for y in (1.9, 3.2)], .05, False, 150); seam(m, [(J.stab_le(1.76) + .1, 1.76), (J.stab_te(1.76) - .1, 1.76)], 140)
     rx, ry = J.ROLL_POST
     tape('bot', [(rx - .19, ry - .19), (rx + .19, ry - .19), (rx + .19, ry + .19), (rx - .19, ry + .19)], .05, True, 240)
     fh = J.FIN_HINGE
-    line('fin', [(fh(z), z) for z in ls(.62, 2.2, 5)], 'seal', .07, 230)
-    poly('fin', 'band', [(J.fin_le(z) - .03, z) for z in ls(.3, 2.4, 6)] + [(J.fin_le(z) + .10, z) for z in ls(2.4, .3, 6)], 200)
-    poly('fin', 'band', [(J.fin_te(z) + .03, z) for z in ls(.3, 2.4, 6)] + [(J.fin_te(z) - .08, z) for z in ls(2.4, .3, 6)], 200)
-    for z in (.62, 1.25, 1.75, 2.20):
+    line('fin', [(fh(z), z) for z in ls(.62, 2.4, 5)], 'seal', .07, 230)
+    poly('fin', 'band', [(J.fin_le(z) - .03, z) for z in ls(.3, 2.6, 6)] + [(J.fin_le(z) + .10, z) for z in ls(2.6, .3, 6)], 200)
+    poly('fin', 'band', [(J.fin_te(z) + .03, z) for z in ls(.3, 2.6, 6)] + [(J.fin_te(z) - .08, z) for z in ls(2.6, .3, 6)], 200)
+    for z in (.62, 1.25, 1.85, 2.40):
         saw('fin', (J.fin_le(z) + .12, z), (fh(z) - .04, z), .24, .06, .05)
-    tape('fin', [((J.fin_le(z) + fh(z)) / 2, z) for z in ls(.5, 2.2, 5)], .05, False, 150)
-    hatch('fin', 11.6, 12.2, .72, .92, .07)
+    tape('fin', [((J.fin_le(z) + fh(z)) / 2, z) for z in ls(.5, 2.4, 5)], .05, False, 150)
+    hatch('fin', 12.05, 12.65, .74, .94, .07)
 
 
 def su57_lines():
@@ -496,7 +499,7 @@ row_of[VV >= R['side'] - .02] = 'side'
 x0, z0, y0 = A.fin_at
 FIN = np.zeros((M, M), bool)
 FZ = np.zeros((M, M), np.float32); FX = np.zeros((M, M), np.float32)
-fin_len, fin_high = {'f15': (3.75, 3.35), 'f16': (5.3, 2.42), 'su27': (5.4, 3.95), 'su57': (4.2, 2.75), 'f35b': (3.85, 2.1)}[JET]
+fin_len, fin_high = {'f15': (3.75, 3.35), 'f16': (5.3, 2.42), 'su27': (5.4, 3.95), 'su57': (4.2, 2.75), 'f35b': (3.85, 2.25)}[JET]
 for m in ('fin', 'finR'):
     top = R[A.fin_rows[m]] + y0
     box_ = (VV < top + .06) & (VV > top - fin_high) & (UU < fin_len)
@@ -532,7 +535,7 @@ def skin_height():
     end = J.END - .01
     xs = np.linspace(.02, end, 150)
     ref = {'f16': (1.7, -1.25, 1.55, lambda x: lin(x, [0, 1.2], [.08, 0])), 'su27': (2.75, -1.3, 2.15, lambda x: lin(x, [0, 1.5], [.06, .15])),
-           'su57': (3.4, -1.15, 1.85, lambda x: J.chine(x)), 'f15': (2.4, -1.0, 1.8, lambda x: lin(x, [0, 1.75, 5, 6.84, 6.85], [-.10, -.05, .04, .06, .47]) if x < 6.85 else J.plane(x)), 'f35b': (2.0, -1.3, 1.45, lambda x: lin(x, [0, 1.2, 5], [-.12, -.07, .13]))}[JET]
+           'su57': (3.4, -1.15, 1.85, lambda x: J.chine(x)), 'f15': (2.4, -1.0, 1.8, lambda x: lin(x, [0, 1.75, 5, 6.84, 6.85], [-.10, -.05, .04, .06, .47]) if x < 6.85 else J.plane(x)), 'f35b': (2.6, -1.3, 1.5, J.mark)}[JET]
     rows = [np.array(r)[:27, 1:] for r in sections(xs, J.field, ref[0], ref[1], ref[2], 26, 8, ref[3])]
     ty, tz = np.linspace(0, A.half, 200), np.linspace(-1.3, 2.2, 200)
     top = np.array([np.interp(ty, r[:, 0], r[:, 1]) for r in rows], np.float32)

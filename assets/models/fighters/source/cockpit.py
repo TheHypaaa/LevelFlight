@@ -340,9 +340,9 @@ def f15(m, t, k):
 
 
 def f35b(m, t, k):
-    tub(m, 2.70, 5.05, -.08, .28)
-    P = Plane((3.24, 0, .40), (0, -1, 0), (-math.sin(math.radians(16)), 0, math.cos(math.radians(16))))
-    W = min(skin(3.22, .44), .43) - .02
+    tub(m, 2.07, 4.15, .04, .40)
+    P = Plane((2.61, 0, .52), (0, -1, 0), (-math.sin(math.radians(16)), 0, math.cos(math.radians(16))))
+    W = min(skin(2.59, .56), .43) - .02
     edge = [(-W, .04), (-W + .05, .18), (-.26, .232), (.26, .232), (W - .05, .18), (W, .04), (W, -.13), (.15, -.17), (.15, -.32), (-.15, -.32), (-.15, -.17), (-W, -.13)]
     panel(m, P, edge, [(0, 1, 2, 3, 4, 5, 6, 7, 10, 11), (7, 8, 9, 10)])
     # one sheet of glass: a strip along the top, four pictures side by side, a strip below them
@@ -359,10 +359,10 @@ def f35b(m, t, k):
     P.face(m, .245, -.078, .001, .15, .072, 'lamps')
     for i in range(3):
         knob(P, m, -.09 + i * .09, -.200, .011); toggle(P, m, -.09 + i * .09, -.255, 1 if i % 2 else -1, i == 2)
-    hood(m, 2.64, 3.27, .575, EZ - .198, .34, 3.17)
+    hood(m, 2.01, 2.64, .675, EZ - .198, .46, 2.54)
     g, *_ = glass(m, False)
     # hoop inside the canopy, which opens in one piece
-    a = ls(0, math.pi, 25); hoop = [(3.80 - .12 * math.sin(v), (float(J.canopy_w(3.80 - .12 * math.sin(v))) - .045) * math.cos(v), .53 + (float(J.canopy_top(3.80 - .12 * math.sin(v))) - .575) * math.sin(v)) for v in a]
+    hoop = [J.hoop(v, .045) for v in ls(0, math.pi, 25)]
     tube(m, hoop, [.020] * 25, 'black', 10)
     e = Mesh(); C.consoles(e); C.pedals(e); C.seat(e); m.extend(shift(e))
     box(m, (EX + 1.02, 0, EZ - .62), (.55, .74, .50), 'black', .03)

@@ -21,7 +21,7 @@ export const POINTS: Record<PilotJet, (Point | null)[]> = {
   flanker: [{ at: [7.2, 0.15, -2.5], tip: true }, { at: [5.55, -0.22, -2] }, { at: [4.1, -0.27, -0.95] }, { at: [1.3, -1.16, -1.2], pylon: 0.12 }, { at: [0, -0.47, -0.25], pylon: 0.2 }],
   raptor: [null, null, { at: [3.2, -0.44, -1], pylon: 0.42 }, { at: [4.75, -0.39, -1.5], pylon: 0.38 }],
   felon: [null, null, null, { at: [3.9, -0.47, -2.1], pylon: 0.4 }, { at: [5.3, -0.39, -2.9], pylon: 0.36 }],
-  lightning: [null, null, { at: [2.5, -0.24, -0.5], pylon: 0.44 }, { at: [3.9, -0.16, -0.7], pylon: 0.38 }],
+  lightning: [null, null, { at: [2.45, -0.28, -0.5], pylon: 0.44 }, { at: [3.9, -0.19, -0.7], pylon: 0.38 }],
 };
 
 type Tone = [number, number, number];

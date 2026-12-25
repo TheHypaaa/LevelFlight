@@ -10,8 +10,8 @@ Original procedural models, built like the F-22 and sharing its toolkit (`../f22
 | `su27.glb`, `su27_lod1.glb`, `su27_lod2.glb` | Su-27, 21.9 m long | 85,000 / 19,000 / 2,800 | 3.5 / 1.0 / 0.4 MB |
 | `su57.glb`, `su57_lod1.glb`, `su57_lod2.glb` | Su-57, 20.1 m long, 14.5 m span | 100,700 / 21,700 / 2,800 | 3.9 / 1.0 / 0.34 MB |
 | `su57_cockpit.glb` | Its cockpit, with displays instead of dials | 21,700 | 2.3 MB |
-| `f35b.glb`, `f35b_lod1.glb`, `f35b_lod2.glb` | F-35B, 15.6 m long | 71,800 / 16,900 / 2,800 | 3.1 / 0.97 / 0.33 MB |
-| `f35b_cockpit.glb` | Its cockpit, with one wide display and no sight | 14,100 | 1.8 MB |
+| `f35b.glb`, `f35b_lod1.glb`, `f35b_lod2.glb` | F-35B, 15.6 m long, 10.7 m span | 87,900 / 22,500 / 2,900 | 3.5 / 1.1 / 0.34 MB |
+| `f35b_cockpit.glb` | Its cockpit, with one wide display and no sight | 14,100 | 1.7 MB |
 | `f16_cockpit.glb`, `su27_cockpit.glb` | Cockpits seen from the pilot's eye | 20,700 / 20,400 | 2.3 MB each |
 
 Sizes and proportions follow published figures; cross-sections, panel lines and the cockpit layouts are judged by eye from
@@ -40,6 +40,16 @@ which is why the span is 14.5 m instead of the published 14.1 m. No mesh or text
 - `Sukhoi T-50 at the MAKS-2013 (01).jpg`, `Sukhoi T-50 - front view.jpg`, `MAKS Airshow 2013 (Ramenskoye Airport, Russia) (526-12).jpg`
 - `T-50 PAK FA - MAKS-2013Firstpixflights01.jpg`, `T-50 PAK FA - MAKS-2013Firstpixflights03.jpg`
 - `Sukhoi T-50, Russia - Air Force AN2311351.jpg`, `Су-57.jpg`
+
+## Drawings and measurements used for the F-35B
+
+The numbers in `source/f35shape.py` are curves fitted to measurements. No mesh, texture or drawing was copied into the model.
+
+- Sizes: Lockheed Martin's F-35 fast facts (15.6 m long, 10.7 m span, 6.65 m across the tailplane).
+- Wing, tail, lift fan hump, doors, canopy length and nozzle: Lockheed Martin's public drawings on Wikimedia Commons, `F-35B Top.jpg`, `F-35B three-view.PNG` and `F-35 A B C Config.png`.
+- Cross-sections of the nose, intakes and body, which the variants share: a reference model of the F-35C that is not in the repository, its maker and licence unknown.
+  Where it disagrees with the F-35B drawings, the drawings win: they show the wing and tail about 0.15 m and the spine about 0.1 m higher.
+- What sets the F-35B apart from the F-35C: the hump and doors of the lift fan behind a shorter canopy, the smaller wing and tail, the roll posts under the wing, the swivelling nozzle, and no tail hook.
 
 ## Rebuild
 

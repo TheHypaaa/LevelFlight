@@ -13,7 +13,7 @@ ROOT = {'f15': 'F15', 'f16': 'F16', 'su27': 'Su27', 'su57': 'Su57', 'f35b': 'F35
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 J = __import__(JET)
 A, CG = J.ATLAS, J.CG
-LIP, YMAX = {'f15': (5.3, 1.5), 'f16': (4.3, .7), 'su27': (7.9, 1.85), 'su57': (8.0, 2.6), 'f35b': (4.36, 1.42)}[JET]
+LIP, YMAX = {'f15': (5.3, 1.5), 'f16': (4.3, .7), 'su27': (7.9, 1.85), 'su57': (8.0, 2.6), 'f35b': (4.20, 1.5)}[JET]
 
 
 def srgb(c):
