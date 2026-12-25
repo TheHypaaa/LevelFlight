@@ -25,6 +25,8 @@ export interface BotMind {
   ace: AceId | null; name: string; jet: JetId;
   /** Its jet and loadout were chosen with `setJet`, so it keeps them and is never an ace. */
   assigned: boolean;
+  /** Part of a mission, which has settled how good it is and what it does. It never comes back, and enemies don't go home for repairs. */
+  cast?: { skill: number; role?: 'strike' | 'hunt' };
   /** Id of the pilot this bot flies as wingman for, or NO_TARGET. */
   lead: number;
   /** What its leader wants from it, and its place among those with the same leader. */
