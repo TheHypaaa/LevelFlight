@@ -386,7 +386,7 @@ def su57_lines():
     for m, a, b in (('top', 0, 1.2), ('bot', 0, 1.2), ('side', -1.1, 1.6)):
         poly(m, 'radome', [(-1, a), (2.22, a), (2.22, b), (-1, b)])
     teeth = lambda x, lo, hi, n, d=.09: [(x + (d if i % 2 else 0), lo + (hi - lo) * i / n) for i in range(n + 1)]      # saw-toothed joints
-    for x, h, lo, hi in ((2.22, .68, -.45, .6), (3.12, .85, -.5, .75)):
+    for x, h, lo, hi in ((2.22, .68, -.45, .6),):
         seam('top', teeth(x, 0, h, 6)); seam('side', teeth(x, lo, hi, 8)); seam('bot', teeth(x, 0, h, 6))
         rivets('side', [(x - .03, lo), (x - .03, hi)]); rivets('bot', [(x - .03, 0), (x - .03, h)])
     for x in (4.3, 5.3, 6.3, 7.1):
@@ -395,8 +395,7 @@ def su57_lines():
     seam('side', [(3.5, .52), (5.4, .60), (7.3, .62)])
     q = [(3.32, .02), (4.12, .02), (4.24, -.12), (4.12, -.40), (3.32, -.36), (3.22, -.16)]                              # side radar
     seam('side', q, 255, True); rivets('side', q, .06, .02, close=True)
-    panel('side', 4.45, 5.15, -.42, -.02); panel('side', 4.45, 5.15, .16, .46); panel('side', 5.5, 6.15, -.42, -.05); panel('side', 5.5, 6.2, .18, .50); panel('side', 6.45, 7.0, -.40, -.05); panel('side', 6.45, 7.0, .18, .50)
-    panel('side', 2.42, 2.95, -.32, .0); grille('side', 6.42, 6.98, .66, .78)
+    panel('side', 4.55, 5.05, -.36, -.12); panel('side', 5.6, 6.05, .20, .44)
     # upper surface
     for x in (8.4, 9.4, 10.4, 11.4, 12.4, 13.4, 14.4, 15.4, 16.4):
         w = J.edge(x) - .05
@@ -428,7 +427,7 @@ def su57_lines():
     seam('bot', [(9.6, J.FAIR), (13.6, J.FAIR)], 255); seam('bot', [(10.2, J.FAIR - .2), (10.2, J.FAIR + .2)]); seam('bot', [(13.3, J.FAIR - .2), (13.3, J.FAIR + .2)])      # missile fairing
     for x in (2.6, 3.4):
         seam('bot', [(x, 0), (x, .42)]); rivets('bot', [(x, 0), (x, .4)])
-    MX, y0, y1 = 14.5, J.YN - .60, J.YN + .60               # bare metal engine covers, ribbed at the front like the real ones
+    MX, y0, y1 = 13.9, J.YN - .66, J.YN + .66               # bare metal engine covers, ribbed at the front like the real ones
     for m in ('top', 'bot'):
         poly(m, 'metal', [(MX, y0), (17.7, y0), (17.7, y1), (MX, y1)])
         for x in ls(MX + .12, MX + 1.55, 15):
@@ -438,7 +437,7 @@ def su57_lines():
         for x in (MX + 1.05, MX + 1.8):
             panel(m, x, x + .30, J.YN - .14, J.YN + .14)
         line(m, [(17.4, y0), (MX, y0), (MX, y1), (17.4, y1)], 'seal', .04)
-    poly('side', 'metal', [(MX, -1.1), (17.7, -1.1), (17.7, -.02), (MX, -.02)])
+    poly('side', 'metal', [(MX, -1.1), (17.7, -1.1), (17.7, .02), (MX, .02)])
     for x in ls(MX + .12, MX + 1.55, 15):
         line('side', [(x, -1.1), (x, -.02)], 'groove', .010, 120)
     wing_lines(J.wing_le, J.wing_te, J.hle, lambda y: min(J.hte(y), J.wing_te(y) - .02), 3.26, J.TIP, J.TIP, (3.86, 4.4, 4.9, 5.4, 5.95), (.2, .42, .64, .84))
@@ -571,25 +570,22 @@ elif JET == 'f35b':
     METALC = C(.34, .33, .325)
 elif JET == 'su57':
     su57_lines()
-    BASE, MIDC, DARKC, RADC = C(.560, .588, .602), C(.420, .455, .490), C(.232, .262, .312), C(.655, .675, .680)
-    snap = lambda a, k=.15: (np.floor(a / k) + .5) * k      # the scheme is made of small squares, dark along the middle and light at the edges
-    out = np.where(is_bot, VV - R['bot'], HY)
-    sx, sy = snap(XX, .24), snap(np.where(is_side, 3 - HZ, np.where(row_of == 'topR', -out, out)))
-    n1 = .5 * value(sx, sy, 41, 1.3) + .5 * value(sx, sy, 47, .34)
-    n2 = value(sx, sy, 59, .30)
-    XB = [2.3, 4, 6, 8, 10, 13, 15.5, 17, 19.5]
-    up_ = np.interp(sx, XB, [.30, .60, .85, 1.15, 1.9, 3.9, 4.2, 3.3, 3.9])                        # half width of the dark area from above
-    dn_ = np.interp(sx, XB, [.05, .35, .60, .80, 1.7, 2.9, 3.5, 3.4, 3.2])                         # and from below
-    m = np.where(is_top, up_ - np.abs(sy), np.where(is_bot, dn_ - np.abs(sy), 0)) / np.interp(sx, XB, [.5, .5, .6, .8, 1.1, 1.6, 1.6, 1.4, 1.4])
-    m = np.where(is_side, np.where(XX < J.XH, (snap(HZ, .10) - .34) / .55, .5), m)
-    fx, fz = snap(FX, .20), snap(FZ, .13)
-    m = np.where(FIN, (1.55 - fz + .35 * (fx - 16.2)) / .9, m)
-    cowl = (XX > J.XH) & (XX < 15) & (is_side | (is_bot & (out > 1.80) & (out < 2.35)))            # lower corner of the engine box: one colour on both sheets
-    m = np.where(cowl, 9, m)
-    q1 = np.where(FIN, .5 * value(fx, fz, 71, .9) + .5 * value(fx, fz, 73, .3), n1)
-    edge_ = m + (q1 - .5) * 2.6
-    TINT = ((MIDC, (edge_ > -.28) & (n2 > .74) & (FIN | (XX > 2.3))), (DARKC, (edge_ > 0) & ((n2 < .93) | (m > 5)) & (FIN | (XX > 2.3))))
-    METALC = C(.30, .285, .275)
+    BASE, MIDC, DARKC, RADC = C(.512, .518, .516), C(.420, .436, .452), C(.225, .241, .280), C(.585, .592, .588)
+    snap = lambda a, k=.15: (np.floor(a / k) + .5) * k      # small bricks, longer along the body than across: dark along the middle, light at the edges and below
+    out = HY
+    sx, sy = snap(XX, .34), snap(np.where(is_side, 3 - HZ, np.where(row_of == 'topR', -out, out)), .125)
+    n1 = .50 * value(sx, sy, 41, .95) + .50 * value(sx, sy, 47, .24)
+    XB = [2.3, 3.2, 4.2, 5.5, 7, 8, 10, 13, 15, 16.2, 17.2, 18.6, 19.0]
+    up_ = np.interp(sx, XB, [.10, .34, .74, .92, 1.0, 1.25, 1.85, 3.15, 3.6, 3.3, 3.2, 3.3, -3])                    # half width of the dark area from above
+    m = np.where(is_top, up_ - np.abs(sy), np.where(is_side & (XX < J.XH), snap(HZ, .125) - np.interp(sx, [2.3, 3, 4, 5.5, 7, 8], [.62, .48, .34, .30, .34, .30]), -9)) / np.where(is_top, np.interp(sx, XB, [.4, .4, .4, .4, .5, .7, .9, 1.2, 1.2, 1.1, 1.1, 1, 1]), .42)
+    fx, fz = snap(FX, .22), snap(FZ, .11)
+    along = (fx - J.fin_le(0) - .83 * (fz - J.FZ) / J.CC) / np.maximum(.6, 3.04 - 1.07 * (fz - J.FZ) / J.CC)          # 0 at the leading edge of the fin, 1 at the trailing edge
+    m = np.where(FIN, np.minimum(np.minimum(along - .16, 1.0 - along) * 6, (2.12 - fz) * 2.2), m)
+    m = np.where(FIN & (fz < .66), 9, m)                  # the wedge under it
+    q1 = np.where(FIN, .55 * value(fx, fz, 71, .8) + .45 * value(fx, fz, 73, .26), n1)
+    edge_ = m + (q1 - .5) * 3.0
+    TINT = ((DARKC, (edge_ > 0) & (FIN | (XX > 2.3))),)
+    METALC = C(.168, .182, .200)
 else:
     su27_lines()
     BASE, MIDC, DARKC, RADC = C(.545, .640, .690), C(.345, .465, .560), C(.300, .365, .410), C(.640, .665, .660)
@@ -621,24 +617,28 @@ rgb = np.broadcast_to(BASE, (N, N, 3)).copy()
 for col, mask in TINT:
     rgb += (col - rgb) * big(mask)[..., None]
 rgb += (RADC - rgb) * rd[..., None]
-rgb += (np.minimum(rgb * 1.16, 1) - rgb) * bd[..., None]
+rgb += (np.minimum(rgb * (1.05 if JET == 'su57' else 1.16), 1) - rgb) * bd[..., None]
 # wear: blotches, streaks along the airflow, dirt gathering at joints
 blot, streak, fine = noise(38, 60, 7, 3), noise(26, 620, 8, 2), noise(1300, 1300, 9)
 dirt = np.clip(noise(20, 330, 21, 2) - .12, 0, 1)
-clean = .4 if JET == 'f35b' else 1.
+clean = .4 if JET in ('f35b', 'su57') and not (WEAR and JET == 'su57') else 1.
 rgb *= (1 + (blot * .08 + streak * .045) * clean + fine * .045)[..., None]
+FINE = JET == 'su57' and not WEAR                                       # its joints are filled and painted over
 halo = np.asarray(Image.fromarray((g * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(MM * .035)), np.float32) / 255
-rgb *= (1 - .60 * halo - .22 * clean * dirt)[..., None]
-rgb += (rgb * 1.10 + .012 - rgb) * (s_ * .55)[..., None]
+rgb *= (1 - (.16 if FINE else .60) * halo - .22 * clean * dirt)[..., None]
+rgb += (rgb * 1.10 + .012 - rgb) * (s_ * (.18 if FINE else .55))[..., None]
 if JET == 'f35b':
     rgb += (TAPEC - rgb) * (s_ * .62)[..., None]
-hot = METALC + noise(70, 16, 11, 3)[..., None] * C(.13, .105, .08)
+hot = METALC + noise(70, 16, 11, 3)[..., None] * (C(.10, .085, .075) if JET == 'su57' else C(.13, .105, .08))
+if JET == 'su57' and not WEAR:                                          # heat-stained bands and fasteners round the engine covers
+    xx = np.arange(N) / N * A.ATLAS - .05
+    hot = hot * (1 + .22 * np.sin(xx * 9.5) * np.sin(xx * 23) + .20 * (((xx * 5.2) % 1) < .10))[None, :, None] * (1 + .5 * (noise(420, 260, 31) > .33))[..., None]
 rgb += (hot - rgb) * mt[..., None]
 rgb *= (1 - .55 * dk)[..., None]
 p = np.arange(N)
 gx = ((p // 5) % 2)[None, :] * ((p // 5) % 2)[:, None]
 rgb *= (1 - gr * (.40 + .35 * gx))[..., None]
-rgb *= (1 - .58 * g)[..., None]
+rgb *= (1 - (.25 if FINE else .58) * g)[..., None]
 rgb *= (1 - .32 * dt)[..., None]
 if JET in ('f15', 'f16') and not WEAR:
     rgb *= 1.17                                                         # the greys come out too dark in the game's light
@@ -712,12 +712,12 @@ if WEST:
     d.rectangle((1536, 512, 2047, 767), fill=(34, 48, 78, 255)); d.rectangle((1536, 512, 2047, 548), fill=(186, 146, 58, 255)); d.rectangle((1536, 732, 2047, 767), fill=(186, 146, 58, 255))
     text('LEVELFLIGHT', (1580, 580, 2004, 700), (222, 224, 224, 255), False)
 else:
-    for r, col in ((250, (190, 30, 28, 255)), (232, (232, 232, 228, 255)), (205, (190, 30, 28, 255))):
+    for r, col in ((250, (58, 74, 128, 255) if JET == 'su57' else (190, 30, 28, 255)), (232, (232, 232, 228, 255)), (205, (190, 30, 28, 255))):
         star(256, 268, r, r * .382, col)
     if JET == 'su27':
         text('27', (640, 40, 1408, 472), (186, 32, 30, 255), False, (232, 232, 228, 255))
     else:
-        text('57', (640, 40, 1408, 472), (34, 62, 128, 255), False, (232, 232, 228, 255))
+        text('57', (640, 40, 1408, 472), (56, 62, 74, 255), False, (214, 220, 226, 255))
     jet_badge((1546, 10, 2038, 502), (206, 206, 200, 255), (150, 30, 28, 255), (232, 232, 228, 255))
     text('НЕ НАСТУПАТЬ', (14, 530, 498, 626), (150, 34, 30, 255), False)
     d.polygon([(640, 524), (760, 756), (520, 756)], outline=(178, 36, 30, 255), width=22); text('!', (616, 610, 664, 730), (178, 36, 30, 255), False)

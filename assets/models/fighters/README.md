@@ -8,7 +8,7 @@ Original procedural models, built like the F-22 and sharing its toolkit (`../f22
 | `f15_cockpit.glb` | Its cockpit, with two displays and round dials | 21,100 | 2.2 MB |
 | `f16.glb`, `f16_lod1.glb`, `f16_lod2.glb` | F-16C, 15.0 m long | 61,300 / 12,900 / 2,900 | 2.8 / 0.85 / 0.36 MB |
 | `su27.glb`, `su27_lod1.glb`, `su27_lod2.glb` | Su-27, 21.9 m long | 85,000 / 19,000 / 2,800 | 3.5 / 1.0 / 0.4 MB |
-| `su57.glb`, `su57_lod1.glb`, `su57_lod2.glb` | Su-57, 20.1 m long | 99,500 / 21,200 / 2,800 | 3.9 / 1.0 / 0.37 MB |
+| `su57.glb`, `su57_lod1.glb`, `su57_lod2.glb` | Su-57, 20.1 m long | 99,400 / 21,200 / 2,800 | 3.9 / 1.0 / 0.34 MB |
 | `su57_cockpit.glb` | Its cockpit, with displays instead of dials | 21,700 | 2.3 MB |
 | `f35b.glb`, `f35b_lod1.glb`, `f35b_lod2.glb` | F-35B, 15.6 m long | 71,800 / 16,900 / 2,800 | 3.1 / 0.97 / 0.33 MB |
 | `f35b_cockpit.glb` | Its cockpit, with one wide display and no sight | 14,100 | 1.8 MB |

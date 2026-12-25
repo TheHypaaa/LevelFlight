@@ -106,7 +106,7 @@ def wing_lo(x, y):
 
 # ---------------------------------------------------------------- body, upper
 _deck = Curve((0, .004), (.1, .07), (.3, .15), (.6, .255), (1, .36), (1.5, .465), (2, .55), (2.4, .62),
-              (3, .70), (4, .78), (5, .83), (6, .85), (7, .84), (8, .80), (9, .755), (10, .735),
+              (3, .70), (4, .76), (5, .775), (6, .745), (7, .765), (8, .775), (9, .755), (10, .735),
               (11, .71), (12, .69), (13, .64), (14, .555), (14.95, .44))
 _canopy = Curve((2.0, .30), (2.2, .52), (2.4, .70), (2.6, .83), (2.8, .94), (3.1, 1.11), (3.5, 1.315),
                 (3.8, 1.405), (4.1, 1.43), (4.5, 1.41), (5, 1.35), (5.5, 1.25), (6, 1.165), (6.5, 1.06),
@@ -127,7 +127,7 @@ def top(x, y):
     # engine humps with a shallow valley between them
     if x > 11.5:
         a = smoothstep((x - 11.5) / 2.5)
-        z += a * .055 * (math.exp(-((y - .66) / .36) ** 2) - .6 * math.exp(-(y / .22) ** 2))
+        z += a * .105 * (math.exp(-((y - .66) / .36) ** 2) - .6 * math.exp(-(y / .22) ** 2))
     if x > 2.0:
         z = smax(z, _canopy(x) - _canopy_c(x) * y ** 2.46, lin(x, [2, 5, 8], [.012, .03, .10]))
     if x > 7.3:
@@ -180,7 +180,7 @@ def lip_x(v):
 
 def nacelle(x, v):
     # the box leans in more at the mouth, with a rounder lower corner, and reaches its full width behind the side bays
-    y, z = _corner(lin(x, [7.0, 9.6], [1.17, 1.27]), _belly(x), half_width(x), body_edge_low(x), lin(x, [6.6, 8.0], [.19, .13]), v)
+    y, z = _corner(lin(x, [7.0, 9.6, 12.8, X_END], [1.17, 1.27, 1.27, 1.21]), _belly(x), half_width(x), body_edge_low(x), lin(x, [6.6, 8.0, 12.8, X_END], [.19, .13, .13, .24]), v)
     return x, y, z
 
 
@@ -241,3 +241,19 @@ def atlas(mode, x, y, z):
         return x + .05, ROW['side'] - z
     d = math.hypot(FIN['y1'] - FIN['y0'], FIN['z1'] - FIN['z0']) / (FIN['z1'] - FIN['z0'])
     return x - 12.9 + (0 if mode == 'fin_out' else 4.3), 19.85 - (z - .3) * d
+
+
+def _sill(x, z):
+    """Half width at which the canopy surface passes height z."""
+    a, b = .30, .66
+    for _ in range(40):
+        m = (a + b) / 2
+        a, b = (m, b) if top(x, m) > z else (a, m)
+    return round(a, 4)
+
+
+# lower edge of the canopy frame and of its glass: straight lines in the side view, seen from above as (x, half width)
+SILL_O = [(x, _sill(x, lin(x, [2.80, 5.02], [.585, .672]))) for x in (2.80, 3.0, 3.25, 3.6, 4.0, 4.4, 4.75, 5.02)]
+SILL_I = [(x, _sill(x, lin(x, [2.86, 5.0], [.685, .775]))) for x in (2.86, 3.05, 3.3, 3.6, 4.0, 4.4, 4.75, 5.0)]
+CANOPY_O = [(2.36, 0)] + SILL_O + [(5.34, .48), (5.80, 0)]
+CANOPY_I = [(2.47, 0)] + SILL_I + [(5.27, .425), (5.66, 0)]

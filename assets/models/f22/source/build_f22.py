@@ -42,9 +42,9 @@ node('Airframe', 'F22')
 node('gear', 'Airframe')
 
 # ================================================================= hull skins
-xs = [0, .03, .07, .13, .22, .34, .5] + seg((.5, 2.2, 13), (2.2, 5.7, 38), (5.7, 8.51, 20), (8.51, 14.7, 28), (14.7, S.X_END, 2))[1:]
+xs = [0, .03, .07, .13, .22, .34, .5] + seg((.5, 2.2, 13), (2.2, 5.7, 58), (5.7, 8.51, 24), (8.51, 14.7, 28), (14.7, S.X_END, 2))[1:]
 xs = sorted(set(round(x, 4) for x in xs) | {S.X_A, S.X_B})
-cols = [(i / 28) ** 1.08 for i in range(29)]
+cols = [(i / 38) ** 1.08 for i in range(39)]
 
 
 def top_row(x):
@@ -77,8 +77,8 @@ def saw(x, y0, y1, n, d):
     return [(x + (d if i % 2 else 0), y) for i, y in enumerate(ls(y0, y1, 2 * n + 1))]
 
 
-can_o = [(2.36, -.02), (2.36, 0), (2.80, .455), (3.25, .515), (5.02, .575), (5.34, .50), (5.80, 0), (5.80, -.02)]
-can_i = [(2.47, -.02), (2.47, 0), (2.845, .40), (3.27, .462), (5.0, .515), (5.27, .455), (5.66, 0), (5.66, -.02)]
+can_o = [(2.36, -.02)] + S.CANOPY_O + [(5.80, -.02)]
+can_i = [(2.47, -.02)] + S.CANOPY_I + [(5.66, -.02)]
 glass = skinT.cut(can_i, 'xy')
 frame = skinT.cut(can_o, 'xy')
 
@@ -144,7 +144,7 @@ ce = np.mean(np.array(outer), axis=0)
 inner = []
 for p in outer:
     d = ce - np.array(p)
-    inner.append(tuple(np.array(p) + d / np.linalg.norm(d) * .058 + np.array([.07, 0, 0])))
+    inner.append(tuple(np.array(p) + d / np.linalg.norm(d) * .125 + np.array([.07, 0, 0])))
 
 
 def rect_loop(x, y0, y1, z0, z1):

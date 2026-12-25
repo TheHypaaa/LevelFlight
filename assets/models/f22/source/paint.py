@@ -67,20 +67,25 @@ hte = lambda y: S.wing_te_full(y) - S.lin(y, [2.3, 5.87], [1.0, .96])
 
 # ---------------------------------------------------------------- lighter edge treatment
 B1 = .13
+W1 = 0 if WEAR else .07                                # the dark borders are wider than the light rim of the wear sheet
 for m in ('top', 'bot'):
     poly(m, 'band', [(S.wing_le(2.17) - .05, 2.10), (S.wing_le(6.78), 6.80), (S.wing_te(6.78) + .02, 6.80), (14.57, 5.9), (15.41, 2.95), (14.8, 1.98),
-                     (14.9, 2.12), (15.27, 2.93), (14.42, 5.82), (13.66, 6.66), (12.74, 6.66), (S.wing_le(2.17) + .16, 2.10)])
+                     (14.9, 2.12), (15.27 - W1, 2.93), (14.42 - W1, 5.82 - W1), (13.66 - W1, 6.66 - W1), (12.74 + W1, 6.66 - W1), (S.wing_le(2.17) + .16 + W1, 2.10)])
     out = [(S.stab_le(1.9), 1.9), (17.08, 4.42), (18.42, 4.42), (18.95, 2.79), (18.17, 1.9)]
-    inn = [(S.stab_le(1.9) + .19, 1.9), (17.14, 4.28), (18.33, 4.28), (18.78, 2.80), (17.95, 1.9)]
+    inn = [(S.stab_le(1.9) + .19 + W1, 1.9), (17.14 + W1, 4.28 - W1), (18.33 - W1, 4.28 - W1), (18.78 - W1, 2.80), (17.95 - W1, 1.9)]
     poly(m, 'band', out + inn[::-1])
     ne = [(x, S.half_width(x)) for x in np.linspace(0, 8.6, 90)]
     poly(m, 'band', ne + [(x, max(0, y - .05 - .06 * (x > 4.8))) for x, y in ne[::-1]])
 for m in ('fin_out', 'fin_in'):
     F = S.FIN
     a, b, c, d = (F['root_le'], F['z0']), (F['tip_le'], F['z1']), (F['tip_te'], F['z1']), (F['root_te'], F['z0'])
-    poly(m, 'band', [a, b, c, d, (d[0] - .15, d[1]), (c[0] - .13, c[1] - .13), (b[0] + .10, b[1] - .13), (a[0] + .15, a[1])])
+    poly(m, 'band', [a, b, c, d, (d[0] - .15 - W1, d[1]), (c[0] - .13 - W1, c[1] - .13 - W1), (b[0] + .10 + W1, b[1] - .13 - W1), (a[0] + .15 + W1, a[1])])
 poly('side', 'band', [(4.9, .3), (5.69, .15), (6.25, -.75), (6.25, -.95), (6.45, -.95), (6.38, -.70), (5.86, .3)])
 poly('bot', 'band', [(5.45, .42), (6.20, 1.14), (6.24, 1.4), (6.44, 1.4), (6.36, 1.12), (5.62, .34)])
+
+# darker radome with a saw-toothed edge
+for m, a, b in (('top', 0, .8), ('bot', 0, .8), ('side', .5, -.9)):
+    poly(m, 'band', [(-1, a)] + saw((1.72, a), (1.84, b), 4, .07 if m != 'side' else -.07) + [(-1, b)])
 
 # ---------------------------------------------------------------- upper surface
 line('top', saw((1.72, 0), (2.02, .64), 2, .05), 'seal', .034)
@@ -219,25 +224,28 @@ def noise(cx, cy, seed, octaves=1):
 
 
 # two-tone camouflage with feathered borders
-base = np.array([.462, .492, .515], np.float32)       # light grey, sRGB
-dark = np.array([.345, .372, .400], np.float32)
-edgec = np.array([.520, .545, .560], np.float32)
+base = np.array([.510, .517, .518], np.float32)       # light grey, sRGB
+dark = np.array([.392, .399, .402], np.float32)
+edgec = np.array([.292, .300, .308], np.float32)
 if WEAR:
     base = dark = np.array([.5, .5, .5], np.float32); edgec = base * 1.08
 c = noise(13, 13, 5, 2)
-camo = np.clip((c + .035) / .07, 0, 1)
+camo = np.clip((c + .16) / .34, 0, 1)                  # soft mottling, no hard borders
 camo = camo * camo * (3 - 2 * camo)
 yy = np.arange(N, dtype=np.float32) / N * S.ATLAS
 under = ((yy > 6.95) & (yy < 14.2)).astype(np.float32)[:, None]     # belly is a single tone
 camo = camo * (1 - under * .8)
 rgb = base + (dark - base) * camo[..., None]
 rgb += (edgec - rgb) * (bd * .85)[..., None]
+if not WEAR:                                           # panels differ a little in tone, worn paler along the airflow
+    tone = np.asarray(Image.fromarray((np.random.default_rng(41).random((46, 30)) * 255).astype(np.uint8)).resize((N, N), Image.NEAREST).filter(ImageFilter.GaussianBlur(3)), np.float32) / 255 - .5
+    rgb *= (1 + .075 * tone + .10 * noise(24, 260, 43, 2))[..., None]
 grime = noise(40, 110, 7, 3) * .034 + noise(400, 400, 8, 2) * .030 + noise(1400, 1400, 9) * .035
 rgb += grime[..., None]
 lin_blur = np.asarray(Image.fromarray((g * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(9)), np.float32) / 255
 rgb *= (1 - .30 * lin_blur)[..., None]
-rgb += ((base * 1.1 if WEAR else np.array([.590, .610, .620], np.float32)) - rgb) * (s_ * .42)[..., None]
-hot = np.array([.36, .345, .335], np.float32) + noise(60, 14, 11, 3)[..., None] * np.array([.10, .085, .07], np.float32)
+rgb += ((base * 1.1 if WEAR else np.array([.50, .505, .505], np.float32)) - rgb) * (s_ * (.42 if WEAR else .09))[..., None]
+hot = np.array([.235, .23, .228], np.float32) + noise(60, 14, 11, 3)[..., None] * np.array([.10, .085, .07], np.float32)
 rgb += (hot - rgb) * mt[..., None]
 px = np.arange(N)
 gx = ((px // 5) % 2)[None, :] * ((px // 5) % 2)[:, None]
@@ -267,7 +275,7 @@ Image.fromarray((np.stack([-dx * nz, dy * nz, nz], -1) * 127.5 + 127.5).astype(n
 Q = 2048
 dec = Image.new('RGBA', (Q, Q), (0, 0, 0, 0))
 d = ImageDraw.Draw(dec)
-LT, DK = (172, 180, 186, 255), (44, 49, 55, 255)
+LT, DK = (150, 153, 154, 255), (62, 65, 69, 255)
 
 
 def star(cx, cy, r, ri, fill):

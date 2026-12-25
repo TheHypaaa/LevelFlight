@@ -238,8 +238,7 @@ def make():
     m = Mesh()
 
     # ---- tub, canopy rail
-    can_o = [(2.36, 0), (2.80, .455), (3.25, .515), (5.02, .575), (5.34, .50), (5.80, 0)]
-    can_i = [(2.47, 0), (2.845, .40), (3.27, .462), (5.0, .515), (5.27, .455), (5.66, 0)]
+    can_o, can_i = S.CANOPY_O, S.CANOPY_I
 
     def run(poly, n=9):
         return [(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t) for a, b in zip(poly, poly[1:]) for t in ls(0, 1, n)[:-1]] + [poly[-1]]
@@ -252,10 +251,10 @@ def make():
         for i, mat in enumerate(('rail', 'rail', 'wall', 'wall', 'wall')):
             v, f = grid([[r[i] for r in rows], [r[i + 1] for r in rows]]); m.add(v, orient(v, f, lambda c: np.array([4.1 - c[0], -c[1] * 4, .5 if i < 2 else 0])), mat)
         for x in (3.62, 4.05, 4.62):               # canopy latches and ribs
-            y = np.interp(x, [3.25, 5.02], [.515, .575]); z = S.top(x, y) - .058; y = np.interp(x, [3.27, 5.0], [.462, .515]) * .955 - .008
+            y = np.interp(x, *zip(*S.SILL_O)); z = S.top(x, y) - .058; y = np.interp(x, *zip(*S.SILL_I)) * .955 - .008
             box(m, (x, s * y, z), (.055, .016, .026), 'bezel', .005); tube(m, [(x - .018, s * (y - .008), z), (x + .022, s * (y - .018), z - .006)], [.0045, .0035], 'steel', 8)
         for x in ls(3.3, 5.1, 10):
-            y = min(np.interp(x, [2.8, 3.25, 5.02], [.455, .515, .575]), .50) * .955; box(m, (x, s * y, .47), (.022, .02, .26), 'panel', .003)
+            y = min(np.interp(x, *zip(*S.SILL_O)), .50) * .955; box(m, (x, s * y, .47), (.022, .02, .26), 'panel', .003)
         tube(m, [(3.25, s * .455, .56), (3.9, s * .462, .60), (4.9, s * .468, .60)], [.011] * 3, 'black', 8)
     v = [(2.7, -.45, .06), (5.5, -.45, .06), (5.5, .45, .06), (2.7, .45, .06)]
     m.add(v, orient(v, [(0, 1, 2, 3)], lambda c: np.array([0, 0, 1])), 'floor')

@@ -14,18 +14,22 @@ kit = use(ATLAS, CG)
 from shape_tools import Curve, lin     # noqa: E402
 
 # ================================================================= shape
-width = Curve((0, .008), (.12, .065), (.3, .135), (.8, .30), (1.5, .49), (2.3, .67), (3, .79), (4, .92), (5, 1.0), (6, 1.02), (7, 1.0), (9, .95), (11, .90), (13, .84), (15, .78), (17.6, .70))
-mid = Curve((0, .0), (.8, .045), (1.5, .085), (3, .15), (5, .17), (7, .13), (9, .11), (12, .10), (17.6, .09))
-high = Curve((0, .008), (.12, .05), (.3, .10), (.8, .225), (1.5, .37), (2.3, .50), (3, .59), (4, .70), (5, .78), (6, .82), (7, .81), (8, .75), (9, .63), (10, .50), (11, .405), (12, .345), (13, .29), (14, .24), (16, .18), (17.6, .16))
-low = Curve((0, .008), (.12, .05), (.3, .11), (.8, .24), (1.5, .38), (2.3, .52), (3, .62), (4, .73), (5, .78), (6, .77), (7, .72), (9, .64), (11, .60), (14, .56), (16, .48), (17.6, .38))
-DX, DZ = -.85, -.40                                     # the canopy and cockpit sit here compared with the Su-27's
-canopy_top = Curve((2.65, .65), (2.95, .84), (3.35, 1.13), (3.75, 1.33), (4.25, 1.45), (4.65, 1.46), (5.15, 1.38), (5.75, 1.25), (6.45, 1.12), (7.35, .97), (8.65, .76), (9.4, .62), (10.1, .48))
-canopy_w = Curve(*[(x + DX, w * 1.07) for x, w in ((3.5, .06), (3.7, .22), (4.1, .39), (4.6, .47), (5.2, .51), (5.8, .51), (6.5, .45), (7.4, .36), (9.5, .2), (10.95, .15))])
+# The body is a flat-sided box with a sharp edge along its widest line, not a tube: `mid` is the height of that edge, `high` and `low` the
+# height above and below it, `width` its distance out, `flat` and `keel` the half widths of the flat top and bottom.
+width = Curve((0, .008), (.12, .08), (.3, .155), (.8, .315), (1.5, .48), (2.3, .66), (3, .77), (4, .89), (5, .96), (6, 1.02), (7, 1.06), (8, 1.10), (9, 1.08), (10.4, .95), (12, .80), (14, .70), (17.6, .66))
+mid = Curve((0, -.075), (.8, -.03), (1.5, .0), (3, .04), (4.4, .08), (5.4, .10), (17.6, .10))
+high = Curve((0, .008), (.12, .06), (.3, .12), (.8, .245), (1.5, .385), (2.3, .535), (3, .67), (4, .80), (5, .90), (6, .93), (7, .87), (8, .76), (9, .65), (10, .525), (11, .40), (12, .31), (13, .26), (14, .215), (16, .115), (17.6, .07))
+low = Curve((0, .008), (.12, .06), (.3, .125), (.8, .25), (1.5, .37), (2.3, .50), (3, .585), (4, .635), (5, .655), (6, .665), (7, .66), (9, .645), (14, .645), (17.6, .65))
+flat = Curve((0, 0), (.8, .09), (1.5, .17), (2.3, .25), (3, .31), (4, .36), (5, .41), (6, .47), (7, .54), (8, .62), (9, .66), (10.4, .66), (12, .62), (17.6, .62))
+keel = Curve((0, 0), (.8, .14), (1.5, .24), (2.3, .36), (3, .45), (4, .54), (5, .59), (6, .61), (7, .63), (8, .68), (9, .70), (12, .64), (17.6, .62))
+DX, DZ = -.85, -.46                                     # the canopy and cockpit sit here compared with the Su-27's
+canopy_top = Curve((2.65, .56), (2.95, .745), (3.35, 1.01), (3.75, 1.22), (4.25, 1.355), (4.65, 1.385), (5.15, 1.33), (5.75, 1.225), (6.45, 1.09), (7.35, .94), (8.65, .74), (9.4, .62), (10.1, .48))
+canopy_w = Curve(*[(x + DX, w * 1.02) for x, w in ((3.5, .20), (3.7, .30), (4.1, .41), (4.6, .47), (5.2, .51), (5.8, .51), (6.5, .45), (7.4, .36), (9.5, .2), (10.95, .15))])
 YR, ZW = 3.0, .10                                       # wing root and wing plane height
 XH, LIP, BLEND, END = 8.05, 8.12, 9.40, 17.4            # vortex control hinge, intake lip, where the nacelles join the body, engine face
 XW = 10.15                                              # where the wing leaves the fixed root extension
 FAIR = 2.72                                             # centre line of the quick-launch missile bays under the wing roots
-YN, ZE = 1.47, -.20                                     # engine centre lines
+YN, ZE = 1.47, -.17                                     # engine centre lines
 LV0, LV1 = 1.055, 2.50                                  # movable vortex controls ahead of the intakes
 SLIT = .09                                              # gap between the wing and the tailplane ahead of which it is cut away
 
@@ -71,12 +75,12 @@ def shoulder_t(x, y):
     if XW < x < XW + .2:
         root = max(root, wing_t(x, YR))
     s = np.clip((Y - y) / max(Y - .75, .05), 0, 1)
-    return (root + lin(x, [XH, 9, 11, 13.5, 15.5, END], [.15, .22, .26, .22, .13, .08]) * s ** 1.6) * np.sqrt(np.clip((Y + .05 - y) / lin(x, [15.0, 15.8], [.05, .20]), 0, 1))
+    return (root + lin(x, [XH, 9, 11, 13.5, 15.5, END], [.17, .27, .29, .22, .09, .02]) * s ** 1.35) * np.sqrt(np.clip((Y + .05 - y) / lin(x, [15.0, 15.8], [.05, .20]), 0, 1))
 
 
-nac_w = Curve((LIP, .64), (9.9, .66), (12, .69), (14, .69), (16, .67), (END, .635))
-nac_top = Curve((LIP, -.12), (9.4, -.06), (10.5, .08), (11.5, .24), (12.6, .40), (13.8, .49), (15.2, .49), (END, .425))
-nac_bot = Curve((LIP, -.98), (9.4, -1.05), (11, -1.08), (12.7, -1.04), (15, -.90), (END, -.825))      # the engines slope up toward the tail
+nac_w = Curve((LIP, .64), (9.9, .67), (12, .70), (14, .71), (16, .70), (END, .675))
+nac_top = Curve((LIP, -.12), (9.4, -.04), (10.2, .16), (11.0, .37), (12.0, .48), (13.2, .535), (15.4, .54), (END, .505))
+nac_bot = Curve((LIP, -.97), (9.4, -1.03), (11, -1.055), (12.7, -1.01), (15, -.89), (END, -.845))      # the engines slope up toward the tail
 nac_n = lambda x: lin(x, [LIP, 9.4, 11.8, 15], [6.5, 6, 4.0, 2.05])
 taper = lambda x: lin(x, [LIP, 9.4, 12, 15], [.21, .17, .09, 0])     # the box is wider at the top than at the bottom
 
@@ -90,14 +94,32 @@ def nacelle(x, y, z):
     zt, zb = nac_top(x), nac_bot(x)
     zm, h = (zt + zb) / 2, (zt - zb) / 2
     k = 1 + taper(x) * np.clip((z - zm) / h, -1, 1)
-    return oval(YN + (y - YN) / k, z, YN, zm, nac_w(x), h, h, nac_n(x))
+    y = YN + (y - YN) / k                                # rounder on top than below, where the wheel is stowed
+    return np.where(z > zm, oval(y, z, YN, zm, nac_w(x), h, h, min(nac_n(x), lin(x, [BLEND, 10.6], [6, 2.1]))), oval(y, z, YN, zm, nac_w(x), h, h, nac_n(x)))
+
+
+def smax(a, b, k):
+    return -join(-a, -b, k)
+
+
+def box_body(x, y, z):
+    """The chined body: sloped sides meeting at the edge, rounded into a flat top and bottom."""
+    w, m, h, l, y = width(x), mid(x), high(x), low(x), np.abs(y)
+
+    def half(up, to, k):                             # up: distance above (or below) the edge
+        run, L = w - to, math.hypot(w - to, k)
+        return (y - w) * k / L + up * run / L
+    r = min(1, x / 2.4)
+    top_ = smax(half(z - m, flat(x), h), z - m - h, max(.004, lin(x, [0, 3, 7, 10], [.75, .62, .46, .34]) * h))
+    bot_ = smax(half(m - z, keel(x), l), m - z - l, max(.004, lin(x, [0, 3, 6], [.7, .5, .30]) * l))
+    return smax(np.where(z > m, top_, bot_), y - w, .004 + .02 * r)
 
 
 def field(x):
     def f(y, z):
-        d = oval(y, z, 0, mid(x), width(x), high(x), low(x), lin(x, [0, .8, 2.5, 5, 7.5, 10, 14], [2, 1.85, 1.72, 1.75, 1.95, 2.5, 2.7]))
+        d = box_body(x, y, z)
         if x > 5.6:
-            d = join(d, plate(y, z, ZW, shoulder_t(x, y), edge(x) + .05), lin(x, [5.6, XH, 9, 11, 15, END], [.005, .10, .36, .55, .35, .22]))
+            d = join(d, plate(y, z, ZW, shoulder_t(x, y), edge(x) + .05 if x >= 6.2 else min(edge(x) + .05, width(x) + .012 * min(1, (x - 5.6) / .5))), lin(x, [5.6, XH, 9, 11, 15, END], [.005, .10, .36, .55, .35, .22]))
         if 2.67 < x < 10.05:
             t, w = canopy_top(x), canopy_w(x)
             d = join(d, oval(y, z, 0, 1.0 + DZ, w, max(t - 1.0 - DZ, .02), .35, 2.05), lin(x, [2.65, 3.35, 5.45, 6.55, 8.55, 10.05], [.08, .035, .04, .22, .4, .05]))
@@ -110,7 +132,7 @@ def field(x):
 # Fins: s runs up the canted fin from its foot. The part above FS turns as one piece.
 CANT = math.radians(26)
 SC, CC = math.sin(CANT), math.cos(CANT)
-FY, FZ, FS, FT = 2.40, .33, .42, 2.21
+FY, FZ, FS, FT = 2.45, .23, .42, 2.21
 fin_le = lambda s: 14.68 + .83 * s
 fin_te = lambda s: 17.72 - .24 * s
 fin_t = lambda x, s: .006 + lin(s, [0, .42, .43, FT], [.14, .085, .078, .030]) * foil((x - fin_le(s)) / (fin_te(s) - fin_le(s)))
@@ -228,7 +250,7 @@ def main():
     axis = lambda c: np.array([0, c[1] - YN, c[2] + .55])
     v, f = grid(outer, close=True)
     add_skin(hull, v, orient(v, f, axis), lambda c: 'side' if abs(c[1] - YN) > nac_w(c[0]) * .80 and -.93 < c[2] < -.16 else 'bot')
-    inner = [loop(x, g, slant=k) for x, g, k in ((LIP, -.026, 1), (LIP + .02, -.042, 1), (LIP + .12, -.05, 1), (9.1, -.055, .26))]
+    inner = [loop(x, g, slant=k) for x, g, k in ((LIP, -.026, 1), (LIP + .02, -.055, 1), (LIP + .12, -.075, 1), (9.1, -.08, .26))]
     inner += [[(x, YN + (y - YN) * .9, z * .86 - .06) for _, y, z in loop(9.5, -.06)] for x in (9.55, 10.2)]
     v, f = grid(inner, close=True)
     hull.add(v, orient(v, f, lambda c: -axis(c)), 'Duct')
@@ -260,13 +282,12 @@ def main():
     whole = pair(hull)
     sting = Mesh()
     sg = lambda c, n: math.copysign(abs(c) ** (2 / n), c)
-    loft(sting, [[(x, w * sg(math.cos(a), 2.6), zc + h * sg(math.sin(a), 2.2)) for a in ls(0, 2 * math.pi, 33)[:-1]] for x, w, h, zc in
-                 ((END - .3, .62, .30, .04), (18.0, .65, .29, .05), (18.6, .65, .275, .06), (18.95, .59, .255, .07))], 'Skin2')
-    loft(sting, [[(x, w * sg(math.cos(a), 2.6), zc + h * sg(math.sin(a), 2.2)) for a in ls(0, 2 * math.pi, 33)[:-1]] for x, w, h, zc in
-                 ((18.95, .59, .255, .07), (19.25, .50, .22, .078), (19.55, .375, .17, .086), (19.8, .235, .112, .093), (20.0, .10, .052, .098), (20.10, .02, .012, .10))], 'Radome', (False, True))
+    tail = [(END - .45, .70, .262, -.545, 7), (END + .15, .70, .246, -.545, 7), (17.95, .64, .215, -.54, 7), (18.25, .615, .19, -.535, 6), (18.7, .595, .135, -.505, 5), (19.1, .535, .08, -.45, 4.2), (19.45, .42, .035, -.375, 3.6), (19.75, .27, -.01, -.285, 3), (19.97, .12, -.05, -.20, 2.4), (20.10, .012, -.105, -.125, 2)]
+    loft(sting, [[(x, w * sg(math.cos(a), n), (t_ + b_) / 2 + (t_ - b_) / 2 * sg(math.sin(a), n)) for a in ls(0, 2 * math.pi, 49)[:-1]] for x, w, t_, b_, n in tail], 'Skin', (False, True), uv='top')
+    sting.uv = [None if q is None else ('bot' if np.mean([sting.v[i][2] for i in f_]) < -.2 else 'top') for q, f_ in zip(sting.uv, sting.f)]
     for y in (-.2, 0, .2):                           # flare and chaff launchers
         for x in (18.35, 18.6):
-            box(sting, (x, y, .285 - .02 * (x - 18.35)), (.19, .15, .10), 'MetalDark', .008)
+            box(sting, (x, y, .137 - .125 * (x - 18.35)), (.19, .15, .10), 'MetalDark', .008)
     whole.extend(sting)
     build('Hull', whole, 'Airframe', 40)
 
@@ -298,7 +319,7 @@ def main():
     for t in ls(0, 1, 15):
         x = 9.3 + 4.75 * t
         k = max(.03, min(1, math.sin(math.pi * min(.5, t * 1.9)) ** .8 if t < .3 else (math.sin(math.pi * min(.5, (1 - t) * 1.7)) ** .9)))
-        w, top_, bot_ = .06 + .20 * k, ZW, ZW - shoulder_t(x, FAIR) - .28 * k
+        w, top_, bot_ = .06 + .23 * k, ZW, ZW - shoulder_t(x, FAIR) - .32 * k
         fair.append([(x, FAIR + a * w, z) for a, z in ((-1, top_), (1, top_), (1, top_ - .02), (.55, bot_ + .12 * k), (.12, bot_ + .01), (-.12, bot_), (-.75, bot_ + .13 * k), (-1, top_ - .02))])
     loft(wing, fair, 'Skin', uv='bot')
     for y in (4.15, 5.35):                               # slim fairings over the flap drives, ending at the hinge
@@ -311,8 +332,10 @@ def main():
     fin = foil_panel(FP, [-.22, -.05, .1, .25, FS - G], fin_le, fin_te, 24, fu, le=True)
     fly = foil_panel(FP, ls(FS + G, FT, 16), fin_le, fin_te, 26, fu, le=True)
     foot = lambda q, x: (x, FY + q * SC, FZ + q * CC)
-    for prof, mat, inward in ((((14.0, .085, .10), (14.6, .145, .15), (15.9, .145, .14), (17.75, .04, .05)), 'Skin2', False), (((14.0, .076, .09), (14.4, .06, .075)), 'Hot', True)):
-        loft(fin, [[(x, foot(.14, x)[1] + w * math.cos(a), foot(.14, x)[2] - .02 + h * math.sin(a)) for a in ls(0, 2 * math.pi, 17)[:-1]] for x, w, h in prof], mat, (False, True), inward=inward)
+    # wedge under each fin, with a slanted scoop at its front end
+    wedge = lambda x, k, g=1.: [(x, foot(0, x)[1] + a * g, ZW + (.02 if b == 0 else shoulder_t(x, FY) * .5 + b * k * g)) for a, b in ((-.21, 0), (-.15, .10), (.05, .37), (.13, .39), (.20, .35), (.30, .10), (.33, 0))]
+    loft(fin, [wedge(x, k) for x, k in ((14.45, .50), (14.8, .72), (15.3, .92), (16.2, 1.0), (17.2, .95), (17.8, .70), (18.15, .30))], 'Skin', (False, True), uv='fin')
+    loft(fin, [wedge(x, k, g) for x, k, g in ((14.45, .50, .99), (14.47, .45, .82), (14.75, .42, .7))], 'Hot', (False, True), inward=True)
     SP = lambda y, x, sd: (x, y, stab_z(x, y, sd))
     stab = foil_panel(SP, [2.52, 2.76, 2.999, 3.001] + ls(3.2, 4.78, 9) + [4.86, 4.94, 5.02], stab_front, stab_te, 22, tb, le=True)
     hz = {(y, sd): edge_z(waist[0], y, sd > 0) for y in ls(1.0, 2.54, 60) for sd in (1, -1)}      # the control's rear edge follows the body behind it
@@ -324,9 +347,9 @@ def main():
     lev = foil_panel(LP, ls(LV0, LV1, 12), lev_le, lambda y: XH - .012, 16, tb, le=True)
 
     eng = Mesh()
-    lathe(eng, (END - .1, YN, ZE), (1, 0, 0), [(0, .618), (.14, .622), (.16, .608), (.30, .600), (.32, .612), (.40, .604)], 'NozzleOuter', 48)
+    lathe(eng, (END - .1, YN, ZE), (1, 0, 0), [(0, .664), (.14, .668), (.16, .652), (.30, .646), (.32, .660), (.40, .650)], 'NozzleOuter', 48)
     burner(eng, END + .2, YN, ZE, .50, 1.9)
-    noz = petals(Mesh(), END + .28, YN, ZE, [(0, .600), (.26, .592), (.55, .565), (.92, .505), (1.20, .455)], [(-.04, .50), (.25, .40), (.42, .375), (1.20, .435)], 18)
+    noz = petals(Mesh(), END + .28, YN, ZE, [(0, .646), (.26, .640), (.55, .600), (.92, .520), (1.20, .460)], [(-.04, .53), (.25, .42), (.42, .385), (1.20, .440)], 18)
     for sd in (1, -1):
         T, s = left_right(sd)
         w = Mesh().extend(side_mesh(wing, s))
@@ -452,9 +475,9 @@ def main():
     ft = Mesh()
     row_at = lambda x: min(every, key=lambda q: abs(q[0][0] - x))
     x = 2.45; z0 = edge_z(row_at(x), .24)                  # infrared search ball, to starboard ahead of the windscreen
-    lathe(ft, (x, -.24, z0 - .10), (0, 0, 1), [(0, .175), (.09, .165), (.105, .14)], 'Skin2', 22)
-    blob(ft, (x, -.24, z0 + .025), (.130, .130, .135), 'Visor', 20, 12)
-    blob(ft, (x + .05, -.24, z0 + .027), (.128, .134, .139), 'Skin2', 20, 12)
+    lathe(ft, (x, -.24, z0 - .10), (0, 0, 1), [(0, .14), (.075, .13), (.09, .11)], 'Skin2', 22)
+    blob(ft, (x, -.24, z0 + .025), (.103, .103, .107), 'Visor', 20, 12)
+    blob(ft, (x + .045, -.24, z0 + .02), (.103, .108, .111), 'Skin2', 20, 12)
     for x, up in ((6.75, 1), (3.35, -1)):                 # laser turrets against missiles, above and below
         z0 = edge_z(row_at(x), 0, up > 0)
         lathe(ft, (x, 0, z0 - up * .04), (0, 0, up), [(0, .15), (.07, .14), (.085, .115)], 'Skin2', 22)
@@ -478,7 +501,7 @@ def main():
     p = flank(5.55, .55, -1)                               # gun port above the right vortex control
     blob(ft, (p[0], p[1] + .02, p[2]), (.42, .055, .075), 'MetalDark', 14, 8)
     tube(ft, [(5.18, p[1] - .02, p[2]), (5.00, p[1] - .015, p[2])], [.030, .030], 'Hot', 10)
-    blob(ft, (20.09, 0, .10), (.03, .04, .03), 'NavR', 8, 5)
+    blob(ft, (20.09, 0, -.115), (.03, .04, .03), 'NavR', 8, 5)
     for s in (1, -1):
         p = flank(2.62, .30, s); blob(ft, (p[0], p[1] - s * .015, p[2]), (.075, .035, .06), 'Visor', 14, 8)      # missile warning windows
         for x in (2.95, 3.2):                              # angle of attack vanes
@@ -498,8 +521,8 @@ def main():
         F.put(lambda u, v: side(16.55 + d * u, 1.16 + v), -.36, .36, -.36, .36, STAR, (0, s, 0), 8, 8)
         F.put(lambda u, v: side(16.78 + d * u, 1.84 + v), -.16, .16, -.16, .16, BADGE, (0, s, 0), 6, 6)
         build(f'Decals_{"L" if s > 0 else "R"}', F.m, f'Rudder_{"L" if s > 0 else "R"}', 60)
-        D.put(lambda u, v: flank(3.55 + d * u * .95, .36 + v, s), -.42, .42, -.21, .21, CODE, (0, s, 0), 12, 8)
-        D.put(lambda u, v: flank(5.0 + d * u, .52 + v, s), -.20, .20, -.05, .05, STENCIL, (0, s, 0), 5, 2)
+        D.put(lambda u, v: flank(6.45 + d * u, .56 + v, s), -.25, .25, -.125, .125, CODE, (0, s, 0), 12, 8)
+        D.put(lambda u, v: flank(7.3 + d * u, .52 + v, s), -.20, .20, -.05, .05, STENCIL, (0, s, 0), 5, 2)
         D.put(lambda u, v: flank(10.0 + d * u, -.52 + v, s), -.16, .16, -.16, .16, WARN, (0, s, 0), 4, 4)
         for y in (3.3, 5.3):
             D.put(lambda u, v: (hte(y) + .2 - v, (y - u * d) * s, up(hte(y) + .2 - v, y - u * d)), -.2, .2, -.05, .05, STENCIL, (0, 0, 1), 3, 1)
