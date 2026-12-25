@@ -7,7 +7,8 @@
  * limits both, so the jet can be flown to its edge without departing.
  */
 import { type Footing, GEAR_HEIGHT, RUNOUT, WIRES, WIRE_LIMIT, ANGLE, DECK_ANGLE, footing, nearestCatapult, strokeLeft, toAngle, toShip } from './deck.ts';
-import { FUEL, NO_LIMIT, fuelUse } from './fuel.ts';
+import { turnGain } from './agility.ts';
+import { BOOST, FUEL, NO_LIMIT, fuelUse } from './fuel.ts';
 import type { JetSpec } from './jets.ts';
 import {
   type Quat, type Vec3, DEG, addScaled, clamp, dot, forward, len, norm, qAxis, qMul, qNorm, right, scale, smoothstep,
@@ -66,15 +67,17 @@ export interface FlightState {
   wire: number;
   /** 0 empty to 1 full, or NO_LIMIT where fuel does not count. */
   fuel: number;
+  /** Afterburner reserve, 0 to 1, or NO_LIMIT where it never runs out. */
+  boost: number;
   /** Load factor and angle of attack from the last step, for the HUD and effects. */
   g: number; aoa: number;
 }
 export const newFlightState = (): FlightState => ({
-  pos: v3(), vel: v3(0, 0, 200), rot: { x: 0, y: 0, z: 0, w: 1 }, rates: v3(), engine: 0.8, mode: MODE.air, gear: 0, hook: false, vtol: 0, wire: 0, fuel: NO_LIMIT, g: 1, aoa: 0,
+  pos: v3(), vel: v3(0, 0, 200), rot: { x: 0, y: 0, z: 0, w: 1 }, rates: v3(), engine: 0.8, mode: MODE.air, gear: 0, hook: false, vtol: 0, wire: 0, fuel: NO_LIMIT, boost: NO_LIMIT, g: 1, aoa: 0,
 });
 export function copyFlight(o: FlightState, a: FlightState): FlightState {
   o.pos = { ...a.pos }; o.vel = { ...a.vel }; o.rot = { ...a.rot }; o.rates = { ...a.rates };
-  o.engine = a.engine; o.mode = a.mode; o.gear = a.gear; o.hook = a.hook; o.vtol = a.vtol; o.wire = a.wire; o.fuel = a.fuel; o.g = a.g; o.aoa = a.aoa;
+  o.engine = a.engine; o.mode = a.mode; o.gear = a.gear; o.hook = a.hook; o.vtol = a.vtol; o.wire = a.wire; o.fuel = a.fuel; o.boost = a.boost; o.g = a.g; o.aoa = a.aoa;
   return o;
 }
 
@@ -126,6 +129,10 @@ export function stepFlight(s: FlightState, input: FlightInput, spec: JetSpec, dt
   const lifted = spec.hovers ? convert(s, input, len(s.vel), dt) : 0, powered = lifted > 0 && s.mode === MODE.air ? poweredLift(s, input, spec, airDensity(s.pos.y)) : null;
   let engineTarget = s.mode === MODE.tow ? 0 : input.burner ? 2 : throttle;
   if (s.fuel >= 0 && s.mode === MODE.air) { if (s.fuel === 0) engineTarget = Math.min(engineTarget, FUEL.reserve); s.fuel = Math.max(0, s.fuel - fuelUse(s.engine) * dt); }
+  if (s.boost >= 0 && s.mode === MODE.air) {
+    if (engineTarget > 1 && s.boost < (s.engine > 1 ? 1e-6 : BOOST.relight)) engineTarget = 1;
+    s.boost = clamp(s.boost + (s.engine > 1 ? -(s.engine - 1) / BOOST.burn : 1 / BOOST.refill) * dt, 0, 1);
+  }
   if (powered) engineTarget += (powered.engine - engineTarget) * lifted;
   else if (lifted > 0) engineTarget = liftingOff(s, input) ? 1 : 0.3; // Standing with the doors open, the throttle's lower half is idle
   s.engine += clamp(engineTarget - s.engine, -1.6 * dt, 1.3 * dt);
@@ -160,9 +167,13 @@ export function stepFlight(s: FlightState, input: FlightInput, spec: JetSpec, dt
 
   const thrust = thrustOf(spec, s.engine, density);
 
+  // The lift that holds the current flight path. Pulling beyond it bends the path more than the wings alone would, see agility.ts.
+  const holdG = clamp(dot(liftDir, v3(0, 1, 0)) - (thrust * dot(f, liftDir)) / GRAVITY, -1, 1);
+  const pathG = liftG + Math.max(0, liftG - holdG) * (turnGain(spec, speed, density, s.gear) - 1) * (1 - s.vtol);
+
   const acc = v3(0, -GRAVITY, 0);
   addScaled(acc, f, thrust);
-  addScaled(acc, liftDir, liftAcc);
+  addScaled(acc, liftDir, pathG * GRAVITY);
   addScaled(acc, sideDir, sideAcc);
   addScaled(acc, vHat, -(parasitic + induced + separated));
   if (powered) addScaled(addScaled(acc, acc, -lifted), powered.acc, lifted);
@@ -170,10 +181,9 @@ export function stepFlight(s: FlightState, input: FlightInput, spec: JetSpec, dt
   addScaled(s.pos, s.vel, dt);
 
   // --- Fly-by-wire --------------------------------------------------------
-  // Neutral stick asks for the lift that holds the current flight path.
-  const holdG = clamp(dot(liftDir, v3(0, 1, 0)) - (thrust * dot(f, liftDir)) / GRAVITY, -1, 1);
+  // Neutral stick asks for that same holding lift.
   const wantAoa = askedAoa(spec, input.pitch, holdG, maxLiftG, grip);
-  const pathRate = ((liftG - holdG) * GRAVITY) / speed;
+  const pathRate = ((pathG - holdG) * GRAVITY) / speed;
   // Turning nozzles steer the jet even when the air is too slow to.
   const authority = Math.max(clamp(speed / (spec.stallSpeed * 1.4), 0.25, 1), grip * 0.9);
 

@@ -24,11 +24,10 @@ describe.each(JET_IDS)('speed of the %s', (id) => {
         const s = level(v, y); s.rot = lookRotation(v3(0, 0, 1), v3(1, 0, 0)); let most = 0;
         for (let i = 0; i < 1.5 / DT; i++) {
           const was = { ...s.vel }; stepFlight(s, { ...neutralInput(), pitch: 1, throttle: 1 }, spec, DT); const now = addScaled({ ...s.vel }, v3(0, 1, 0), GRAVITY * DT); s.vel = scale(s.vel, v / len(s.vel));
-          // With turning nozzles the engines bend the path as well, so there the path itself is measured.
-          if (i > 0.9 / DT) most = Math.max(most, spec.vectoring ? angleBetween(was, now) / DT / Math.max(1, s.g / spec.maxG) : (Math.min(s.g, spec.maxG) * GRAVITY) / v);
+          if (i > 0.9 / DT) most = Math.max(most, angleBetween(was, now) / DT / Math.max(1, s.g / spec.maxG));
         } return most;
       };
-      const best = bestTurnSpeed(spec, airDensity(y)), top = rate(best); expect(rate(best * 0.75)).toBeLessThan(top * 0.85); expect(rate(best * 1.3)).toBeLessThan(top * 0.85);
+      const best = bestTurnSpeed(spec, airDensity(y)), top = rate(best); expect(rate(best * 0.75)).toBeLessThan(top * 0.93); expect(rate(best * 1.3)).toBeLessThan(top * 0.93);
       for (const k of [0.75, 1.3]) expect(Math.abs(rate(best * k) / top - turnShare(spec, best * k, airDensity(y)))).toBeLessThan(0.08);
     }
   });

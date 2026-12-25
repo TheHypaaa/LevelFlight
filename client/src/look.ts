@@ -3,3 +3,5 @@ export const INK = '#ffffff', DIM = 'rgba(255,255,255,0.74)', YELLOW = '#ffd02e'
 export const FONT = '-apple-system, BlinkMacSystemFont, "Inter Variable", system-ui, sans-serif';
 /** The same letters, but Hud.text gives every digit equal room, so changing numbers don't jitter. */
 export const NUM = `${FONT}, monospace`;
+/** The thin instruments around the jet, a reserve running low, and the circle the pilot steers with. */
+export const LINE = '#b4f2bd', ORANGE = '#ff9f38', AIM = '#ffa53d';

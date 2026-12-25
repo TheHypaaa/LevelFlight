@@ -1,6 +1,7 @@
 export * from './math.ts';
 export * from './jets.ts';
 export * from './upgrades.ts';
+export * from './agility.ts';
 export * from './fuel.ts';
 export * from './flight.ts';
 export * from './vectoring.ts';

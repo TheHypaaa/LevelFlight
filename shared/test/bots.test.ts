@@ -49,7 +49,7 @@ describe('wingmen', () => {
     place(me, 0, 3000, 0); place(wing, 900, 2900, -1200); return { w, me, wing, enemy };
   };
   it('fly beside their leader when there is nobody to fight', () => {
-    const { w, me, wing } = trio(false); let far = 0; run(w, 30, () => { me.input.throttle = 0.8; if (w.time > 24) far = Math.max(far, dist(me.flight.pos, wing.flight.pos)); }); expect(far).toBeLessThan(450);
+    const { w, me, wing } = trio(false); for (const j of [me, wing]) j.flight.pos.z -= 3000; /* Clear of the edge of the map, where bots turn back */ let far = 0; run(w, 30, () => { me.input.throttle = 0.8; if (w.time > 24) far = Math.max(far, dist(me.flight.pos, wing.flight.pos)); }); expect(far).toBeLessThan(450);
   });
   it('go for whoever is behind their leader, and say so', () => {
     const { w, me, wing, enemy } = trio(true); place(enemy, 0, 3000, -900); enemy.bot!.target = me.id; enemy.input.target = me.id; const e = run(w, 4);

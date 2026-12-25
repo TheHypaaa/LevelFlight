@@ -3,6 +3,7 @@
  * returns to by itself; pilots ask for more or less than that. Only the pilot's side uses this: what reaches the
  * flight model is still a throttle, an afterburner and an air brake.
  */
+import { turnGain } from './agility.ts';
 import { type FlightState, GRAVITY, airDensity, approachSpeed, availableG, dragOf, thrustOf } from './flight.ts';
 import type { JetSpec } from './jets.ts';
 import { DEG, clamp, len } from './math.ts';
@@ -15,13 +16,15 @@ export const FULL = 0.6;
 
 /** Speed where the jet turns quickest, m/s: just fast enough for its wings to reach the G limit. It rises with height. */
 export const bestTurnSpeed = (spec: JetSpec, density = 1): number => spec.stallSpeed * Math.sqrt(spec.maxG / density);
-/** How quickly the jet can turn at this speed, compared with its best, 0..1. */
-export function turnShare(spec: JetSpec, speed: number, density = 1): number {
+/** The quickest a jet can bend its path at this speed, in rad/s. */
+export function turnRate(spec: JetSpec, speed: number, density = 1): number {
   // Turning nozzles hold the nose so far off the path that the engines bend it too.
   const pull = (v: number): number => (spec.vectoring ? (thrustOf(spec, 1, density) / GRAVITY) * Math.sin((spec.aoaMax + spec.vectoring) * DEG) * nozzleGrip(spec, v, density, 1, 0) : 0);
-  const rate = (v: number): number => { const g = Math.min(spec.maxG, availableG(spec, v, density)) + pull(v); return Math.sqrt(Math.max(0, g * g - 1)) / Math.max(1, v); };
-  return rate(speed) / rate(bestTurnSpeed(spec, density));
+  const g = Math.min(spec.maxG, availableG(spec, speed, density)) * turnGain(spec, speed, density) + pull(speed);
+  return (Math.sqrt(Math.max(0, g * g - 1)) * GRAVITY) / Math.max(1, speed);
 }
+/** The same compared with its best, 0..1. */
+export const turnShare = (spec: JetSpec, speed: number, density = 1): number => turnRate(spec, speed, density) / turnRate(spec, bestTurnSpeed(spec, density), density);
 /** Speeds between which a jet turns nearly as quickly as it can. */
 export const bestTurnBand = (spec: JetSpec, density = 1): [number, number] => { const v = bestTurnSpeed(spec, density); return [v * 0.92, v * 1.09]; };
 

@@ -179,7 +179,7 @@ export interface ShipSnap { /** 0..1 */ health: number; /** Seconds since it was
 export interface SelfState {
   id: number; ack: number; flight: FlightState; alive: boolean;
   ammo: number[]; reload: number[]; flares: number; flareReload: number;
-  gunHeat: number; jammed: boolean; lockTarget: number; lock: number;
+  gunHeat: number; jammed: boolean; lockTarget: number; lock: number; /** An enemy's missile is locking on to this jet. */ hunted: boolean;
   respawnIn: number; outFor: number; repairing: boolean;
   /** How far in the boom of a tanker is, 0 to 1. Fuel flows at 1. */
   boom: number;
@@ -254,6 +254,8 @@ export class World {
   private get siege(): boolean { return this.mode === 'carriers' || this.mode === 'ground'; }
   /** Whether jets with a person in them burn fuel. Short matches do without. */
   get fuelled(): boolean { return this.rules.fuel ?? (this.mission ? this.mission.spec.fuel !== undefined : undefined) ?? (this.siege && this.teamSize > 0 && !this.training); }
+  /** Whether the afterburner runs on a reserve that refills by itself. Where fuel counts there is a tank instead, and races are flown flat out. */
+  get boosted(): boolean { return !this.fuelled && this.mode !== 'race'; }
   get time(): number { return this.tick * DT; }
 
   // --- Players --------------------------------------------------------------
@@ -324,7 +326,7 @@ export class World {
     this.outfit(j); const spec = j.spec;
     const f = newFlightState();
     f.pos = { ...p.pos }; f.rot = qAxis(v3(0, 1, 0), p.heading); f.vel = v3(); f.engine = 0; f.gear = 1; f.mode = p.from === 'carrier' ? MODE.catapult : MODE.roll;
-    f.fuel = this.fuelled && !j.bot && isCrewed(j.type) ? 1 : NO_LIMIT; j.boom = j.taken = 0; j.flight = f; j.alive = true; j.health = spec.health; j.gunHeat = 0; j.jammed = false; j.firing = false;
+    f.fuel = this.fuelled && !j.bot && isCrewed(j.type) ? 1 : NO_LIMIT; f.boost = this.boosted && isCrewed(j.type) ? 1 : NO_LIMIT; j.boom = j.taken = 0; j.flight = f; j.alive = true; j.health = spec.health; j.gunHeat = 0; j.jammed = false; j.firing = false;
     j.ammo = [...j.caps]; j.reload = WEAPONS.map(() => 0); j.missileCooldown = 0; j.salvo = 0;
     j.flares = spec.flares; j.flareReload = 0; j.flareCooldown = 0; j.flareUntil = -1;
     j.lock = 0; j.lockTarget = NO_TARGET; j.outFor = 0; j.flown = false; j.lastHitBy = NO_TARGET; j.loudUntil = -1; j.history = [];
@@ -342,7 +344,7 @@ export class World {
   // --- Training -------------------------------------------------------------
   /** Put a jet into the air, level and clean. */
   airborne(j: Jet, pos: Vec3, heading: number, speed: number): void {
-    const f = newFlightState(); f.pos = { ...pos }; f.rot = qAxis(v3(0, 1, 0), heading); f.vel = scale(forward(f.rot), speed); j.flight = f;
+    const f = newFlightState(); f.pos = { ...pos }; f.rot = qAxis(v3(0, 1, 0), heading); f.vel = scale(forward(f.rot), speed); f.boost = j.flight.boost < 0 ? NO_LIMIT : 1; j.flight = f;
   }
   /** A target that flies steadily toward `goal` and never shoots. It is removed once destroyed. */
   addDrone(pos: Vec3, goal: Vec3, speed: number, health: number): Jet {
@@ -802,7 +804,7 @@ export class World {
   selfState(j: Jet, ack: number): SelfState {
     return {
       id: j.id, ack, flight: j.flight, alive: j.alive, ammo: [...j.ammo], reload: [...j.reload], flares: j.flares, flareReload: j.flareReload,
-      gunHeat: j.gunHeat, jammed: j.jammed, lockTarget: j.lockTarget, lock: j.lock,
+      gunHeat: j.gunHeat, jammed: j.jammed, lockTarget: j.lockTarget, lock: j.lock, hunted: j.alive && [...this.jets.values()].some((o) => o.alive && o.team !== j.team && o.lockTarget === j.id && o.lock > 0.35 && o.ammo[o.lockWeapon] > 0),
       respawnIn: j.alive ? 0 : Math.max(0, j.respawnAt - this.time), outFor: j.outFor, repairing: this.service(j) !== null, boom: j.boom, streak: Math.floor(j.streak), calls: [...j.calls],
     };
   }

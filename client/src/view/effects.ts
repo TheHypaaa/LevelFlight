@@ -6,6 +6,8 @@ import { PuffSystem } from './puffs.ts';
 const rnd = (s: number) => (Math.random() - 0.5) * 2 * s;
 /** Metres from the nozzle flaps' hinge to where the exhaust leaves. */
 const NOZZLE_LENGTH = 1.35;
+/** Wingtip vapour: the G load where it starts, seconds it hangs in the air, and metres between two puffs. */
+const VAPOUR = { from: 3.4, life: 2.6, step: 9 };
 /** Black smoke that thins to grey. */
 const SOOT = { r: 0.1, g: 0.095, b: 0.09, r2: 0.24, g2: 0.24, b2: 0.25 };
 
@@ -72,10 +74,10 @@ export class Effects {
     // Wingtip vapour in hard turns.
     for (const k of [1, -1]) {
       const key = `${j.id}${k}`, tip = add(j.pos, rotate(j.rot, v3(span * k, 0.1, -3.2)));
-      if (j.g > 5.2 && j.mode === MODE.air) {
-        const last = this.lastTip.get(key);
-        if (last) this.streak(last, tip, 0.35, 1.5, { r: 0.95, g: 0.97, b: 1, a: Math.min(0.5, (j.g - 5) * 0.16) }, 0.5);
-        this.lastTip.set(key, tip);
+      if (j.g > VAPOUR.from && j.mode === MODE.air) {
+        // Long puffs, laid down only every few metres. A short one that lasts a single frame joins the newest to the wing.
+        const last = this.lastTip.get(key), c = { r: 0.95, g: 0.97, b: 1, a: clamp((j.g - VAPOUR.from) * 0.3, 0.12, 0.8) }, d = last ? len(v3(tip.x - last.x, tip.y - last.y, tip.z - last.z)) : 0;
+        if (last && d < VAPOUR.step) this.streak(last, tip, 0.22, 0.03, c, 0, { age: 0.01 }); else { if (last) this.streak(last, tip, 0.22, VAPOUR.life, c, 0.3); this.lastTip.set(key, tip); }
       } else this.lastTip.delete(key);
     }
     if (j.g > 7 && Math.random() < dt * 60) {
