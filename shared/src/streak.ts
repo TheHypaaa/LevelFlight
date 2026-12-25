@@ -16,7 +16,7 @@ import type { GameEvent, Jet, World } from './world.ts';
 export type Support = 'ccas' | 'swarm' | 'strike';
 /** The ladder, from the bottom up. After the last rung it starts again. CCAs come by themselves, the others when they are called. */
 export const LADDER: { at: number; what: Support; name: string }[] = [
-  { at: 300, what: 'ccas', name: 'CCAs' }, { at: 600, what: 'swarm', name: 'Drones' }, { at: 1000, what: 'strike', name: 'B-21' },
+  { at: 300, what: 'ccas', name: 'CCAs' }, { at: 500, what: 'swarm', name: 'Drones' }, { at: 800, what: 'strike', name: 'B-21' },
 ];
 /** How many CCAs come at a time. */
 const WINGMEN = 2;

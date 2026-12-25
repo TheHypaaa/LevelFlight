@@ -45,7 +45,7 @@ describe('moments', () => {
   const play = (seed: number) => {
     const kills = new Map<number, number>(), first = new World(terrain, 5, seed); for (let i = 0; i < 60 * 200; i++) { first.step(); for (const e of first.takeEvents()) if (e.t === 'kill') kills.set(e.killer, (kills.get(e.killer) ?? 0) + 1); }
     const me = [...kills].filter(([id]) => id < 40).sort((a, b) => b[1] - a[1])[0][0], moments = new Moments(), made: Clip[] = []; moments.onClip = (c) => made.push(c); let n = 0, deaths = 0;
-    const m = watch(seed, () => false, 0, (w, rec, s, e) => { for (const x of e) if (x.t === 'kill') { if (x.killer === me) n++; if (x.victim === me) deaths++; } const roster = w.roster(); moments.note(e, s, rec, me, roster); moments.update(rec, { me, ammo: [], roster, map: 'isles', sky: 'day', mode: 'dogfight' }); });
+    const m = watch(seed, () => false, 0, (w, rec, s, e) => { for (const x of e) if (x.t === 'kill') { if (x.killer === me) n++; if (x.victim === me && x.weapon !== 'ground' && x.weapon !== 'bounds') deaths++; /* A crash is no clip */ } const roster = w.roster(); moments.note(e, s, rec, me, roster); moments.update(rec, { me, ammo: [], roster, map: 'isles', sky: 'day', mode: 'dogfight' }); });
     moments.update(m.rec, { me, ammo: [], roster: m.w.roster(), map: 'isles', sky: 'day', mode: 'dogfight' }, true); return { made, moments, n, deaths };
   };
   it('makes a clip of every kill, with the time before and after it', () => {

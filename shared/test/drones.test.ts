@@ -100,7 +100,7 @@ describe('the scorestreak', () => {
     const { w, me, foes } = start(); down(w, me.id, foes[0]); down(w, me.id, foes[1]); expect(me.streak).toBe(2 * AWARDS.kill); expect(mine(w, me).length).toBe(0); w.takeEvents();
     down(w, me.id, foes[2]); expect(mine(w, me).length).toBe(2); expect(me.streak).toBe(300); expect(w.takeEvents()).toContainEqual({ t: 'ccas', lead: me.id, fresh: 2 });
     const [a, b] = mine(w, me); for (const c of [a, b]) { expect(dist(c.flight.pos, me.flight.pos)).toBeLessThan(1200); expect(dot(sub(c.flight.pos, me.flight.pos), me.flight.vel)).toBeLessThan(0); }
-    place(a, 0, 4000, 0); a.health = 5; b.alive = false; b.respawnAt = 1e9; me.streak = 950; me.calls = []; down(w, me.id, foes[3]); expect(me.streak).toBe(50); me.streak = 250; down(w, me.id, foes[4]);
+    place(a, 0, 4000, 0); a.health = 5; b.alive = false; b.respawnAt = 1e9; me.streak = 750; me.calls = []; down(w, me.id, foes[3]); expect(me.streak).toBe(50); me.streak = 250; down(w, me.id, foes[4]);
     expect(mine(w, me).filter((c) => c.alive).length).toBe(2); expect(a.health).toBe(a.spec.health); expect(w.takeEvents()).toContainEqual({ t: 'ccas', lead: me.id, fresh: 1 });
   });
   it('starts over when the pilot is lost, but leaves the CCAs', () => {
@@ -113,13 +113,13 @@ describe('the scorestreak', () => {
   });
   it('works for bots too', () => { const { w, foes } = start(), bot = foes[0]; place(bot, 0, 2500, 0); for (const f of w.team(0).slice(0, 3)) down(w, bot.id, f); expect(mine(w, bot).length).toBe(2); });
   it('does not lose or double anything when events are taken late', () => { const { w, me, foes } = start(); down(w, me.id, foes[0]); w.step(); w.step(); expect(me.streak).toBe(AWARDS.kill); w.takeEvents(); w.step(); down(w, me.id, foes[1]); expect(me.streak).toBe(2 * AWARDS.kill); });
-  it('hands out drones at 600 and a B-21 at 1000, to call one at a time', () => {
-    const { w, me, foes } = start('ground'); me.streak = 550; down(w, me.id, foes[0]); expect(me.calls).toEqual(['swarm']); me.streak = 950; down(w, me.id, foes[1]); expect(me.calls).toEqual(['swarm', 'strike']); expect(w.selfState(me, 0).calls).toEqual(me.calls); w.takeEvents();
+  it('hands out drones at 500 and a B-21 at 800, to call one at a time', () => {
+    const { w, me, foes } = start('ground'); me.streak = 450; down(w, me.id, foes[0]); expect(me.calls).toEqual(['swarm']); me.streak = 750; down(w, me.id, foes[1]); expect(me.calls).toEqual(['swarm', 'strike']); expect(w.selfState(me, 0).calls).toEqual(me.calls); w.takeEvents();
     const { self } = decodeSnapshot(encodeSnapshot(w.snapshot(), w.selfState(me, 1))); expect(self!.calls).toEqual(['swarm', 'strike']); expect(self!.streak).toBe(Math.floor(me.streak));
     const at = w.targets.find((s) => s.team === 1 && s.kind === 'fuel')!.id; me.input.target = at; me.input.call = true; w.step(); w.step(); expect(me.calls).toEqual(['swarm']); expect(w.takeEvents()).toContainEqual({ t: 'called', id: me.id, what: 'strike', target: at });
     me.input.call = false; w.step(); me.input.call = true; w.step(); expect(me.calls).toEqual([]); expect(swarm(w).length).toBe(SWARM.size); expect(w.takeEvents()).toContainEqual({ t: 'called', id: me.id, what: 'swarm', target: at });
   });
-  it('has no B-21 in bomber escort, which is about one already', () => { expect(ladder('escort').map((r) => r.what)).toEqual(['ccas', 'swarm']); const { w, me, foes } = start('escort'); me.streak = 550; down(w, me.id, foes[0]); expect(me.calls).toEqual(['swarm']); expect(me.streak).toBeLessThan(300); });
+  it('has no B-21 in bomber escort, which is about one already', () => { expect(ladder('escort').map((r) => r.what)).toEqual(['ccas', 'swarm']); const { w, me, foes } = start('escort'); me.streak = 450; down(w, me.id, foes[0]); expect(me.calls).toEqual(['swarm']); expect(me.streak).toBeLessThan(300); });
   it('is off in lessons, in races and by a rule', () => {
     for (const s of [start('dogfight', {}, true), start('race'), start('dogfight', { streaks: false })]) { const foe = s.w.addJet('Foe', 'eagle', 1, null); s.me.streak = 299; down(s.w, s.me.id, foe); expect(ccas(s.w).length).toBe(0); }
   });

@@ -72,7 +72,7 @@ export class Tutorial {
   }
   tips(): string[] {
     const k = (a: Action) => { const n = this.name(a); return n[0].toUpperCase() + n.slice(1); };
-    return [`Points in one life bring support: two CCAs at 300, kamikaze drones at 600 and a B-21 at 1,000. ${k('call')} sends the last two at your target.`, `In a match you lead wingmen. ${k('order')} sends them after your target or has them cover you, ${k('regroup')} calls them back beside you.`, `${k('target')} picks the next target. Go for the ones a teammate is already fighting.`, 'Hills block missiles. Put one between you and the missile when you run out of flares.', 'Fly low past your own carrier or runway to repair and rearm.', `${k('pause')} pauses and lists every control.`];
+    return [`Points in one life bring support: two CCAs at 300, kamikaze drones at 500 and a B-21 at 800. ${k('call')} sends the last two at your target.`, `In a match you lead wingmen. ${k('order')} sends them after your target or has them cover you, ${k('regroup')} calls them back beside you.`, `${k('target')} picks the next target. Go for the ones a teammate is already fighting.`, 'Hills block missiles. Put one between you and the missile when you run out of flares.', 'Fly low past your own carrier or runway to repair and rearm.', `${k('pause')} pauses and lists every control.`];
   }
 
   // --- Rings ------------------------------------------------------------------

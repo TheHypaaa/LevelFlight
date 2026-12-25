@@ -87,8 +87,8 @@ Points you earn in one life bring support. A kill is worth 100, and assists, shi
 | Points in one life | What you get |
 | --- | --- |
 | 300 | Two **CCAs**, which come by themselves |
-| 600 | Four **kamikaze drones**, when you call them |
-| 1,000 | A **B-21 strike**, when you call it. Not in bomber escort |
+| 500 | Four **kamikaze drones**, when you call them |
+| 800 | A **B-21 strike**, when you call it. Not in bomber escort |
 
 After the last one the count starts again. The panel at the bottom left shows the next step and what is ready. Press K, or the Support button on a touch screen, to send it at your target. With no enemy ship, base or jet as your target, it picks one itself. Everyone can earn these, the enemy and bots included. What your support does earns hangar points but does not count for the streak. There are no scorestreaks in a race.
 
