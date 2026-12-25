@@ -1,4 +1,4 @@
-/** The F-35B's lift parts and weapon bays: which way each door opens, and how the nozzle's three slanted bearings turn together to point it down. */
+/** Weapon bay doors, and the F-35B's lift parts: which way each door opens, and how the nozzle's three slanted bearings turn together to point it down. */
 import type { Motion } from './jets.ts';
 
 /**
@@ -26,7 +26,9 @@ export const LIFT_PARTS: [string, (m: Motion) => number][] = [
   ['RollDoor_L', (m) => doors(m) * 95], ['RollDoor_R', (m) => doors(m) * -95],
   ['Swivel_A', (m) => bend(nozzleAngle(m.vtol), 0) - BENDS[0][0]], ['Swivel_B', (m) => bend(nozzleAngle(m.vtol), 1)], ['Swivel_C', (m) => -bend(nozzleAngle(m.vtol), 1)],
 ];
-/** The weapon bay doors, an inner and an outer one on each side, in the same form. */
+/** The F-35B's weapon bay doors, an inner and an outer one on each side, in the same form. */
 export const BAY_PARTS: [string, (m: Motion) => number][] = [
   ['WeaponDoor_Inner_L', (m) => (m.bay ?? 0) * 96], ['WeaponDoor_Inner_R', (m) => (m.bay ?? 0) * -96], ['WeaponDoor_Outer_L', (m) => (m.bay ?? 0) * -100], ['WeaponDoor_Outer_R', (m) => (m.bay ?? 0) * 100],
 ];
+/** The YF-23's front and main weapon bay, with two doors each that part in the middle. */
+export const TWIN_BAY_PARTS: [string, (m: Motion) => number][] = ['Front', 'Rear'].flatMap((bay) => (['L', 'R'] as const).map((side): [string, (m: Motion) => number] => [`WeaponDoor_${bay}_${side}`, (m) => (m.bay ?? 0) * (side === 'L' ? -95 : 95)]));

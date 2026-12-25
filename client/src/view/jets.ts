@@ -24,7 +24,7 @@ import { Paint, markRest, schemeOf } from './paint.ts';
 import { boomParts } from './boom.ts';
 import { rotorParts } from './rotors.ts';
 import { asset } from './assets.ts';
-import { BAY_PARTS, LIFT_PARTS, nozzleAngle, nozzleExit } from './swivel.ts';
+import { BAY_PARTS, LIFT_PARTS, TWIN_BAY_PARTS, nozzleAngle, nozzleExit } from './swivel.ts';
 
 interface Shape {
   length: number; grey: [number, number, number]; accentGrey: [number, number, number];
@@ -91,6 +91,14 @@ export const SHAPES: Record<JetId, Shape> = {
     wing: { root: [2.2, -5.4], tip: [-3.27, -4.2], span: 7.27, y: 0, x: 2.4 }, strake: { from: [5.1, 0], to: [3.4, 0], x: 1.1, y: 0.1 },
     tail: { root: [-4.2, -8], tip: [-6.8, -7.4], span: 5.02, y: 0.1, x: 2.6 }, fins: both({ x: 2.4, root: [-3.4, -6.4], tip: [-5.2, -5.9], h: 2, cant: 0.45, y: 0.33 }),
     intakes: both({ x: 1.47, y: -0.55, z: [3.1, -6] as [number, number], w: 0.66, h: 0.46 }), engines: both({ x: 1.47, y: -0.2, z: -7.4, r: 0.6 }),
+  },
+  widow: {
+    length: 20.6, grey: [0.028, 0.03, 0.033], accentGrey: [0.04, 0.043, 0.047],
+    body: [[10.9, 0.04, 0.04, -0.06, 2], [9.4, 0.6, 0.43, -0.01, 1.8], [7.9, 0.74, 0.7, 0.24, 1.8], [6.4, 0.87, 0.7, 0.2, 1.8], [4.9, 1.0, 0.77, 0.32, 1.8], [2.9, 1.9, 0.74, 0.28, 2], [-1.1, 2.3, 0.57, 0.05, 2.2], [-5.1, 2.1, 0.43, 0.03, 2.4], [-8.2, 2, 0.06, -0.03, 3]],
+    canopy: { z: 6.8, y: 0.62, l: 3.4, w: 1.2, h: 1.35 },
+    wing: { root: [2.9, -5], tip: [-0.7, -1.7], span: 6.65, y: 0.05, x: 2.2 },
+    tail: { root: [-5.5, -5.6], tip: [-5.5, -5.6], span: 2, y: 0, x: 1.8 }, fins: both({ x: 2.1, root: [-5, -9.3], tip: [-7.6, -8.4], h: 2.2, cant: 0.85, y: 0.1 }),
+    intakes: both({ x: 1.75, y: -0.45, z: [2.4, -3] as [number, number], w: 0.5, h: 0.4 }), engines: both({ x: 0.815, y: 0.13, z: -6.55, r: 0.34 }),
   },
   raider: {
     length: 17.8, grey: [0.4, 0.42, 0.44], accentGrey: [0.3, 0.32, 0.34],
@@ -177,6 +185,10 @@ export const MODEL_FILES: Partial<Record<JetId, ModelFile>> = {
     file: 'f35b.glb', credit: 'F-35B Lightning II, made for LevelFlight', licence: 'original work', source: 'assets/models/fighters', exact: true,
     wear: 'f35b_wear.webp', far: [{ file: 'f35b_lod1.glb', beyond: 75 }, { file: 'f35b_lod2.glb', beyond: 320 }],
   },
+  widow: {
+    file: 'yf23.glb', credit: 'YF-23 Black Widow II, made for LevelFlight', licence: 'original work', source: 'assets/models/fighters', exact: true,
+    wear: 'yf23_wear.webp', far: [{ file: 'yf23_lod1.glb', beyond: 78 }, { file: 'yf23_lod2.glb', beyond: 330 }],
+  },
   felon: {
     file: 'su57.glb', credit: 'Su-57 Felon, made for LevelFlight', licence: 'original work', source: 'assets/models/fighters', exact: true, hide: ['Store'],
     wear: 'su57_wear.webp', far: [{ file: 'su57_lod1.glb', beyond: 78 }, { file: 'su57_lod2.glb', beyond: 330 }],
@@ -222,7 +234,9 @@ const SURFACES: [string, (m: Motion) => number][] = [
   ['Rudder_L', (m) => clampTo(m.yaw * 40, 20)], ['Rudder_R', (m) => clampTo(m.yaw * 40, 20)], ['Rudder', (m) => clampTo(m.yaw * 40, 20)],
   ['Levcon_L', (m) => -clampTo(Math.abs(m.pitch) * 12 + m.gear * 8, 18)], ['Levcon_R', (m) => -clampTo(Math.abs(m.pitch) * 12 + m.gear * 8, 18)],
   ['Nozzle_L', nozzleL], ['Nozzle_R', nozzleR], ['Nozzle_Upper_L', nozzleL], ['Nozzle_Upper_R', nozzleR], ['Nozzle_Lower_L', nozzleL], ['Nozzle_Lower_R', nozzleR],
-  ...BAY_PARTS, ...LIFT_PARTS,
+  // The YF-23's two tail surfaces do the work of tailplane and rudders
+  ['Ruddervator_L', (m) => clampTo(-m.pitch * 14 + m.roll * 2 - m.yaw * 26, 24)], ['Ruddervator_R', (m) => clampTo(-m.pitch * 14 - m.roll * 2 + m.yaw * 26, 24)],
+  ...BAY_PARTS, ...TWIN_BAY_PARTS, ...LIFT_PARTS,
 ];
 
 /** The loader plays a file's first clip by default, which left the weapons bay half open on every F-22. */

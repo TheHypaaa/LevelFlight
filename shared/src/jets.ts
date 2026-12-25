@@ -1,5 +1,5 @@
 /** Per-jet tuning. Every number a designer would want to change lives here. */
-export type JetId = 'falcon' | 'eagle' | 'flanker' | 'raptor' | 'felon' | 'lightning' | SupportId;
+export type JetId = 'falcon' | 'eagle' | 'flanker' | 'raptor' | 'felon' | 'lightning' | 'widow' | SupportId;
 /** Aircraft that a match adds beside the pilots. They take no seat, and nobody can pick one. */
 export type SupportId = 'raider' | 'fury' | 'hunter' | 'shahed' | 'pegasus' | HeliId;
 export type HeliId = 'apache' | 'alligator';
@@ -87,6 +87,11 @@ export const JETS: Record<JetId, JetSpec> = {
     id: 'lightning', name: 'F-35B Lightning', role: 'Stealth. Hides well from radar, hovers and lands vertically, but is no dogfighter.', hovers: true,
     stallSpeed: 68, maxG: 8.2, aoaMax: 28, dryThrust: 13.7, burnerThrust: 26, topSpeed: 410, inducedDrag: 126,
     rollRate: 225, health: 98, flares: 4, stealth: 0.7,
+  },
+  widow: {
+    id: 'widow', name: 'YF-23 Black Widow', role: 'Stealth. The hardest jet to find and the quickest of the stealth jets, but it turns wide and has no turning nozzles.',
+    stallSpeed: 67, maxG: 8.8, aoaMax: 29, dryThrust: 16.5, burnerThrust: 27, topSpeed: 452, inducedDrag: 114,
+    rollRate: 230, health: 102, flares: 3, stealth: 0.8,
   },
   raider: {
     id: 'raider', name: 'B-21 Raider', role: 'Stealth bomber. Flies itself, and needs an escort.', bomber: true, hitPoints: [[0, 1], [7, 0], [-7, 0], [14, -3], [-14, -3], [19, -6], [-19, -6]],
