@@ -292,7 +292,7 @@ def main():
     wing.extend(foil_panel(WP, ls(Y1 - G, Y0 - G, 5), lambda y: hle(y) + G, wing_te, 18, tb, ends=(False, True)))
     wing.extend(foil_panel(WP, ls(Y0 - G, TIP, 18), lambda y: hle(y) + G, lambda y: hte(y) - G, 14, tb, ends=(False, True)))
     wing.extend(foil_panel(WP, ls(TIP + G, 7.05, 6), wing_le, wing_te, 14, tb, le=True))
-    box(wing, (15.12, 7.02, ZW + .006), (.20, .05, .03), 'NavL', .008)
+    box(wing, (15.12, 7.035, ZW + .006), (.22, .07, .05), 'NavL', .010)
     # quick-launch missile bays: long fairings with a triangular section under each wing root
     fair = []
     for t in ls(0, 1, 15):
