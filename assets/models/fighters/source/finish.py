@@ -10,8 +10,9 @@ os.makedirs(out, exist_ok=True)
 RIG = json.load(open(f'rig_{JET}.json'))
 ROOT = {'f15': 'F15', 'f16': 'F16', 'su27': 'Su27', 'su57': 'Su57', 'f35b': 'F35B'}[JET]
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-A, CG = __import__(JET).ATLAS, __import__(JET).CG
-LIP, YMAX = {'f15': (5.3, 1.5), 'f16': (4.3, .7), 'su27': (7.9, 1.85), 'su57': (7.5, 2.3), 'f35b': (4.36, 1.42)}[JET]
+J = __import__(JET)
+A, CG = J.ATLAS, J.CG
+LIP, YMAX = {'f15': (5.3, 1.5), 'f16': (4.3, .7), 'su27': (7.9, 1.85), 'su57': (8.0, 2.6), 'f35b': (4.36, 1.42)}[JET]
 
 
 def srgb(c):
@@ -95,22 +96,22 @@ if (not os.path.exists(AO) or '--ao' in sys.argv) and '--rig' not in sys.argv:
         c.select_set(True)
     bpy.context.view_layer.objects.active = dup[0]
     bpy.ops.object.join()
-    J = bpy.context.view_layer.objects.active
+    whole = bpy.context.view_layer.objects.active
     bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
-    si = [i for i, s in enumerate(J.material_slots) if s.material.name == 'Skin'][0]
+    si = [i for i, s in enumerate(whole.material_slots) if s.material.name == 'Skin'][0]
     bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='DESELECT'); bpy.ops.object.mode_set(mode='OBJECT')
-    for p in J.data.polygons:
-        v = 1 - J.data.uv_layers[0].data[p.loop_start].uv[1]                 # both halves of the top view, the left half of the rest
+    for p in whole.data.polygons:
+        v = 1 - whole.data.uv_layers[0].data[p.loop_start].uv[1]                 # both halves of the top view, the left half of the rest
         p.select = p.material_index == si and (p.center.x > 0 or (A.right and A.rows['topR'] <= v * A.ATLAS < A.rows['bot'] and p.normal.z > 0))
         x, y, z = p.center.y + CG, abs(p.center.x), p.center.z               # where two surfaces share a spot on the sheet, bake the one in view
         if z < .1 and ((JET == 'su27' and x > 8 and y < 1.2 and p.normal.x < -.5) or (LIP < x < LIP + 1.6 and z > -.45 and abs(p.normal.z) > .4 and y < YMAX)):
             p.select = False
         if JET == 'f15' and 5.3 < x < 6.87 and y < 1.25 and abs(p.normal.z) < .7:           # nose and inner wall behind the intake trunk
             p.select = False
-        if JET == 'su57' and 8.95 < x < 13.7 and 2.6 < y < 3.0 and -.07 < z < .1:      # wing hidden by the missile fairing
+        if JET == 'su57' and 9.3 < x < 14.05 and 2.46 < y < 2.98 and abs(z - J.ZW + J.shoulder_t(x, y)) < .02:      # skin hidden by the missile fairing
             p.select = False
     bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.separate(type='SELECTED'); bpy.ops.object.mode_set(mode='OBJECT')
-    tgt = [o for o in bpy.context.selected_objects if o != J][0]
+    tgt = [o for o in bpy.context.selected_objects if o != whole][0]
     tgt.data.materials.clear()
     m = bpy.data.materials.new('bake'); m.use_nodes = True
     tgt.data.materials.append(m)
@@ -123,7 +124,7 @@ if (not os.path.exists(AO) or '--ao' in sys.argv) and '--rig' not in sys.argv:
     bpy.ops.object.select_all(action='DESELECT'); tgt.select_set(True); bpy.context.view_layer.objects.active = tgt
     bpy.ops.object.bake(type='AO')
     img.filepath_raw = os.path.abspath(AO); img.file_format = 'PNG'; img.save()
-    for o in (J, tgt):
+    for o in (whole, tgt):
         bpy.data.objects.remove(o)
     for o in orig:
         o.hide_render = False

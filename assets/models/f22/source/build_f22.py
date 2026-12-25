@@ -144,7 +144,7 @@ ce = np.mean(np.array(outer), axis=0)
 inner = []
 for p in outer:
     d = ce - np.array(p)
-    inner.append(tuple(np.array(p) + d * .062 + np.array([.07, 0, 0])))
+    inner.append(tuple(np.array(p) + d / np.linalg.norm(d) * .058 + np.array([.07, 0, 0])))
 
 
 def rect_loop(x, y0, y1, z0, z1):
@@ -158,7 +158,7 @@ lip = Mesh().add(v, orient(v, f, lambda c: np.array([-1, 0, 0])), 'SkinEdge')
 mid = [tuple(np.array(a) * .45 + np.array(b) * .55) for a, b in zip(inner, rect_loop(6.95, .74, 1.22, -.36, .06))]
 loft(lip, [inner, mid, rect_loop(6.95, .74, 1.22, -.36, .06), rect_loop(8.3, .50, 1.12, -.36, .12)], 'Duct', (False, True), inward=True)
 plate = [D] + DA + [lipA]
-back = [(7.25, y - .13, z) for x, y, z in plate]
+back = [(7.25, y - .17, z) for x, y, z in plate]
 v, f = grid([plate, [tuple(np.array(a) * .5 + np.array(b) * .5) for a, b in zip(plate, back)], back])
 lip.add(v, orient(v, f, lambda c: np.array([0, -1, 0])), 'Skin2')
 hull.extend(lip)

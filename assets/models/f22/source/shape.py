@@ -179,7 +179,8 @@ def lip_x(v):
 
 
 def nacelle(x, v):
-    y, z = _corner(1.27, _belly(x), half_width(x), body_edge_low(x), .13, v)
+    # the box leans in more at the mouth, with a rounder lower corner, and reaches its full width behind the side bays
+    y, z = _corner(lin(x, [7.0, 9.6], [1.17, 1.27]), _belly(x), half_width(x), body_edge_low(x), lin(x, [6.6, 8.0], [.19, .13]), v)
     return x, y, z
 
 
