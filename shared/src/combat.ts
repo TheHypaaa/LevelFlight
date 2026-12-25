@@ -9,7 +9,7 @@ export type TargetKind = 'air' | 'ship' | 'ground';
 export interface MissileSpec {
   /** How events, kill messages and loadouts name it. */
   key: WeaponKey;
-  /** Missiles have a motor and home in. Bombs glide to the target from a height. Rockets fly straight and need no lock. */
+  /** Missiles have a motor and home in. Bombs fall, and steer to the target if there is one. Rockets fly straight and need no lock. */
   class: 'missile' | 'bomb' | 'rocket';
   name: string; short: string; /** For cockpit displays. */ code: string;
   /** What it can lock on to. */
@@ -32,7 +32,7 @@ export interface MissileSpec {
   boost?: number;
   /** Flies this high above the waves and hills until it is close. It finds its own way, so hills do not stop the lock. */
   skim?: number;
-  /** Metres forward for each metre down. A bomb only reaches what is under this slope. */
+  /** Metres forward for each metre down that a bomb always manages. A fast jet throws it further, see `bombReach`. */
   glide?: number;
   /** Rockets fired by one pull of the trigger, and seconds between them. One salvo is one unit of ammunition. */
   salvo?: number; interval?: number;
@@ -42,7 +42,7 @@ export const MISSILES: Record<MissileType, MissileSpec> = {
   1: { key: 'radar', class: 'missile', name: 'Radar missile', short: 'Radar', code: 'RDR', targets: ['air', 'ship'], lockCone: 32, lockRange: 6200, lockTime: 1.9, maxSpeed: 930, accel: 380, burnTime: 5.5, life: 11, turnRate: 0.62, damage: 66, shipDamage: 70, groundDamage: 40, blast: 0, boom: 'missile', fuse: 16, flareChance: 0.35, reload: 16 },
   2: { key: 'antiship', class: 'missile', name: 'Anti-ship missile', short: 'Anti-ship', code: 'ASM', targets: ['ship'], lockCone: 30, lockRange: 7500, lockTime: 2.6, maxSpeed: 340, accel: 130, burnTime: 40, life: 40, turnRate: 0.75, damage: 90, shipDamage: 340, groundDamage: 200, blast: 20, boom: 'bomb', fuse: 10, flareChance: 0, reload: 45, skim: 14 },
   3: { key: 'agm', class: 'missile', name: 'Ground-attack missile', short: 'Ground', code: 'AGM', targets: ['ground', 'ship'], lockCone: 26, lockRange: 4600, lockTime: 1.3, maxSpeed: 520, accel: 300, burnTime: 5, life: 13, turnRate: 0.8, damage: 60, shipDamage: 150, groundDamage: 110, blast: 14, boom: 'missile', fuse: 10, flareChance: 0, reload: 20 },
-  4: { key: 'bomb', class: 'bomb', name: 'Guided bomb', short: 'Bomb', code: 'GBU', targets: ['ground', 'ship'], lockCone: 50, lockRange: 4200, lockTime: 1.1, maxSpeed: 360, accel: 0, burnTime: 0, life: 30, turnRate: 0.55, damage: 120, shipDamage: 280, groundDamage: 260, blast: 38, boom: 'bomb', fuse: 8, flareChance: 0, reload: 26, glide: 3.5 },
+  4: { key: 'bomb', class: 'bomb', name: 'Guided bomb', short: 'Bomb', code: 'GBU', targets: ['ground', 'ship'], lockCone: 50, lockRange: 4200, lockTime: 1.1, maxSpeed: 360, accel: 0, burnTime: 0, life: 30, turnRate: 0.9, damage: 120, shipDamage: 280, groundDamage: 260, blast: 38, boom: 'bomb', fuse: 8, flareChance: 0, reload: 26, glide: 3.5 },
   5: { key: 'rockets', class: 'rocket', name: 'Rockets', short: 'Rockets', code: 'RKT', targets: ['ground', 'ship', 'air'], lockCone: 0, lockRange: 2000, lockTime: 0, maxSpeed: 780, accel: 900, burnTime: 1, life: 3, turnRate: 0, damage: 24, shipDamage: 24, groundDamage: 30, blast: 10, boom: 'rocket', fuse: 7, flareChance: 0, reload: 13, salvo: 4, interval: 0.09 },
 };
 export const GUN = {
