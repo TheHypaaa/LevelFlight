@@ -272,7 +272,7 @@ def belly_z(x, y, skin=nacelle):
 # Weapon bays, left half: front and rear edge of the belly doors with the seams between their leaves, then the two doors of the side bay (x, z)
 BAY_FRONT = [(6.779, 0), (6.567, .266), (6.644, .362), (6.662, .384), (6.567, .498), (6.662, .608), (6.567, .717), (6.833, .991), (6.817, 1.014), (6.746, 1.113), (6.773, 1.158)]
 BAY_REAR = [(10.820, 0), (11.074, .362), (11.170, .498), (10.685, .991), (10.699, 1.014), (10.757, 1.113), (10.733, 1.158)]
-BAY_FOLD, BAY_STRIP, BAY_SIDE = .362, 1.014, 1.158
+BAY_FOLD, BAY_HINGE, BAY_SIDE = .362, 1.014, 1.158        # the doors hinge at BAY_HINGE; the narrow strip from there to BAY_SIDE stays on the body
 SIDE_UP = [(6.862, -.437), (7.030, -.235), (6.980, -.165), (10.240, -.212), (10.162, -.320), (10.298, -.488)]
 SIDE_DOWN = [(6.862, -.437), (7.010, -.625), (6.970, -.730), (10.233, -.765), (10.158, -.660), (10.298, -.488)]
 DOOR_IN = [(11.37, 1.65), (12.23, 1.65), (12.06, 1.38), (11.94, 1.25), (11.85, 1.13), (11.18, 1.12), (11.11, 1.26)]

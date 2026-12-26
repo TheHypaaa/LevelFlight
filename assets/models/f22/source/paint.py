@@ -157,10 +157,13 @@ def round_door(pts, off=.045):
     line('bot', pts, 'seal', .075, 255)
 
 
-round_door(S.BAY_FRONT); round_door(S.BAY_REAR)
-for y in (0, S.BAY_FOLD, S.BAY_SIDE):
+for E in (S.BAY_FRONT, S.BAY_REAR):
+    round_door([p for p in E if p[1] <= S.BAY_HINGE])
+    line('bot', [p for p in E if p[1] >= S.BAY_HINGE], 'groove', .008, 160)
+for y in (0, S.BAY_FOLD):
     round_door([[p for p in E if p[1] == y][0] for E in (S.BAY_FRONT, S.BAY_REAR)])
-line('bot', [(6.817, S.BAY_STRIP), (10.699, S.BAY_STRIP)], 'groove', .012)
+line('bot', [(6.817, S.BAY_HINGE), (10.699, S.BAY_HINGE)], 'groove', .012)
+line('bot', [S.BAY_FRONT[-1], S.BAY_REAR[-1]], 'groove', .008, 160)
 q = []                                                             # main gear door, densified so it follows the corner
 for a, b in [e for D in (S.DOOR_IN, S.DOOR_OUT) for e in zip(D, D[1:] + D[:1])]:
     q += [tuple(np.array(a) + (np.array(b) - a) * t) for t in np.linspace(0, 1, 13)[:-1]]
