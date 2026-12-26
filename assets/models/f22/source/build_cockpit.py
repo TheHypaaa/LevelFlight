@@ -2,7 +2,7 @@
 
 The model's origin is the pilot's eye. Layout follows published facts and public-domain USAF photos (among them the
 National Museum of the USAF's "Lockheed Martin F-22A Raptor cockpit" on Wikimedia Commons): one 8 x 8 inch
-display, three 6.25 inch displays around it, two 3 x 4 inch displays beside the control panel under the HUD,
+display, three 6.25 inch displays around it, two 3 x 4 inch displays beside the control panel in the middle,
 side stick right, two throttles left, one-piece canopy without a bow."""
 import json
 import math
@@ -311,26 +311,11 @@ def make():
     for s in (-1, 1):
         tube(m, [(3.05, s * .30, .80), (3.05, s * .30, .845), (3.24, s * .30, .868), (3.24, s * .30, .83)], [.008] * 4, 'black', 8)
 
-    # ---- head-up display: projector, posts and combiner glass
-    H0, H1, HW = (3.150, .895), (3.410, 1.225), .165       # the game's cockpit.ts holds the same numbers
-    box(m, (3.19, 0, .865), (.34, .29, .055), 'black', .014); box(m, (3.27, 0, .893), (.17, .17, .012), 'bezel', .004)
-    v = [(3.20, -.07, .9), (3.34, -.07, .9), (3.34, .07, .9), (3.20, .07, .9)]; m.add(v, orient(v, [(0, 1, 2, 3)], lambda c: np.array([0, 0, 1])), 'green')
-    U = Plane(((H0[0] + H1[0]) / 2, 0, (H0[1] + H1[1]) / 2), (0, -1, 0), (H1[0] - H0[0], 0, H1[1] - H0[1]))
-    if U.n.x < 0:
-        U.n = -U.n
-    L = math.dist(H0, H1); g = Mesh()
-    out = [(-1, -1), (1, -1), (1, .82), (.93, .95), (.80, 1), (-.80, 1), (-.93, .95), (-1, .82)]
-    q = [tuple(U.at(a * HW, b * L / 2)) for a, b in out]
-    uv = lambda x, y, z: ((Vector((x, y, z)) - U.o).dot(U.r) / (2 * HW) + .5, (Vector((x, y, z)) - U.o).dot(U.h) / L + .5)
-    g.add(q, orient(q, [tuple(range(8))], lambda c: np.array([1, 0, 0])), 'HudGlass', uv)
-    loop = [tuple(U.at(a * HW * 1.01, b * L / 2 * 1.005)) for a, b in out[2:8]]
-    tube(m, [tuple(U.at(HW * 1.01, -L / 2))] + loop + [tuple(U.at(-HW * 1.01, -L / 2))], [.0045] * 8, 'black', 8)
+    # ---- no head-up display, unlike the real jet: the game shows its symbols in the pilot's helmet. A flat cover, and the
+    # two small cameras that follow the helmet
+    box(m, (3.25, 0, .884), (.24, .26, .022), 'black', .008); box(m, (3.25, 0, .896), (.19, .20, .004), 'hood', .001)
     for s in (-1, 1):
-        y0, y1 = s * (HW + .003), s * (HW + .013)                          # broad side plates that carry the glass
-        side = [(3.06, .86), (3.33, .86), (3.325, .95), (3.40, 1.14), (3.415, 1.20), (3.385, 1.205), (3.27, 1.08), (3.14, .97)]
-        v, f = grid([[(x, y0, z) for x, z in side], [(x, y1, z) for x, z in side]], close=True); m.add(v, orient(v, f, (3.26, s * HW, .99)), 'black')
-        for y, d in ((y0, -s), (y1, s)):
-            q = [(x, y, z) for x, z in side]; m.add(q, orient(q, [(0, 1, 2, 7), (2, 3, 6, 7), (3, 4, 5, 6)], lambda c: np.array([0, d, 0])), 'black')
+        tube(m, [(3.36, s * .27, .840), (3.36, s * .27, .884)], [.010, .008], 'black', 10); box(m, (3.36, s * .27, .892), (.022, .030, .018), 'black', .005); box(m, (3.3715, s * .27, .892), (.002, .014, .009), 'steel', .0005)
 
     consoles(m); pedals(m); seat(m)
     # deck behind the seat
@@ -356,7 +341,7 @@ def make():
         tube(k, [(x, y, z - .006), (x + .002, y, z + .006)], [r, r * .8], c, 10)
     box(k, (3.785, -.381, .655), (.012, .012, .026), 'red', .003)
 
-    objs = [build('CockpitBody', m, 'CockpitView', 35), build('ThrottleGrip', t, 'Throttle', 40), build('StickGrip', k, 'Stick', 40), build('Hud', g, 'CockpitView')]
+    objs = [build('CockpitBody', m, 'CockpitView', 35), build('ThrottleGrip', t, 'Throttle', 40), build('StickGrip', k, 'Stick', 40)]
     return objs
 
 
@@ -395,8 +380,12 @@ def bake(objs, size=1024):
     img = bpy.data.images.new('ao', size, size)
     for mat in bpy.data.materials:
         mat.use_nodes = True; t = mat.node_tree.nodes.new('ShaderNodeTexImage'); t.image = img; mat.node_tree.nodes.active = t; t.name = 'bake'
-    hud = bpy.data.objects['Hud']; hud.hide_render = True
-    bpy.ops.object.bake(type='AO'); hud.hide_render = False
+    hud = bpy.data.objects.get('Hud')                                   # the older jets' sight glass throws no shade
+    if hud:
+        hud.hide_render = True
+    bpy.ops.object.bake(type='AO')
+    if hud:
+        hud.hide_render = False
     img.filepath_raw = os.path.abspath('cockpit_ao.png'); img.file_format = 'PNG'; img.save()
     a = np.asarray(Image.open('cockpit_ao.png').convert('L'), np.float32) / 255
     Image.fromarray((np.clip(a, 0, 1) ** .9 * 255).astype(np.uint8)).save('cockpit_ao.jpg', quality=90)

@@ -34,7 +34,9 @@ Units are metres, Y up, nose toward +Z, left wing +X, origin near the centre of 
   So does the YF-23, for `WeaponDoor_Front_*` and `WeaponDoor_Rear_*`.
 - `Gear` is a clip from gear up to gear down. `Exhaust*` marks each nozzle.
 - In the cockpits the game draws on the materials `Screen*`, `Dials` and `HudGlass`, and turns `Throttle` and `Stick`.
-  The position of the sight's glass is written in both `source/cockpit.py` and `client/src/view/cockpit.ts` and must match.
+  The F-22, F-35B, Su-57 and YF-23 have no `HudGlass`: their pilots wear a helmet display, which the game draws
+  (`client/src/helmet.ts`), and two small cameras on the dashboard follow the helmet.
+  The position of the sight's glass in the older jets is written in both `source/cockpit.py` and `client/src/view/cockpit.ts` and must match.
   `Dials` is one sheet of 4 by 3 round instruments, drawn by `client/src/view/dials.ts`.
 
 ## Photographs measured for the Su-57
