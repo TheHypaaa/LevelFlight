@@ -36,10 +36,10 @@ export function readings(h: Hud, r: { speed: number; high: number; /** Over the 
 }
 
 /** What is left to burn, from the bottom up: the afterburner reserve, or the tank where fuel counts. */
-export function fuelBar(h: Hud, left: number, low: number, spent: boolean, x: number, cy: number, u: number): void {
+export function fuelBar(h: Hud, left: number, low: number, spent: boolean, x: number, cy: number, u: number, name = 'Fuel'): void {
   const half = BAR * u, bottom = cy + half, y = bottom - half * 2 * clamp(left, 0, 1), col = spent ? RED : left < low ? ORANGE : LINE;
   h.line([[x, bottom], [x, cy - half]], col, 1.6); if (bottom - y > 1) { h.pill(x - 1, y - 1, 6.5 * u + 2, bottom - y + 2, 'rgba(8,14,20,0.45)', 2); h.pill(x, y, 6.5 * u, bottom - y, col, 1.5); }
-  pointer(h, x - 4 * u, y, 1, 8.5 * u, col); const w = h.text('Fuel', x + 4 * u, cy + (BAR + 16) * u, 11.5 * u, col, 'right', FONT, 600); h.text(`${Math.round(left * 100)}%`, x - w - 1 * u, cy + (BAR + 15) * u, 15 * u, col, 'right', NUM, 650);
+  pointer(h, x - 4 * u, y, 1, 8.5 * u, col); const w = h.text(name, x + 4 * u, cy + (BAR + 16) * u, 11.5 * u, col, 'right', FONT, 600); h.text(`${Math.round(left * 100)}%`, x - w - 1 * u, cy + (BAR + 15) * u, 15 * u, col, 'right', NUM, 650);
 }
 
 /** How hot the gun is, under the jet. Hidden while it is cold. */

@@ -17,7 +17,7 @@ export const MODES: Record<GameMode, { name: string; about: string }> = {
   escort: { name: 'Bomber escort', about: 'Bring a B-21 to the enemy air base, then swap sides and hunt theirs. The team whose bomber does better wins.' },
   carriers: { name: 'Carrier battle', about: 'Sink the enemy aircraft carrier before they sink yours. Anti-ship missiles hurt ships the most. Eight minutes.' },
   ground: { name: 'Ground attack', about: 'Level three enemy bases while your team guards its own. Launchers and flak guns defend them. Eight minutes.' },
-  race: { name: 'Canyon race', about: 'Low through canyons and over water, without weapons. Stray too high or too wide, and missile batteries fire at you.' },
+  race: { name: 'Canyon race', about: 'Low through canyons and over water, without weapons. Skim the water, walls and rivals to fill your afterburner, and dare the shortcuts. Stray too high or too wide, and missile batteries fire at you.' },
 };
 const GHOSTS = { shown: { name: 'Shown', about: 'Your best lap flies along, see-through.' }, hidden: { name: 'Hidden', about: 'No ghost to see, but the clock still compares you with it.' } };
 const RACES = {

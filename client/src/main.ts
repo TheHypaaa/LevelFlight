@@ -181,6 +181,7 @@ function onEvent(e: GameEvent, s: Session, f: Frame): void {
   if (task && (e.t === 'match' || e.t === 'round' || e.t === 'roundOver')) return; // The mission tells its own story
   switch (e.t) {
     case 'stage': if (task) hud.say(task.goal, task.hint, clock + 4.5, YELLOW); sound.gate(); break;
+    case 'passed': if (e.id === s.myId) { hud.passedAt = clock; sound.fill(); controls.rumble(0.3, 90); } break;
     case 'gate': if (e.id === s.myId) { sound.gate(); controls.rumble(0.25, 80); } break;
     case 'mission': if (task) { hud.say(e.won ? 'Mission complete' : 'Mission failed', e.won ? MISSIONS[task.id].name : task.why, clock + 6, e.won ? YELLOW : RED); if (e.won) { sound.kill(); controls.rumble(0.6, 200); } else sound.denied(); } break;
     case 'hit': {
@@ -331,7 +332,10 @@ function play(s: Session, dt: number): void {
   if (me?.alive) {
     const speed = len(me.vel), v = controls.camera(me, speed), shake = st.effects.shake * 0.9 + (me.firing ? 0.16 : 0) + Math.max(0, me.engine - 1) * 0.05 + (me.g > 7 ? 0.08 : 0) + (me.mode === MODE.stroke || me.mode === MODE.trap ? speed * 0.0025 : 0), j = () => (calm.matches ? 0 : (Math.random() - 0.5) * shake);
     // Never let hills or deck swallow the camera.
-    const inside = controls.view === 'cockpit', floor = inside ? -Infinity : Math.max(terrain.height(v.pos.x, v.pos.z) + 3, 3, (footing(v.pos)?.height ?? -9) + 1.2); cam.position.set(v.pos.x + j(), Math.max(floor, v.pos.y) + j(), v.pos.z + j()); cam.rotationQuaternion!.set(v.rot.x, v.rot.y, v.rot.z, v.rot.w);
+    const inside = controls.view === 'cockpit', floor = inside ? -Infinity : Math.max(terrain.height(v.pos.x, v.pos.z) + 3, 3, (footing(v.pos)?.height ?? -9) + 1.2); let eye = v3(v.pos.x, Math.max(floor, v.pos.y), v.pos.z);
+    // Nor the rock over a shortcut: come closer to the jet until there is air around the camera.
+    if (!inside) for (let t = 0.1; t < 0.95 && terrain.inRock(eye, 1.5); t += 0.1) { eye = lerp3(v.pos, me.pos, t); eye.y = Math.max(eye.y, terrain.height(eye.x, eye.z) + 2, 2); }
+    cam.position.set(eye.x + j(), eye.y + j(), eye.z + j()); cam.rotationQuaternion!.set(v.rot.x, v.rot.y, v.rot.z, v.rot.w);
     const want = (inside ? 1.18 : 0.98) + Math.min(0.2, Math.max(0, speed - 180) / 1200) + Math.max(0, me.engine - 1) * 0.09; cam.fov += (want - cam.fov) * (1 - Math.exp(-dt * 3));
     deathCam = { pos: v3(cam.position.x, cam.position.y, cam.position.z), vel: scale(me.vel, 0.55), look: { ...me.pos }, away: norm(sub(cam.position, me.pos)), killer: -1 };
   } else if (deathCam) { // Coast after the wreck while it falls, then look for whoever did it.
@@ -349,7 +353,7 @@ function play(s: Session, dt: number): void {
   const film = theatre.on || killCam.on; if (!film) for (const e of events) if (e.t === 'kill' && e.weapon !== 'ground') st.shotDown(e.victim);
   if (!film) st.sync(f.snap, roster, me?.alive && controls.view === 'nose' ? s.myId : -1, live ? dt : 0, flight, { id: s.myId, ammo: f.self.ammo });
   if (f.snap.race?.trial && hud.ghost) st.phantom.show(hud.ghost.ghost?.jet ?? 'falcon', hud.showGhost && !film ? hud.ghost.pose : null, me?.pos ?? v3(cam.position.x, cam.position.y, cam.position.z), live ? dt : 0);
-  if (!film && me?.alive && live && me.mode === MODE.air && !calm.matches) st.effects.rush(v3(cam.position.x, cam.position.y, cam.position.z), me.vel, len(me.vel), dt);
+  if (!film && me?.alive && live && me.mode === MODE.air && !calm.matches) st.effects.rush(v3(cam.position.x, cam.position.y, cam.position.z), me.vel, len(me.vel) + f.self.flight.draft * 110, dt);
   for (const e of events) { if (!film) happen(e, f.snap, st, sound); onEvent(e, s, f); lessons?.onEvent(e); }
   if (theatre.on) theatre.frame(dt); else if (killCam.on) killCam.frame(st, terrain, live ? dt : 0, calm.matches); else st.render(live ? dt : 0, me?.alive ? me.pos : cam.position); hud.fps += (1 / Math.max(0.001, dt) - hud.fps) * 0.05;
   if (live && !paused && !ui.has('graduate') && !ui.has('debrief')) radio.update(f, s.roster, s.myId, me?.alive && !film ? hud.procedures.way : null, clock); hud.caption = radio.channel.caption;

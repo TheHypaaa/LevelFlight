@@ -26,6 +26,7 @@ import { Rain } from './rain.ts';
 import { buildTowers } from './city.ts';
 import { LAMPS, type Land, groundMaterial, plainLand } from './terrainMaterial.ts';
 import { StandIn } from './standin.ts';
+import { buildRocks, underRocks, withRocks } from './rocks.ts';
 import { type Surfaces, groundArray } from './textures.ts';
 
 ShaderStore.ShadersStore.skyVertexShader = `
@@ -117,7 +118,7 @@ export class Environment {
     }
     // Towers throw shadows and are mirrored in the water like hills.
     const sky = terrain.skyline, tall = sky ? h.map((y, o) => (y > 0 ? Math.max(y, sky.roof(-HALF + (o % N) * CELL, -HALF + Math.floor(o / N) * CELL)) : y)) : h;
-    const light = this.bakeLight(h, tall);
+    const light = this.bakeLight(h, withRocks(terrain, tall), underRocks(terrain));
     const map = (data: Uint8Array, size: number) => { const t = RawTexture.CreateRGBATexture(data, size, size, scene, true, false, Texture.TRILINEAR_SAMPLINGMODE); t.wrapU = t.wrapV = Texture.CLAMP_ADDRESSMODE; t.anisotropicFilteringLevel = 4; return t; };
     const land = LANDS[terrain.map], desert = land === 'desert', snowy = land === 'snow';
     // How wooded, and how dry, the land is. The ground shader and the trees use the same numbers.
@@ -161,7 +162,7 @@ export class Environment {
       };
       const m = build(1); m.addLODLevel(1900 * q.land, build(2)); m.addLODLevel(4200 * q.land, build(4)); m.addLODLevel(8000 * q.land, build(8));
     }
-    this.standIns = [new StandIn(mat, plainLand(scene, picture), ground), ...(towers ? [towers] : [])];
+    const rocks = buildRocks(scene, terrain); this.standIns = [new StandIn(mat, plainLand(scene, picture), ground), ...(rocks.length ? [new StandIn(mat, plainLand(scene, picture), rocks)] : []), ...(towers ? [towers] : [])];
   }
 
   /** What the block of streets at a place is used for, as in `PLOT`. */
@@ -171,7 +172,7 @@ export class Environment {
   }
 
   /** Sun shadows and a soft occlusion term, marched over the height grid once at start-up. */
-  private bakeLight(ground: Float32Array, h: Float32Array): { sun: Float32Array; open: Float32Array } {
+  private bakeLight(ground: Float32Array, h: Float32Array, /** What rock overhead leaves of the sky's light. */ roof: Float32Array | null): { sun: Float32Array; open: Float32Array } {
     const N = GRID, S = 2, W = (N - 1) / S + 1, sun = new Float32Array(W * W), open = new Float32Array(W * W), flat = Math.hypot(AIR.dir.x, AIR.dir.z);
     const sx = AIR.dir.x / flat, sz = AIR.dir.z / flat, rise = AIR.dir.y / flat, grow = rise < 0.3 ? 1.19 : 1.13; // A low sun throws longer shadows
     for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) {
@@ -184,7 +185,7 @@ export class Environment {
       for (const [a, b] of [[8, 0], [-8, 0], [0, 8], [0, -8], [20, 0], [-20, 0], [0, 20], [0, -20]]) {
         const gi = clamp(i * S + a, 0, N - 1), gj = clamp(j * S + b, 0, N - 1); occ += Math.max(0, Math.max(0, h[gj * N + gi]) - Math.max(0, c)) / (Math.hypot(a, b) * CELL);
       }
-      sun[j * W + i] = lit; open[j * W + i] = 1 - Math.min(0.55, occ * 0.1);
+      sun[j * W + i] = lit; open[j * W + i] = roof && roof[j * S * N + i * S] < 1 ? roof[j * S * N + i * S] : 1 - Math.min(0.55, occ * 0.1);
     }
     return { sun, open };
   }
@@ -220,7 +221,7 @@ export class Environment {
         const k = 0.9 + n2 * 0.2; c = [c[0] * k, c[1] * k, c[2] * k];
       }
       const sun = sample(light.sun, W, u, v), l = Math.pow((0.34 + 0.66 * sun) * sample(light.open, W, u, v), 1 / 2.2);
-      data[o] = Math.min(255, c[0] * l); data[o + 1] = Math.min(255, c[1] * l); data[o + 2] = Math.min(255, c[2] * (l * 0.92 + 0.08)); data[o + 3] = sun * 255;
+      data[o] = Math.min(255, c[0] * l); data[o + 1] = Math.min(255, c[1] * l); data[o + 2] = Math.min(255, c[2] * (l * 0.92 + 0.08)); data[o + 3] = Math.max(sun * 255, 26 * smoothstep(0.1, 0.42, sample(light.open, W, u, v))); // Below 26 there is rock overhead, and the water is dark
     }
     // Radar and menu map
     const M = 512, cv = (this.mapImage = document.createElement('canvas')); cv.width = cv.height = M;

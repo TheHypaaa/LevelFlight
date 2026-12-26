@@ -74,7 +74,11 @@ class GroundPlugin extends MaterialPluginBase {
       CUSTOM_FRAGMENT_BEFORE_LIGHTS: `
         {
           vec3 P = vPositionW; vec2 mu = P.xz / ${(2 * HALF).toFixed(1)} + 0.5; vec4 sh = texture(gShape, mu); vec2 li = texture(gLight, mu).rg; gSun = smoothstep(0.02, 0.95, li.r); gOpen = li.g;
-          vec3 G = vec3(sh.r * 2.0 - 1.0, 0.0, sh.g * 2.0 - 1.0); G.y = sqrt(max(0.01, 1.0 - dot(G.xz, G.xz))); vec3 dPx = dFdx(P), dPy = dFdy(P); gDx = dPx.xz; gDz = dPy.xz; gC = vec3(0.0); gN = vec3(0.0);
+          vec3 G = vec3(sh.r * 2.0 - 1.0, 0.0, sh.g * 2.0 - 1.0); G.y = sqrt(max(0.01, 1.0 - dot(G.xz, G.xz)));
+          #ifdef VERTEXCOLOR
+          G = normalize(vNormalW); gSun = vColor.r; gOpen = vColor.g; // Rock over a shortcut
+          #endif
+          vec3 dPx = dFdx(P), dPy = dFdy(P); gDx = dPx.xz; gDz = dPy.xz; gC = vec3(0.0); gN = vec3(0.0);
           float dist = length(vEyePosition.xyz - P), far = min(1.0, smoothstep(80.0, 1700.0, dist) * 0.9 + 0.12);
           // Broken edges between layers come from the photos themselves.
           float n1 = texture(gColour, vec3(P.xz / 640.0, 1.0)).g, n2 = texture(gColour, vec3(P.zx / 91.0, 2.0)).g, n = clamp((n1 + n2 - 0.86) * 1.6 + 0.5, 0.0, 1.0), steep = G.y + (n - 0.5) * 0.16;
@@ -114,6 +118,9 @@ class GroundPlugin extends MaterialPluginBase {
             vec2 na, nb; float wx = pow(abs(G.x), 3.0), wz = pow(abs(G.z), 3.0); wx /= max(wx + wz, 1e-4); vec3 c = vec3(0.0), nn = vec3(0.0);
             if (wx > 0.03) { c += wx * gSide(vec2(P.z, -P.y), vec2(dPx.z, -dPx.y), vec2(dPy.z, -dPy.y), 3.0, far, na); nn += wx * vec3(0.0, -na.y, na.x); }
             if (wx < 0.97) { c += (1.0 - wx) * gSide(vec2(P.x, -P.y), vec2(dPx.x, -dPx.y), vec2(dPy.x, -dPy.y), 3.0, far, nb); nn += (1.0 - wx) * vec3(nb.x, -nb.y, 0.0); }
+            #ifdef VERTEXCOLOR
+            float roof = smoothstep(0.35, 0.75, -G.y); if (roof > 0.0) { vec2 nr; vec3 cr = gSide(P.xz, dPx.xz, dPy.xz, 3.0, far, nr); c = mix(c, cr, roof); nn = mix(nn, vec3(nr.x, 0.0, nr.y), roof); }
+            #endif
             float band = sin(P.y / 23.0 + n1 * 14.0) * 0.5 + sin(P.y / 7.3 + n1 * 21.0) * 0.25; float warm = smoothstep(0.32, 0.46, texture(gColour, vec3(P.xz / 1900.0 + P.y / 2600.0, 1.0)).g); c *= mix(vec3(0.74, 0.79, 0.86), vec3(0.98, 0.93, 0.86), warm) * (0.96 + band * 0.16); 
             // Layers of red, rust and cream sandstone, level across the whole land
             if (gAmbient.w > 0.5) { float l = P.y / 41.0 + n1 * 0.7 + n2 * 0.16, k = fract(l), id = floor(l), t = fract(sin(id * 12.7) * 437.5), e = smoothstep(0.0, 0.07, k) * smoothstep(1.0, 0.9, k); vec3 stone = mix(vec3(1.12, 0.52, 0.32), t < 0.35 ? vec3(0.86, 0.38, 0.26) : t < 0.72 ? vec3(1.24, 0.70, 0.44) : vec3(1.34, 1.0, 0.74), e * 0.85); c = vec3(dot(c, vec3(0.3, 0.59, 0.11))) * stone * (0.94 + 0.12 * sin(P.y / 2.9 + n2 * 7.0)); }

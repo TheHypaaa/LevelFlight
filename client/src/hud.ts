@@ -11,7 +11,7 @@ import { DIM, FONT, FRIEND, INK, LINE, NUM, ORANGE, RED, YELLOW } from './look.t
 import { Procedures } from './procedures.ts';
 import type { Frame, Session } from './session.ts';
 import { missionAlarm, missionTop } from './missionhud.ts';
-import { courseLine, ghostMark, raceMap, raceMarks, raceNames, raceTop, trialTop } from './racehud.ts';
+import { courseLine, ghostMark, raceGains, raceMap, raceMarks, raceNames, raceTop, trialTop } from './racehud.ts';
 import { RefuelHelp } from './refuel.ts';
 import { CLOSE, headingOf, roughly, urgency, type Warning, warnings } from './threats.ts';
 import type { Panel } from './view/glass.ts';
@@ -38,7 +38,7 @@ export class Hud {
   /** A place to fly to, pointed at by an arrow when it is out of view. */
   marker: Vec3 | null = null;
   /** The pilot's laps and ghost in a race, whether to show the ghost, and the time to beat. */
-  ghost: GhostRun | null = null; showGhost = true; best: number | undefined;
+  ghost: GhostRun | null = null; showGhost = true; /** When they last flew close past a rival. */ passedAt = -9; best: number | undefined;
 
   constructor(canvas: HTMLCanvasElement, map: HTMLCanvasElement, terrain: Terrain) { this.canvas = canvas; this.c = canvas.getContext('2d')!; this.map = map; this.terrain = terrain; }
   /** Your own shots landing. Gun hits close together add up to one number. */
@@ -68,7 +68,7 @@ export class Hud {
   say(text: string, sub: string, until: number, colour = INK): void { this.notice = { text, sub, until, colour }; }
   push(line: [string, string][], t: number): void { this.feed.unshift({ text: line, until: t + 6 }); this.feed.length = Math.min(5, this.feed.length); }
   clear(): void { const d = Hud.density(); this.c.setTransform(d, 0, 0, d, 0, 0); this.c.clearRect(0, 0, innerWidth, innerHeight); }
-  reset(): void { this.marker = null; this.kills = []; this.path = null; this.ghost = null; this.caption = null; this.procedures.way = null; this.feed = []; this.notice = null; this.hitAt = this.killAt = this.hurtAt = -9; this.tallies = []; this.bomberHealth = this.carrierHealth = 1; this.bomberHitAt = this.carrierHitAt = this.baseHit.at = this.wardHitAt = -9; this.wardHealth = 1; this.baseHealth = 1; this.clear(); }
+  reset(): void { this.marker = null; this.passedAt = -9; this.kills = []; this.path = null; this.ghost = null; this.caption = null; this.procedures.way = null; this.feed = []; this.notice = null; this.hitAt = this.killAt = this.hurtAt = -9; this.tallies = []; this.bomberHealth = this.carrierHealth = 1; this.bomberHitAt = this.carrierHitAt = this.baseHit.at = this.wardHitAt = -9; this.wardHealth = 1; this.baseHealth = 1; this.clear(); }
 
   /** Returns the width. */
   text(s: string, x: number, y: number, size: number, colour = INK, align: CanvasTextAlign = 'left', font = FONT, weight = 500): number {
@@ -136,7 +136,7 @@ export class Hud {
       // Speed and what it means on the left, what is left to burn on the right
       const cy = H * 0.5, lx = barAt(W, u), density = airDensity(me.pos.y), alt = me.pos.y, ground = Math.max(0, this.terrain.height(me.pos.x, me.pos.z)), winged = flying && me.vtol < 0.5, turn = this.turning(me, now);
       if (winged && !ctl.hover) speedBar(this, spec, speed, density, ctl.base, lx, cy, u);
-      const { fuel, boost } = self.flight, tank = fuel >= 0; if (tank || boost >= 0) fuelBar(this, tank ? fuel : boost, tank ? FUEL.low : 0.3, tank ? fuel === 0 : boost < (me.engine > 1.02 ? 0.01 : BOOST.relight), fuelAt(W, u, touch && !upright), cy, u);
+      const { fuel, boost } = self.flight, tank = fuel >= 0; if (tank || boost >= 0) fuelBar(this, tank ? fuel : boost, tank ? FUEL.low : 0.3, tank ? fuel === 0 : boost < (me.engine > 1.02 ? 0.01 : BOOST.relight), fuelAt(W, u, touch && !upright), cy, u, race ? 'Boost' : 'Fuel'); if (race && flying && race.clock >= 0) raceGains(this, this.terrain, me, self.flight.draft, now - this.passedAt < 1.6, fuelAt(W, u, touch && !upright), cy - (BAR + 15) * u, u);
       if (!inside) {
         readings(this, { speed, high: alt, above: winged && alt - ground < 400 ? alt - ground : null, turn: winged && !upright ? turn : null, most: turnRate(spec, speed, density) / DEG, slow }, lx, cy, u);
         const doing = ctl.hovering ? (Math.abs(ctl.throttle - 0.5) < 0.07 ? 'Holding height' : ctl.throttle > 0.5 ? 'Climbing' : 'Sinking') : !flying || ctl.hover ? (me.engine > 1.02 ? 'Afterburner' : `Throttle ${Math.round(ctl.throttle * 100)}%`) : ctl.formation.off ? 'With the tanker' : ctl.base < spec.stallSpeed * 1.3 ? 'Landing speed' : '';

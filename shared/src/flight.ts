@@ -8,7 +8,7 @@
  */
 import { type Footing, GEAR_HEIGHT, RUNOUT, WIRES, WIRE_LIMIT, ANGLE, DECK_ANGLE, footing, nearestCatapult, strokeLeft, toAngle, toShip } from './deck.ts';
 import { turnGain } from './agility.ts';
-import { BOOST, FUEL, NO_LIMIT, fuelUse } from './fuel.ts';
+import { BOOST, FUEL, NO_LIMIT, SLIPSTREAM, fuelUse } from './fuel.ts';
 import type { JetSpec } from './jets.ts';
 import {
   type Quat, type Vec3, DEG, addScaled, clamp, dot, forward, len, norm, qAxis, qMul, qNorm, right, scale, smoothstep,
@@ -69,15 +69,17 @@ export interface FlightState {
   fuel: number;
   /** Afterburner reserve, 0 to 1, or NO_LIMIT where it never runs out. */
   boost: number;
+  /** How deep in another jet's slipstream it is, 0 to 1. Only races have one, and the match works it out. */
+  draft: number;
   /** Load factor and angle of attack from the last step, for the HUD and effects. */
   g: number; aoa: number;
 }
 export const newFlightState = (): FlightState => ({
-  pos: v3(), vel: v3(0, 0, 200), rot: { x: 0, y: 0, z: 0, w: 1 }, rates: v3(), engine: 0.8, mode: MODE.air, gear: 0, hook: false, vtol: 0, wire: 0, fuel: NO_LIMIT, boost: NO_LIMIT, g: 1, aoa: 0,
+  pos: v3(), vel: v3(0, 0, 200), rot: { x: 0, y: 0, z: 0, w: 1 }, rates: v3(), engine: 0.8, mode: MODE.air, gear: 0, hook: false, vtol: 0, wire: 0, fuel: NO_LIMIT, boost: NO_LIMIT, draft: 0, g: 1, aoa: 0,
 });
 export function copyFlight(o: FlightState, a: FlightState): FlightState {
   o.pos = { ...a.pos }; o.vel = { ...a.vel }; o.rot = { ...a.rot }; o.rates = { ...a.rates };
-  o.engine = a.engine; o.mode = a.mode; o.gear = a.gear; o.hook = a.hook; o.vtol = a.vtol; o.wire = a.wire; o.fuel = a.fuel; o.boost = a.boost; o.g = a.g; o.aoa = a.aoa;
+  o.engine = a.engine; o.mode = a.mode; o.gear = a.gear; o.hook = a.hook; o.vtol = a.vtol; o.wire = a.wire; o.fuel = a.fuel; o.boost = a.boost; o.draft = a.draft; o.g = a.g; o.aoa = a.aoa;
   return o;
 }
 
@@ -131,7 +133,7 @@ export function stepFlight(s: FlightState, input: FlightInput, spec: JetSpec, dt
   if (s.fuel >= 0 && s.mode === MODE.air) { if (s.fuel === 0) engineTarget = Math.min(engineTarget, FUEL.reserve); s.fuel = Math.max(0, s.fuel - fuelUse(s.engine) * dt); }
   if (s.boost >= 0 && s.mode === MODE.air) {
     if (engineTarget > 1 && s.boost < (s.engine > 1 ? 1e-6 : BOOST.relight)) engineTarget = 1;
-    s.boost = clamp(s.boost + (s.engine > 1 ? -(s.engine - 1) / BOOST.burn : 1 / BOOST.refill) * dt, 0, 1);
+    s.boost = clamp(s.boost + (s.engine > 1 ? -(s.engine - 1) / (spec.boost?.burn ?? BOOST.burn) : 1 / (spec.boost?.refill ?? BOOST.refill)) * dt, 0, 1);
   }
   if (powered) engineTarget += (powered.engine - engineTarget) * lifted;
   else if (lifted > 0) engineTarget = liftingOff(s, input) ? 1 : 0.3; // Standing with the doors open, the throttle's lower half is idle
@@ -158,7 +160,7 @@ export function stepFlight(s: FlightState, input: FlightInput, spec: JetSpec, dt
   const liftDir = norm(addScaled({ ...u }, vHat, -dot(u, vHat)));
   const sideDir = norm(addScaled({ ...r }, vHat, -dot(r, vHat)));
   const v2 = speed * speed * density;
-  const parasitic = parasiticDrag(spec, v2, s.gear) * (input.brake ? 3.4 : 1);
+  const parasitic = parasiticDrag(spec, v2, s.gear) * (input.brake ? 3.4 : 1) * (1 - SLIPSTREAM * s.draft);
   const liftAcc = liftG * GRAVITY;
   const induced = inducedDrag(spec, v2, liftAcc);
   // Past the stall the whole airframe becomes an air brake.
