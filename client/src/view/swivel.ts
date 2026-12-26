@@ -26,9 +26,11 @@ export const LIFT_PARTS: [string, (m: Motion) => number][] = [
   ['RollDoor_L', (m) => doors(m) * 95], ['RollDoor_R', (m) => doors(m) * -95],
   ['Swivel_A', (m) => bend(nozzleAngle(m.vtol), 0) - BENDS[0][0]], ['Swivel_B', (m) => bend(nozzleAngle(m.vtol), 1)], ['Swivel_C', (m) => -bend(nozzleAngle(m.vtol), 1)],
 ];
-/** The F-35B's weapon bay doors, an inner and an outer one on each side, in the same form. */
+/** The weapon bay doors of the F-35B and the J-50, an inner and an outer one on each side, in the same form. */
 export const BAY_PARTS: [string, (m: Motion) => number][] = [
   ['WeaponDoor_Inner_L', (m) => (m.bay ?? 0) * 96], ['WeaponDoor_Inner_R', (m) => (m.bay ?? 0) * -96], ['WeaponDoor_Outer_L', (m) => (m.bay ?? 0) * -100], ['WeaponDoor_Outer_R', (m) => (m.bay ?? 0) * 100],
 ];
+/** The J-50's missile bays on the sides of its intakes. The Su-57 has doors of the same name, which stay shut. */
+export const SIDE_BAY_PARTS: [string, (m: Motion) => number][] = [['WeaponDoor_Side_L', (m) => (m.bay ?? 0) * -78], ['WeaponDoor_Side_R', (m) => (m.bay ?? 0) * 78]];
 /** The YF-23's front and main weapon bay, with two doors each that part in the middle. */
 export const TWIN_BAY_PARTS: [string, (m: Motion) => number][] = ['Front', 'Rear'].flatMap((bay) => (['L', 'R'] as const).map((side): [string, (m: Motion) => number] => [`WeaponDoor_${bay}_${side}`, (m) => (m.bay ?? 0) * (side === 'L' ? -95 : 95)]));

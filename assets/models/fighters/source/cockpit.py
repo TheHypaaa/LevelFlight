@@ -1,4 +1,4 @@
-"""Builds the cockpits used by the in-flight cockpit view: python cockpit.py f15|f16|su27|su57|f35b|yf23 out.glb
+"""Builds the cockpits used by the in-flight cockpit view: python cockpit.py f15|f16|su27|su57|f35b|yf23|j50 out.glb
 
 Everything is placed around the pilot's eye, which is the model's origin, and fitted inside the canopy frame of the jet's
 own hull. The seat, consoles, pedals and displays come from the F-22's cockpit script. The game (client/src/view/cockpit.ts)
@@ -8,7 +8,9 @@ round dials, one display upper right and the tall black frame round its sight. T
 radar display upper left, stores display below it, warning scope upper right, round dials for the rest. The Su-57 follows published descriptions:
 two large displays side by side, small ones above and below, a wide sight and no dials. The F-35B has
 one wide display, a stick on the right and no sight, since its pilot sees those symbols in the helmet. The YF-23, whose real
-cockpit was borrowed from the F-15E, has three large displays, two small ones and a stick in the middle. Labels are made up
+cockpit was borrowed from the F-15E, has three large displays, two small ones and a stick in the middle. Nobody has
+shown the J-50's cockpit: ours follows the general look of the newest Chinese jets, with one wide display, a wide sight, a stick on
+the right and Chinese labels (drawn with the WenQuanYi Zen Hei font). Labels are made up
 for the game."""
 import importlib
 import math
@@ -28,9 +30,10 @@ from PIL import Image, ImageDraw, ImageFont                             # noqa: 
 
 EX, _, EZ = EYE = J.EYE
 kit.B = lambda p: Vector((p[1], p[0] - EX, p[2] - EZ))
-WEST, NEW, WIDE = JET in ('f15', 'f16', 'f35b', 'yf23'), JET == 'su57', JET == 'f35b'
+WEST, NEW, WIDE, CHINA = JET in ('f15', 'f16', 'f35b', 'yf23', 'j50'), JET == 'su57', JET == 'f35b', JET == 'j50'
 # Combiner glass from the eye: lower edge height and distance ahead, upper edge height and distance ahead, half width
-GLASS = (-.200, .78, .100, .56, .170) if WIDE else (-.215, .90, .070, .72, .140) if JET == 'yf23' else (-.215, .98, .088, .765, .138) if WEST else (-.215, .86, .085, .66, .165) if NEW else (-.215, .78, .080, .60, .118)
+GLASS = (-.200, .78, .100, .56, .170) if WIDE else (-.200, .82, .062, .62, .150) if CHINA else (-.215, .90, .070, .72, .140) if JET == 'yf23' else (-.215, .98, .088, .765, .138) if WEST else (-.215, .86, .085, .66, .165) if NEW else (-.215, .78, .080, .60, .118)
+CN = dict(BRT='亮度', TEST='测试', RET='光环', NIGHT='夜', SYM='日', ARMAMENT='武器', MASTER='总开关', LASER='激光', GUN='航炮', JETT='投弃', OFF='关', KG='公斤', UP='收', DN='放', BRAKE='刹车') | {'LDG GEAR': '起落架'}
 CELLS = (4, 3)                                                          # the sheet of round dials: columns and rows
 SPEED, HORIZON, HEIGHT, CLIMB, LOAD, COMPASS, RPM, RADAR, TEMP_L, TEMP_R, CLOCK, WARNING = range(12)
 
@@ -41,6 +44,14 @@ def paint():
         C.SWATCH.update(panel=((60, 63, 66), .62, 0), console=((62, 65, 68), .66, 0), wall=((84, 88, 91), .75, 0), edge=((28, 29, 31), .8, 0), rail=((46, 49, 52), .6, 0), seat=((54, 58, 56), .6, 0))
     elif JET == 'yf23':
         C.SWATCH.update(panel=((70, 74, 78), .62, 0), console=((68, 72, 76), .66, 0), wall=((92, 97, 101), .75, 0), edge=((28, 29, 31), .8, 0), rail=((50, 53, 56), .6, 0), seat=((60, 64, 62), .6, 0))
+    elif CHINA:
+        C.FONT = '/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc'
+        C.SWATCH.update(panel=((58, 64, 66), .62, 0), console=((56, 62, 64), .66, 0), wall=((98, 108, 108), .75, 0), floor=((40, 43, 45), .85, 0), edge=((28, 29, 31), .8, 0), rail=((50, 55, 57), .6, 0), seat=((60, 66, 62), .6, 0), cushion=((74, 82, 66), .95, 0), grip=((30, 32, 34), .6, 0))
+        C.PANELS = {
+            'c0': ('油门', ['  ', '  ']), 'c1': ('照明', ['tkt', 'krk']), 'c2': ('发动机', ['g g', 'ttt']), 'c3': ('燃油', ['r t', 'bbb']), 'c4': ('起动', ['g t', ' r ']),
+            'c5': ('空调', ['ttt', 'kkk']), 'c6': ('电源', ['ttt', 'ttt']), 'c7': ('氧气', [' r ', 'ttt']), 'c8': ('电台', ['bbb', 'krk']), 'c9': ('通信', ['r g', 't t']),
+        }
+        C.TAGS, C.OFF = '关 开 自动 正常 测试 手动 最大 最小 总 备用 左 右 前 后 内 外 日 夜'.split(), '关'
     elif WEST:
         C.SWATCH.update(panel=((96, 101, 104), .62, 0), console=((94, 99, 102), .66, 0), wall=((118, 124, 127), .75, 0), edge=((30, 31, 33), .8, 0), rail=((66, 70, 73), .6, 0), seat=((88, 92, 90), .6, 0))
     else:
@@ -58,7 +69,7 @@ def paint():
     im = Image.open('cockpit_base.png'); d = ImageDraw.Draw(im); W, DIM, DARK = (208, 212, 208), (140, 146, 144), (18, 19, 20)
     F = lambda n: ImageFont.truetype(C.FONT, n)
     mid = lambda x, y, s, n, c=W: d.text((x, y), s, font=F(n), fill=c, anchor='mm')
-    word = lambda en, ru: en if WEST else ru
+    word = lambda en, ru: CN[en] if CHINA else en if WEST else ru
     d.rectangle(C.RECT['icp'], fill=DARK)
     if WEST:                                                            # keys of the control panel under the sight
         for i, t in enumerate(('1  T-ILS', '2  ALOW', '3', '4  STPT', '5  CRUS', '6  TIME', '7  MARK', '8  FIX', '9  A-CAL', 'RCL', '0  M-SEL', 'ENTR')):
@@ -79,6 +90,8 @@ def paint():
     # warning lamps, unlit apart from two green ones
     x0, y0, x1, y1 = C.RECT['lamps']; d.rectangle((x0, y0, x1, y1), fill=DARK)
     T = 'HYD OIL FUEL ELEC ENG FIRE GEAR FLAPS NAV RADAR ICE CABIN HOOK CANOPY SEAT AVION' if WEST else 'ГИДРО МАСЛО ТОПЛ ЭЛЕКТ ДВИГ ПОЖАР ШАССИ ЗАКР НАВИГ РЛС ЛЁД КАБИНА ГАК ФОНАРЬ КРЕСЛО СДУ'
+    if CHINA:
+        T = '液压 滑油 燃油 电源 发动机 火警 起落架 襟翼 导航 雷达 结冰 座舱 尾钩 舱盖 座椅 航电'
     for i, t in enumerate(T.split()):
         x, y = 78 + (i % 4) * 148, 562 + (i // 4) * 78; lit = i in (8, 9)
         d.rectangle((x - 66, y - 32, x + 66, y + 32), fill=(34, 84, 40) if lit else (44, 40, 32), outline=(74, 76, 76), width=3); mid(x, y, t, 28, (190, 255, 170) if lit else (128, 112, 72))
@@ -107,7 +120,7 @@ def skin(x, z):
     return lo
 
 
-LOW_EDGE = J.SILL if JET == 'yf23' else sorted(p for p in J.FRAME if p[1] < J.FRAME[0][1] + .4)
+LOW_EDGE = J.SILL if JET in ('yf23', 'j50') else sorted(p for p in J.FRAME if p[1] < J.FRAME[0][1] + .4)
 sill = lambda x: J.lin(x, *zip(*LOW_EDGE)) - .004
 
 
@@ -549,9 +562,52 @@ def yf23(m, t, k):
     return g
 
 
+def j50(m, t, k):
+    tub(m, 3.50, 6.64, EZ - 1.0, EZ - .60)
+    P = Plane((EX - .80, 0, EZ - .52), (0, -1, 0), (-math.sin(math.radians(15)), 0, math.cos(math.radians(15))))
+    W = min(skin(EX - .84, EZ - .46) - .03, .45)
+    edge = [(-W, .05), (-W + .04, .18), (-.29, .242), (.29, .242), (W - .04, .18), (W, .05), (W, -.15), (.31, -.20), (.13, -.20), (.13, -.335), (-.13, -.335), (-.13, -.20), (-.31, -.20), (-W, -.15)]
+    panel(m, P, edge, [(0, 1, 2, 3, 4, 5, 6, 7, 12, 13), (8, 9, 10, 11), (7, 8, 11, 12)])
+    # one wide sheet of glass: three pictures side by side under a strip of figures
+    A = Plane(tuple(P.at(0, .070, 0)), P.r, P.h); q, top = .196, .037; wide = 3 * q
+    A.box(m, 0, 0, 0, wide + .030, q + top + .030, .022, 'bezel', .006); A.box(m, 0, 0, .021, wide + .008, q + top + .008, .004, 'black', .0015)
+    for i, name in enumerate(('ScreenLeft', 'ScreenMain', 'ScreenRight')):
+        A.face(m, (i - 1) * q, -top / 2, .0254, q - .003, q - .003, None, name)
+    A.face(m, 0, q / 2, .0254, wide - .003, top - .003, None, 'ScreenTop')
+    # keys and a small display under the sight
+    I = Plane(tuple(P.at(0, .222, .030)), (0, -1, 0), (-math.sin(math.radians(22)), 0, math.cos(math.radians(22))))
+    I.box(m, 0, 0, -.07, .250, .052, .07, 'bezel', .005); I.face(m, 0, 0, .0004, .242, .046, None, 'black')
+    I.box(m, 0, 0, 0, .108, .047, .005, 'black', .003); I.face(m, 0, 0, .0055, .100, .0435, None, 'ScreenData')
+    for s in (-1, 1):
+        for j in range(2):
+            for i in range(3):
+                I.box(m, s * (.068 + i * .021), .011 - j * .021, 0, .0165, .015, .006, 'button', .002)
+    # stores display between the knees, engine and standby displays beside it
+    display(P, m, 0, -.200, .150, .150, 'ScreenLow', .016, (5, 5))
+    for sg, name in ((-1, 'ScreenUpLeft'), (1, 'ScreenUpRight')):
+        P.box(m, sg * .165, -.112, 0, .112, .086, .014, 'bezel', .005); P.face(m, sg * .165, -.112, .0144, .096, .072, None, name)
+        for i in range(3):
+            toggle(P, m, sg * (.250 + i * .028), -.092, 1 if (i + sg) % 2 else -1)
+        knob(P, m, sg * .252, -.135, .010)
+    gear_panel(P, m, -W + .062, -.112, .050); P.face(m, W - .084, -.135, .001, .092, .046, 'lamps')
+    hood(m, 3.52, EX - .77, .735, EZ - .212, EZ - .58, EX - .868)
+    # wide sight on a low projector, held by two slim posts
+    g, H0, H1, w = glass(m); z = EZ - .196; x = EX - .88
+    box(m, (x, 0, z - .006), (.34, .29, .046), 'black', .014); box(m, (x + .03, 0, z + .019), (.18, .21, .008), 'bezel', .003); box(m, (x + .03, 0, z + .024), (.14, .17, .004), 'green', .001)
+    for s in (-1, 1):
+        plate(m, [(H0[0] - .05, z - .02), (H0[0] + .13, z - .02), (H0[0] + .11, z + .032), (H1[0] + .013, H1[1] - .09), (H1[0] + .010, H1[1] - .02), (H1[0] - .015, H1[1] - .036), (H0[0] + .01, z + .055)], s * (w + .003), s * (w + .010), [(0, 1, 2, 6), (2, 3, 4, 5, 6)])
+    # seat, consoles, pedals
+    e = Mesh(); C.consoles(e); C.pedals(e); C.seat(e); m.extend(shift(e))
+    box(m, (EX + 1.02, 0, EZ - .55), (.55, .70, .44), 'black', .03)
+    for y in (-.17, .17):
+        box(m, (EX + .98, y, EZ - .31), (.34, .24, .05), 'panel', .012)
+    hands(t, k)
+    return g
+
+
 def make():
     bpy.ops.wm.read_factory_settings(use_empty=True); node('CockpitView', None, EYE)
-    m, t, k = Mesh(), Mesh(), Mesh(); g = dict(f15=f15, f16=f16, su27=su27, su57=su57, f35b=f35b, yf23=yf23)[JET](m, t, k)
+    m, t, k = Mesh(), Mesh(), Mesh(); g = dict(f15=f15, f16=f16, su27=su27, su57=su57, f35b=f35b, yf23=yf23, j50=j50)[JET](m, t, k)
     m.uv = [((lambda *p: (0, 0)) if u is None else u) for u in m.uv]
     return [build('CockpitBody', m, 'CockpitView', 35), build('ThrottleGrip', t, 'Throttle', 40), build('StickGrip', k, 'Stick', 40), build('Hud', g, 'CockpitView')]
 

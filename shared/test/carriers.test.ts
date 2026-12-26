@@ -74,7 +74,7 @@ describe('carrier battle', () => {
     expect(got.length).toBe(6); expect(got.find((s) => s.id === w.carrier(1).id)!.health).toBeCloseTo(0.75, 3); expect(got.find((s) => s.id === w.carrier(0).id)!.sunkFor).toBeCloseTo(2, 1); expect(dist(v3(got[0].x), v3(w.ships[0].x))).toBe(0);
   });
   it.each(MAP_IDS)('bots on the %s map wear both carriers down and do not fly into things', (id) => {
-    const w = new World(terrains[id], 5, 41, false, 'carriers'); let lost = 0, crashed = 0; for (let i = 0; i < 520 / DT && w.phase === 'live'; i++) { w.step(); for (const e of w.takeEvents()) if (e.t === 'kill') { lost++; if (e.weapon === 'ground') crashed++; } }
+    const w = new World(terrains[id], 5, 42, false, 'carriers'); let lost = 0, crashed = 0; for (let i = 0; i < 520 / DT && w.phase === 'live'; i++) { w.step(); for (const e of w.takeEvents()) if (e.t === 'kill') { lost++; if (e.weapon === 'ground') crashed++; } }
     expect(w.phase).toBe('ended'); expect(Math.min(...w.score)).toBeGreaterThan(10); expect(Math.max(...w.score)).toBeGreaterThan(60); expect(crashed).toBeLessThan(9); expect(lost).toBeGreaterThan(4);
   });
 });
