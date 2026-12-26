@@ -9,7 +9,7 @@ interface Voice { gain: GainNode; filter: BiquadFilterNode; pan: StereoPannerNod
 /** Everything but the voices on the radio is synthesised. */
 export class Sound {
   private ctx: AudioContext | null = null; private master!: GainNode; private noise!: AudioBuffer; private volume = 0.6;
-  private engine: { roar: GainNode; roarF: BiquadFilterNode; whine: GainNode; osc: OscillatorNode; burn: GainNode; wind: GainNode } | null = null;
+  private engine: { roar: GainNode; roarF: BiquadFilterNode; whine: GainNode; osc: OscillatorNode; burn: GainNode; wind: GainNode; blades: Voice } | null = null;
   private tone: { osc: OscillatorNode; gain: GainNode } | null = null; private voices: { gun: Voice; guns: Voice; jet: Voice; rotor: Voice; missile: Voice; rain: Voice } | null = null; private wasFiring = false; private lastBeep = 0;
 
   private radio: { gain: GainNode; sheets: Map<Sheet, AudioBuffer>; now: AudioBufferSourceNode | null } | null = null; private radioVolume = 0.8;
@@ -23,7 +23,6 @@ export class Sound {
     const loop = (freq: number, type: BiquadFilterType, q: number) => { const s = c.createBufferSource(); s.buffer = this.noise; s.loop = true; const f = c.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q; const g = c.createGain(); g.gain.value = 0; s.connect(f); f.connect(g); g.connect(this.master); s.start(0, Math.random()); return { f, g }; };
     const roar = loop(320, 'lowpass', 0.4), burn = loop(110, 'lowpass', 1.2), wind = loop(1900, 'bandpass', 0.5), osc = c.createOscillator(), whine = c.createGain(); osc.type = 'sawtooth'; osc.frequency.value = 700; whine.gain.value = 0;
     const wf = c.createBiquadFilter(); wf.type = 'bandpass'; wf.frequency.value = 2400; wf.Q.value = 3; osc.connect(wf); wf.connect(whine); whine.connect(this.master); osc.start();
-    this.engine = { roar: roar.g, roarF: roar.f, whine, osc, burn: burn.g, wind: wind.g };
     const to = c.createOscillator(), tg = c.createGain(); to.type = 'square'; tg.gain.value = 0; const tf = c.createBiquadFilter(); tf.type = 'lowpass'; tf.frequency.value = 2200; to.connect(tf); tf.connect(tg); tg.connect(this.master); to.start(); this.tone = { osc: to, gain: tg };
     const voice = (type: BiquadFilterType, freq: number, q: number): Voice => { const filter = c.createBiquadFilter(), gain = c.createGain(), pan = c.createStereoPanner(); filter.type = type; filter.frequency.value = freq; filter.Q.value = q; gain.gain.value = 0; filter.connect(gain); gain.connect(pan); pan.connect(this.master); return { filter, gain, pan }; };
     const hiss = (into: AudioNode) => { const s = c.createBufferSource(); s.buffer = this.noise; s.loop = true; s.connect(into); s.start(0, Math.random()); };
@@ -33,6 +32,7 @@ export class Sound {
       o.connect(depth); depth.connect(chop.gain); hiss(chop); chop.connect(v.filter); o.connect(growl); growl.connect(v.filter); o.start(); return v;
     };
     const jet = voice('lowpass', 600, 0.5), missile = voice('bandpass', 2200, 0.7); hiss(jet.filter); hiss(missile.filter); const rain = voice('highpass', 2600, 0.4); hiss(rain.filter); this.voices = { gun: chopped(2600, 62, 0.32), guns: chopped(1300, 62, 0.32), rotor: chopped(520, 19, 0.6), jet, missile, rain };
+    this.engine = { roar: roar.g, roarF: roar.f, whine, osc, burn: burn.g, wind: wind.g, blades: chopped(460, 32, 0.5) };
     const rg = c.createGain(); rg.gain.value = this.radioVolume; rg.connect(this.master); this.radio = { gain: rg, sheets: new Map(), now: null }; for (const s of this.wanted) void this.tune(s);
     addEventListener('pointerdown', () => this.wake());
   }
@@ -41,10 +41,10 @@ export class Sound {
   setVolume(v: number): void { this.volume = v; if (this.ctx) this.master.gain.setTargetAtTime(v, this.ctx.currentTime, 0.05); }
 
   /** Continuous sounds, once per frame. Pass null when not flying. */
-  fly(s: { engine: number; speed: number; g: number; /** Lift fan, 0 to 1. */ lift: number } | null, lock: number, threat: number | null): void {
+  fly(s: { engine: number; speed: number; g: number; /** Lift fan, 0 to 1. */ lift: number; /** Flies on rotors, turned by electric motors. */ rotors?: boolean } | null, lock: number, threat: number | null): void {
     const c = this.ctx, e = this.engine; if (!c || !e || !this.tone) return; const t = c.currentTime, set = (p: AudioParam, v: number, k = 0.08) => p.setTargetAtTime(v, t, k);
-    const dry = s ? Math.min(1, s.engine) : 0, ab = s ? Math.max(0, s.engine - 1) : 0, fan = s?.lift ?? 0;
-    set(e.roar.gain, s ? 0.12 + dry * 0.26 + fan * 0.16 : 0); set(e.roarF.frequency, 220 + dry * 420 + ab * 500); set(e.whine.gain, s ? 0.006 + dry * 0.012 + fan * 0.022 : 0); set(e.osc.frequency, 420 + dry * 620 + fan * 380); set(e.burn.gain, ab * 0.95); set(e.wind.gain, s ? Math.min(0.3, (s.speed / 420) ** 2 * 0.16 + Math.max(0, s.g - 3) * 0.025) : 0);
+    const dry = s ? Math.min(1, s.engine) : 0, ab = s ? Math.max(0, s.engine - 1) : 0, fan = s?.lift ?? 0, jet = s?.rotors ? 0.22 : 1;
+    set(e.roar.gain, s ? (0.12 + dry * 0.26 + fan * 0.16) * jet : 0); set(e.blades.gain.gain, s?.rotors ? 0.3 + dry * 0.35 + ab * 0.2 + fan * 0.25 : 0); set(e.blades.filter.frequency, 380 + dry * 260 + ab * 200); set(e.roarF.frequency, 220 + dry * 420 + ab * 500); set(e.whine.gain, s ? 0.006 + dry * 0.012 + fan * 0.022 : 0); set(e.osc.frequency, 420 + dry * 620 + fan * 380); set(e.burn.gain, ab * 0.95 * jet); set(e.wind.gain, s ? Math.min(0.3, (s.speed / 420) ** 2 * 0.16 + Math.max(0, s.g - 3) * 0.025) : 0);
     // Growl while locking, solid tone when locked. A missile warning takes over.
     if (threat !== null) { const gap = threat < 700 ? 0.09 : threat < 1600 ? 0.17 : 0.3, on = t % gap < gap * 0.5; this.tone.osc.frequency.setValueAtTime(1180, t); set(this.tone.gain.gain, on ? 0.075 : 0, 0.004); }
     else if (lock >= 1) { this.tone.osc.frequency.setValueAtTime(860, t); set(this.tone.gain.gain, 0.035, 0.01); }

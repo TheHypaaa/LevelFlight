@@ -25,6 +25,7 @@ import { Paint, markRest, schemeOf } from './paint.ts';
 import { boomParts } from './boom.ts';
 import { hookClip } from './hook.ts';
 import { rotorParts } from './rotors.ts';
+import { tiltParts } from './tilt.ts';
 import { asset } from './assets.ts';
 import { BAY_PARTS, LIFT_PARTS, SIDE_BAY_PARTS, TWIN_BAY_PARTS, nozzleAngle, nozzleExit } from './swivel.ts';
 
@@ -109,6 +110,14 @@ export const SHAPES: Record<JetId, Shape> = {
     wing: { root: [2.9, -7], tip: [-4.7, -5.6], span: 9.3, y: 0.55, x: 2.6 },
     tail: { root: [-5.5, -5.6], tip: [-5.5, -5.6], span: 2, y: 0.5, x: 1.8 }, fins: [],
     intakes: both({ x: 1.2, y: -0.2, z: [3.4, -3] as [number, number], w: 0.8, h: 0.5 }), engines: both({ x: 0.815, y: 0.47, z: -7.15, r: 0.38 }),
+  },
+  thunder: {
+    length: 11.3, grey: [0.06, 0.064, 0.07], accentGrey: [0.04, 0.042, 0.045],
+    body: [[4.4, 0.35, 0.2, -0.75, 2.4], [3.2, 0.7, 0.62, -0.5, 2.6], [1.5, 0.8, 0.85, -0.2, 2.6], [-2, 0.78, 0.8, 0, 2.6], [-4.6, 0.45, 0.4, 0.4, 2.2], [-6.6, 0.12, 0.12, 0.6, 2]],
+    canopy: { z: 2.6, y: 0, l: 0.6, w: 0.4, h: 0.3 },
+    wing: { root: [0.7, -0.9], tip: [0.5, -0.8], span: 4, y: 0.86, x: 0.7 },
+    tail: { root: [-4.5, -5.6], tip: [-4.5, -5.6], span: 0.5, y: 0.6, x: 0.3 }, fins: both({ x: 0.25, root: [-4.4, -5.8], tip: [-5.6, -6.6], h: 1.9, cant: 0.75, y: 0.7 }),
+    intakes: [], engines: [], // Its rotors leave no flame
   },
   raider: {
     length: 17.8, grey: [0.4, 0.42, 0.44], accentGrey: [0.3, 0.32, 0.34],
@@ -206,6 +215,10 @@ export const MODEL_FILES: Partial<Record<JetId, ModelFile>> = {
   felon: {
     file: 'su57.glb', credit: 'Su-57 Felon, made for LevelFlight', licence: 'original work', source: 'assets/models/fighters', exact: true, hide: ['Store'],
     wear: 'su57_wear.webp', far: [{ file: 'su57_lod1.glb', beyond: 78 }, { file: 'su57_lod2.glb', beyond: 330 }],
+  },
+  thunder: {
+    file: 'thunder.glb', credit: 'Anduril Thunder, made for LevelFlight', licence: 'original work', source: 'assets/models/helicopters', exact: true,
+    far: [{ file: 'thunder_lod1.glb', beyond: 60 }, { file: 'thunder_lod2.glb', beyond: 260 }],
   },
   raider: { file: 'b21.glb', credit: 'B-21 Raider, made for LevelFlight', licence: 'original work', source: 'assets/models/b21', exact: true },
   pegasus: { file: 'kc46.glb', credit: 'KC-46 Pegasus, made for LevelFlight', licence: 'original work', source: 'assets/models/tanker', exact: true },
@@ -377,7 +390,7 @@ export class JetLibrary {
       });
       if (spec.engines || found.length) this.exhausts.set(id, spec.engines ?? found); // The version for far away has no nozzles to go by
     }
-    const propeller = levels[0].nodes.get('Propeller'), clip = levels[0].gear, under = own ? null : this.kit.fit(id, root, !clip && isCrewed(id)); let shown = -1, gear = -1; const turn = new Quaternion();
+    const propeller = levels[0].nodes.get('Propeller'), clip = levels[0].gear, tilt = tiltParts(levels.map((l) => l.nodes)), under = own ? null : this.kit.fit(id, root, !clip && !tilt && isCrewed(id)); let shown = -1, gear = -1; const turn = new Quaternion();
     const show = (i: number) => { if (i !== shown) { shown = i; levels.forEach((l, k) => l.holder.setEnabled(k === i)); } }; show(0);
     const ball = levels[0].nodes.has('Nozzle_L'), vectoring = ball || levels[0].nodes.has('Nozzle_Upper_L'), swivel = levels[0].nodes.has('Swivel_A'), fan = levels[0].nodes.get('LiftFan'), fanRest = fan?.rotationQuaternion?.clone() ?? Quaternion.Identity(); let spin = 0;
     const legs = [...levels[0].nodes].flatMap(([n, o]) => (/^(Gear|Wheel)_/.test(n) ? [o] : []));
@@ -399,7 +412,7 @@ export class JetLibrary {
           const by = Math.hypot(p.at, p.across), a = (by * Math.PI) / 360, k = by && Math.sin(a) / by; turn.set(p.at * k, p.across * k, 0, Math.cos(a)); p.rest.multiplyToRef(turn, (p.n.rotationQuaternion ??= new Quaternion()));
         }
         if (propeller) { spin += 1.9; propeller.rotationQuaternion ??= new Quaternion(); propeller.rotationQuaternion.set(0, 0, Math.sin(spin / 2), Math.cos(spin / 2)); }
-        under?.update(m.gear, m.hook && !l.hook); levels[0].hook?.(m.hook); l.rotor?.(m.clock ?? 0, m.turret ?? AHEAD); l.boom?.(m.boom ?? null);
+        under?.update(m.gear, m.hook && !l.hook); levels[0].hook?.(m.hook); l.rotor?.(m.clock ?? 0, m.turret ?? AHEAD); l.boom?.(m.boom ?? null); tilt?.(m, i);
         if (doors[0] && (m.bay ?? 0) !== open) { open = m.bay ?? 0; const a = open * 0.84; doors.forEach((d, k) => (d!.rotationQuaternion ??= new Quaternion()).set(0, 0, Math.sin(k ? -a : a), Math.cos(a))); }
         // Hold the clip wherever the simulation says the gear is.
         if (clip && m.gear !== gear) { if (gear < 0) { clip.start(false, 1, clip.from, clip.to); clip.pause(); } if ((gear > 0) !== (m.gear > 0) || gear < 0) for (const n of legs) n.setEnabled(m.gear > 0); /* Nobody sees them behind closed doors */ gear = m.gear; clip.goToFrame(clip.from + (clip.to - clip.from) * gear); }

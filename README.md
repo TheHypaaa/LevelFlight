@@ -104,6 +104,7 @@ Once the winner is home, the others have 35 seconds to finish. Your best lap on 
 | F-35B Lightning | Hides from radar, hovers and lands vertically |
 | YF-23 Black Widow | The hardest to find on radar and the quickest of the stealth jets, but its nozzles do not turn |
 | J-50 Shenyang | Has no tail. Hides well from radar and swings its nose round with its nozzles, but rolls slowly and takes little damage |
+| Anduril Thunder | A drone with tilting rotors. The slowest, but it makes the smallest turns, takes off and lands anywhere straight up and down, and heat seekers lock on to it from only three quarters of the usual distance |
 
 The F-22, Su-57 and J-50 have **thrust vectoring**: engine nozzles that turn. Slow down to about the thick mark on the speed bar or below it, then pull hard. The nose swings through 90° in about a second and a half, half the time other jets need, and can stay far off the path. It costs a lot of speed, so do it when it wins the shot. When fast, all three fly like other jets.
 
@@ -235,7 +236,7 @@ Pick a control method in the menu or the pause screen. Touch is picked for you o
 | Next target | T or R | R or T | Y | Target |
 | Landing gear | G | G | D-pad down | Gear |
 | Tail hook, for the carrier | H | H | D-pad left | Hook |
-| Hover on or off, F-35B only | B | B | D-pad left | Hover |
+| Hover on or off, F-35B and Thunder | B | B | D-pad left | Hover |
 | Fire the catapult, or go back to it | L | L | D-pad up | Launch |
 | Orders for your wingmen: tap to attack your target or cover you, hold to attack freely | Z | Z | D-pad up, in the air | Wingmen |
 | Call your wingmen back, again to have them cover you | J | J | D-pad right | Regroup |
@@ -255,7 +256,7 @@ The bar on the left is your speed. The big arrow is the speed now, the small one
 
 The camera button goes from behind the jet to the cockpit to the nose. Inside the cockpit the displays work, and your head turns toward where you steer.
 
-The pilots of the F-22, F-35B, Su-57, YF-23 and J-50 have no fixed head-up display. Speed, height and heading are on the visor of their helmet and stay in view wherever they look. They can also switch on a thermal view: jets, engines and fires glow through haze and darkness, and you look down through the floor of the cockpit.
+The pilots of the F-22, F-35B, Su-57, YF-23 and J-50 have no fixed head-up display. Speed, height and heading are on the visor of their helmet and stay in view wherever they look. They can also switch on a thermal view: jets, engines and fires glow through haze and darkness, and you look down through the floor of the cockpit. The Thunder has nobody on board: in place of a cockpit you look through the camera in its nose, with the same numbers and thermal view.
 
 Looking around works in every jet and every view. The jet keeps flying where it was going, and the view looks ahead again when you let go.
 
@@ -280,7 +281,7 @@ The game shows each step as you go. **Settings > Takeoff** can fly the takeoff f
 - **Landing.** Lower the gear with G at least a kilometre out, and the hook with H for the carrier. The jet slows to about 270 km/h and holds it while you fly through the green frames. With the gear down, the jet goes where the circle points, and a stick or the arrow keys move that circle. On the runway, hold S to brake. Rolling off onto the grass is fine too, as long as you stop before the sea or a steep hillside. On the carrier, a wire stops you; if you miss them all, go to full throttle and climb.
 - **After a carrier landing.** Press L and the crew moves you back to the catapult.
 
-### Hovering in the F-35B
+### Hovering in the F-35B and the Thunder
 
 Press B (D-pad left, or the Hover button) at any speed. The jet slows down by itself, opens its lift doors below 590 km/h and swings the nozzle down. In a hover it glides to a stop and holds its height when you let go. It reaches about 400 km/h forward, 140 km/h sideways and 125 km/h backward.
 
@@ -296,6 +297,8 @@ Press B (D-pad left, or the Hover button) at any speed. The jet slows down by it
 - **Flying away.** Press B again. The nozzle swings back and the jet speeds up until the wings carry it.
 
 The F-35B can still use the catapult. It has no tail hook, so it lands on the carrier only straight down.
+
+**The Thunder** hovers the same way, by tilting its two rotors up. On the ground they always stand upright, so it uses neither catapult nor runway: hold W (the right trigger, or push the slider up) and it rises, then flies off on its wings by itself. Press B first to stay over the spot. Shift gives it more power for a while, like an afterburner but without a flame.
 
 Coming down with the gear up, too fast or tilted wrecks the jet.
 
@@ -352,4 +355,4 @@ The browser sends only stick and trigger input. It flies its own jet ahead with 
 
 ## Credits
 
-The F-15, F-16, Su-27, Su-57, F-22, F-35B, YF-23, J-50, B-21, KC-46, YFQ-44A, S-70, kamikaze drone, AH-64, Ka-52, aircraft carrier and destroyer models are original work made for this project. Ground, rock, runway and building textures are photo scans from [Poly Haven](https://polyhaven.com), CC0. The voices on the radio are computer speech made for this game with [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) (Apache License 2.0), see `assets/radio`. Other sounds, the shape of the land, trees, sky and water are generated in code. Fonts: Inter, B612 Mono and Big Shoulders Stencil, all under the SIL Open Font License.
+The F-15, F-16, Su-27, Su-57, F-22, F-35B, YF-23, J-50, Thunder, B-21, KC-46, YFQ-44A, S-70, kamikaze drone, AH-64, Ka-52, aircraft carrier and destroyer models are original work made for this project. Ground, rock, runway and building textures are photo scans from [Poly Haven](https://polyhaven.com), CC0. The voices on the radio are computer speech made for this game with [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) (Apache License 2.0), see `assets/radio`. Other sounds, the shape of the land, trees, sky and water are generated in code. Fonts: Inter, B612 Mono and Big Shoulders Stencil, all under the SIL Open Font License.

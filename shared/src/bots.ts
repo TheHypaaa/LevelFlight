@@ -9,6 +9,7 @@ import { type JetId } from './jets.ts';
 import { DEG, type Vec3, add, angleBetween, clamp, dist, forward, len, norm, scale, sub, v3 } from './math.ts';
 import { type AceId, type Style, isStriker, leadOf } from './pilots.ts';
 import { raceThink } from './race.ts';
+import { tempo } from './pace.ts';
 import { SHIP_ID } from './ships.ts';
 import { alertRange, fly, shotPause, shotRange, strikePause, takeStock, weigh } from './tactics.ts';
 import { HALF } from './terrain.ts';
@@ -70,7 +71,7 @@ function blocked(w: World, pos: Vec3, dir: Vec3, speed: number, ahead = 6): numb
 }
 
 export function botThink(w: World, j: Jet, random: () => number): void {
-  const m = j.bot!, s = j.flight, inp = j.input, pos = s.pos, speed = len(s.vel);
+  const m = j.bot!, s = j.flight, inp = j.input, pos = s.pos, speed = len(s.vel), pace = tempo(j.spec);
   inp.missile = false; inp.flare = false; inp.gun = false; inp.brake = false;
   if (w.race) { raceThink(w, w.race, j); return; }
   if (s.mode !== MODE.air) m.departing = true; else if (climbingAway(s)) m.departing = false;
@@ -125,7 +126,7 @@ export function botThink(w: World, j: Jet, random: () => number): void {
   }
 
   const t = w.jets.get(m.target);
-  let goal = norm(sub(m.wander, pos)), burner = speed < 230, throttle = 0.95, aggression = 0.8;
+  let goal = norm(sub(m.wander, pos)), burner = speed < 230 * pace, throttle = 0.95, aggression = 0.8;
   inp.target = m.target;
   if (m.drone) { burner = false; throttle = clamp(0.5 + (m.drone - speed) / 30, 0, 1); aggression = 0.4; }
 
@@ -134,7 +135,7 @@ export function botThink(w: World, j: Jet, random: () => number): void {
     const lead = add(leadPoint(pos, s.vel, t.flight.pos, t.flight.vel, GUN.speed), m.aimError);
     goal = norm(sub(d < 1500 ? lead : add(t.flight.pos, scale(t.flight.vel, clamp(d / 900, 0, 3))), pos));
     const off = angleBetween(forward(s.rot), sub(lead, pos));
-    burner = d > 1600 || speed < 200; aggression = 1;
+    burner = d > 1600 || speed < 200 * pace; aggression = 1;
     // Do not overshoot a slower target.
     if (d < 500 && speed > len(t.flight.vel) + 25 && off < 0.6) { throttle = 0.2; burner = false; inp.brake = true; }
     if (d < 1000 && off < 0.035 + 7 / d) inp.gun = random() < 0.35 + m.skill || inp.gun;
@@ -156,7 +157,7 @@ export function botThink(w: World, j: Jet, random: () => number): void {
       const side = m.dodgeSide * 0.5, out = norm(v3((pos.x - at.x) * 0.4 - Math.sign(at.x) * 900, 0, pos.z - at.z)), f = forward(s.rot), way = d < 1100 ? v3(f.x, 0, f.z) : out;
       goal = norm(v3(way.x + way.z * side, clamp((450 - pos.y) / 900, -0.3, 0.4), way.z - way.x * side)); burner = true; throttle = 1;
     } else {
-      goal = norm(d < 1500 ? sub(ship.pos, pos) : sub(v3(ship.pos.x, (j.ammo[BOMB] > 0 && !(m.cast && j.ammo[ANTISHIP] > 0) ? 1100 : 230) + m.skill * 260 + (j.id % 3) * 90, ship.pos.z), pos)); burner = speed < 260;
+      goal = norm(d < 1500 ? sub(ship.pos, pos) : sub(v3(ship.pos.x, (j.ammo[BOMB] > 0 && !(m.cast && j.ammo[ANTISHIP] > 0) ? 1100 : 230) + m.skill * 260 + (j.id % 3) * 90, ship.pos.z), pos)); burner = speed < 260 * pace;
       if (d < 1200 && off < 0.05) inp.gun = true;
       inp.weapon = best;
       if (j.lock >= 1 && j.lockTarget === m.target && m.fireWait <= 0 && d < MISSILES[inp.weapon].lockRange * 0.8) { inp.missile = true; m.fireWait = strikePause(m, random); if (best === ANTISHIP && j.ammo[best] === 1) { m.leaving = true; m.dodgeSide = -m.dodgeSide; } }
@@ -180,7 +181,7 @@ export function botThink(w: World, j: Jet, random: () => number): void {
   if (m.flareWait >= 0) { m.flareWait -= DT; if (m.flareWait < 0) inp.flare = random() < 0.35 + m.skill * 0.6; }
 
   if (pos.y > 3200) goal.y = Math.min(goal.y, -0.15);
-  if (speed < 120) { goal = norm(v3(goal.x, Math.min(goal.y, -0.05), goal.z)); burner = true; throttle = 1; inp.brake = false; }
+  if (speed < 120 * pace) { goal = norm(v3(goal.x, Math.min(goal.y, -0.05), goal.z)); burner = true; throttle = 1; inp.brake = false; }
   // Stay inside the map, whatever else is going on.
   const lim = HALF - 1300;
   if (Math.abs(pos.x) > lim || Math.abs(pos.z) > lim) goal = norm(v3(-pos.x, clamp(900 - pos.y, -1500, 1500), -pos.z));
@@ -198,7 +199,7 @@ export function botThink(w: World, j: Jet, random: () => number): void {
       if (cost < best) { best = cost; pick = c; }
     }
     goal = norm(pick); inp.gun = false; aggression = 1.4;
-    if (speed > 240) { burner = false; throttle = 0.7; if (speed > 280) inp.brake = true; }
+    if (speed > 240 * pace) { burner = false; throttle = 0.7; if (speed > 280 * pace) inp.brake = true; }
   }
 
   const st = steerToward(s, goal, aggression);

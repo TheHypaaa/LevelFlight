@@ -150,6 +150,8 @@ export class Stage {
     if (v.hung !== key) { this.unload(v); v.hung = key; v.rack = this.armoury.hang(type, loadout, v.model.root); if (this.shadow) for (const m of v.rack.meshes) this.shadow.addShadowCaster(m, false); }
     v.rack?.show(distance < 420); if (ammo) v.rack?.left(ammo);
   }
+  /** Hold the weapon bay of a jet in the menu open or shut. */
+  bayOpen(id: number, open: boolean): void { const v = this.jets.get(id); if (v) v.motion.bay = open ? 1 : 0; }
   private unload(v: JetView): void { if (this.shadow && v.rack) for (const m of v.rack.meshes) this.shadow.removeShadowCaster(m, false); v.rack?.dispose(); v.rack = null; }
 
   /** Add, move or replace one jet. */
@@ -260,7 +262,7 @@ export class Stage {
   private feel(dt: number): void {
     const own = this.seated, want = this.thermal && own && this.through.ready ? 1 : 0; HEAT.on = own ? Math.max(0, Math.min(1, HEAT.on + Math.sign(want - HEAT.on) * Math.min(Math.abs(want - HEAT.on), dt / THERMAL_FADE))) : 0;
     HEAT.w = this.engine.getRenderWidth(); HEAT.h = this.engine.getRenderHeight(); HEAT.dim = 1.7 / AIR.exposure; SUN.x = AIR.dir.x; SUN.y = AIR.dir.y; SUN.z = AIR.dir.z; SUN.power = 0.075 * AIR.sunPower; SUN.density = AIR.density;
-    this.environment.heat = HEAT.on > 0; this.through.update(HEAT.on > 0 && own ? own.parts : null);
+    this.environment.heat = HEAT.on > 0; const around = HEAT.on > 0 && own ? own.parts : []; this.through.update(around.length ? around : null); // A drone's camera has nothing around it
   }
   private focus = v3();
   /** `focus` is where shadows are sharpest, normally the player's jet. */

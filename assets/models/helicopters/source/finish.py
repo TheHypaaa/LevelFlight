@@ -1,6 +1,6 @@
 """Materials, shading of corners into vertex colours, distance models and GLB export.
 
-Usage: python finish.py apache|alligator outdir. Needs <name>.blend from the build script and the sheets from paint.py in the working folder."""
+Usage: python finish.py apache|alligator|thunder outdir. Needs <name>.blend from the build script and the sheets from paint.py in the working folder."""
 import json
 import math
 import os
@@ -14,7 +14,7 @@ from PIL import Image
 NAME, out = sys.argv[1], os.path.abspath(sys.argv[2])
 os.makedirs(out, exist_ok=True)
 APACHE = NAME == 'apache'
-ROOT = 'Apache' if APACHE else 'Alligator'
+ROOT = NAME.capitalize()
 srgb = lambda c: [((v / 12.92) if v <= .04045 else ((v + .055) / 1.055) ** 2.4) for v in c]
 
 # name: (sRGB colour, metallic, roughness, emissive sRGB + strength, alpha)
@@ -28,6 +28,10 @@ MAT = {
     'Screen': ((.03, .10, .05), 0, .3, (.15, .75, .30), .7), 'NavR': ((.6, .05, .05), 0, .2, (1, .05, .04), 3), 'NavG': ((.05, .5, .15), 0, .2, (.05, 1, .3), 3),
     'Glass': ((.12, .145, .135), .35, .04, None, .42),
 }
+if NAME == 'thunder':
+    MAT = {k: MAT[k] for k in ('Metal', 'MetalDark', 'Chrome', 'Black', 'Tire', 'Lens', 'NavR', 'NavG')} | {
+        'Trim': ((.115, .113, .11), .2, .55), 'Nose': ((.055, .055, .058), .15, .34), 'Radome': ((.62, .60, .55), 0, .5), 'SeekerGlass': ((.16, .24, .22), .75, .10),
+        'LightW': ((.9, .92, .95), 0, .2, (.92, .97, 1), 6), 'LightR': ((.5, .03, .03), 0, .2, (1, .05, .04), 3)}
 
 
 def nodes(name):
@@ -80,7 +84,7 @@ def skin_material(tag):
 
 sheets(2048, '_2k'); sheets(1024, '_1k')
 skin_material('_2k')
-for name, path, rough in (('Decal', f'{NAME}_decal.png', .65), ('RotorBlur', 'rotor_blur.png', .8)):
+for name, path, rough in (('Decal', f'{NAME}_decal.png', .65), ('RotorBlur', 'thunder_blur.png' if NAME == 'thunder' else 'rotor_blur.png', .8)):
     m, nt, b = nodes(name)
     t = tex(nt, path)
     nt.links.new(t.outputs[0], b.inputs['Base Color']); nt.links.new(t.outputs[1], b.inputs['Alpha'])
@@ -153,8 +157,8 @@ def tris():
     return sum(len(p.vertices) - 2 for o in bpy.data.objects if o.type == 'MESH' for p in o.data.polygons)
 
 
-FIXED = ['Hull', 'Fittings', 'Nose', 'CanopyFrame', 'Cockpit', 'Weapons', 'Mast']
-ROTORS = [('RotorHub', 'RotorBlades'), ('TailHub', 'TailBlades'), ('UpperHub', 'UpperBlades'), ('LowerHub', 'LowerBlades')]
+FIXED = ['Hull', 'Inside', 'Fittings', 'Nose', 'CanopyFrame', 'Cockpit', 'Weapons', 'Mast']
+ROTORS = [('RotorHub', 'RotorBlades'), ('TailHub', 'TailBlades'), ('UpperHub', 'UpperBlades'), ('LowerHub', 'LowerBlades'), ('LeftHub', 'LeftBlades'), ('RightHub', 'RightBlades')]
 join(FIXED, 'Hull')
 for h, b_ in ROTORS:
     if h in bpy.data.objects:
@@ -187,12 +191,13 @@ def decimate(o, target):
 
 
 skin_material('_1k')
-g = bpy.data.materials['Glass']; g.surface_render_method = 'DITHERED'                       # seen from afar the windows are dark and closed
-gb = g.node_tree.nodes['Principled BSDF']; gb.inputs['Alpha'].default_value = 1; gb.inputs['Base Color'].default_value = srgb((.05, .06, .06)) + [1]
+if 'Glass' in MAT:
+    g = bpy.data.materials['Glass']; g.surface_render_method = 'DITHERED'                       # seen from afar the windows are dark and closed
+    gb = g.node_tree.nodes['Principled BSDF']; gb.inputs['Alpha'].default_value = 1; gb.inputs['Base Color'].default_value = srgb((.05, .06, .06)) + [1]
 for tag, hull, rotor, rest, gun in (('_lod1', 11000, 1500, 600, 500), ('_lod2', 2100, 260, 90, 70)):
     if tag == '_lod2':
         for n in ('Decals',):
             bpy.data.objects.remove(bpy.data.objects[n])
     for o in [o for o in bpy.data.objects if o.type == 'MESH']:
-        decimate(o, hull if o.name == 'Hull' else rotor if o.name.endswith('Hub') else gun if o.name.startswith('Gun') else rest if not o.name.endswith('Disc') else 60)
+        decimate(o, hull if o.name == 'Hull' else rotor if o.name.endswith('Hub') or o.name.startswith(('Pod_', 'Rack')) else gun if o.name.startswith('Gun') else rest if not o.name.endswith('Disc') else 60)
     export(os.path.join(out, f'{NAME}{tag}.glb'))

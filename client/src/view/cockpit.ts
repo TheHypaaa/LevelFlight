@@ -19,7 +19,8 @@ import {
 } from '@levelflight/shared';
 
 interface Seat {
-  file: string;
+  /** Left out for a drone: nobody sits in it, and its pilot looks through the camera in the nose. */
+  file?: string;
   /** Where the pilot's eyes are, in metres from the jet's centre. The cockpit model is built around this point. */
   eye: Vec3;
   /** The pilot has a helmet display and a thermal view instead of a fixed sight. */
@@ -37,6 +38,7 @@ export const SEATS: Partial<Record<JetId, Seat>> = {
   widow: { file: 'yf23_cockpit.glb', eye: v3(0, 1, 6.75), helmet: true },
   shenyang: { file: 'j50_cockpit.glb', eye: v3(0, 1.485, 7.93), helmet: true },
   felon: { file: 'su57_cockpit.glb', eye: v3(0, 1.15, 7.13), helmet: true },
+  thunder: { eye: v3(0, -0.1, 4.6), helmet: true },
 };
 /**
  * The camera clips everything closer than 2 m, to keep the far coastline steady. In the cockpit view the jet is drawn this
@@ -65,9 +67,10 @@ export class Cockpit {
   meshes: AbstractMesh[] = [];
 
   constructor(scene: Scene, map: HTMLCanvasElement, type: JetId) { this.type = type; this.seat = SEATS[type]!; this.scene = scene; this.map = map; this.root = new TransformNode('cockpit', scene); this.root.rotationQuaternion = Quaternion.Identity(); this.root.scaling.setAll(SCALE); this.root.setEnabled(false); }
-  get ready(): boolean { return this.meshes.length > 0; }
+  get ready(): boolean { return !this.seat.file || this.meshes.length > 0; }
 
   async load(): Promise<void> {
+    if (!this.seat.file) return;
     const file = await LoadAssetContainerAsync(asset(`models/${this.seat.file}`), this.scene); file.addAllToScene();
     for (const n of file.rootNodes) n.parent = this.root;
     this.meshes = this.root.getChildMeshes(); for (const m of this.meshes) { m.renderingGroupId = GROUP; m.isPickable = false; m.applyFog = false; m.alwaysSelectAsActiveMesh = true; }
@@ -121,6 +124,7 @@ export class Cockpit {
 
   /** Put the cockpit around the eye and refresh the displays. */
   update(eye: Vector3, rot: Quat, f: Flight, motion: Motion, jets: JetLibrary, armoury: Armoury): void {
+    if (!this.seat.file) return; // The camera sits ahead of everything else on the aircraft
     const wants = f.roster.get(f.me.id)?.paint, paint = wants && jets.painted(this.type, wants) ? wants : '';
     if (this.shell && this.coat !== paint) { this.rack?.dispose(); this.rack = null; this.hung = ''; this.shell.dispose(); this.shell = null; }
     if (!this.shell) {

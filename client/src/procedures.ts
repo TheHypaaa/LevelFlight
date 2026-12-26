@@ -36,6 +36,7 @@ export class Procedures {
   private step(me: JetSnap, self: SelfState, type: JetId, way: { approach: Approach; guide: Guide } | null, ctl: Controls): { text: string; sub?: string; colour?: string } | null {
     const spec = JETS[type], speed = len(me.vel), name = (a: Action) => say(a, ctl.method), K = { gear: name('gear'), hook: name('hook'), launch: name('launch'), throttleUp: name('faster'), throttleDown: name('slower') }, full = me.engine >= 0.95;
     const lift = spec.hovers ? this.hovering.step(me, ctl) : null, straight = `Or press ${name('vtol')} to go straight up`; if (lift || ctl.hover) return lift;
+    if (spec.tiltrotor && (me.mode === MODE.catapult || (me.mode === MODE.roll && speed < 8 && !this.arriving))) return { text: full ? 'Lifting off' : `Hold ${K.throttleUp} to take off`, sub: self.repairing && me.health < 1 ? 'Repairing first' : full ? '' : `It rises, then flies off by itself. To stay over the spot, press ${name('vtol')} first` };
     switch (me.mode) {
       case MODE.catapult: return full ? { text: `Press ${K.launch} to launch` } : { text: 'Full throttle', sub: spec.hovers ? straight : `Hold ${K.throttleUp}` };
       case MODE.stroke: return null;
@@ -68,7 +69,7 @@ export class Procedures {
     const lx = barAt(W, u) - 14 * u, y = H * 0.5 + (BAR + 15) * u, moving = me.gear > 0 && me.gear < 1;
     hud.text(moving ? 'Gear moving' : me.gear ? 'Gear down' : 'Gear up', lx, y, 13 * u, moving ? YELLOW : me.gear ? GREEN : DIM, 'right');
     if (me.hook || ctl.hook) hud.text('Hook down', lx, y + 19 * u, 13 * u, GREEN, 'right');
-    if (JETS[type].hovers && (me.vtol > 0 || ctl.hover)) { const turning = me.vtol > 0 && me.vtol < 1; hud.text(turning ? 'Nozzle moving' : me.vtol ? 'Nozzle down' : 'Hover on', lx, y + 19 * u, 13 * u, turning ? YELLOW : GREEN, 'right'); this.hovering.draw(hud, me, terrain, stage, u, W - lx, H, ctl.view === 'chase'); return; }
+    if (JETS[type].hovers && (me.vtol > 0 || ctl.hover)) { const turning = me.vtol > 0 && me.vtol < 1; const part = JETS[type].tiltrotor ? ['Rotors tilting', 'Rotors up'] : ['Nozzle moving', 'Nozzle down']; hud.text(turning ? part[0] : me.vtol ? part[1] : 'Hover on', lx, y + 19 * u, 13 * u, turning ? YELLOW : GREEN, 'right'); this.hovering.draw(hud, me, terrain, stage, u, W - lx, H, ctl.view === 'chase'); return; }
     if (!landing) return;
 
     // Where the jet is really going; the nose points higher than that on the way in.

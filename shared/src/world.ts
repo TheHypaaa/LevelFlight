@@ -327,7 +327,7 @@ export class World {
     }
     this.outfit(j); const spec = j.spec;
     const f = newFlightState();
-    f.pos = { ...p.pos }; f.rot = qAxis(v3(0, 1, 0), p.heading); f.vel = v3(); f.engine = 0; f.gear = 1; f.mode = p.from === 'carrier' ? MODE.catapult : MODE.roll;
+    f.pos = { ...p.pos }; f.rot = qAxis(v3(0, 1, 0), p.heading); f.vel = v3(); f.engine = 0; f.gear = 1; f.vtol = spec.tiltrotor ? 1 : 0; f.mode = p.from === 'carrier' ? MODE.catapult : MODE.roll;
     f.fuel = this.fuelled && !j.bot && isCrewed(j.type) ? 1 : NO_LIMIT; f.boost = this.boosted && isCrewed(j.type) ? 1 : NO_LIMIT; j.boom = j.taken = 0; j.flight = f; j.alive = true; j.health = spec.health; j.gunHeat = 0; j.jammed = false; j.firing = false;
     j.ammo = [...j.caps]; j.reload = WEAPONS.map(() => 0); j.missileCooldown = 0; j.salvo = 0;
     j.flares = spec.flares; j.flareReload = 0; j.flareCooldown = 0; j.flareUntil = -1;
@@ -367,7 +367,7 @@ export class World {
       this.airborne(j, glidePoint(at, range), at.heading, approachSpeed(j.spec) * 1.15); j.flight.engine = 0.5; j.flown = true;
     } else {
       const p = LAUNCH_POINTS[j.team].find((l) => (l.from === 'carrier') === (at === 'catapult'))!;
-      this.airborne(j, p.pos, p.heading, 0); Object.assign(j.flight, { engine: 0, gear: 1, mode: at === 'catapult' ? MODE.catapult : MODE.roll }); j.flown = false;
+      this.airborne(j, p.pos, p.heading, 0); Object.assign(j.flight, { engine: 0, gear: 1, vtol: j.spec.tiltrotor ? 1 : 0, mode: at === 'catapult' ? MODE.catapult : MODE.roll }); j.flown = false;
     }
     j.history = [];
   }
@@ -594,7 +594,7 @@ export class World {
   /** Whether the target is inside the seeker's cone and range with nothing in the way. */
   canLock(j: Jet, t: Mark, w: MissileType): boolean {
     const spec = MISSILES[w], rel = sub(t.pos, j.flight.pos), d = len(rel);
-    const range = w === 1 ? radarLockReach(spec.lockRange, t.stealth, j.spec.radarPower) : spec.lockRange;
+    const range = w === 1 ? radarLockReach(spec.lockRange, t.stealth, j.spec.radarPower) : spec.lockRange * (w === 0 ? t.jet?.spec.heatSeen ?? 1 : 1);
     if (!spec.targets.includes(t.kind) || spec.class === 'rocket' || d > range || (t.jet && !this.seen(j, t.jet)) || (spec.glide && Math.hypot(rel.x, rel.z) > bombReach(j.flight.vel, -rel.y))) return false;
     if (dot(rel, forward(j.flight.rot)) < d * Math.cos((w === 0 ? j.spec.heatCone ?? spec.lockCone : spec.lockCone) * DEG)) return false;
     if (spec.skim) return true;

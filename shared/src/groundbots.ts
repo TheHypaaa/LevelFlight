@@ -3,6 +3,7 @@ import type { BotMind } from './bots.ts';
 import { AGM, BOMB, MISSILES, type MissileType, ROCKETS } from './combat.ts';
 import { GROUND_ATTACK, GROUND_BASES, type GroundTarget, type SiteKind, isGround, siteCentre } from './groundwar.ts';
 import { strikePause } from './tactics.ts';
+import { tempo } from './pace.ts';
 import { type Vec3, add, angleBetween, clamp, dist, forward, len, norm, scale, sub, v3 } from './math.ts';
 import type { Jet, World } from './world.ts';
 
@@ -45,7 +46,7 @@ function climbOver(w: World, from: Vec3, to: Vec3): number {
 export interface Run { goal: Vec3; burner: boolean; throttle: number }
 /** One moment of an attack: come in high, dive, let the missiles go, use the gun, then climb away before the next pass. */
 export function flyAttack(w: World, j: Jet, s: GroundTarget, m: BotMind, random: () => number): Run {
-  const inp = j.input, pos = j.flight.pos, speed = len(j.flight.vel), f = forward(j.flight.rot), at = siteCentre(s), rel = sub(at, pos), d = len(rel), off = angleBetween(f, rel), flat = Math.hypot(rel.x, rel.z), high = pos.y - at.y;
+  const inp = j.input, pos = j.flight.pos, speed = len(j.flight.vel) / tempo(j.spec), f = forward(j.flight.rot), at = siteCentre(s), rel = sub(at, pos), d = len(rel), off = angleBetween(f, rel), flat = Math.hypot(rel.x, rel.z), high = pos.y - at.y;
   // Break off low, close or badly lined up.
   if (d < 760 || (d < 1300 && (off > 0.6 || high < 130))) m.leaving = true; else if (d > 3600 || (d > 2400 && off < 1)) m.leaving = false;
   m.diving = false;

@@ -27,6 +27,8 @@ export interface HelmetView {
   buttons: boolean;
   /** A phone held upright, with buttons where the compass would be. */
   upright: boolean;
+  /** Seen through the camera of a drone, with nobody on board. */
+  camera: boolean;
   /** The hover help says how fast the jet rises or sinks. */
   hovering: boolean;
 }
@@ -42,6 +44,10 @@ export function helmet(h: Hud, v: HelmetView, W: number, H: number, u: number): 
   const { me, stage } = v, col = GREEN, eye = stage.camera.position, from = v3(eye.x, eye.y, eye.z), at = (d: Vec3) => stage.project(add(from, scale(d, 3000))), c = h.c, cy = H * 0.5, speed = len(me.vel);
   const n = forward(me.rot), pitch = Math.asin(clamp(n.y, -1, 1)), heading = Math.atan2(n.x, n.z), nose = at(n), room = visor(W, H), ahead = nose.front && Math.hypot((nose.x - room.x) / room.rx, (nose.y - room.y) / room.ry) < 0.8;
 
+  if (v.camera) { // A frame says that this is a picture, not a window
+    const m = 16 * u, l = 34 * u; for (const [x, y, a, b] of [[m, m, 1, 1], [W - m, m, -1, 1], [m, H - m, 1, -1], [W - m, H - m, -1, -1]]) h.line([[x + a * l, y], [x, y], [x, y + b * l]], col, 1.6);
+    h.text('Nose camera', W / 2, room.y + room.ry * 0.93, 12 * u, col, 'center', FONT, 600);
+  }
   if (ahead) {
     // The ladder follows the horizon outside, and ends before it reaches the numbers on either side.
     const reach = Math.min(190 * u, W * 0.2), sky = (az: number, el: number) => at(v3(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)));

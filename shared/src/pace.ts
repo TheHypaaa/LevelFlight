@@ -25,6 +25,8 @@ export function turnRate(spec: JetSpec, speed: number, density = 1): number {
 }
 /** The same compared with its best, 0..1. */
 export const turnShare = (spec: JetSpec, speed: number, density = 1): number => turnRate(spec, speed, density) / turnRate(spec, bestTurnSpeed(spec, density), density);
+/** 1 for a jet, and less for something that is slow by design: how much lower the speeds are that count as slow or fast for it. */
+export const tempo = (spec: JetSpec): number => (spec.tiltrotor ? spec.topSpeed / 425 : 1);
 /** Speeds between which a jet turns nearly as quickly as it can. */
 export const bestTurnBand = (spec: JetSpec, density = 1): [number, number] => { const v = bestTurnSpeed(spec, density); return [v * 0.92, v * 1.09]; };
 

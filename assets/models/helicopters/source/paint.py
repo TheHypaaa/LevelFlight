@@ -1,4 +1,4 @@
-"""Texture sheets for the helicopters. Usage: python paint.py apache|alligator (writes <name>_base, _orm, _normal .png and _decal.png, rotor_blur.png)"""
+"""Texture sheets for the helicopters. Usage: python paint.py apache|alligator|thunder (writes <name>_base, _orm, _normal .png and _decal.png, and rotor_blur.png or thunder_blur.png)"""
 import math
 import sys
 import numpy as np
@@ -9,9 +9,9 @@ ATLAS, ZTOP, ROWS = 16.5, 3.1, dict(side=.05, top=4.95, bot=8.85, blade=12.8)   
 N, S = 2048, 2
 K = N * S / ATLAS
 FONT = '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf'
-rng = np.random.default_rng(64 if NAME == 'apache' else 52)
-groove, seam, dirt, tint, worn = (Image.new('L', (N * S, N * S)) for _ in range(5))
-G = {k: ImageDraw.Draw(v) for k, v in dict(groove=groove, seam=seam, dirt=dirt, tint=tint, worn=worn).items()}
+rng = np.random.default_rng(dict(apache=64, alligator=52, thunder=1)[NAME])
+groove, seam, dirt, tint, worn, mark = (Image.new('L', (N * S, N * S)) for _ in range(6))
+G = {k: ImageDraw.Draw(v) for k, v in dict(groove=groove, seam=seam, dirt=dirt, tint=tint, worn=worn, mark=mark).items()}
 
 
 def px(view, p):
@@ -87,6 +87,30 @@ if NAME == 'apache':
         door('bot', *a)
     walkway('top', 5.75, 6.5, .75, 1.35)
     SOOT = [((8.2, .95), (11.5, .62), .5, .50)]
+elif NAME == 'thunder':
+    SKIN, UNDER, SPLIT = (.345, .325, .298), None, None
+    fine = lambda view, pts: line(view, pts, 3, 200, rivets=False)                          # smooth composite skin: few joints, no rivets
+    fine('side', [(2.10, .30), (2.16, -1.2)]); fine('side', [(2.98, .60), (2.98, -1.2)]); fine('side', [(5.32, .70), (5.32, -1.1)]); fine('side', [(7.75, .62), (7.55, -.62)])
+    fine('side', [(.62, .02), (2.10, .30)]); fine('side', [(.30, -.93), (2.1, -1.0), (5.3, -.95), (7.6, -.45)])
+    for x in (2.1, 2.98, 7.6):
+        fine('bot', [(x, 0), (x, .8)]); fine('top', [(x, 0), (x, .6)])
+    fine('top', [(1.72, 0), (1.72, .36), (.46, .30), (.46, 0)]); fine('top', [(3.7, 1.5), (5.2, 1.5)]); fine('bot', [(3.7, 1.5), (5.2, 1.5)])
+    for a in ((5.6, 6.2, -.10, .28), (6.5, 7.1, .02, .30), (2.3, 2.75, -.62, -.36), (.98, 1.4, -.86, -.66)):
+        door('side', *a, screws=False)
+    for a in ((3.2, 3.9, .08, .5), (4.2, 5.0, .08, .5), (6.6, 7.2, .04, .2)):
+        door('bot', *a, screws=False)
+    for a in ((4.2, 4.7, 2.2, 2.9), (4.25, 4.7, 1.75, 2.0)):
+        door('top', *a, screws=False)
+
+    def arrow(cx, cz, L, turn):
+        """Thin outlined arrow, as beside the lamps on the pictures."""
+        a = math.radians(turn)
+        p = [(-.5, -.10), (.18, -.10), (.18, -.22), (.5, 0), (.18, .22), (.18, .10), (-.5, .10), (-.5, -.10)]
+        G['mark'].line([px('side', (cx + L * (u_ * math.cos(a) - w_ * math.sin(a)), cz + L * (u_ * math.sin(a) + w_ * math.cos(a)))) for u_, w_ in p], fill=255, width=4, joint='curve')
+    arrow(2.52, .10, .50, 0); arrow(1.36, -.38, .56, 118)
+    for x_, z_ in ((3.15, -.98), (5.0, -.98), (5.55, .42), (5.7, -.45), (2.2, -.98)):       # small service marks
+        G['mark'].rectangle((*px('side', (x_, z_ + .012)), *px('side', (x_ + .10, z_ - .012))), fill=230)
+    SOOT = []
 else:
     SKIN, UNDER, SPLIT = (.225, .250, .235), (.415, .490, .520), lambda x: -.52 + np.clip((x - 6) * .10, 0, .50) - .7 * np.clip((1.5 - x) / .8, 0, 1)
     for x in (1.05, 1.9, 3.0, 4.1, 5.2, 6.4, 7.5, 8.6):
@@ -138,10 +162,10 @@ if UNDER:
     edge = np.where(q > 8.8, np.clip((x - .7) / .8, 0, 1) ** 2, edge)                         # the nose is dark all round
     c += (np.array(UNDER, np.float32) - c) * edge[..., None]
 fade = noise(22, 20, 3)
-c *= (1 + fade * .20 + noise(260, 260, 2) * .07 + (t - .5) * (t > 0) * .16)[..., None]
+c *= (1 + fade * (.10 if NAME == 'thunder' else .20) + noise(260, 260, 2) * .07 + (t - .5) * (t > 0) * .16)[..., None]
 c += (np.array((.47, .47, .41), np.float32) - c) * (np.clip(noise(40, 36, 3) - .12, 0, 1) * .35)[..., None]          # sun-bleached patches
 run = noise(700, 9, 2)                                                                      # rain marks run down the sides
-c *= (1 - np.clip(run, 0, 1) * .22 * (q < 4.9))[..., None]
+c *= (1 - np.clip(run, 0, 1) * (.05 if NAME == 'thunder' else .22) * (q < 4.9))[..., None]
 c += (c * 1.28 - c) * (s * .45)[..., None]
 c *= (1 - .30 * near - .55 * g)[..., None]
 c += (np.array((.13, .13, .125), np.float32) - c) * (w * (.72 + noise(1024, 1024) * .3))[..., None]                   # grit where the crew walks
@@ -155,14 +179,20 @@ chips = np.clip((noise(900, 900) + noise(60, 60) * .8 - .62) * 6, 0, 1) * np.cli
 c += (np.array((.50, .50, .48), np.float32) - c) * (chips * .75)[..., None]
 metal += chips * .7; rough -= chips * .25
 
+k_ = half(mark)                                                                              # orange service marks
+c += (np.array((.72, .27, .13), np.float32) - c) * (k_ * .85)[..., None]
+
 # rotor blade: dark, with a metal nose, a yellow tip and wear toward it
 b = q > 12.75
 sp, ch = (x + .5 - .3) / 7.0, (q - ROWS['blade'] - .1) / .6
 col = np.empty((N, N, 3), np.float32); col[:] = (.105, .108, .105)
 col *= (1 + noise(90, 200, 2) * .35)[..., None]
 col += (np.array((.40, .40, .39), np.float32) - col) * (np.exp(-(ch / .07) ** 2) * np.clip(.25 + sp, 0, 1))[..., None]
-tip = (sp > .945) & (sp < .99)
-col[tip] = (.70, .53, .08)
+if NAME == 'thunder':
+    col *= 1.5
+    col[sp > .975] = (.62, .63, .62)
+else:
+    col[(sp > .945) & (sp < .99)] = (.70, .53, .08)
 if NAME == 'alligator':
     for a in (.86, .90):
         col[(sp > a) & (sp < a + .02)] = (.62, .12, .08)
@@ -180,7 +210,7 @@ Image.fromarray((n * 127.5 + 127.5).astype(np.uint8)).save(f'{NAME}_normal.png')
 
 # ---------------------------------------------------------------- markings. Quarter by quarter, v counted from the bottom as in the build scripts
 W, HH = 1024, 1024
-ink = (22, 23, 21) if NAME == 'apache' else (222, 224, 220)
+ink = dict(apache=(22, 23, 21), alligator=(222, 224, 220), thunder=(14, 14, 13))[NAME]
 im = Image.new('RGBA', (W, HH), (*ink, 0))
 d = ImageDraw.Draw(im)
 
@@ -205,6 +235,8 @@ if NAME == 'apache':
     d.ellipse((22, 22, 234, 234), outline=(*ink, 255), width=16); star(128, 128, 84, (*ink, 255))
     text('LF 64', (.27, .78, .62, .88)); text('00-5164', (.27, .89, .62, .99))
     d.polygon([(int(.69 * W), int(.155 * W)), (int(.645 * W), int(.245 * W)), (int(.735 * W), int(.245 * W))], fill=(205, 160, 30, 255)); text('RESCUE', (.65, .76, .73, .785), (30, 25, 10, 255))
+elif NAME == 'thunder':
+    text('ARMY', (0, .86, .5, .98)); text('A001', (0, .60, .60, .84))
 else:
     for k, col_ in ((112, (225, 226, 222, 255)), (100, (28, 62, 140, 255)), (91, (225, 226, 222, 255)), (82, (176, 28, 30, 255))):
         star(128, 134, k, col_)
@@ -217,6 +249,6 @@ im.save(f'{NAME}_decal.png')
 r = np.linspace(0, 1, 512)
 al = (.17 * (1 - .45 * r) + .05 * np.exp(-((r - .965) / .018) ** 2)) * np.clip((1 - r) / .012, 0, 1) * np.clip(r / .06, 0, 1)
 yel = np.exp(-((r - .965) / .016) ** 2)
-rgb = np.stack([.07 + .38 * yel, .07 + .27 * yel, .07 + .02 * yel], -1)
+rgb = np.stack([.07 + .38 * yel, .07 + .27 * yel, .07 + .02 * yel], -1) if NAME != 'thunder' else np.stack([.07 + .75 * yel] * 3, -1)       # the Thunder's tips are pale
 strip = np.dstack([np.repeat(rgb[None], 8, 0), np.repeat(al[None, :, None], 8, 0)])
-Image.fromarray((np.clip(strip, 0, 1) * 255).astype(np.uint8), 'RGBA').save('rotor_blur.png')
+Image.fromarray((np.clip(strip, 0, 1) * 255).astype(np.uint8), 'RGBA').save('thunder_blur.png' if NAME == 'thunder' else 'rotor_blur.png')

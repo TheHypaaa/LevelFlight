@@ -14,6 +14,7 @@ import type { Frame, Session } from './session.ts';
 import { missionAlarm, missionTop } from './missionhud.ts';
 import { courseLine, ghostMark, raceGains, raceMap, raceMarks, raceNames, raceTop, trialTop } from './racehud.ts';
 import { RefuelHelp } from './refuel.ts';
+import { SEATS } from './view/cockpit.ts';
 import { CLOSE, headingOf, roughly, urgency, type Warning, warnings } from './threats.ts';
 import type { Panel } from './view/glass.ts';
 import type { Stage } from './view/stage.ts';
@@ -138,7 +139,7 @@ export class Hud {
       const cy = H * 0.5, lx = barAt(W, u), density = airDensity(me.pos.y), alt = me.pos.y, ground = Math.max(0, this.terrain.height(me.pos.x, me.pos.z)), winged = flying && me.vtol < 0.5, turn = this.turning(me, now);
       if (winged && !ctl.hover) speedBar(this, spec, speed, density, ctl.base, lx, cy, u);
       const { fuel, boost } = self.flight, tank = fuel >= 0; if (tank || boost >= 0) fuelBar(this, tank ? fuel : boost, tank ? FUEL.low : 0.3, tank ? fuel === 0 : boost < (me.engine > 1.02 ? 0.01 : BOOST.relight), fuelAt(W, u, touch && !upright), cy, u, race ? 'Boost' : 'Fuel'); if (race && flying && race.clock >= 0) raceGains(this, this.terrain, me, self.flight.draft, now - this.passedAt < 1.6, fuelAt(W, u, touch && !upright), cy - (BAR + 15) * u, u);
-      if (ctl.helmet) helmet(this, { me, stage, thermal: ctl.thermal, slow, above: alt - ground < 400 ? alt - ground : null, missile: flying && !race && arm?.class === 'missile' ? { ...arm, cone: own } : null, ready: self.ammo[ctl.weapon] > 0, lock: self.lock, quiet: this.telling, buttons: touch && !upright, upright, hovering: !!JETS[mine!.type].hovers && (me.vtol > 0 || ctl.hover) }, W, H, u);
+      if (ctl.helmet) helmet(this, { me, stage, thermal: ctl.thermal, slow, above: alt - ground < 400 ? alt - ground : null, missile: flying && !race && arm?.class === 'missile' ? { ...arm, cone: own } : null, ready: self.ammo[ctl.weapon] > 0, lock: self.lock, quiet: this.telling, buttons: touch && !upright, upright, camera: !SEATS[mine!.type]?.file, hovering: !!JETS[mine!.type].hovers && (me.vtol > 0 || ctl.hover) }, W, H, u);
       if (!inside || ctl.helmet) {
         if (!ctl.helmet) readings(this, { speed, high: alt, above: winged && alt - ground < 400 ? alt - ground : null, turn: winged && !upright ? turn : null, most: turnRate(spec, speed, density) / DEG, slow }, lx, cy, u);
         const doing = ctl.hovering ? (Math.abs(ctl.throttle - 0.5) < 0.07 ? 'Holding height' : ctl.throttle > 0.5 ? 'Climbing' : 'Sinking') : !flying || ctl.hover ? (me.engine > 1.02 ? 'Afterburner' : `Throttle ${Math.round(ctl.throttle * 100)}%`) : ctl.formation.off ? 'With the tanker' : ctl.base < spec.stallSpeed * 1.3 ? 'Landing speed' : '';

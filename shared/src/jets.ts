@@ -1,5 +1,5 @@
 /** Per-jet tuning. Every number a designer would want to change lives here. */
-export type JetId = 'falcon' | 'eagle' | 'flanker' | 'raptor' | 'felon' | 'lightning' | 'widow' | 'shenyang' | SupportId;
+export type JetId = 'falcon' | 'eagle' | 'flanker' | 'raptor' | 'felon' | 'lightning' | 'widow' | 'shenyang' | 'thunder' | SupportId;
 /** Aircraft that a match adds beside the pilots. They take no seat, and nobody can pick one. */
 export type SupportId = 'raider' | 'fury' | 'hunter' | 'shahed' | 'pegasus' | HeliId;
 export type HeliId = 'apache' | 'alligator';
@@ -41,6 +41,10 @@ export interface JetSpec {
   yawNozzles?: boolean;
   /** Can hover, take off and land vertically. Such a jet has no tail hook. */
   hovers?: boolean;
+  /** Hovers on two rotors that tilt up. They stand upright whenever it is on the ground, so it always takes off and lands like a helicopter. */
+  tiltrotor?: boolean;
+  /** Share of the usual distance from which heat seekers can lock on to it, for an aircraft without a hot jet pipe. 1 if left out. */
+  heatSeen?: number;
   /** Flown by the match itself along a fixed path, never by a pilot. */
   bomber?: boolean;
   /** Flown by the match itself on a long oval, to refuel jets, see `tanker.ts`. */
@@ -101,6 +105,12 @@ export const JETS: Record<JetId, JetSpec> = {
     id: 'shenyang', name: 'J-50 Shenyang', role: 'Stealth. Has no tail at all, hides well from radar and swings its nose round with its nozzles when slow, but rolls slowly.', vectoring: 27,
     stallSpeed: 67, maxG: 8.4, aoaMax: 30, dryThrust: 15.2, burnerThrust: 24.5, topSpeed: 432, inducedDrag: 136,
     turning: 1.02, rollRate: 210, health: 88, flares: 3, stealth: 0.75,
+  },
+  // No figures are published but a top speed near 145 m/s. Here it does more than twice that, or it could never catch up with a fight.
+  thunder: {
+    id: 'thunder', name: 'Thunder', role: 'Tiltrotor drone. The slowest by far, but it makes the smallest turns, hovers, and has little heat for missiles to find.', hovers: true, tiltrotor: true, heatSeen: 0.75,
+    stallSpeed: 46, maxG: 7, aoaMax: 26, dryThrust: 16, burnerThrust: 28, topSpeed: 345, inducedDrag: 84,
+    turning: 0.77, rollRate: 190, health: 104, flares: 5, stealth: 0.55,
   },
   raider: {
     id: 'raider', name: 'B-21 Raider', role: 'Stealth bomber. Flies itself, and needs an escort.', bomber: true, hitPoints: [[0, 1], [7, 0], [-7, 0], [14, -3], [-14, -3], [19, -6], [-19, -6]],

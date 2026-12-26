@@ -132,7 +132,7 @@ export function askedAoa(spec: JetSpec, pitch: number, holdG: number, maxLiftG: 
 export function stepFlight(s: FlightState, input: FlightInput, spec: JetSpec, dt: number): Mishap | null {
   const throttle = clamp(input.throttle, 0, 1);
   if (s.mode === MODE.grid) { s.engine += clamp((input.burner ? 2 : throttle) - s.engine, -1.6 * dt, 1.3 * dt); s.rates = v3(); s.gear = s.vtol = 0; s.g = 1; s.aoa = 0; addScaled(s.pos, s.vel, dt); return null; }
-  const lifted = spec.hovers ? convert(s, input, len(s.vel), dt) : 0, powered = lifted > 0 && s.mode === MODE.air ? poweredLift(s, input, spec, airDensity(s.pos.y)) : null;
+  const lifted = spec.hovers ? convert(s, input, spec, len(s.vel), dt) : 0, powered = lifted > 0 && s.mode === MODE.air ? poweredLift(s, input, spec, airDensity(s.pos.y)) : null;
   let engineTarget = s.mode === MODE.tow ? 0 : input.burner ? 2 : throttle;
   if (s.fuel >= 0 && s.mode === MODE.air) { if (s.fuel === 0) engineTarget = Math.min(engineTarget, FUEL.reserve); s.fuel = Math.max(0, s.fuel - fuelUse(s.engine) * dt); }
   if (s.boost >= 0 && s.mode === MODE.air) {
@@ -140,7 +140,7 @@ export function stepFlight(s: FlightState, input: FlightInput, spec: JetSpec, dt
     s.boost = clamp(s.boost + (s.engine > 1 ? -(s.engine - 1) / (spec.boost?.burn ?? BOOST.burn) : 1 / (spec.boost?.refill ?? BOOST.refill)) * dt, 0, 1);
   }
   if (powered) engineTarget += (powered.engine - engineTarget) * lifted;
-  else if (lifted > 0) engineTarget = liftingOff(s, input) ? 1 : 0.3; // Standing with the doors open, the throttle's lower half is idle
+  else if (lifted > 0) engineTarget = liftingOff(s, input, spec) ? 1 : 0.3; // Standing with the doors open, the throttle's lower half is idle
   s.engine += clamp(engineTarget - s.engine, -1.6 * dt, 1.3 * dt);
 
   s.hook = input.hook && !spec.hovers;
@@ -224,7 +224,7 @@ export function stepFlight(s: FlightState, input: FlightInput, spec: JetSpec, dt
 }
 
 /** Whether a jet standing with its doors open is being told to rise. */
-const liftingOff = (s: FlightState, input: FlightInput): boolean => s.vtol >= 1 && input.hover && climbOrder(input.throttle) > 0 && (s.mode === MODE.roll || s.mode === MODE.catapult);
+const liftingOff = (s: FlightState, input: FlightInput, spec: JetSpec): boolean => s.vtol >= 1 && (input.hover || !!spec.tiltrotor) && climbOrder(input.throttle) > 0 && (s.mode === MODE.roll || s.mode === MODE.catapult);
 
 /** Put the wheels down if they have reached a runway, a deck or open country. */
 function touchdown(s: FlightState): Mishap | null {
@@ -281,7 +281,7 @@ function stepGround(s: FlightState, input: FlightInput, spec: JetSpec, dt: numbe
   }
   s.pos.y = (on ?? grass!).height + GEAR_HEIGHT;
 
-  if (liftingOff(s, input) && s.engine >= 0.9 && len(s.vel) < 3) { s.mode = MODE.air; s.wire = 0; s.vel.y = 0.4; addScaled(s.pos, s.vel, dt); return; }
+  if (liftingOff(s, input, spec) && s.engine >= 0.9 && len(s.vel) < 3) { s.mode = MODE.air; s.wire = 0; s.vel.y = 0.4; addScaled(s.pos, s.vel, dt); return; }
   if (s.mode === MODE.catapult) {
     s.vel = v3(); if (input.launch && s.engine >= 0.95 && !s.vtol) s.mode = MODE.stroke;
     return;
@@ -316,7 +316,7 @@ function stepGround(s: FlightState, input: FlightInput, spec: JetSpec, dt: numbe
     }
     return;
   }
-  if (c && input.launch && speed < 3) { s.mode = MODE.tow; return; }
+  if (c && input.launch && speed < 3 && !spec.tiltrotor) { s.mode = MODE.tow; return; }
 
   // Lift takes weight off the wheels as speed builds.
   const aoa = Math.max(0, pitch), liftG = Math.min(spec.maxG, availableG(spec, speed, density, 1) * liftCurve(aoa, spec.aoaMax * DEG));

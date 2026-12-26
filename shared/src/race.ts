@@ -62,6 +62,7 @@ const TRIM: Record<PilotJet, { thrust: number; topSpeed: number; maxG: number }>
   raptor: { thrust: 1.02, topSpeed: 0.985, maxG: 0.98 }, felon: { thrust: 1.04, topSpeed: 1.015, maxG: 1 }, lightning: { thrust: 1.06, topSpeed: 1.005, maxG: 1.13 },
   widow: { thrust: 0.94, topSpeed: 0.934, maxG: 1 },
   shenyang: { thrust: 1.08, topSpeed: 1.0, maxG: 1.01 },
+  thunder: { thrust: 1.08, topSpeed: 1.45, maxG: 1.08 }, // Much slower than the rest elsewhere, so here it gets the most help
 };
 /** The jet as it flies in a mode. The match and the browser both ask this, so that they agree. */
 export function flownSpec(mode: GameMode, type: JetId, loadout: Loadout, upgrades?: Upgrades): JetSpec {

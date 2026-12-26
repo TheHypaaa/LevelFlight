@@ -277,7 +277,7 @@ const groundOrders = () => {
 function menuShot(dt = 0): void {
   if (!building) stage.hasCockpit(settings.jet as JetId); // So that the cockpit is there by the time the flight starts
   const show = hangar.open, tall = innerHeight > innerWidth, wide = innerWidth / innerHeight, c = CARRIERS[0], a = 0.8 + Math.sin(clock * (show ? 0.16 : 0.09)) * (show ? 0.95 : 0.45), p = Structures.onDeck(0, CATAPULTS[1].x, GEAR_HEIGHT, CATAPULTS[1].z), pos = v3(p.x, p.y, p.z), gear = 0.012;
-  stage.placeJet(0, settings.jet as JetId, 0, pos, qMul(qAxis(v3(0, 1, 0), c.heading + CATAPULTS[1].turn), qAxis(v3(1, 0, 0), -gear)), true, 0, 1, 0, false, 0, hangar.paint); stage.arm(0, settings.jet as JetId, loadout(), 0);
+  stage.placeJet(0, settings.jet as JetId, 0, pos, qMul(qAxis(v3(0, 1, 0), c.heading + CATAPULTS[1].turn), qAxis(v3(1, 0, 0), -gear)), true, 0, 1, dt, false, JETS[settings.jet as JetId].tiltrotor ? 1 : 0, hangar.paint); stage.arm(0, settings.jet as JetId, loadout(), 0); stage.bayOpen(0, !!JETS[settings.jet as JetId].tiltrotor && ui.has('loadout'));
   closeUp += ((ui.has('loadout') ? 1 : 0) - closeUp) * (1 - Math.exp(-dt * 5)); // Low and near for the loadout, to see what hangs under the wings
   // In the hangar the jet is seen from higher up, and from far enough away to fit beside or above the panel.
   const r = show ? (tall ? 35 / Math.min(1, wide * 1.35) : 33) : 27 + closeUp * (tall ? 12 : -9), h = c.heading + a, from = v3(pos.x + Math.sin(h) * r, pos.y + (show ? r * 0.36 : 4.4 - closeUp * 4.6) + Math.sin(clock * 0.13) * (1.1 - closeUp * 0.9), pos.z + Math.cos(h) * r), q = lookRotation(sub(v3(pos.x, pos.y + 0.6, pos.z), from));
@@ -296,8 +296,8 @@ function teach(t: Tutorial, s: Session, f: Frame, dt: number): void {
 /** The nearest passing jet, missile and firing gun, as heard from the camera. */
 function heard(f: Pick<Frame, 'snap' | 'me'>, mine: number): Surroundings {
   const e = stage.camera.position, q = stage.camera.rotationQuaternion!, side = right(q), own = f.me?.vel ?? v3(), at = (pos: Vec3, vel: Vec3): Heard => { const r = sub(pos, e), d = Math.max(1, len(r)); return { d, pan: dot(r, side) / d, closing: -dot(sub(vel, own), r) / d }; };
-  const near = (l: Heard[]) => l.reduce<Heard | null>((a, b) => (!a || b.d < a.d ? b : a), null), jets = f.snap.jets.filter((j) => j.alive && j.id !== mine);
-  return { gun: !!f.me?.alive && f.me.firing, guns: near([...jets.filter((j) => j.firing).map((j) => at(j.pos, j.vel)), ...[...stage.ships.firing(), ...stage.bases.firing()].map((p) => at(p, v3()))]), jet: near(jets.filter((j) => j.engine > 0.3 && !j.turret).map((j) => at(j.pos, j.vel))), rotor: near(jets.filter((j) => j.turret).map((j) => at(j.pos, j.vel))), missile: near(f.snap.missiles.map((m) => at(m.pos, scale(m.dir, 700)))) };
+  const near = (l: Heard[]) => l.reduce<Heard | null>((a, b) => (!a || b.d < a.d ? b : a), null), jets = f.snap.jets.filter((j) => j.alive && j.id !== mine), rotors = (j: { id: number; turret?: unknown }) => !!j.turret || !!JETS[session?.roster.find((r) => r.id === j.id)?.type ?? 'falcon'].tiltrotor;
+  return { gun: !!f.me?.alive && f.me.firing, guns: near([...jets.filter((j) => j.firing).map((j) => at(j.pos, j.vel)), ...[...stage.ships.firing(), ...stage.bases.firing()].map((p) => at(p, v3()))]), jet: near(jets.filter((j) => j.engine > 0.3 && !rotors(j)).map((j) => at(j.pos, j.vel))), rotor: near(jets.filter(rotors).map((j) => at(j.pos, j.vel))), missile: near(f.snap.missiles.map((m) => at(m.pos, scale(m.dir, 700)))) };
 }
 
 /** The same for a film, where every jet is somebody else's. */
@@ -327,8 +327,8 @@ function play(s: Session, dt: number): void {
   const me = f.me; if (me?.alive && !wasAlive) { controls.reset(me); deathCam = null; }
   const roster = new Map(s.roster.map((r) => [r.id, r])), known = f.snap.race ? f.snap : contacts.known(f, roster, team, clock, s.weather.view); controls.frame(dt, me, known, team);
   if (controls.ordered) { sound.click(); radio.answer(f, s.roster, s.myId, controls.wingOrder, clock); }
-  if (me?.alive && controls.pressed.has('thermal')) { sound.click(); if (!controls.helmet) hud.say('No thermal view here', SEATS[controls.jet]?.helmet ? `It is in the pilot's helmet. Switch to the cockpit with ${sayKey('view', controls.method)}` : `The ${JETS[controls.jet].name} has no helmet display`, clock + 3); }
-  if (me?.alive && controls.helmet && !visored) { visored = true; if (!lessons) hud.say('Helmet display', `Thermal view on or off with ${sayKey('thermal', controls.method)}`, clock + 4); }
+  if (me?.alive && controls.pressed.has('thermal')) { sound.click(); if (!controls.helmet) hud.say('No thermal view here', SEATS[controls.jet]?.helmet ? `${SEATS[controls.jet]!.file ? 'It is in the pilot\'s helmet. Switch to the cockpit' : 'It is in the nose camera. Switch to it'} with ${sayKey('view', controls.method)}` : `The ${JETS[controls.jet].name} has no helmet display`, clock + 3); }
+  if (me?.alive && controls.helmet && !visored) { visored = true; if (!lessons) hud.say(SEATS[controls.jet]!.file ? 'Helmet display' : 'Nose camera', `Thermal view on or off with ${sayKey('thermal', controls.method)}`, clock + 4); }
   if (me?.alive && !controls.racing && controls.pressed.has('gear')) { if (me.mode === MODE.air) sound.gear(); else sound.denied(); } if (me?.alive && controls.pressed.has('vtol') && JETS[controls.jet].hovers && !controls.racing) sound.gear();
   if (me?.alive && controls.active && !controls.racing && controls.triedMissile && ((f.self.lock < 1 && MISSILES[controls.weapon].class === 'missile') || f.self.ammo[controls.weapon] === 0) && !killCam.on) sound.denied(); if (controls.pressed.has('replays') && !lessons) { controls.pressed.clear(); setPaused(true); void theatre.enter(); }
   if (killCam.on && (controls.pressed.has('missile') || (me?.alive && (controls.pressed.has('faster') || controls.pressed.has('launch'))) || KillCam.busy(!!me?.alive, me?.mode ?? MODE.air) || f.snap.phase === 'ended' || theatre.open)) killCam.stop(stage); if (lessons) teach(lessons, s, f, paused ? 0 : dt); if (controls.trial && controls.active && controls.pressed.has('again') && s instanceof LocalSession) { s.again(); sound.click(); } controls.pressed.clear(); if (session !== s) return;
@@ -376,7 +376,7 @@ function play(s: Session, dt: number): void {
   const lockOn = f.self.lockTarget !== NO_TARGET && f.self.ammo[controls.weapon] > 0 && !done ? f.self.lock : 0;
   if (film) { hearFilm(); return; }
   sound.around(live ? heard(f, s.myId) : null); sound.rain(live && st.sky === 'storm' && cam.position.y < SKIES.storm.deck![0]);
-  sound.fly(me?.alive && live ? { engine: me.engine, speed: len(me.vel), g: me.g, lift: me.vtol } : null, me?.alive && live ? lockOn : 0, live ? nearestThreat(f) : null);
+  sound.fly(me?.alive && live ? { engine: me.engine, speed: len(me.vel), g: me.g, lift: me.vtol, rotors: JETS[controls.jet].tiltrotor } : null, me?.alive && live ? lockOn : 0, live ? nearestThreat(f) : null);
 }
 
 async function boot(): Promise<void> {
