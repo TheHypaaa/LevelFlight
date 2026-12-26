@@ -6,7 +6,7 @@
  * sits a fly-by-wire layer that turns stick input into angle of attack and roll rate, and
  * limits both, so the jet can be flown to its edge without departing.
  */
-import { type Footing, GEAR_HEIGHT, RUNOUT, WIRES, WIRE_LIMIT, ANGLE, DECK_ANGLE, footing, nearestCatapult, strokeLeft, toAngle, toShip } from './deck.ts';
+import { type Footing, GEAR_HEIGHT, type Rough, RUNOUT, WIRES, WIRE_LIMIT, ANGLE, DECK_ANGLE, footing, nearestCatapult, roughGround, strokeLeft, toAngle, toShip } from './deck.ts';
 import { turnGain } from './agility.ts';
 import { BOOST, FUEL, NO_LIMIT, fuelUse } from './fuel.ts';
 import type { JetSpec } from './jets.ts';
@@ -24,8 +24,12 @@ export const GRAVITY = 9.81;
 export const CATAPULT_ACCEL = 50;
 /** Seconds the landing gear takes to travel. */
 export const GEAR_TIME = 3;
-/** Fastest descent the gear survives, m/s, on a flight deck and on a runway. */
-export const MAX_SINK = { deck: 9, runway: 7 };
+/** Fastest the nose rises after a launch, until the gear is up, rad/s. */
+const LAUNCH_PITCH_RATE = 0.22;
+/** Fastest descent the gear survives, m/s, on a flight deck, on a runway, and into the slope of open country. */
+export const MAX_SINK = { deck: 9, runway: 7, grass: 15 };
+/** Rise per metre that is a wall to a rolling jet, the speed at which hitting one wrecks it, and how sharply the ground must fall away for the wheels to leave it, m/s². */
+const STEEP = 0.65, STEEP_SPEED = 18, HOP = 45;
 /** What the jet is doing. `grid` is the run-up to a race, straight ahead at a steady speed. Anything but these two means it is standing on something. */
 export const MODE = { air: 0, roll: 1, catapult: 2, stroke: 3, trap: 4, tow: 5, grid: 6 } as const;
 export type Mode = (typeof MODE)[keyof typeof MODE];
@@ -191,6 +195,8 @@ export function stepFlight(s: FlightState, input: FlightInput, spec: JetSpec, dt
   const sideGrip = spec.yawNozzles ? grip : 0, sideAuthority = Math.max(clamp(speed / (spec.stallSpeed * 1.4), 0.25, 1), sideGrip * 0.9);
 
   let pitchRate = clamp((wantAoa - aoa) * 5.5 + pathRate, -1.4, 2 + 0.6 * grip) * authority;
+  // Off a catapult the nose comes up gently instead of being thrown back. Slower than that is an approach, which needs quick corrections.
+  if (s.gear > 0) pitchRate = Math.min(pitchRate, LAUNCH_PITCH_RATE + 2.4 * Math.max(1 - s.gear, 1 - smoothstep(1.17, 1.27, speed / approachSpeed(spec))));
   let rollRate = clamp(input.roll, -1, 1) * spec.rollRate * DEG * clamp(speed / 170, 0.35 + 0.3 * grip, 1);
   // Nose high, a roll goes around the flight path rather than the fuselage, or the jet would fly sideways.
   const high = spec.vectoring ? smoothstep(aoaMax * 0.8, aoaMax * 1.4, aoa) : 0, cone = rollRate * 0.55 * Math.sin(aoa) * high;
@@ -218,9 +224,9 @@ export function stepFlight(s: FlightState, input: FlightInput, spec: JetSpec, dt
 /** Whether a jet standing with its doors open is being told to rise. */
 const liftingOff = (s: FlightState, input: FlightInput): boolean => s.vtol >= 1 && input.hover && climbOrder(input.throttle) > 0 && (s.mode === MODE.roll || s.mode === MODE.catapult);
 
-/** Put the wheels down if they have reached a runway or deck. */
+/** Put the wheels down if they have reached a runway, a deck or open country. */
 function touchdown(s: FlightState): Mishap | null {
-  const on = footing(s.pos); if (!on) return null;
+  const on = footing(s.pos); if (!on) return touchGrass(s);
   const deck = on.kind === 'deck', wheels = s.pos.y - GEAR_HEIGHT - on.height;
   // A hanging hook reaches the wires a little before the wheels reach the deck.
   if (deck && wheels < 0.9 && wheels > -1.5 && s.vel.y <= 0 && s.gear >= 1 && catchWire(s, on, s.vel)) { /* arrested below */ }
@@ -231,6 +237,24 @@ function touchdown(s: FlightState): Mishap | null {
   if (s.mode === MODE.air) s.mode = MODE.roll;
   s.pos.y = on.height + GEAR_HEIGHT; s.vel.y = 0;
   return null;
+}
+
+/** Put the wheels down in open country. Too steep, or without the wheels out, it is a crash like any other. */
+function touchGrass(s: FlightState): Mishap | null {
+  const g = roughGround(s.pos); if (!g || s.gear < 1 || Math.hypot(g.dx, g.dz) > STEEP) return null;
+  const wheels = s.pos.y - GEAR_HEIGHT - g.height, sink = s.vel.x * g.dx + s.vel.z * g.dz - s.vel.y;
+  // Ground that falls away faster than the jet lets the wheels hang, unless they are already in it.
+  if (wheels > 0 || wheels < -2.5 || (sink < 0 && wheels > -0.2)) return null;
+  if (sink > MAX_SINK.grass) return 'sink';
+  const lie = slopes(g, headingOf(s.rot));
+  if (Math.abs(rollOf(s.rot) - lie.roll) > 25 * DEG || up(s.rot).y < 0.5 || pitchOf(s.rot) - lie.pitch < -20 * DEG) return 'attitude';
+  s.mode = MODE.roll; s.pos.y = g.height + GEAR_HEIGHT; s.vel.y += sink;
+  return null;
+}
+/** How a jet facing `heading` lies on sloping ground. */
+function slopes(g: Rough, heading: number): { pitch: number; roll: number } {
+  const sin = Math.sin(heading), cos = Math.cos(heading), pitch = Math.atan(g.dx * sin + g.dz * cos);
+  return { pitch, roll: Math.atan((g.dx * cos - g.dz * sin) * Math.cos(pitch)) };
 }
 
 /** Catch an arresting wire if the lowered hook crosses one during this tick. */
@@ -245,10 +269,15 @@ function catchWire(s: FlightState, on: Footing, vel: Vec3): boolean {
 
 /** Wheels on something solid: rolling, waiting on or riding a catapult, stopping on a wire, or being towed. */
 function stepGround(s: FlightState, input: FlightInput, spec: JetSpec, dt: number): void {
-  const on = footing(s.pos); s.rates = v3(); s.aoa = 0; s.g = 1;
-  if (!on) { s.mode = MODE.air; s.wire = 0; return; }
-  const c = on.carrier; let heading = headingOf(s.rot), pitch = pitchOf(s.rot), roll = rollOf(s.rot);
-  s.pos.y = on.height + GEAR_HEIGHT;
+  const on = footing(s.pos), grass = on ? null : roughGround(s.pos); s.rates = v3(); s.aoa = 0; s.g = 1;
+  // Over an edge, into the water, or at speed into a hillside.
+  if (!on && (!grass || s.pos.y - GEAR_HEIGHT - grass.height > 1.5 || (Math.hypot(grass.dx, grass.dz) > STEEP && s.vel.x * grass.dx + s.vel.z * grass.dz > STEEP * STEEP_SPEED))) { s.mode = MODE.air; s.wire = 0; return; }
+  const c = on?.carrier ?? null; let heading = headingOf(s.rot), pitch = pitchOf(s.rot), roll = rollOf(s.rot);
+  if (grass) {
+    const along = s.vel.x * grass.dx + s.vel.z * grass.dz;
+    if (s.vel.y - along > HOP * dt) { s.mode = MODE.air; s.wire = 0; addScaled(s.pos, s.vel, dt); return; }
+  }
+  s.pos.y = (on ?? grass!).height + GEAR_HEIGHT;
 
   if (liftingOff(s, input) && s.engine >= 0.9 && len(s.vel) < 3) { s.mode = MODE.air; s.wire = 0; s.vel.y = 0.4; addScaled(s.pos, s.vel, dt); return; }
   if (s.mode === MODE.catapult) {
@@ -269,8 +298,9 @@ function stepGround(s: FlightState, input: FlightInput, spec: JetSpec, dt: numbe
   // --- Rolling ------------------------------------------------------------
   const flat = qAxis(v3(0, 1, 0), heading), f = forward(flat), r = right(flat), density = airDensity(s.pos.y);
   let v = dot(s.vel, f), slide = dot(s.vel, r); const speed = Math.max(1, Math.abs(v));
-  if (s.mode === MODE.roll && on.kind === 'deck' && catchWire(s, on, s.vel)) v = Math.max(v, 1);
-  const settle = 1 - Math.exp(-dt * 3); roll -= roll * (1 - Math.exp(-dt * 7));
+  if (s.mode === MODE.roll && on?.kind === 'deck' && catchWire(s, on, s.vel)) v = Math.max(v, 1);
+  const settle = 1 - Math.exp(-dt * 3); const lie = grass ? slopes(grass, heading) : { pitch: 0, roll: 0 };
+  roll += (lie.roll - roll) * (1 - Math.exp(-dt * 7)); pitch -= lie.pitch; // From here on the nose is measured from the ground.
 
   if (s.mode === MODE.trap && c) {
     const p = toAngle(toShip(c, s.pos)), room = Math.max(1, RUNOUT - (p.z - 8 - WIRES[s.wire - 1]));
@@ -290,17 +320,19 @@ function stepGround(s: FlightState, input: FlightInput, spec: JetSpec, dt: numbe
   const aoa = Math.max(0, pitch), liftG = Math.min(spec.maxG, availableG(spec, speed, density, 1) * liftCurve(aoa, spec.aoaMax * DEG));
   const opening = !!spec.hovers && (input.hover || s.vtol > 0), thrust = opening ? 0 : thrustOf(spec, s.engine, density), rise = liftG * GRAVITY * Math.cos(pitch) + thrust * Math.sin(pitch) - GRAVITY, weight = clamp(-rise / GRAVITY, 0, 1);
   const v2 = speed * speed * density, drag = (spec.burnerThrust / spec.topSpeed ** 2) * v2 * 2.8 * (input.brake ? 2.2 : 1) + liftG * GRAVITY * Math.tan(aoa);
-  const grip = (on.kind === 'field' ? 2.2 : 0.25) + (input.brake || opening ? (on.kind === 'field' ? 4 : 8.5) : 0), push = thrust * Math.cos(pitch), hold = grip * weight * dt;
-  v += (push - drag * Math.sign(v)) * dt; v = Math.abs(v) <= hold ? 0 : v - Math.sign(v) * hold;
+  const soft = on?.kind === 'field' || !!grass, grip = (grass ? 3 : soft ? 2.2 : 0.25) + (input.brake || opening ? (soft ? 4 : 8.5) : 0), push = thrust * Math.cos(pitch), hold = grip * weight * dt;
+  v += (push - drag * Math.sign(v) - GRAVITY * Math.sin(lie.pitch)) * dt; v = Math.abs(v) <= hold ? 0 : v - Math.sign(v) * hold;
   slide *= Math.exp(-dt * 6 * Math.max(0.3, weight));
 
   // Nose wheel at walking pace, rudder at speed. Limited so the jet cannot tip over.
   const steer = clamp(input.yaw + input.roll, -1, 1), turnRate = steer * Math.min(0.7, Math.abs(v) / 7, 6 / speed) * Math.sign(v);
   heading += turnRate * dt;
   const lift = smoothstep(0.75, 0.92, speed / rotateSpeed(spec)), want = Math.max(0, input.pitch) * 15 * DEG * lift;
-  pitch += clamp(want - pitch, -0.22 * dt, 0.3 * dt);
-  s.rot = attitude(heading, pitch, roll); s.vel = addScaled(scale(f, v), r, slide); s.rates.y = turnRate;
-  if (rise > 0 && lift > 0) { s.mode = MODE.air; s.vel.y = rise * dt; s.g = liftG; s.aoa = aoa; }
+  // Uneven ground tips the jet much faster than its pilot can.
+  pitch += clamp(want - pitch, (grass ? -1.5 : -0.22) * dt, (grass && pitch < 0 ? 1.5 : 0.3) * dt);
+  s.rot = attitude(heading, pitch + lie.pitch, roll); s.vel = addScaled(scale(f, v), r, slide); s.rates.y = turnRate;
+  if (grass) s.vel.y = s.vel.x * grass.dx + s.vel.z * grass.dz;
+  if (rise > 0 && lift > 0) { s.mode = MODE.air; s.vel.y += rise * dt; s.g = liftG; s.aoa = aoa; }
   addScaled(s.pos, s.vel, dt);
 }
 

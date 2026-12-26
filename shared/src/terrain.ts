@@ -187,6 +187,11 @@ const HEIGHT: Record<MapId, (x: number, z: number) => number> = { isles: islesHe
 /** Maps whose land is exactly the same for both teams: places on the far side get the height of their partner. */
 const FAR_SIDE: Partial<Record<MapId, (x: number, z: number) => boolean>> = { city: acrossStrait, fjords: acrossFjord };
 
+/** The ground of each map that has been built, so that wheels can roll on it. Every machine that flies jets builds its map first. */
+const built = new Map<MapId, Terrain>();
+/** Height of the natural ground on the map in play, or null before that map is built. */
+export function groundHeight(x: number, z: number): number | null { return built.get(current)?.height(x, z) ?? null; }
+
 export class Terrain {
   readonly heights: Float32Array;
   readonly map: MapId;
@@ -202,6 +207,7 @@ export class Terrain {
       this.heights[j * GRID + i] = clearGround(map, x, z, rawHeight(x, z)) * (1 - edge) - 70 * edge;
     }
     this.skyline = map === 'city' ? buildCity(this) : null;
+    built.set(map, this);
   }
   /** Ground height, bilinear between grid points. Returns the sea bed under water. */
   height(x: number, z: number): number {

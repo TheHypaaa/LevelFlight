@@ -271,7 +271,7 @@ The game shows each step as you go. **Settings > Takeoff** can fly the takeoff f
 
 - **Carrier takeoff.** You start on the catapult. Hold W for full throttle, press L, then raise the gear with G.
 - **Runway takeoff.** Hold W, steer with A and D, raise the nose at about 240 km/h, then raise the gear.
-- **Landing.** Lower the gear with G at least a kilometre out, and the hook with H for the carrier. The jet slows to about 270 km/h and holds it while you fly through the green frames. With the gear down, the jet goes where the circle points, and a stick or the arrow keys move that circle. On the runway, hold S to brake. On the carrier, a wire stops you; if you miss them all, go to full throttle and climb.
+- **Landing.** Lower the gear with G at least a kilometre out, and the hook with H for the carrier. The jet slows to about 270 km/h and holds it while you fly through the green frames. With the gear down, the jet goes where the circle points, and a stick or the arrow keys move that circle. On the runway, hold S to brake. Rolling off onto the grass is fine too, as long as you stop before the sea or a steep hillside. On the carrier, a wire stops you; if you miss them all, go to full throttle and climb.
 - **After a carrier landing.** Press L and the crew moves you back to the catapult.
 
 ### Hovering in the F-35B
