@@ -122,6 +122,7 @@ void main() {
   float caps = smoothstep(1.5 / aSea, 3.3 / sqrt(aSea), w1.z * 0.55 + w2.z * 0.6 + w3.z * 0.42) * calm * 0.62;
   float foam = clamp(smoothstep(0.42, 1.0, shore + (lace - 0.42) * 0.75 * step(0.02, shore)) + smoothstep(0.25, 0.95, (caps + wake * 0.95 + churn * 0.55) * (0.45 + lace)), 0.0, 1.0);
   col = mix(col, vec3(0.78, 0.83, 0.86) * (0.42 + 0.72 * lit) * aAmbient, foam * 0.88);
+  col *= mix(0.16, 1.0, smoothstep(0.03, 0.095, here.a)); // Rock overhead
 
   gl_FragColor = vec4(seen(mix(hazeAt(-V), col, clearTo(dist)), heatFar(mix(0.17 + crest * 0.05, 0.11, F) + foam * 0.05 + clamp(churn, 0.0, 1.0) * 0.05, dist, aDensity)), 1.0);
 }`;

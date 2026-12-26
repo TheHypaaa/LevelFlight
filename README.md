@@ -39,7 +39,7 @@ Heat seekers cannot see through clouds. Fly into one, or put it between you and 
 
 Jets burn fuel in the two long modes, carrier battle and ground attack. Bots never run dry there. A full tank lasts about nine minutes at the base speed and about two with the afterburner. An empty jet still flies home, but without the afterburner and with little thrust.
 
-In dogfights, bomber escort, short missions and lessons only the afterburner is limited. It burns for 16 seconds and fills up again in 24 seconds without it, for bots too. A race has no limit. The bar on the right shows the tank or the afterburner, whichever counts. The numbers are in `shared/src/fuel.ts`.
+In dogfights, bomber escort, short missions and lessons only the afterburner is limited. It burns for 16 seconds and fills up again in 24 seconds without it, for bots too. In a race the afterburner is stronger but burns for 11 seconds only, and flying close to things fills it, see [Racing](#racing). The bar on the right shows the tank or the afterburner, whichever counts. The numbers are in `shared/src/fuel.ts`.
 
 Stop on your carrier or runway to fill up, or meet your team's **tanker**, a KC-46 that flies a long oval over your side of the map, above the clouds in a storm:
 
@@ -81,6 +81,12 @@ You have three jets for a mission, and five on Easy. A lost jet comes back near 
 Follow the arrows on the water. They turn yellow, then red, when you are too fast for the next bend. Fly through the gates in order; the next one is yellow. Everybody starts at once, rolling, as soon as all pilots are ready.
 
 The course has walls and a ceiling. Thin lines mark their edges, and a red grid appears when you come close. Outside it you have two and a half seconds to turn back before **missile batteries** beyond the walls start to shoot, and they go on until you are inside. They are the red squares on the map. You carry four flares, which fool about half of the missiles. Stray much too far, miss a gate or crash, and you start again at the last gate.
+
+Three things win a race:
+
+- **Boost.** The afterburner is stronger than in other modes but lasts 11 seconds. It fills up again when you skim the water or the ground, brush a canyon wall, or pass close to a rival. Without any of that it fills slowly. The bar on the right shows what is left, and above it what is filling it.
+- **Slipstream.** Within 300 m behind a rival, in the air they have just flown through, a third of your drag is gone. Get close, swing out and pass.
+- **Shortcuts.** Every course has two, marked by a turquoise gate and turquoise lines on the map. They are narrow clefts with tunnels and rock arches, some 200 to 1,100 m shorter than the way around. They count as part of the course, gates that they leave out included, but they have a low ceiling and solid rock all around. Bots take them too, good ones more often.
 
 Once the winner is home, the others have 35 seconds to finish. Your best lap on each course is kept in the browser. Only laps flown inside the limits all the way count.
 
@@ -337,7 +343,7 @@ The browser sends only stick and trigger input. It flies its own jet ahead with 
 - What earns points and what things cost is in `shared/src/progress.ts`. What upgrades do is `UPGRADES` in `shared/src/upgrades.ts`.
 - Paint schemes are in `client/src/view/paint.ts`. The pattern is computed in the shader, so a scheme works on every jet. `*_wear.webp` holds a jet's panel lines and dirt; make it again with `paint.py <jet> wear` when the jet's texture layout changes.
 - Ground attack is tuned in `GROUND_ATTACK` in `shared/src/groundwar.ts`: points, health, armour, flak and launchers. How bots fly it is in `shared/src/groundbots.ts`. The bases stand on `CLEARINGS` in `shared/src/terrain.ts`, and `client/src/view/bases.ts` draws them, from parts made in `basekit.ts`.
-- Courses are lists of bends in `shared/src/courses.ts`, and the rules of a race are the numbers in `RACE` in `shared/src/race.ts`. Red Canyon's land is in `shared/src/canyon.ts`. `client/src/view/course.ts` draws gates, arrows and walls, and `client/src/racehud.ts` the display. After changing a course or a jet, run `npm run laps`: bots race on every course, and it compares the jets' times. `TRIM` in `race.ts` evens them out.
+- Courses are lists of bends in `shared/src/courses.ts`, and the rules of a race are the numbers in `RACE` in `shared/src/race.ts`. Red Canyon's land is in `shared/src/canyon.ts`. `client/src/view/course.ts` draws gates, arrows and walls, and `client/src/racehud.ts` the display. Shortcuts are lists of bends too, in `shared/src/shortcuts.ts`: they are cut into the heights of the map in every mode, and the rock over them is a shape of its own, drawn by `client/src/view/rocks.ts`. Whatever can hit the ground should ask `terrain.inRock` as well. After changing a course or a jet, run `npm run laps`: bots race on every course, and it compares the jets' times. `TRIM` in `race.ts` evens them out.
 - A time trial is a race with the match rule `trial`. `shared/src/track.ts` records the path of one aircraft and plays it back, `shared/src/ghost.ts` turns a lap into a ghost and compares it with the pilot, `client/src/records.ts` stores it, and `client/src/view/phantom.ts` draws it. A saved ghost is dropped when the length of its course changes.
 - `npm run build` packs all models and textures with `client/pack.ts`, at full size and with smaller pictures under `lite/` for phones and low graphics. The files in `client/public` stay as they are, and `npm run dev` uses those. Load them through `asset()` in `client/src/view/assets.ts`, which picks the right version. Parts named in `STILL` are joined to the hull, so a part that should move must not be in that list.
 - The menu waits only for the chosen jet, the ships and the smallest version of everything that flies. `Stage.loadRest` brings in the rest, and `placeJet` swaps in better models as they arrive.

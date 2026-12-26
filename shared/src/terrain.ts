@@ -5,8 +5,9 @@
 import { canyonHeight } from './canyon.ts';
 import { acrossStrait, buildCity, cityHeight } from './city.ts';
 import { acrossFjord, fjordHeight } from './fjords.ts';
-import { clamp, rng, smoothstep } from './math.ts';
+import { type Vec3, clamp, rng, smoothstep } from './math.ts';
 import { HALF, fbm, noise, ridged } from './noise.ts';
+import { type Rock, carve, insideRock, rocksOn } from './shortcuts.ts';
 import type { Skyline } from './skyline.ts';
 
 export { HALF, fbm, noise };
@@ -192,6 +193,8 @@ export class Terrain {
   readonly map: MapId;
   /** What people have built, on maps with a city. */
   readonly skyline: Skyline | null;
+  /** Rock with room to fly under it, over the shortcuts of race courses. */
+  readonly rocks: Rock[]; private before: Map<number, number>;
   constructor(map: MapId = 'isles') {
     this.map = map; const rawHeight = HEIGHT[map], across = FAR_SIDE[map];
     this.heights = new Float32Array(GRID * GRID);
@@ -201,6 +204,7 @@ export class Terrain {
       const edge = smoothstep(HALF - 700, HALF - 100, Math.max(Math.abs(x), Math.abs(z)));
       this.heights[j * GRID + i] = clearGround(map, x, z, rawHeight(x, z)) * (1 - edge) - 70 * edge;
     }
+    this.before = carve(map, this.heights, GRID, CELL, HALF); this.rocks = rocksOn(map, this.natural);
     this.skyline = map === 'city' ? buildCity(this) : null;
   }
   /** Ground height, bilinear between grid points. Returns the sea bed under water. */
@@ -210,10 +214,19 @@ export class Terrain {
     const a = h[k], b = h[k + 1], c = h[k + GRID], d = h[k + GRID + 1];
     return a + (b - a) * fx + (c - a) * fz + (a - b - c + d) * fx * fz;
   }
+  /** Ground height before shortcuts were cut into it, which is where the top of a tunnel is. */
+  readonly natural = (x: number, z: number): number => {
+    const gx = clamp((x + HALF) / CELL, 0, GRID - 1.001), gz = clamp((z + HALF) / CELL, 0, GRID - 1.001), i = Math.floor(gx), j = Math.floor(gz), fx = gx - i, fz = gz - j, at = (k: number) => this.before.get(k) ?? this.heights[k], k = j * GRID + i;
+    return (at(k) * (1 - fx) + at(k + 1) * fx) * (1 - fz) + (at(k + GRID) * (1 - fx) + at(k + GRID + 1) * fx) * fz;
+  };
+  /** Whether a place is inside the rock over a shortcut, or closer to it than `margin` metres. */
+  inRock(p: Vec3, margin = 0): boolean { return this.rocks.length > 0 && insideRock(this.rocks, this.natural, p, margin); }
   /** Ground, sea or roof, whichever is highest. Bridges do not count, since there is water below them. */
   surface(x: number, z: number): number { const y = Math.max(0, this.height(x, z)); return this.skyline ? Math.max(y, this.skyline.roof(x, z)) : y; }
-  /** The height to stay above for a pilot who does not fly between buildings: like `surface`, but a town is one block, bridges included. */
-  cover(x: number, z: number): number { const y = Math.max(0, this.height(x, z)); return this.skyline ? Math.max(y, this.skyline.cover(x, z)) : y; }
+  /** Top of the arch at a place, or 0. */
+  private overRock(x: number, z: number): number { let y = 0; for (const r of this.rocks) if (r.kind === 'arch' && x > r.box.x0 && x < r.box.x1 && z > r.box.z0 && z < r.box.z1) y = 96; return y; }
+  /** The height to stay above for a pilot who does not fly between buildings: like `surface`, but a town is one block, bridges included, and shortcuts count as solid. */
+  cover(x: number, z: number): number { const y = Math.max(0, this.rocks.length ? this.natural(x, z) : this.height(x, z), this.overRock(x, z)); return this.skyline ? Math.max(y, this.skyline.cover(x, z)) : y; }
   /** Whether a straight line between two points clears the ground and all buildings. */
   clear(ax: number, ay: number, az: number, bx: number, by: number, bz: number): boolean {
     const d = Math.sqrt((bx - ax) ** 2 + (bz - az) ** 2), n = Math.ceil(d / 70);

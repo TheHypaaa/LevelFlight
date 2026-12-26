@@ -136,6 +136,8 @@ export type GameEvent =
   | { t: 'go' }
   | { t: 'lap'; id: number; lap: number; time: number; clean: boolean }
   | { t: 'finished'; id: number; place: number; time: number }
+  /** Race: flew close past a rival, which fills some of the afterburner. */
+  | { t: 'passed'; id: number; rival: number }
   | { t: 'back'; id: number; why: 'missed' | 'strayed' }
   /** Campaign: somebody speaks, a ring is flown through, the next objective begins, or the mission is decided. */
   | { t: 'story'; line: StoryId }
@@ -254,8 +256,8 @@ export class World {
   private get siege(): boolean { return this.mode === 'carriers' || this.mode === 'ground'; }
   /** Whether jets with a person in them burn fuel. Short matches do without. */
   get fuelled(): boolean { return this.rules.fuel ?? (this.mission ? this.mission.spec.fuel !== undefined : undefined) ?? (this.siege && this.teamSize > 0 && !this.training); }
-  /** Whether the afterburner runs on a reserve that refills by itself. Where fuel counts there is a tank instead, and races are flown flat out. */
-  get boosted(): boolean { return !this.fuelled && this.mode !== 'race'; }
+  /** Whether the afterburner runs on a reserve that refills by itself. Where fuel counts there is a tank instead. */
+  get boosted(): boolean { return !this.fuelled; }
   get time(): number { return this.tick * DT; }
 
   // --- Players --------------------------------------------------------------
@@ -519,7 +521,7 @@ export class World {
     if (mishap) { this.crash(j, false, mishap); return; }
     const ground = this.terrain.height(s.pos.x, s.pos.z);
     if (s.mode === MODE.air && s.pos.y < Math.max(0, ground) + 1.6) { this.crash(j, ground < 0, footing(s.pos) && s.gear < 1 ? 'gear' : undefined); return; }
-    if (this.terrain.skyline?.hits(s.pos, 3)) { this.crash(j, false); return; }
+    if (this.terrain.skyline?.hits(s.pos, 3) || this.terrain.inRock(s.pos, 2)) { this.crash(j, false); return; }
     if (s.mode === MODE.air && s.pos.y < DECK_HEIGHT + 1) for (const c of CARRIERS) {
       if (Math.abs(s.pos.x - c.x) > 200 || Math.abs(s.pos.z - c.z) > 200) continue;
       const l = toShip(c, s.pos); if (overDeck(l, 2)) { this.crash(j, false, s.gear < 1 && l.y > -2 ? 'gear' : undefined); return; }
@@ -682,7 +684,7 @@ export class World {
       addScaled(m.pos, m.dir, m.speed * DT);
 
       if (this.strike(from, m.pos, m.team, spec.shipDamage, m.owner, spec.key, spec.boom)) return false;
-      if (this.terrain.skyline?.hits(m.pos)) { this.events.push({ t: 'boom', kind: spec.boom, pos: { ...m.pos } }); this.explode(m, spec); return false; }
+      if (this.terrain.skyline?.hits(m.pos) || this.terrain.inRock(m.pos)) { this.events.push({ t: 'boom', kind: spec.boom, pos: { ...m.pos } }); this.explode(m, spec); return false; }
       if (this.terrain.surface(m.pos.x, m.pos.z) > m.pos.y) {
         m.pos.y = this.terrain.surface(m.pos.x, m.pos.z); this.events.push({ t: 'boom', kind: this.terrain.height(m.pos.x, m.pos.z) < 0 ? 'splash' : spec.boom, pos: { ...m.pos } }); this.explode(m, spec); return false;
       }
@@ -729,7 +731,7 @@ export class World {
       const from = { ...b.pos };
       b.vel.y -= 9.81 * DT; addScaled(b.pos, b.vel, DT);
       if (this.strike(from, b.pos, b.team, GUN.shipDamage, b.owner, 'gun')) return false;
-      if (b.pos.y < 0 || this.terrain.height(b.pos.x, b.pos.z) > b.pos.y || this.terrain.skyline?.hits(b.pos)) return false;
+      if (b.pos.y < 0 || this.terrain.height(b.pos.x, b.pos.z) > b.pos.y || this.terrain.skyline?.hits(b.pos) || this.terrain.inRock(b.pos)) return false;
       for (const t of this.jets.values()) {
         if (!t.alive || t.team === b.team) continue;
         // Judge the hit against where the shooter saw the target.

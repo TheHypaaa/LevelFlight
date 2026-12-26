@@ -6,6 +6,7 @@
 import { RIVERS, closedCurve } from './canyon.ts';
 import { CARRIERS } from './map.ts';
 import { type Vec3, clamp, v3 } from './math.ts';
+import { type Line, besideLine, cleftLines, pointOn } from './shortcuts.ts';
 import { type MapId, type Terrain, useMap } from './terrain.ts';
 
 /** A corner of the loop: x, z, metres a pilot may stray to either side, and metres they may climb above the ground or water. */
@@ -41,6 +42,13 @@ export const COURSE_IDS = Object.keys(COURSES) as CourseId[];
 
 /** A launcher that guards a stretch of the course. `afloat` ones stand on a platform. */
 export interface Battery { pos: Vec3; heading: number; afloat: boolean }
+/** A way through a cleft that leaves the course at one place and joins it again at another. It counts as part of the course. */
+export interface Cut {
+  line: Line; /** Metres from the start line to where it leaves the middle of the course, and to where it is back. */ from: number; to: number;
+  /** Metres along it to where it has left the limits of the course, and to where it enters them again. */ mouth: number; exit: number;
+  /** Pairs of metres along it and metres from the start line at the same place. In between, distances are stretched to fit. */ knots: [along: number, s: number][];
+  half: number; top: number; /** As in `Course.points`, for each point of the line. */ turns: number[];
+}
 export interface Course {
   id: CourseId; spec: CourseSpec; /** Metres in a lap. */ length: number;
   /** A point every `STEP` metres or so, beginning at the start line: place, direction, how sharply the course turns (1/m, right is positive), and the limits. */
@@ -48,7 +56,11 @@ export interface Course {
   /** Metres from the start line to each gate. The first is the start line itself. */
   gates: number[];
   batteries: Battery[];
+  /** Shortcuts, in the order they come. */
+  cuts: Cut[];
 }
+/** Limits of a shortcut: metres to either side of its middle, and above the water. */
+const CUT = { half: 58, top: 105 };
 const STEP = 20, GATE_GAP = 950, BATTERY_GAP = 1050;
 
 const known = new WeakMap<Terrain, Map<CourseId, Course>>();
@@ -77,9 +89,17 @@ function build(terrain: Terrain, id: CourseId): Course {
   const facing = even.map((_, i) => { const a = around(even, i - 1), b = around(even, i + 1), l = Math.hypot(b[0] - a[0], b[1] - a[1]); return { tx: (b[0] - a[0]) / l, tz: (b[1] - a[1]) / l }; });
   const turn = facing.map((_, i) => { const a = around(facing, i - 2), b = around(facing, i + 2); return (Math.atan2(b.tx, b.tz) - Math.atan2(a.tx, a.tz) + Math.PI * 5) % (Math.PI * 2) - Math.PI; });
   const points = even.map(([x, z, half, ceiling], i) => { const low = mean((q) => high[q], i, 8); return { x, z, ...facing[i], turn: mean((q) => turn[q], i, 3) / (4 * (length / n)), half, low, top: low + ceiling }; });
-  const count = Math.round(length / GATE_GAP), c: Course = { id, spec, length, points, gates: Array.from({ length: count }, (_, i) => (i * length) / count), batteries: [] };
+  const count = Math.round(length / GATE_GAP), c: Course = { id, spec, length, points, gates: Array.from({ length: count }, (_, i) => (i * length) / count), batteries: [], cuts: [] };
+  c.cuts = cleftLines().filter((l) => l.spec.course === id).map((l) => shortcut(c, l)).sort((a, b) => a.from - b.from);
   c.batteries = placeBatteries(terrain, c);
   return c;
+}
+
+function shortcut(c: Course, line: Line): Cut {
+  const step = c.length / c.points.length, off = line.points.map((p) => { let d = Infinity, at = 0; c.points.forEach((q, i) => { const e = Math.hypot(q.x - p.x, q.z - p.z); if (e < d) { d = e; at = i; } }); return { d, s: at * step, out: d > c.points[at].half }; });
+  const gap = line.length / (line.points.length - 1), last = line.points.length - 1, turns = line.points.map((_, i) => { const a = line.points[Math.max(0, i - 6)], b = line.points[Math.min(last, i + 6)]; return Math.asin(clamp(b.tx * a.tz - b.tz * a.tx, -1, 1)) / ((Math.min(last, i + 6) - Math.max(0, i - 6)) * gap); });
+  const outside = off.flatMap((o, i) => (o.out ? [i] : [])), first = outside[0], final = outside[outside.length - 1], knots = [0, first, final, last].map((i): [number, number] => [i * gap, off[i].s]);
+  return { line, from: off[0].s, to: off[last].s, mouth: first * gap, exit: final * gap, knots, half: CUT.half, top: CUT.top, turns };
 }
 
 /** Point `s` metres from the start line, on this lap or any other. */
@@ -90,18 +110,41 @@ export function courseAt(c: Course, s: number): Course['points'][number] {
 /** A place beside the course: metres along it, to the right of it, and above sea level. */
 export function beside(c: Course, s: number, side: number, y: number): Vec3 { const p = courseAt(c, s); return v3(p.x + p.tz * side, y, p.z - p.tx * side); }
 
-export interface Place { /** Metres along the course, counting on from lap to lap. */ s: number; /** Metres to the right of its middle. */ side: number; /** Metres outside the limits. Negative inside. */ wide: number; high: number }
+/** The same on the way through a shortcut, given by its number, where it leaves the course. */
+export function wayAt(c: Course, s: number, cut = -1): Course['points'][number] {
+  const k = c.cuts[cut], along = k ? alongCut(c, k, s) : -1; if (!k || along < 0 || along > k.line.length) return courseAt(c, s);
+  const p = pointOn(k.line, along); return { ...p, turn: k.turns[Math.round((along / k.line.length) * (k.turns.length - 1))], half: k.half, low: 0, top: k.top };
+}
+/** Reads one side of a shortcut's knots off the other. Before the first and after the last, a metre is a metre. */
+function read(k: Cut, v: number, from: 0 | 1, to: 0 | 1): number {
+  const l = k.knots; if (v <= l[0][from]) return l[0][to] + v - l[0][from]; for (let i = 1; i < l.length; i++) if (v <= l[i][from]) return l[i - 1][to] + ((v - l[i - 1][from]) / (l[i][from] - l[i - 1][from])) * (l[i][to] - l[i - 1][to]);
+  const end = l[l.length - 1]; return end[to] + v - end[from];
+}
+/** Metres along a shortcut for a distance from the start line, on any lap. */
+export const alongCut = (c: Course, k: Cut, s: number): number => read(k, ((s % c.length) + c.length) % c.length, 1, 0);
+/** The distance from the start line after another `metres` of flying, through a shortcut if one is given. */
+export function onward(c: Course, s: number, metres: number, cut = -1): number {
+  const k = c.cuts[cut]; if (!k) return s + metres; const along = alongCut(c, k, s); return s + read(k, along + metres, 0, 1) - read(k, along, 0, 1);
+}
+
+export interface Place { /** Metres along the course, counting on from lap to lap. */ s: number; /** Metres to the right of its middle. */ side: number; /** Metres outside the limits. Negative inside. */ wide: number; high: number; /** Number of the shortcut it is in, or -1. */ cut: number }
 /** Where a jet is on the course, looking only near where it was, so that a loop passing close to itself does not confuse it. */
 export function locate(c: Course, pos: Vec3, near: number, reach = 320): Place {
   const n = c.points.length, step = c.length / n; let best = Infinity, at = 0; const from = Math.floor((near - reach) / step), to = Math.ceil((near + reach) / step);
   for (let i = from; i <= to; i++) { const p = c.points[((i % n) + n) % n], d = (pos.x - p.x) ** 2 + (pos.z - p.z) ** 2; if (d < best) { best = d; at = i; } }
   const p = c.points[((at % n) + n) % n], dx = pos.x - p.x, dz = pos.z - p.z, s = at * step + clamp(dx * p.tx + dz * p.tz, -step, step), q = courseAt(c, s), side = (pos.x - q.x) * q.tz - (pos.z - q.z) * q.tx;
-  return { s, side, wide: Math.abs(side) - q.half, high: pos.y - q.top };
+  const main: Place = { s, side, wide: Math.abs(side) - q.half, high: pos.y - q.top, cut: -1 }; if (main.wide <= 0) return main;
+  // Outside the course itself, so perhaps in a shortcut.
+  let found = main; c.cuts.forEach((k, i) => {
+    const lap = Math.round((near - (k.from + k.to) / 2) / c.length) * c.length; if (near < k.from + lap - reach || near > k.to + lap + reach) return;
+    const on = besideLine(k.line, pos.x, pos.z), out = Math.abs(on.side) - k.half; if (on.along < k.mouth - 40 || on.along > k.exit + 40 || out >= found.wide) return;
+    found = { s: lap + read(k, on.along, 0, 1), side: on.side, wide: out, high: pos.y - k.top, cut: i };
+  }); return found;
 }
 
 /** Launchers stand well outside the limits, on alternate sides, where they can see what flies above the course. */
 function placeBatteries(terrain: Terrain, c: Course): Battery[] {
-  const out: Battery[] = [], count = Math.round(c.length / BATTERY_GAP), clear = (x: number, z: number) => c.points.every((p) => (p.x - x) ** 2 + (p.z - z) ** 2 > (p.half + 170) ** 2) && CARRIERS.every((s) => (s.x - x) ** 2 + (s.z - z) ** 2 > 900 ** 2) && out.every((b) => (b.pos.x - x) ** 2 + (b.pos.z - z) ** 2 > 500 ** 2);
+  const out: Battery[] = [], count = Math.round(c.length / BATTERY_GAP), clear = (x: number, z: number) => c.points.every((p) => (p.x - x) ** 2 + (p.z - z) ** 2 > (p.half + 170) ** 2) && c.cuts.every((k) => k.line.points.every((p) => (p.x - x) ** 2 + (p.z - z) ** 2 > (k.half + 170) ** 2)) && CARRIERS.every((s) => (s.x - x) ** 2 + (s.z - z) ** 2 > 900 ** 2) && out.every((b) => (b.pos.x - x) ** 2 + (b.pos.z - z) ** 2 > 500 ** 2);
   for (let i = 0; i < count; i++) {
     const s = ((i + 0.5) * c.length) / count; let best: (Battery & { score: number }) | null = null;
     for (const sign of i % 2 ? [1, -1] : [-1, 1]) for (let off = 380; off <= 980; off += 60) for (const along of [-240, -120, 0, 120, 240]) {
