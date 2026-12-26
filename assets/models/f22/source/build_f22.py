@@ -315,14 +315,56 @@ def hinge(panel, on, up=0.):
 OUTER, FOLD = hinge(bay_out, lambda p: abs(p[1] - S.BAY_SIDE) < 1e-3), hinge(bay_in, lambda p: abs(p[1] - S.BAY_FOLD) < 1e-3, .028)
 SIDE_A = hinge(sb_top, lambda p: abs(p[2] - S.lin(p[0], *zip(*S.SIDE_UP[2:4]))) < 1e-3)
 SIDE_B = hinge(sb_bot, lambda p: abs(p[2] - S.lin(p[0], *zip(*S.SIDE_DOWN[2:4]))) < 1e-3)
+
+
+def bar(mesh, a, b, up, w, h):
+    """Rib of width `w` and height `h` on the inside of a door, from a to b; `up` points away from the door."""
+    a, b, up = (np.array(q, float) for q in (a, b, up))
+    side = np.cross(b - a, up)
+    side *= w / 2 / np.linalg.norm(side)
+    up = up * h / np.linalg.norm(up)
+    v = [p + k * side + t for p in (a, b) for k, t in ((-1, 0 * up), (1, 0 * up), (1, up), (-1, up))]
+    f = [(1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7), (0, 1, 2, 3), (4, 5, 6, 7)]
+    mid = (a + b + up) / 2
+    mesh.add([tuple(p) for p in v], orient([tuple(p) for p in v], f, lambda c: c - mid), 'Bay')
+
+
+def ribbed(panel, th, at, x0, x1, n, lengthwise, up, w=.030, h=.022):
+    """Door leaf with ribs inside: `n` across and one along each line of `lengthwise`. at(x, t) is a point on the skin, t from hinge to free edge."""
+    leaf_, up = panel.slab(th, 'Bay'), np.array(up, float) / np.linalg.norm(up)
+    on = lambda x, t: np.array(at(x, t)) + up * (th - .003)
+    for x in ls(x0, x1, n):
+        bar(leaf_, on(x, .06), on(x, .94), up, w, h)
+    for t in lengthwise:
+        bar(leaf_, on(x0 - .08, t), on(x1 + .08, t), up, w, h * .8)
+    return leaf_
+
+
+# how far the doors open is measured from photos: the main doors lean out and their inner leaves hang almost level from them
+belly = lambda y0, y1: lambda x, t: (x, y0 + (y1 - y0) * t, S.belly_z(x, y0 + (y1 - y0) * t))
+def flank(outline):
+    top, low_ = (lambda x, k=k: S.lin(x, *zip(*k)) for k in (outline[2:4], (outline[0], outline[-1])))
+    def at(x, t):
+        z = top(x) + (low_(x) - top(x)) * t
+        return x, side_y(x, z), z
+    return at
+
+
+def side_y(x, z):
+    """Half width of the body side at height z."""
+    p = [S.nacelle(x, v) for v in ls(.3, 1, 141)]
+    return float(np.interp(z, *zip(*sorted((q[2], q[1]) for q in p if q[1] > 1.2))))
+
+
 for sd in (1, -1):
     T, s = left_right(sd)
-    ob = bay_out.slab(.028, 'Bay')
-    hinge_open(f'BayDoor_Outer_{T}', flip(OUTER[0], s), flip(OUTER[1], s), side_mesh(ob, s), 'Airframe', 92, (0, 0, -1))
+    ob = ribbed(bay_out, .028, belly(S.BAY_SIDE, S.BAY_FOLD), 6.95, 10.55, 9, (.08, .5, .93), (0, 0, 1))
+    hinge_open(f'BayDoor_Outer_{T}', flip(OUTER[0], s), flip(OUTER[1], s), side_mesh(ob, s), 'Airframe', 110, (0, 0, -1))
     ib = bay_in.slab(.028, 'Bay')
-    hinge_open(f'BayDoor_Inner_{T}', flip(FOLD[0], s), flip(FOLD[1], s), side_mesh(ib, s), f'BayDoor_Outer_{T}', 165, (0, 0, 1))
-    hinge_open(f'SideBayDoor_Upper_{T}', flip(SIDE_A[0], s), flip(SIDE_A[1], s), side_mesh(sb_top.slab(.022, 'Bay'), s), 'Airframe', 100, (0, s, 0))
-    hinge_open(f'SideBayDoor_Lower_{T}', flip(SIDE_B[0], s), flip(SIDE_B[1], s), side_mesh(sb_bot.slab(.022, 'Bay'), s), 'Airframe', 100, (0, s, 0))
+    hinge_open(f'BayDoor_Inner_{T}', flip(FOLD[0], s), flip(FOLD[1], s), side_mesh(ib, s), f'BayDoor_Outer_{T}', 120, (0, 0, 1))
+    for part, panel, outline, line_, deg in (('Upper', sb_top, S.SIDE_UP, SIDE_A, 95), ('Lower', sb_bot, S.SIDE_DOWN, SIDE_B, 110)):
+        mesh_ = ribbed(panel, .022, flank(outline), 7.25, 10.0, 7, (.1, .9), (0, -.8, .6), .026, .016)
+        hinge_open(f'SideBayDoor_{part}_{T}', flip(line_[0], s), flip(line_[1], s), side_mesh(mesh_, s), 'Airframe', deg, (0, s, 0))
     hinge_open(f'GearDoor_Nose_{T}', flip((4.70, .23, nz(4.70)), s), (1.57, 0, nz(6.27) - nz(4.70)), side_mesh(nose_bay.slab(.025, 'Bay'), s), 'gear', 80, (0, s, -.5))
 
 # ================================================================= lifting surfaces
