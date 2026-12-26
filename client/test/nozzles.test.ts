@@ -18,6 +18,7 @@ function points(file: string, name: string): number[][] {
 describe.each([
   ['su57.glb', 'Nozzle_L', true], ['su57.glb', 'Nozzle_R', true],
   ['f22.glb', 'Nozzle_Upper_L', false], ['f22.glb', 'Nozzle_Upper_R', false], ['f22.glb', 'Nozzle_Lower_L', false], ['f22.glb', 'Nozzle_Lower_R', false],
+  ['j50.glb', 'Nozzle_Upper_L', false], ['j50.glb', 'Nozzle_Upper_R', false], ['j50.glb', 'Nozzle_Lower_L', false], ['j50.glb', 'Nozzle_Lower_R', false],
 ] as const)('in %s, %s', (file, name, ball) => {
   const ahead = points(file, name).filter((p) => p[2] < -0.01), reach = (p: number[]) => Math.hypot(ball ? p[0] : 0, p[1], p[2]);
   it('is round about its hinge', () => {

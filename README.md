@@ -97,8 +97,9 @@ Once the winner is home, the others have 35 seconds to finish. Your best lap on 
 | Su-57 Felon | Hides from radar, and with its turning nozzles points its nose further off its path than any other jet |
 | F-35B Lightning | Hides from radar, hovers and lands vertically |
 | YF-23 Black Widow | The hardest to find on radar and the quickest of the stealth jets, but its nozzles do not turn |
+| J-50 Shenyang | Has no tail. Hides well from radar and swings its nose round with its nozzles, but rolls slowly and takes little damage |
 
-The F-22 and Su-57 have **thrust vectoring**: engine nozzles that turn. Slow down to about the thick mark on the speed bar or below it, then pull hard. The nose swings through 90° in about a second and a half, half the time other jets need, and can stay far off the path. It costs a lot of speed, so do it when it wins the shot. When fast, both fly like other jets.
+The F-22, Su-57 and J-50 have **thrust vectoring**: engine nozzles that turn. Slow down to about the thick mark on the speed bar or below it, then pull hard. The nose swings through 90° in about a second and a half, half the time other jets need, and can stay far off the path. It costs a lot of speed, so do it when it wins the shot. When fast, all three fly like other jets.
 
 Their nozzles differ. The F-22's are flat and only turn up and down, which swings the nose up and down and helps it roll when slow. The Su-57's are round and turn sideways too: hold the rudder at low speed and its nose slides up to 19° left or right of the path, where other jets manage 7°.
 
@@ -248,7 +249,7 @@ The bar on the left is your speed. The big arrow is the speed now, the small one
 
 The camera button goes from behind the jet to the cockpit to the nose. Inside the cockpit the displays work, and your head turns toward where you steer.
 
-The pilots of the F-22, F-35B, Su-57 and YF-23 have no fixed head-up display. Speed, height and heading are on the visor of their helmet and stay in view wherever they look. They can also switch on a thermal view: jets, engines and fires glow through haze and darkness, and you look down through the floor of the cockpit.
+The pilots of the F-22, F-35B, Su-57, YF-23 and J-50 have no fixed head-up display. Speed, height and heading are on the visor of their helmet and stay in view wherever they look. They can also switch on a thermal view: jets, engines and fires glow through haze and darkness, and you look down through the floor of the cockpit.
 
 Looking around works in every jet and every view. The jet keeps flying where it was going, and the view looks ahead again when you let go.
 
@@ -345,4 +346,4 @@ The browser sends only stick and trigger input. It flies its own jet ahead with 
 
 ## Credits
 
-The F-15, F-16, Su-27, Su-57, F-22, F-35B, YF-23, B-21, KC-46, YFQ-44A, S-70, kamikaze drone, AH-64, Ka-52, aircraft carrier and destroyer models are original work made for this project. Ground, rock, runway and building textures are photo scans from [Poly Haven](https://polyhaven.com), CC0. The voices on the radio are computer speech made for this game with [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) (Apache License 2.0), see `assets/radio`. Other sounds, the shape of the land, trees, sky and water are generated in code. Fonts: Inter, B612 Mono and Big Shoulders Stencil, all under the SIL Open Font License.
+The F-15, F-16, Su-27, Su-57, F-22, F-35B, YF-23, J-50, B-21, KC-46, YFQ-44A, S-70, kamikaze drone, AH-64, Ka-52, aircraft carrier and destroyer models are original work made for this project. Ground, rock, runway and building textures are photo scans from [Poly Haven](https://polyhaven.com), CC0. The voices on the radio are computer speech made for this game with [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) (Apache License 2.0), see `assets/radio`. Other sounds, the shape of the land, trees, sky and water are generated in code. Fonts: Inter, B612 Mono and Big Shoulders Stencil, all under the SIL Open Font License.

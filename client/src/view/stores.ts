@@ -23,6 +23,8 @@ export const POINTS: Record<PilotJet, (Point | null)[]> = {
   raptor: [null, null, { at: [3.2, -0.4, -1], pylon: 0.42 }, { at: [4.75, -0.39, -1.5], pylon: 0.38 }],
   felon: [null, null, null, { at: [3.9, -0.5, -2.1], pylon: 0.4 }, { at: [5.3, -0.46, -2.9], pylon: 0.36 }],
   widow: [{ at: [0.27, -0.12, 5.2], inside: true }, { at: [0.32, 0.03, 1.65], inside: true }, { at: [3.4, -0.52, -0.75], pylon: 0.42 }, { at: [4.9, -0.42, -0.95], pylon: 0.38 }],
+  // The missiles in its side bays are drawn outside, on the rails that swing them out
+  shenyang: [{ at: [2.22, -0.18, 1.95], inside: true }, { at: [0.92, -0.215, 0], inside: true }, { at: [4.1, -0.04, -1.5], pylon: 0.42 }, { at: [5.6, 0.03, -2], pylon: 0.38 }],
   lightning: [{ at: [0.6, -0.6, 1.35], inside: true }, { at: [0.95, -0.36, 1], inside: true }, { at: [2.45, -0.42, -0.5], pylon: 0.44 }, { at: [3.9, -0.31, -0.7], pylon: 0.38 }],
 };
 

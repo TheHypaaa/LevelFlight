@@ -48,6 +48,7 @@ const MUZZLE = 5;
 const TRIM: Record<PilotJet, { thrust: number; topSpeed: number; maxG: number }> = {
   falcon: { thrust: 0.96, topSpeed: 0.983, maxG: 0.98 }, eagle: { thrust: 0.88, topSpeed: 0.945, maxG: 0.98 }, flanker: { thrust: 1.05, topSpeed: 1.02, maxG: 1.02 },
   raptor: { thrust: 1.02, topSpeed: 0.99, maxG: 0.98 }, felon: { thrust: 1.04, topSpeed: 1.004, maxG: 1 }, lightning: { thrust: 1.06, topSpeed: 1.037, maxG: 1.13 },
+  shenyang: { thrust: 1.08, topSpeed: 1.016, maxG: 1.01 },
   widow: { thrust: 0.94, topSpeed: 0.944, maxG: 1 },
 };
 /** The jet as it flies in a mode. The match and the browser both ask this, so that they agree. */
