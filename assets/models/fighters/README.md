@@ -1,4 +1,4 @@
-# F-15C, F-16C, Su-27, Su-57 and F-35B models
+# F-15C, F-16C, Su-27, Su-57, F-35B and YF-23 models
 
 Original procedural models, built like the F-22 and sharing its toolkit (`../f22/source/kit.py`). No third-party model is used.
 
@@ -12,6 +12,8 @@ Original procedural models, built like the F-22 and sharing its toolkit (`../f22
 | `su57_cockpit.glb` | Its cockpit, with displays instead of dials | 21,700 | 2.3 MB |
 | `f35b.glb`, `f35b_lod1.glb`, `f35b_lod2.glb` | F-35B, 15.6 m long, 10.7 m span | 122,700 / 28,600 / 2,900 | 4.6 / 1.3 / 0.34 MB |
 | `f35b_cockpit.glb` | Its cockpit, with one wide display and no sight | 14,100 | 1.7 MB |
+| `yf23.glb`, `yf23_lod1.glb`, `yf23_lod2.glb` | YF-23, 20.5 m long, 13.3 m span | 100,900 / 21,300 / 2,800 | 3.7 / 1.0 / 0.29 MB |
+| `yf23_cockpit.glb` | Its cockpit, with three large displays and two small ones | 21,600 | 2.3 MB |
 | `f16_cockpit.glb`, `su27_cockpit.glb` | Cockpits seen from the pilot's eye | 20,700 / 20,400 | 2.3 MB each |
 
 Sizes and proportions follow published figures; cross-sections, panel lines and the cockpit layouts are judged by eye from
@@ -25,9 +27,11 @@ Units are metres, Y up, nose toward +Z, left wing +X, origin near the centre of 
 - The Su-57 also has `Aileron_*`, `Levcon_*` (the hinged surfaces ahead of the wing roots) and `Nozzle_*`. Its fins turn as one piece, under the name `Rudder_*`.
 - The Su-57's nose wheels hang on an arm of their own, `Gear_Nose_Arm`, which tips as the leg folds. The front pair of its nose gear doors closes again once the leg is down, the `GearDoor_NoseSide_*` and `GearDoor_NoseAft` doors stay open.
 - What lies ahead of a turning nozzle's hinge is round about that hinge and slides inside the body, on the Su-57 as a ball and on the F-22 as an arc, so no gap opens. `client/test/nozzles.test.ts` checks it. The game reads the hinge from the model to place the flame.
+- The YF-23 has no separate rudders: `Ruddervator_*` turn as one piece each and do the work of tailplane and rudders. `Aileron_*` sits outside `Flaperon_*`.
 - `VTOL` is the F-35B's clip from wing flight to hover: the doors `FanDoor*`, `AuxDoor_*`, `SwivelDoor_*` and `RollDoor_*` open and `Swivel_A`, `Swivel_B` and `Swivel_C` turn together to point the nozzle down. `LiftFan` spins about its own axle. The turn angles are in `source/f35b.py` and, for the game, in `client/src/view/swivel.ts`; both must match. The file holds `Swivel_A` already turned by 90 degrees, so code that turns it itself has to subtract that; playing the clip needs no correction.
 - `WeaponBay` opens the Su-57's four belly doors. The missiles inside are named `Store_*`; the game hides them, since the doors stay shut in flight.
   The F-35B has the clip too, for `WeaponDoor_Inner_*` and `WeaponDoor_Outer_*`. Its doors open in the game for a moment when it fires a weapon carried inside. The bays are empty in the file; the game hangs the chosen weapons.
+  So does the YF-23, for `WeaponDoor_Front_*` and `WeaponDoor_Rear_*`.
 - `Gear` is a clip from gear up to gear down. `Exhaust*` marks each nozzle.
 - In the cockpits the game draws on the materials `Screen*`, `Dials` and `HudGlass`, and turns `Throttle` and `Stick`.
   The position of the sight's glass is written in both `source/cockpit.py` and `client/src/view/cockpit.ts` and must match.
@@ -56,6 +60,11 @@ The numbers in `source/f35shape.py` are curves fitted to measurements. No mesh, 
 - Nose gear with one arm and a single wheel (the F-35C has two wheels): photos of a US Marine Corps F-35B on Wikimedia Commons, `U.S. Marine Corps F-35B Lightning II(169164) of VMFA-121 nose landing gear ...`.
 - What sets the F-35B apart from the F-35C: the hump and doors of the lift fan behind a shorter canopy, the smaller wing and tail, the roll posts under the wing, the swivelling nozzle, and no tail hook.
 
+## What the YF-23 was measured from
+
+The numbers in `source/yf23shape.py` are curves fitted to measurements of a freely licensed reference model that is not in the repository. No mesh or
+texture is copied. The outline, cross-sections, intakes, exhaust troughs, landing gear, its doors and both weapon bays follow it. Paint, markings, panel lines and the cockpit are our own.
+
 ## Rebuild
 
     pip install bpy numpy pillow contourpy
@@ -66,5 +75,5 @@ The numbers in `source/f35shape.py` are curves fitted to measurements. No mesh, 
     python .../source/check_gear.py out/f16.blend
     python .../source/cockpit.py f16 f16_cockpit.glb
 
-The same with `f15`, `su27`, `su57` and `f35b`. Run `check_gear.py` after any change to the gear, doors or bays: it fails if a leg, wheel or brace
+The same with `f15`, `su27`, `su57`, `f35b` and `yf23`. Run `check_gear.py` after any change to the gear, doors or bays: it fails if a leg, wheel or brace
 touches a door or the hull at any point of the movement. `look.py` renders previews.

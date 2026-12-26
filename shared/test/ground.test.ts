@@ -38,7 +38,7 @@ describe('hitting a ground target', () => {
     const e: GameEvent[] = []; for (let i = 0; i < 16 / DT && s.health === s.max; i++) { me.input.missile = me.lock >= 1 && i % 2 === 0 && !w.missiles.length; me.flight.pos.y = c.y + 900; me.flight.vel.y = 0; w.step(); e.push(...w.takeEvents()); }
     expect(e.some((x) => x.t === 'launch')).toBe(true); expect(s.health).toBeLessThan(s.max);
   });
-  it.each(MAP_IDS.flatMap((m) => (['falcon', 'eagle', 'flanker', 'raptor', 'felon', 'lightning'] as const).map((j) => [m, j] as const)))('a bomb needs no lock and lands where the sight says, on %s from the %s', (map, jet) => {
+  it.each(MAP_IDS.flatMap((m) => (['falcon', 'eagle', 'flanker', 'raptor', 'felon', 'lightning', 'widow'] as const).map((j) => [m, j] as const)))('a bomb needs no lock and lands where the sight says, on %s from the %s', (map, jet) => {
     const w = new World(terrains[map], 0, 3, false, 'ground'), me = w.addPlayer('Me', jet, 0, preset(jet, 'ground')), s = find(w, 1, 'bunker'), c = siteCentre(s); me.flown = true; for (const o of w.targets) if (o !== s) o.health = 0;
     // Come in from a side where nothing stands in the way.
     const ways = Array.from({ length: 24 }, (_, i) => v3(Math.sin(i * 0.262), 0, Math.cos(i * 0.262))), way = ways.find((d) => Array.from({ length: 36 }, (_, i) => w.terrain.cover(c.x - d.x * i * 100, c.z - d.z * i * 100)).every((y, i) => y < c.y + 10 + i * 3))!; expect(way).toBeDefined();

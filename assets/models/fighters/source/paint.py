@@ -1,4 +1,4 @@
-"""Paints a jet's texture sheets: base colour, roughness, metal, normal, markings and cockpit screens. Usage: python paint.py f15|f16|su27|su57|f35b [wear]
+"""Paints a jet's texture sheets: base colour, roughness, metal, normal, markings and cockpit screens. Usage: python paint.py f15|f16|su27|su57|f35b|yf23 [wear]
 
 With "wear" it only writes <jet>_wear.webp, for the paint schemes in client/src/view/paint.ts: panel lines and
 dirt on plain grey in red (half is clean paint), and bare metal in green."""
@@ -10,7 +10,7 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 JET = sys.argv[1]
 WEAR = sys.argv[2:] == ['wear']
-WEST = JET in ('f15', 'f16', 'f35b')                                          # American markings and lettering
+WEST = JET in ('f15', 'f16', 'f35b', 'yf23')                                          # American markings and lettering
 J = importlib.import_module(JET)
 A = J.ATLAS
 from shape_tools import lin     # noqa: E402
@@ -383,6 +383,67 @@ def f35b_lines():
     hatch('fin', 12.05, 12.65, .74, .94, .07)
 
 
+def yf23_lines():
+    for m, a, b in (('top', 0, .9), ('bot', 0, .9), ('side', -1.2, 1.3)):
+        poly(m, 'radome', [(-1, a), (1.98, a), (1.98, b), (-1, b)])
+    for m in ('top', 'bot'):
+        saw(m, (2.0, 0), (2.0, .66), .16, .07)
+    # upper body: cross joints, then long ones either side of the engines
+    for x in (6.45, 7.75, 9.0, 10.75, 12.5, 14.1, 15.35):
+        saw('top', (x, 0), (x, min(J.edge(x) - .03, 2.42)), .28, .10)
+    saw('side', (6.45, .1), (6.45, 1.0), .24, .09)
+    tape('top', [(7.0, .92), (9.5, .62), (12.0, .33), (16.0, .30)], .06); tape('top', [(8.35, 1.42), (12.0, 1.38), (15.9, 1.36)], .06); tape('top', [(8.6, 2.10), (12.0, 2.12), (15.2, 2.06)], .06)
+    tape('top', J.AUX_IN, .06, True, 240); tape('top', J.AUX_OUT, .06, True, 240)
+    for x0, x1, y0, y1 in ((11.0, 11.8, .62, .98), (12.9, 13.7, .62, .98), (14.4, 15.1, .62, .98), (11.2, 12.0, 1.62, 1.94), (13.0, 13.7, 1.62, 1.94), (8.0, 8.7, .22, .50), (9.4, 10.2, .10, .36)):
+        hatch('top', x0, x1, y0, y1)
+    grille('top', 9.55, 10.05, .74, .92); grille('top', 14.45, 15.0, 1.60, 1.80)
+    # bare metal and scorched tiles round the engine flaps
+    for y0, y1 in ((.30, .40), (1.24, 1.36)):
+        poly('top', 'metal', [(16.0, y0), (17.6, y0), (17.6, y1), (16.0, y1)], 110)
+    poly('top', 'dark', [(16.0, .24), (19.4, .20), (19.4, 1.30), (16.0, 1.38)], 60)
+    saw('top', (16.02, .30), (16.02, 1.36), .26, .10)
+    tape('top', [(16.3, 1.62), (19.7, 1.55)], .05); hatch('top', 17.0, 17.8, 1.62, 1.90)
+    # sides of the nose and cockpit
+    hatch('side', 4.4, 5.2, .22, .42); hatch('side', 5.4, 6.2, .12, .30); tape('side', [(2.4, .28), (3.6, .40), (4.6, .52), (5.9, .72), (7.0, .74)], .05)
+    # belly: doors of the wheels and weapons, joints of the engine trunks
+    for q in (J.NOSE_DOOR, J.FRONT_BAY, J.REAR_BAY):
+        tape('bot', [p for p in q if p[1] >= 0], .07, False, 240)
+    tape('bot', J.MAIN_DOOR, .07, True, 240); tape('bot', J.VENT, .05, True, 240); tape('bot', [(2.35, 0), (11.2, 0)], .04)
+    for x in (9.55, 10.6, 14.45, 15.6, 17.3):
+        saw('bot', (x, .74 if x < 11.4 else 0), (x, min(J.edge(x) - .05, 2.3)), .28, .10)
+    tape('bot', [(8.95, .92), (12.0, .98), (15.9, 1.02), (18.9, 1.05)], .06); tape('bot', [(14.2, .42), (18.9, .42)], .05)
+    for x0, x1, y0, y1 in ((9.8, 10.4, 1.45, 1.85), (12.0, 12.8, .30, .62), (13.2, 14.0, .30, .62), (14.7, 15.4, 1.25, 1.65), (16.0, 16.8, .56, .90), (16.0, 16.8, 1.25, 1.62)):
+        hatch('bot', x0, x1, y0, y1)
+    grille('bot', 9.05, 9.35, 1.50, 1.90); hatch('bot', 2.6, 3.4, .36, .54, .08); hatch('bot', 5.0, 5.8, .68, .82, .06)
+    # wing
+    for m in ('top', 'bot'):
+        F = lambda t, y: (J.wing_le(y) + (J.wing_te(y) - J.wing_le(y)) * t, y)
+        for t in (.30, .52, .72):
+            tape(m, [F(t, y) for y in ls(2.6, 6.2, 7)], .045, False, 150)
+        for y in (2.62, 3.5, 4.4, 5.3):
+            saw(m, (J.hle(y) + .05, y), (J.hte(y) - .05, y), .32, .06, .045)
+        line(m, [(J.hle(y), y) for y in ls(J.Y1, J.YE, 9)], 'seal', .07, 230); line(m, [(J.hte(y), y) for y in ls(J.Y0, J.YA, 9)], 'seal', .07, 230)
+        for y in (J.Y0, J.YM, J.YA):
+            line(m, [(J.hte(y), y), (J.wing_te(y), y)], 'seal', .06, 230)
+        for e, d in ((J.wing_le, 1), (J.wing_te, -1)):
+            poly(m, 'band', [(e(y) - .03 * d, y) for y in ls(1.8, 6.66, 9)] + [(e(y) + .10 * d, y) for y in ls(6.66, 1.8, 9)], 200)
+            line(m, [(e(y) + .12 * d, y) for y in ls(1.9, 6.6, 9)], 'groove', .006, 120)
+        poly(m, 'band', [(11.4, 6.57), (12.7, 6.57), (12.7, 6.7), (11.4, 6.7)], 200)
+        for x, y in ((11.0, 3.1), (12.4, 3.0), (11.9, 3.95), (12.0, 4.85)):
+            hatch(m, x - .24, x + .24, y - .10, y + .10, .08)
+    # tailplanes
+    Z = lambda a: J.T_ROOT(18) + (J.T_TOP - J.T_ROOT(18)) * a
+    F = lambda t, a: (J.t_le(a) + (J.t_te(a) - J.t_le(a)) * t, Z(a))
+    for e, d in ((J.t_le, 1), (J.t_te, -1)):
+        poly('fin', 'band', [(e(a) - .03 * d, Z(a)) for a in ls(-.05, 1.02, 12)] + [(e(a) + .10 * d, Z(a)) for a in ls(1.02, -.05, 12)], 200)
+        line('fin', [(e(a) + .12 * d, Z(a)) for a in ls(0, 1, 12)], 'groove', .006, 120)
+    for t in (.28, .62):
+        tape('fin', [F(t, a) for a in ls(.03, .95, 6)], .05, False, 150)
+    for a in (.24, .52, .78):
+        saw('fin', F(.06, a), F(.94, a), .28, .06, .05)
+    tape('fin', [F(0, .03), F(.5, .03), F(1, .03)], .06, False, 230)
+
+
 def su57_lines():
     for m, a, b in (('top', 0, 1.2), ('bot', 0, 1.2), ('side', -1.1, 1.6)):
         poly(m, 'radome', [(-1, a), (2.22, a), (2.22, b), (-1, b)])
@@ -495,7 +556,7 @@ row_of[VV >= R['side'] - .02] = 'side'
 x0, z0, y0 = A.fin_at
 FIN = np.zeros((M, M), bool)
 FZ = np.zeros((M, M), np.float32); FX = np.zeros((M, M), np.float32)
-fin_len, fin_high = {'f15': (3.75, 3.35), 'f16': (5.3, 2.42), 'su27': (5.4, 3.95), 'su57': (4.2, 2.75), 'f35b': (3.85, 2.25)}[JET]
+fin_len, fin_high = {'f15': (3.75, 3.35), 'f16': (5.3, 2.42), 'su27': (5.4, 3.95), 'su57': (4.2, 2.75), 'f35b': (3.85, 2.25), 'yf23': (4.6, 2.4)}[JET]
 for m in ('fin', 'finR'):
     top = R[A.fin_rows[m]] + y0
     box_ = (VV < top + .06) & (VV > top - fin_high) & (UU < fin_len)
@@ -530,9 +591,18 @@ def skin_height():
     from hull import sections
     end = J.END - .01
     xs = np.linspace(.02, end, 150)
+    if JET == 'yf23':
+        rows = []
+        for x in xs:
+            y = np.linspace(0, J.edge(x), 60); rows.append(np.c_[y, np.minimum.accumulate(np.ravel(J.upper(x, y)))])
+        return heights(xs, end, rows)
     ref = {'f16': (1.7, -1.25, 1.55, lambda x: lin(x, [0, 1.2], [.08, 0])), 'su27': (2.75, -1.3, 2.15, lambda x: lin(x, [0, 1.5], [.06, .15])),
            'su57': (3.4, -1.15, 1.85, lambda x: J.chine(x)), 'f15': (2.4, -1.0, 1.8, lambda x: lin(x, [0, 1.75, 5, 6.84, 6.85], [-.10, -.05, .04, .06, .47]) if x < 6.85 else J.plane(x)), 'f35b': (2.6, -1.3, 1.5, lambda x: J.mark(x))}[JET]
     rows = [np.array(r)[:27, 1:] for r in sections(xs, J.field, ref[0], ref[1], ref[2], 26, 8, ref[3])]
+    return heights(xs, end, rows)
+
+
+def heights(xs, end, rows):
     ty, tz = np.linspace(0, A.half, 200), np.linspace(-1.3, 2.2, 200)
     top = np.array([np.interp(ty, r[:, 0], r[:, 1]) for r in rows], np.float32)
     out = np.array([np.interp(tz, r[::-1, 1], r[::-1, 0]) for r in rows], np.float32)
@@ -569,6 +639,11 @@ elif JET == 'f35b':
     BASE, RADC, TAPEC = C(.402, .416, .428), C(.372, .384, .395), C(.500, .512, .520)
     TINT = ()                                                           # one grey all over; the sealed joints make the pattern
     METALC = C(.34, .33, .325)
+elif JET == 'yf23':
+    yf23_lines()
+    BASE, RADC, TAPEC = C(.225, .232, .243), C(.245, .252, .263), C(.285, .293, .304)       # charcoal, like the first prototype
+    TINT = ()
+    METALC = C(.30, .285, .275)
 elif JET == 'su57':
     su57_lines()
     BASE, MIDC, DARKC, RADC = C(.512, .518, .516), C(.420, .436, .452), C(.225, .241, .280), C(.585, .592, .588)
@@ -622,13 +697,13 @@ rgb += (np.minimum(rgb * (1.05 if JET == 'su57' else 1.16), 1) - rgb) * bd[..., 
 # wear: blotches, streaks along the airflow, dirt gathering at joints
 blot, streak, fine = noise(38, 60, 7, 3), noise(26, 620, 8, 2), noise(1300, 1300, 9)
 dirt = np.clip(noise(20, 330, 21, 2) - .12, 0, 1)
-clean = .4 if JET in ('f35b', 'su57') and not (WEAR and JET == 'su57') else 1.
+clean = .4 if JET in ('f35b', 'su57', 'yf23') and not (WEAR and JET == 'su57') else 1.
 rgb *= (1 + (blot * .08 + streak * .045) * clean + fine * .045)[..., None]
 FINE = JET == 'su57' and not WEAR                                       # its joints are filled and painted over
 halo = np.asarray(Image.fromarray((g * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(MM * .035)), np.float32) / 255
 rgb *= (1 - (.16 if FINE else .60) * halo - .22 * clean * dirt)[..., None]
 rgb += (rgb * 1.10 + .012 - rgb) * (s_ * (.18 if FINE else .55))[..., None]
-if JET == 'f35b':
+if JET in ('f35b', 'yf23'):
     rgb += (TAPEC - rgb) * (s_ * .62)[..., None]
 hot = METALC + noise(70, 16, 11, 3)[..., None] * (C(.10, .085, .075) if JET == 'su57' else C(.13, .105, .08))
 if JET == 'su57' and not WEAR:                                          # heat-stained bands and fasteners round the engine covers
@@ -650,7 +725,7 @@ if WEAR:
 Image.fromarray((np.clip(rgb, 0, 1) * 255).astype(np.uint8)).save(f'{JET}_tex_base.png')
 rough = .47 + noise(300, 300, 12, 2) * .09 - .05 * s_ + .18 * g + dirt * .20 + blot * .06 + .05 * rd
 rough = rough * (1 - mt) + mt * (.38 + noise(40, 40, 13, 3) * .12)
-met = (.30 if JET == 'f35b' else .12) * (1 - mt) * (1 - rd) + .85 * mt
+met = (.30 if JET in ('f35b', 'yf23') else .12) * (1 - mt) * (1 - rd) + .85 * mt
 Image.fromarray((np.clip(rough, .2, 1) * 255).astype(np.uint8)).save(f'{JET}_tex_rough.png')
 Image.fromarray((np.clip(met, 0, 1) * 255).astype(np.uint8)).save(f'{JET}_tex_metal.png')
 h = -1.0 * g + .22 * s_ - .45 * dt - .6 * gr * gx + .05 * noise(1000, 1000, 14)
@@ -697,19 +772,20 @@ def jet_badge(b0, ring_, back, ink):
 
 if WEST:
     F35 = JET == 'f35b'                                                 # markings only a shade away from the paint
-    LT, DK = ((134, 138, 142, 255), (58, 61, 65, 255)) if F35 else ((176, 183, 188, 255), (38, 42, 47, 255))
+    LT, DK = ((134, 138, 142, 255), (58, 61, 65, 255)) if F35 else ((128, 133, 139, 255), (40, 42, 46, 255)) if JET == 'yf23' else ((176, 183, 188, 255), (38, 42, 47, 255))
     cx, cy, R_ = 512, 256, 225
     for m, col in ((14, DK), (0, LT)):
         d.rectangle((cx - 2 * R_ - m + 14, cy - 112 + (14 - m) - 14, cx + 2 * R_ + m - 14, cy + 40 + m), fill=col)
     d.ellipse((cx - R_ - 12, cy - R_ - 12, cx + R_ + 12, cy + R_ + 12), fill=DK)
     d.rectangle((cx - 2 * R_ + 16, cy - 58, cx + 2 * R_ - 16, cy - 10), fill=DK)
     star(cx, cy, R_ - 4, (R_ - 4) * .382, LT)
-    text('LF', (1024 + 150, 40, 2048 - 150, 472), DK)
-    text({'f35b': 'VTOL 035', 'f15': 'AF 15-015'}.get(JET, 'AF 16-016'), (20, 540, 1004, 740), DK, False)
-    text('NO STEP', (20, 780, 492, 884), DK, False)
+    INK = LT if JET == 'yf23' else DK                                   # light letters on the black jet
+    text(*(('YF-23', (1040, 40, 2032, 472)) if JET == 'yf23' else ('LF', (1024 + 150, 40, 2048 - 150, 472))), INK, JET != 'yf23')
+    text({'f35b': 'VTOL 035', 'f15': 'AF 15-015', 'yf23': 'AF 23-023'}.get(JET, 'AF 16-016'), (20, 540, 1004, 740), INK, False)
+    text('NO STEP', (20, 780, 492, 884), INK, False)
     text('RESCUE', (60, 906, 470, 1016), (206, 184, 64, 255), False)
     d.polygon([(768, 776), (1000, 1010), (536, 1010)], fill=(166, 40, 34, 255)); text('DANGER', (650, 916, 886, 984), (232, 232, 228, 255), False)
-    jet_badge((1044, 522, 1516, 1014), *(((112, 116, 120, 255), (70, 74, 78, 255), (134, 138, 142, 255)) if F35 else ((150, 118, 50, 255), (38, 54, 84, 255), (214, 218, 220, 255))))
+    jet_badge((1044, 522, 1516, 1014), *(((112, 116, 120, 255), (70, 74, 78, 255), (134, 138, 142, 255)) if F35 else ((120, 124, 130, 255), (34, 36, 40, 255), (170, 40, 36, 255)) if JET == 'yf23' else ((150, 118, 50, 255), (38, 54, 84, 255), (214, 218, 220, 255))))
     d.rectangle((1536, 512, 2047, 767), fill=(34, 48, 78, 255)); d.rectangle((1536, 512, 2047, 548), fill=(186, 146, 58, 255)); d.rectangle((1536, 732, 2047, 767), fill=(186, 146, 58, 255))
     text('LEVELFLIGHT', (1580, 580, 2004, 700), (222, 224, 224, 255), False)
 else:

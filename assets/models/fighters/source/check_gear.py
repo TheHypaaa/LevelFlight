@@ -1,4 +1,4 @@
-"""Fails if any gear part touches a door or the airframe during the Gear clip: python check_gear.py file.blend. Works for the F-15, F-16, Su-27, Su-57 and F-35B"""
+"""Fails if any gear part touches a door or the airframe during the Gear clip: python check_gear.py file.blend. Works for the F-15, F-16, Su-27, Su-57, F-35B and YF-23"""
 import sys
 import bpy
 import numpy as np
@@ -23,7 +23,7 @@ def tree(o, dg):
 end = int(max(s.frame_end for o in bpy.data.objects if o.animation_data for t in o.animation_data.nla_tracks if t.name == 'Gear' for s in t.strips))
 MOVING = {'main leg L': ['Gear_Main_L', 'Wheel_Main_L'], 'other wheel': ['Wheel_Main_R'], 'main brace L': ['Gear_Main_L_BraceUpper', 'Gear_Main_L_BraceLower'],
           'nose leg': ['Gear_Nose', 'Wheel_Nose'], 'nose brace': ['Gear_Nose_BraceUpper', 'Gear_Nose_BraceLower']}
-DOORS = [n for n in ('GearDoor_Main_L', 'GearDoor_MainFront_L', 'GearDoor_Nose_L', 'GearDoor_Nose_R', 'GearDoor_NoseSide_L', 'GearDoor_NoseSide_R', 'GearDoor_NoseAft') if n in bpy.data.objects]
+DOORS = [n for n in ('GearDoor_Main_L', 'GearDoor_MainFront_L', 'GearDoor_Nose_L', 'GearDoor_Nose_R', 'GearDoor_NoseSide_L', 'GearDoor_NoseSide_R', 'GearDoor_NoseAft', 'GearDoor_Nose') if n in bpy.data.objects]
 if 'Gear_Nose_Arm' in bpy.data.objects:
     MOVING['nose leg'].append('Gear_Nose_Arm')
 if 'Gear_Main_L_SideUpper' in bpy.data.objects:

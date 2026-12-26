@@ -32,6 +32,7 @@ export const SEATS: Partial<Record<JetId, Seat>> = {
   eagle: { file: 'f15_cockpit.glb', eye: v3(0, 1.24, 5.18), glass: { y0: -0.215, z0: 0.98, y1: 0.088, z1: 0.765, half: 0.138 } },
   flanker: { file: 'su27_cockpit.glb', eye: v3(0, 1.56, 6.98), glass: { y0: -0.215, z0: 0.78, y1: 0.08, z1: 0.6, half: 0.118 } },
   lightning: { file: 'f35b_cockpit.glb', eye: v3(0, 1.02, 5.75), glass: { y0: -0.2, z0: 0.78, y1: 0.1, z1: 0.56, half: 0.17 } }, // No glass in the real jet: the helmet shows the symbols, drawn here on a plane without a frame
+  widow: { file: 'yf23_cockpit.glb', eye: v3(0, 1, 6.75), glass: { y0: -0.215, z0: 0.9, y1: 0.07, z1: 0.72, half: 0.14 } },
   felon: { file: 'su57_cockpit.glb', eye: v3(0, 1.15, 7.13), glass: { y0: -0.215, z0: 0.86, y1: 0.085, z1: 0.66, half: 0.165 } },
 };
 /**
@@ -90,7 +91,7 @@ export class Cockpit {
       on('ScreenLow', 512, 512, this.stores), on('ScreenData', 448, 200, this.data),
     ].filter((s) => s !== null);
     else this.screens = [
-      on('ScreenMain', 512, 512, this.situation), on('ScreenLeft', 512, 512, this.attack), this.type === 'raptor' || this.type === 'lightning' ? on('ScreenRight', 512, 512, this.defence) : on('ScreenRight', 512, this.type === 'flanker' ? 416 : 512, this.situation),
+      on('ScreenMain', 512, 512, this.situation), on('ScreenLeft', 512, 512, this.attack), this.type === 'raptor' || this.type === 'lightning' || this.type === 'widow' ? on('ScreenRight', 512, 512, this.defence) : on('ScreenRight', 512, this.type === 'flanker' ? 416 : 512, this.situation),
       on('ScreenLow', 512, 512, this.stores), on('ScreenUpLeft', 342, 256, this.engines), on('ScreenUpRight', 342, 256, this.standby),
       on('ScreenData', 448, 200, this.data), on('ScreenTop', 1024, 64, this.strip), on('ScreenLift', 1024, 80, this.lift), on('Dials', SHEET.w, SHEET.h, (c, f) => dials.draw(c, f)),
     ].filter((s) => s !== null);
@@ -199,7 +200,7 @@ export class Cockpit {
   /** Between the knees: the jet from above with what is left in each bay. */
   private stores = (c: Pen, f: Flight, w: number, h: number): void => {
     this.clear(c, w, h, ''); const type = f.roster.get(f.me.id)?.type ?? 'raptor', cx = w / 2, own = type === 'lightning', s = own ? 26.5 : 22.5, y = (z: number) => 44 + z * s;
-    const half: [number, number][] = own ? [[0, 0], [0.9, 3.5], [1.45, 4.4], [1.7, 6.8], [5.33, 9.2], [5.33, 10.8], [1.7, 11.6], [1.4, 12.4], [3.33, 13.7], [3.33, 15.2], [1.9, 15.6], [1.4, 14.5], [0.5, 14.4], [0, 14.5]] : type === 'eagle' ? [[0, 0], [0.5, 1.8], [0.72, 4], [0.75, 5.4], [1.5, 5.4], [1.55, 7.4], [6.1, 12], [6.52, 13.3], [6.52, 14.2], [1.65, 13.2], [2.05, 14.4], [2.1, 15.4], [4.3, 18], [4.3, 19.4], [2.1, 18.6], [1.9, 18.3], [1.5, 16.8], [1, 17.9], [0, 17.9]] : type === 'felon' ? [[0, 0], [0.7, 2.3], [1, 4.6], [1.05, 5.7], [2.08, 7.4], [2.45, 8.4], [7.05, 13.9], [7.05, 14.5], [2.6, 15.8], [5.1, 18.8], [5.1, 19.4], [2.6, 19.8], [2.1, 18.8], [0.6, 18.4], [0, 20.1]] : [[0, 0], [1, 2.6], [1.1, 4.6], [2.05, 7], [2.2, 8.3], [6.78, 13.4], [6.78, 14.4], [2.6, 14.9], [4.4, 17], [4.4, 17.6], [2.6, 18.9], [1.9, 18], [1.6, 17.6], [0, 17.8]];
+    const half: [number, number][] = own ? [[0, 0], [0.9, 3.5], [1.45, 4.4], [1.7, 6.8], [5.33, 9.2], [5.33, 10.8], [1.7, 11.6], [1.4, 12.4], [3.33, 13.7], [3.33, 15.2], [1.9, 15.6], [1.4, 14.5], [0.5, 14.4], [0, 14.5]] : type === 'eagle' ? [[0, 0], [0.5, 1.8], [0.72, 4], [0.75, 5.4], [1.5, 5.4], [1.55, 7.4], [6.1, 12], [6.52, 13.3], [6.52, 14.2], [1.65, 13.2], [2.05, 14.4], [2.1, 15.4], [4.3, 18], [4.3, 19.4], [2.1, 18.6], [1.9, 18.3], [1.5, 16.8], [1, 17.9], [0, 17.9]] : type === 'widow' ? [[0, 0], [0.62, 1.5], [0.8, 4], [1, 6], [2.05, 7.5], [2.4, 8.2], [6.65, 11.6], [6.65, 12.6], [2.5, 15.8], [4.3, 18.6], [4.3, 19.2], [2.6, 20.4], [2, 19], [1.4, 20], [0, 19.3]] : type === 'felon' ? [[0, 0], [0.7, 2.3], [1, 4.6], [1.05, 5.7], [2.08, 7.4], [2.45, 8.4], [7.05, 13.9], [7.05, 14.5], [2.6, 15.8], [5.1, 18.8], [5.1, 19.4], [2.6, 19.8], [2.1, 18.8], [0.6, 18.4], [0, 20.1]] : [[0, 0], [1, 2.6], [1.1, 4.6], [2.05, 7], [2.2, 8.3], [6.78, 13.4], [6.78, 14.4], [2.6, 14.9], [4.4, 17], [4.4, 17.6], [2.6, 18.9], [1.9, 18], [1.6, 17.6], [0, 17.8]];
     this.path(c, [...half.map(([a, b]): [number, number] => [cx + a * s, y(b)]), ...half.slice().reverse().map(([a, b]): [number, number] => [cx - a * s, y(b)])], '#7f969c', 3);
     const missile = (x: number, z: number, l: number, full: boolean, sel: boolean) => { const col = full ? (sel ? AMBER : GREEN) : '#24423a', X = cx + x * s; this.path(c, [[X, y(z)], [X + 5, y(z + 0.5)], [X + 5, y(z + l)], [X - 5, y(z + l)], [X - 5, y(z + 0.5)]], col, 2.5, full); if (!full) this.path(c, [[X - 6, y(z + l / 2) - 6], [X + 6, y(z + l / 2) + 6]], '#5a2a26', 3); };
     // Everything it took off with, side by side under the wings. What is used up is dimmed.

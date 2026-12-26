@@ -1,6 +1,6 @@
 """Materials, ambient-occlusion bake, landing gear and canopy clips, distance models and GLB export.
 
-Usage: python finish.py f15|f16|su27|su57|f35b outdir [--ao]. Needs the .blend and rig from the build script and the sheets from paint.py in the working folder."""
+Usage: python finish.py f15|f16|su27|su57|f35b|yf23 outdir [--ao]. Needs the .blend and rig from the build script and the sheets from paint.py in the working folder."""
 import bpy, sys, math, json, os, struct
 import numpy as np
 from PIL import Image
@@ -9,11 +9,11 @@ from mathutils.bvhtree import BVHTree
 JET, out = sys.argv[1], sys.argv[2]
 os.makedirs(out, exist_ok=True)
 RIG = json.load(open(f'rig_{JET}.json'))
-ROOT = {'f15': 'F15', 'f16': 'F16', 'su27': 'Su27', 'su57': 'Su57', 'f35b': 'F35B'}[JET]
+ROOT = {'f15': 'F15', 'f16': 'F16', 'su27': 'Su27', 'su57': 'Su57', 'f35b': 'F35B', 'yf23': 'YF23'}[JET]
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 J = __import__(JET)
 A, CG = J.ATLAS, J.CG
-LIP, YMAX = {'f15': (5.3, 1.5), 'f16': (4.3, .7), 'su27': (7.9, 1.85), 'su57': (8.0, 2.6), 'f35b': (4.20, 1.5)}[JET]
+LIP, YMAX = {'f15': (5.3, 1.5), 'f16': (4.3, .7), 'su27': (7.9, 1.85), 'su57': (8.0, 2.6), 'f35b': (4.20, 1.5), 'yf23': (99, 0)}[JET]
 
 
 def srgb(c):
@@ -40,6 +40,8 @@ MAT.update({
     'NozzleOuter': ((.235, .225, .220), .85, .42), 'CockpitTeal': ((.20, .37, .38), .05, .6),
     **({'SkinEdge': ((.37, .395, .415), .2, .6), 'Skin2': ((.40, .425, .445), .2, .52), 'Glass': ((.30, .27, .20), .25, .04, None, .30)} if JET == 'f16' else
        {'SkinEdge': ((.42, .445, .46), .2, .6), 'Skin2': ((.45, .475, .495), .2, .52), 'NozzleOuter': ((.30, .285, .275), .9, .38), 'Glass': ((.30, .27, .20), .25, .04, None, .30)} if JET == 'f15' else
+       {'SkinEdge': ((.205, .212, .222), .3, .55), 'Skin2': ((.225, .232, .243), .3, .5), 'Bay': ((.80, .81, .80), 0, .55), 'Duct': ((.15, .155, .16), .1, .6), 'DuctDark': ((.10, .105, .11), .1, .7), 'NozzleOuter': ((.27, .262, .255), .8, .42),
+        'NozzleInner': ((.235, .225, .215), .6, .55), 'Glass': ((.34, .26, .12), .4, .04, None, .42)} if JET == 'yf23' else
        {'SkinEdge': ((.40, .41, .42), .3, .55), 'Bay': ((.50, .52, .515), 0, .6), 'DuctDark': ((.20, .21, .22), .1, .6), 'Skin2': ((.372, .384, .395), .3, .5), 'Glass': ((.36, .29, .16), .35, .04, None, .40)} if JET == 'f35b' else
        {'SkinEdge': ((.50, .507, .505), .1, .6), 'Skin2': ((.26, .275, .30), .1, .52), 'Radome': ((.585, .592, .588), .05, .5), 'Duct': ((.10, .105, .11), .1, .7), 'NozzleOuter': ((.165, .175, .19), .85, .40), 'GearWhite': ((.80, .82, .82), .1, .4), 'Bay': ((.74, .77, .76), 0, .5),
         'Glass': ((.045, .075, .080), .5, .05, None, .80), 'MissileBody': ((.80, .81, .80), .1, .45), 'MissileNose': ((.86, .86, .84), .05, .5)} if JET == 'su57' else
@@ -115,9 +117,9 @@ if (not os.path.exists(AO) or '--ao' in sys.argv) and '--rig' not in sys.argv:
         if JET == 'su57' and (p.normal.x < -.3 if v * A.ATLAS >= A.rows['side'] else p.normal.z > .3 and v * A.ATLAS >= A.rows['bot']):
             # walls facing the middle use the shading of the outer ones, the top of the intake boxes that of their underside
             p.select = False
-        if JET == 'su57' and p.select:                      # skin inside another part, such as the intakes or under the missile fairings
+        if JET in ('su57', 'yf23') and p.select:           # skin inside another part, such as the intakes or under the missile fairings
             hit = solid.ray_cast(p.center + p.normal * .002, p.normal, .6)
-            p.select = hit[0] is None or hit[1].dot(p.normal) < 0 and hit[3] > .12 and whole.material_slots[whole.data.polygons[hit[2]].material_index].name != 'Duct'
+            p.select = hit[0] is None or hit[1].dot(p.normal) < 0 and (JET == 'yf23' or hit[3] > .12 and whole.material_slots[whole.data.polygons[hit[2]].material_index].name != 'Duct')
     bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.separate(type='SELECTED'); bpy.ops.object.mode_set(mode='OBJECT')
     tgt = [o for o in bpy.context.selected_objects if o != whole][0]
     tgt.data.materials.clear()
@@ -333,6 +335,7 @@ def decimate(o, ratio):
     md = o.modifiers.new('d', 'DECIMATE'); md.ratio = ratio
     bpy.context.view_layer.objects.active = o
     bpy.ops.object.modifier_apply(modifier='d')
+    o.data.validate()                                                  # reducing can leave two faces on the same corners
     # normals authored for the full mesh no longer fit the reduced one
     bpy.ops.object.select_all(action='DESELECT'); o.select_set(True)
     if o.data.has_custom_normals:
