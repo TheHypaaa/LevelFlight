@@ -116,7 +116,9 @@ describe('speed', () => {
     const ask = (x: number) => { r.me.flight.pos.z = -6000; // Stays on the map
       if (press) { press(7, Math.max(0, x)); press(6, Math.max(0, -x)); press(5, 0); } else if (method === 'touch') r.c.touch.throttle = 0.5 + x / 2; else { r.hold('KeyW', x > 0); r.hold('KeyS', x < 0); } };
     if (press) { press(5, 1); r.run(0.1); expect(r.c.method).toBe('gamepad'); }
-    ask(0); r.run(20); expect(Math.abs(v() - base)).toBeLessThan(5); ask(1); r.run(6); expect(v()).toBeGreaterThan(base + 60); expect(r.me.input.burner).toBe(true);
+    const keys = method === 'mouse' || method === 'keyboard';
+    ask(0); r.run(20); expect(Math.abs(v() - base)).toBeLessThan(5); if (keys) { ask(1); r.run(12); expect(v()).toBeGreaterThan(base + 20); expect(r.me.input.burner).toBe(false); const dry = v(); r.hold('ShiftLeft', true); r.run(6); expect(v()).toBeGreaterThan(dry + 30); expect(r.me.input.burner).toBe(true); r.hold('KeyW', false); r.run(0.1); expect(r.me.input.burner).toBe(true); r.hold('ShiftLeft', false); }
+    else { ask(1); r.run(6); expect(v()).toBeGreaterThan(base + 60); expect(r.me.input.burner).toBe(true); }
     ask(0); r.run(0.1); expect(r.me.input.burner).toBe(false); r.run(20); expect(Math.abs(v() - base)).toBeLessThan(5); ask(-1); r.run(0.5); expect(r.me.input.brake).toBe(true); r.run(8); expect(v()).toBeLessThan(150); ask(0); r.run(20); expect(Math.abs(v() - base)).toBeLessThan(5); expect(r.me.deaths).toBe(0);
   });
   it('settles on the landing speed with the gear down, and on the base speed with it up again', () => {

@@ -89,13 +89,13 @@ export const HOVER_KEYS: Record<Method, string> = {
   gamepad: 'RT and LT go up and down, the left stick moves, the right stick turns and aims the nose',
 };
 
-const SPEED = 'Hold W to go faster and S to go slower. Let go to return to the base speed. On the ground they set the throttle';
+const SPEED = 'Hold W to go faster, without the afterburner, and S to go slower. Let go to return to the base speed. On the ground they set the throttle';
 /** The controls list shown in the menus. */
 export function keyRows(m: Method): [string, string][] {
   const l = (a: Action) => label(a, m), all = (a: Action) => (m === 'mouse' || m === 'keyboard' ? [...new Set(BINDINGS[a][m].map(codeName))].join(' or ') : l(a));
   const steer: Record<Method, [string, string][]> = {
-    mouse: [['Mouse', 'Aim. The jet flies toward the orange circle'], ['W / S', SPEED], ['Shift', 'Afterburner, the same as W in the air. It burns for 16 seconds and then fills up again'], ['A / D, Q / E', 'Roll, rudder'], ['Arrow keys', 'Fly by stick instead of mouse']],
-    keyboard: [['Down / Up arrow', 'Nose up, nose down'], ['Left / Right arrow', 'Bank. Bank first, then hold Down to turn'], ['W / S', SPEED], ['Shift', 'Afterburner, the same as W in the air'], ['A / D', 'Rudder, for small corrections']],
+    mouse: [['Mouse', 'Aim. The jet flies toward the orange circle'], ['W / S', SPEED], ['Shift', 'Hold for the afterburner. It burns for 16 seconds and then fills up again'], ['A / D, Q / E', 'Roll, rudder'], ['Arrow keys', 'Fly by stick instead of mouse']],
+    keyboard: [['Down / Up arrow', 'Nose up, nose down'], ['Left / Right arrow', 'Bank. Bank first, then hold Down to turn'], ['W / S', SPEED], ['Shift', 'Hold for the afterburner'], ['A / D', 'Rudder, for small corrections']],
     touch: [['Left half', 'Put a thumb down and drag. The jet flies that way'], ['Speed slider', 'The middle is the base speed. Slide up to go faster and down to go slower. The yellow top is afterburner, the bottom is brake']],
     gamepad: [['Left stick', 'Fly. Pull back for nose up'], ['Right stick', 'Rudder, left and right'], ['RT', 'Hold to go faster. All the way for afterburner'], ['LT', 'Hold to go slower. All the way to brake. Let go of both to return to the base speed']],
   };

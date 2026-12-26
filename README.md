@@ -225,7 +225,7 @@ Pick a control method in the menu or the pause screen. Touch is picked for you o
 |---|---|---|---|---|
 | Steer | Mouse, the jet flies toward the circle | Left / Right to bank, Down / Up for the nose | Left stick | Drag on the left half |
 | Faster, slower | Hold W / S | Hold W / S | Hold RT / LT | Slider, middle is the base speed |
-| Afterburner | W or Shift | W or Shift | RT most of the way | Top of the slider |
+| Afterburner | Hold Shift | Hold Shift | RT most of the way | Top of the slider |
 | Air brake | S | S | LT most of the way | Bottom of the slider |
 | Roll, rudder | A / D, Q / E | Arrows, A / D | Left stick, right stick | |
 | Gun | Left click | Space | RB | Gun |
