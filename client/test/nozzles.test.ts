@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { NOZZLE_TURN } from '@levelflight/shared';
+import { type Motion, ballTurn } from '../src/view/jets.ts';
 
 /** Corner points of a part, in metres from the point it turns about. X is the hinge line, Z points aft. */
 function points(file: string, name: string): number[][] {
@@ -24,4 +25,14 @@ describe.each([
     for (const r of rings.values()) expect(Math.max(...r) - Math.min(...r)).toBeLessThan(0.005);
   });
   it('reaches far enough into the body', () => { expect(Math.max(...ahead.map((p) => Math.asin(-p[2] / reach(p)) * 180 / Math.PI))).toBeGreaterThan(NOZZLE_TURN); });
+});
+
+describe('the round nozzles of the Su-57', () => {
+  const flying: Motion = { pitch: 0, roll: 0, yaw: 0, engine: 1, gear: 0, hook: false, vtol: 0 };
+  it('blow to the side the nose swings to, both together', () => {
+    for (const yaw of [1, -1]) for (const side of [1, -1] as const) { const t = ballTurn({ ...flying, yaw }, side); expect(t.side * yaw).toBeGreaterThan(8); expect(t.down).toBeCloseTo(0, 5); }
+  });
+  it('never turn further than their joint allows, whichever way', () => {
+    for (const pitch of [-2, 0, 2]) for (const roll of [-4, 0, 4]) for (const yaw of [-2, 0, 2]) for (const side of [1, -1] as const) { const t = ballTurn({ ...flying, pitch, roll, yaw, aoa: 1, slip: 0.3 }, side); expect(Math.hypot(t.down, t.side)).toBeLessThan(NOZZLE_TURN + 1e-6); }
+  });
 });

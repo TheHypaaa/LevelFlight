@@ -187,15 +187,18 @@ export function stepFlight(s: FlightState, input: FlightInput, spec: JetSpec, dt
   // Turning nozzles steer the jet even when the air is too slow to.
   const authority = Math.max(clamp(speed / (spec.stallSpeed * 1.4), 0.25, 1), grip * 0.9);
 
+  // Sideways only round nozzles help. Flat ones leave yaw to the rudders.
+  const sideGrip = spec.yawNozzles ? grip : 0, sideAuthority = Math.max(clamp(speed / (spec.stallSpeed * 1.4), 0.25, 1), sideGrip * 0.9);
+
   let pitchRate = clamp((wantAoa - aoa) * 5.5 + pathRate, -1.4, 2 + 0.6 * grip) * authority;
   let rollRate = clamp(input.roll, -1, 1) * spec.rollRate * DEG * clamp(speed / 170, 0.35 + 0.3 * grip, 1);
   // Nose high, a roll goes around the flight path rather than the fuselage, or the jet would fly sideways.
   const high = spec.vectoring ? smoothstep(aoaMax * 0.8, aoaMax * 1.4, aoa) : 0, cone = rollRate * 0.55 * Math.sin(aoa) * high;
   rollRate += (rollRate * 0.55 * Math.cos(aoa) - rollRate) * high;
-  const wantSlip = -clamp(input.yaw, -1, 1) * (7 + 11 * grip) * DEG;
+  const wantSlip = -clamp(input.yaw, -1, 1) * (7 + 11 * sideGrip) * DEG;
   // Gravity slides a banked jet sideways; follow the path so turns stay coordinated.
   const pathYaw = (dot(acc, sideDir)) / speed;
-  let yawRate = clamp((slip - wantSlip) * 4 + pathYaw, -0.8 - 0.6 * grip, 0.8 + 0.6 * grip) * authority + cone;
+  let yawRate = clamp((slip - wantSlip) * 4 + pathYaw, -0.8 - 0.6 * sideGrip, 0.8 + 0.6 * sideGrip) * sideAuthority + cone;
   if (powered) { pitchRate += (powered.rates.x - pitchRate) * lifted; rollRate += (powered.rates.z - rollRate) * lifted; yawRate += (powered.rates.y - yawRate) * lifted; }
 
   const kp = 1 - Math.exp(-dt * 9), kr = 1 - Math.exp(-dt * 8), ky = 1 - Math.exp(-dt * 6);
