@@ -22,6 +22,7 @@ import { TEAM_COLOURS } from './palette.ts';
 import { Texture } from '@babylonjs/core/Materials/Textures/texture';
 import { Paint, markRest, schemeOf } from './paint.ts';
 import { boomParts } from './boom.ts';
+import { hookClip } from './hook.ts';
 import { rotorParts } from './rotors.ts';
 import { asset } from './assets.ts';
 import { BAY_PARTS, LIFT_PARTS, SIDE_BAY_PARTS, TWIN_BAY_PARTS, nozzleAngle, nozzleExit } from './swivel.ts';
@@ -358,7 +359,7 @@ export class JetLibrary {
       holder.parent = root;
       const nodes = new Map(holder.getDescendants().map((n) => [n.name, n as TransformNode]));
       const moving = (id === 'shenyang' ? [...SURFACES, ...SIDE_BAY_PARTS] : SURFACES).flatMap(([name, by]) => { const n = nodes.get(name); return n ? [{ n, by, rest: n.rotationQuaternion?.clone() ?? Quaternion.Identity(), at: 0 }] : []; });
-      return { ...l, holder, inst, moving, nodes, rotor: rotorParts(nodes), boom: boomParts(nodes), gear: inst.animationGroups.find((g) => g.name === 'Gear') };
+      return { ...l, holder, inst, moving, nodes, rotor: rotorParts(nodes), boom: boomParts(nodes), gear: inst.animationGroups.find((g) => g.name === 'Gear'), hook: hookClip(inst.animationGroups) };
     });
     if (!this.exhausts.has(id)) {
       const found = [...levels[0].nodes].filter(([n]) => n.startsWith('Exhaust')).map(([name, n]) => {
@@ -384,7 +385,7 @@ export class JetLibrary {
         let i = levels.length - 1; while (i > 0 && distance < levels[i].beyond) i--; show(i); const l = levels[i];
         for (const p of l.moving) { p.at += (p.by(m) - p.at) * 0.22; const a = (p.at * Math.PI) / 360; turn.set(Math.sin(a), 0, 0, Math.cos(a)); p.rest.multiplyToRef(turn, (p.n.rotationQuaternion ??= new Quaternion())); }
         if (propeller) { spin += 1.9; propeller.rotationQuaternion ??= new Quaternion(); propeller.rotationQuaternion.set(0, 0, Math.sin(spin / 2), Math.cos(spin / 2)); }
-        under?.update(m.gear, m.hook); l.rotor?.(m.clock ?? 0, m.turret ?? AHEAD); l.boom?.(m.boom ?? null);
+        under?.update(m.gear, m.hook && !l.hook); levels[0].hook?.(m.hook); l.rotor?.(m.clock ?? 0, m.turret ?? AHEAD); l.boom?.(m.boom ?? null);
         if (doors[0] && (m.bay ?? 0) !== open) { open = m.bay ?? 0; const a = open * 0.84; doors.forEach((d, k) => (d!.rotationQuaternion ??= new Quaternion()).set(0, 0, Math.sin(k ? -a : a), Math.cos(a))); }
         // Hold the clip wherever the simulation says the gear is.
         if (clip && m.gear !== gear) { if (gear < 0) { clip.start(false, 1, clip.from, clip.to); clip.pause(); } if ((gear > 0) !== (m.gear > 0) || gear < 0) for (const n of legs) n.setEnabled(m.gear > 0); /* Nobody sees them behind closed doors */ gear = m.gear; clip.goToFrame(clip.from + (clip.to - clip.from) * gear); }

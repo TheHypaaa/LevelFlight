@@ -4,6 +4,7 @@ The outer shape is in j50shape.py, which says where its numbers come from."""
 import math
 import sys
 import bpy
+import bmesh      # after bpy, which brings it
 import numpy as np
 from mathutils import Vector
 from hull import Atlas, use
@@ -31,11 +32,13 @@ def zigzag(a, b, n, h):
 
 
 # ================================================================= outlines of what is cut from the skin
-# Canopy as in the photographs: a short, angular pane in a painted frame. Its rear end leans back and closes against the full height of the spine.
-SILL = [(3.36, .735), (3.90, .700), (4.40, .700), (5.62, .735)]                                                          # lower edge of the canopy frame
+# Canopy as in the photographs: an angular pane in a painted frame of even width. Two front edges meet in a point, a long edge runs along each side,
+# and the rear end leans back and closes against the full height of the spine. Every edge is a plane cut (see `cuts`), so it is straight and the corners are sharp.
 REAR = lambda z: 5.62 + (z - .735) * .46                                                                                 # rear end of the frame at this height
-GLASS = [(3.60, .835), (4.02, .790), (4.40, .785), (5.50, .815), (5.50 + .46 * 1.385, 2.2), (3.2, 2.2), (3.50, .86)]
-FRAME = SILL + [(REAR(2.3), 2.3), (3.1, 2.3), (3.28, .775)]
+PANE_REAR = lambda z: 5.535 + (z - .815) * .46                                                                           # and of the glass
+PANE = (3.56, (4.10, .785), (PANE_REAR(.815), .815), PANE_REAR)                                                          # glass: point in front, then the front and rear corner of the side as x and z, rear end
+RIM = (3.44, (4.055, .705), (REAR(.735), .735), REAR)                                                                    # outer edge of the frame, the same way
+SILL = [(3.40, .715), RIM[1], RIM[2]]                                                                                    # its lower edge, for the cockpit's walls
 # Gear doors in two parts: the long front ones shut again once the legs are down, the short ones round the legs stay open
 NOSE_CUT = [(6.42, -.02), (6.42, 0), (6.50, .18), (6.42, .36)]
 NOSE_FRONT = [(4.76, -.02), (4.76, 0), (4.86, .36)] + NOSE_CUT[::-1]
@@ -62,12 +65,19 @@ hle = lambda y: wing_le(y) + lin(y, [3, 8], [.50, .34])
 
 # nozzles
 YN, HW = .815, .50
+TAIL = 20.70                                            # tip of the spike between the nozzles
 XN, ZN = XE - .02, {1: .27, -1: -.33}
 XI, XB = 18.99, 18.62                                   # where the flaps' inner faces begin, and the wall inside the body
 DROP = .018
 flap_end = lambda y: 19.95 + .48 * (1 - abs(y - YN) / HW)
 
 LOW_COL = [0, .10, .20, .28, .36, .42, .47, .52, .58, .66, .74, .82, .92, 1.02, 1.12, 1.22, 1.32, 1.40, 1.46, 1.51, 1.56, 1.61, 1.66, 1.72, 1.80, 1.90, 2.0, 2.08, 2.15, 2.22, 2.32, 2.45, 2.58, 2.70, 2.80, 2.88, YR]
+
+
+# arrestor hook: it lies in a trough between the engines, under a faceted fairing that splits along the middle into two doors
+HOOK_W = lambda x: lin(x, [15.62, 16.02, 18.50, 18.88], [.004, .155, .155, .004])      # half width of the fairing
+HOOK_D = lambda x: lin(x, [15.62, 16.02, 18.45, 18.88], [.003, .115, .125, .003])      # and how far it stands out
+HOOK_BAY = [(15.70, -.02), (15.70, 0), (16.04, .138), (18.48, .138), (18.78, 0), (18.78, -.02)]
 
 
 def on_skin(x, z, out=0.):
@@ -91,13 +101,36 @@ def NICHE():
     return [row(0, .012), row(.10, .03), row(.40, .04)]
 
 
-def GLASS_EDGE(n=14):
-    """Outline of one side of the pane in the side view, from the middle of its front to the middle of its rear."""
-    top = max((z for z in np.linspace(.9, 1.5, 241) if float(upper(5.50 + .46 * (z - .815), 0)[0]) >= z), default=1.)
-    low = [(3.60, .835), (4.02, .790), (4.40, .785), (5.50, .815)]
-    r = [(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t) for a, b in zip(low, low[1:]) for t in np.linspace(0, 1, 7)[:-1]]
-    r = [p for p in r if float(upper(p[0], 0)[0]) > p[1]]; r = [(r[0][0] - .02, r[0][1] + .002)] + r
-    return r + [(5.50 + .46 * (z - .815), z) for z in .815 + (top + .002 - .815) * np.sin(np.linspace(0, math.pi / 2, n))]
+def cuts(shape):
+    """The planes that bound the pane or the frame on one side, as point and inward normal. Each edge's plane stands square on the skin, so the edge looks straight."""
+    tip, front, back, rear = shape; skin = lambda x, y: np.array([x, y, float(upper(x, y)[0])])
+    A, C, D = skin(tip, 0), np.array(on_skin(*front)), np.array(on_skin(*back)); out = []
+    for p, q in ((A, C), (C, D)):
+        x, y = ((p + q) / 2)[:2]; h = .02; n = np.array([-(skin(x + h, y)[2] - skin(x - h, y)[2]) / (2 * h), -(skin(x, y + h)[2] - skin(x, y - h)[2]) / (2 * h), 1.])
+        c = np.cross(q - p, n); c = c / np.linalg.norm(c); out.append((p, c if np.dot(np.array([5.2, 0, 1.2]) - p, c) > 0 else -c))
+    return out + [(np.array([rear(1.), 0, 1.]), np.array([-1, 0, rear(1.) - rear(0.)]) / math.hypot(1, rear(1.) - rear(0.)))]
+
+
+def GLASS_EDGE(out=0.):
+    """Outline of one side of the pane on the skin: from its point in front along the front edge, the side and the rear end to the middle."""
+    up = lambda x, y: float(upper(x, y)[0]); front, side, rear = cuts(PANE)
+    A, C, D = (PANE[0], 0), on_skin(*PANE[1])[:2], on_skin(*PANE[2])[:2]
+
+    def on(plane, a, b, n):
+        """Points of the skin in this plane, over the way from a to b."""
+        r = []
+        for t in np.linspace(0, 1, n):
+            p = np.array(a) + (np.array(b) - np.array(a)) * t; w = np.array([-(b[1] - a[1]), b[0] - a[0]]); f = lambda u: float(np.dot(np.array([*(p + w * u), up(*(p + w * u))]) - plane[0], plane[1]))
+            us = np.linspace(-.3, .3, 121); fs = [f(u) for u in us]; k = [i for i in range(120) if fs[i] * fs[i + 1] < 0]
+            if 0 < t < 1 and k:                                                       # the crossing nearest to the straight way
+                lo, hi = min(((us[i], us[i + 1]) for i in k), key=lambda q: abs(q[0] + q[1]))
+                for _ in range(24):
+                    u = (lo + hi) / 2; lo, hi = (u, hi) if f(lo) * f(u) > 0 else (lo, u)
+                p = p + w * lo
+            r.append((float(p[0]), float(p[1]), up(*p) + out))
+        return r
+    top = max(z for z in np.linspace(.9, 1.5, 601) if up(PANE_REAR(z), 0) >= z); z0 = PANE[2][1]
+    return on(front, A, C, 14)[:-1] + on(side, C, D, 20)[:-1] + [on_skin(PANE_REAR(z), z, out) for z in z0 + (top - z0) * np.sin(np.linspace(0, math.pi / 2, 16))]
 
 
 def CORD(x0=3.98, n=13, down=.013):
@@ -114,7 +147,7 @@ def field(x):
 
 def main():
     import parts as P
-    from parts import (Decals, Mesh, RIG, Wound, add_skin, blob, box, build, burner, crew, flip, foil_panel, grid, hinge_open, lathe,
+    from parts import (Decals, Mesh, Panel, RIG, Wound, add_skin, blob, box, build, burner, crew, flip, foil_panel, grid, hinge_open, lathe,
                        left_right, loft, ls, merged, node, orient, pair, piston, seg, side_mesh, swing, track_leg, tube, wheel)
     bpy.ops.wm.read_factory_settings(use_empty=True)
     node('J50'); node('Airframe', 'J50'); node('gear', 'Airframe')
@@ -158,13 +191,22 @@ def main():
     belly.sheet(plate, sides)
 
     hull = Mesh()
-    glass = skin.cut(GLASS, 'xz', lambda c, n: 3.2 < c.x < 6.6 and c.y < .78)
-    frame = skin.cut(FRAME, 'xz', lambda c, n: 3.1 < c.x < 6.8 and c.y < .82)
+    panes = []
+    for shape in (PANE, RIM):                                                                                             # the glass first, then the frame round it
+        near, planes = lambda c: 3.2 < c.x < 6.9 and c.y < 1.1 and c.z > .4, cuts(shape)
+        for p, n in planes:
+            fs = [f for f in skin.bm.faces if near(f.calc_center_median())]
+            bmesh.ops.bisect_plane(skin.bm, geom=list({*fs, *(e for f in fs for e in f.edges), *(v for f in fs for v in f.verts)}), dist=1e-5, plane_co=tuple(p), plane_no=tuple(n))
+        fs = [f for f in skin.bm.faces if near(f.calc_center_median()) and all(np.dot(np.array(f.calc_center_median()) - p, n) > 0 for p, n in planes)]
+        skin.bm.normal_update(); panes.append(Panel(*skin._take(fs))); bmesh.ops.delete(skin.bm, geom=fs, context='FACES')
+    glass, frame = panes
     down = lambda c, n: n.z < -.05
     nose_front, nose_rear = (belly.cut(q, 'xy', lambda c, n: n.z < -.05 and c.x < 7.35) for q in (NOSE_FRONT, NOSE_REAR))
     bay_in, bay_out = belly.cut(BAY_INNER, 'xy', down), belly.cut(BAY_OUTER, 'xy', down)
     side_bay, main_front, main_rear = (belly.cut(q, 'xy', down) for q in (SIDE_BAY, MAIN_FRONT, MAIN_REAR))
+    trough = belly.cut(HOOK_BAY, 'xy', down)
     hull.extend(skin.rest()); hull.extend(belly.rest())
+    hull.extend(trough.cavity(lambda p: (p[0], p[1], lo1(p[0], 0) + .15), 'Bay'))
     NR = lambda x: lin(x, [4.7, 5.75, 5.95, 7.3], [-.02, -.02, -.16, -.16])
     hull.extend(merged(nose_front, nose_rear).cavity(lambda p: (p[0], p[1], NR(p[0])), 'Bay'))
     BAY_TOP = -.60
@@ -209,20 +251,20 @@ def main():
     v, f = grid(rows); hull.add(v, orient(v, f, lambda c: np.array([-.3, 1, -.3])), 'Skin2')
 
     # ---------------------------------------------------------------- behind the body: tail cone, outer points, and the walls of the gaps for the nozzles
-    def tail(rows, inside):
-        """Closed tube with a painted skin; `inside` gives its middle, to tell inwards from outwards."""
-        v, f = grid(rows, close=True); f = orient(v, f, lambda c: c - inside(c[0]))
-        add_skin(hull, v, f, lambda c: 'top' if c[2] > inside(c[0])[2] else 'bot')
-    cone = []
-    for x in seg((XE, 20.2, 9), (20.2, 20.85, 6)):
-        k = (x - XE) / (20.87 - XE); w = lin(x, [XE, 19.6, 20.2, 20.85], [Y_IN, .27, .19, .008]); t, b = up1(XE, 0) * (1 - k ** 1.7) + .02 * k, lo1(XE, 0) * (1 - k ** 1.4) - .03 * k
-        zc = (t + b) / 2; q = []
-        for a in ls(0, 2 * math.pi, 29)[:-1]:
-            c, s = math.cos(a), math.sin(a); q.append((x, w * math.copysign(abs(c) ** .8, c), zc + (t - b) / 2 * math.copysign(abs(s) ** .75, s)))
-        cone.append(q)
-    centre = Mesh(); v, f = grid(cone, close=True); mid = lambda x: np.array([x, 0, lin(x, [XE, 20.85], [(up1(XE, 0) + lo1(XE, 0)) / 2, 0])])
-    add_skin(centre, v, orient(v, f, lambda c: c - mid(c[0])), lambda c: 'top' if c[2] > mid(c[0])[2] else 'bot')
-    l = cone[-1]; centre.add(l, orient(l, [tuple(range(len(l)))], lambda c: np.array([1, 0, 0])), 'SkinEdge')
+    # The middle between the engines runs on without a joint, thins out like a wedge and ends in a point as wide as a nozzle flap's
+    TAIL_W, TAIL_H = F.line((XE, Y_IN), (19.6, .275), (20.12, .255)), F.line((XE, 1), (19.4, .90), (19.9, .71), (20.3, .44), (TAIL, .03))
+    centre, rims = Mesh(), []
+    for body, columns, d in ((up1, row_up(XE), 1), (lo1, row_low(XE, True), -1)):
+        ys = sorted({q[1] for q in columns if q[1] < Y_IN - .004} | {Y_IN}); rows = []                # the body's own columns, so that the skins join
+        for x in seg((XE, 20.12, 12), (20.12, TAIL, 8)):
+            w = TAIL_W(x) if x < 20.12 else lin(x, [20.12, TAIL], [.255, .004]); c = min(1, (x - XE) / 1.05) ** 1.5
+            rows.append([(x, w * y / Y_IN, body(XE, y) * TAIL_H(x) * (1 - .93 * c * (y / Y_IN) ** 5)) for y in ys])
+        v, f = grid(rows); add_skin(centre, v, orient(v, f, lambda c: np.array([0, 0, d])), lambda c: 'top' if d > 0 else 'bot'); rims.append([q[-1] for q in rows])
+        if d < 0:
+            tip = [rims[0][-1], *rows[-1][::-1]]
+    v, f = grid(rims); centre.add(v, orient(v, f, lambda c: np.array([0, 1, 0])), 'SkinEdge')
+    centre.add(tip, orient(tip, [tuple(range(len(tip)))], lambda c: np.array([1, 0, 0])), 'SkinEdge')
+    hull.extend(centre)
     spikes = []
     for x in seg((XE, 19.55, 5), (19.55, 20.6, 8), (20.6, 20.97, 4)):
         yi, e = lin(x, [XE, 19.7, 20.98], [Y_OUT, 1.39, 1.655]), edge(x) if x > wing_te(YR) else YR; k = max(0, (x - XE) / 1.99)
@@ -248,13 +290,11 @@ def main():
         v, f = grid([[(XB, y, h(a, y)) for y in ys], [(XB, y, h(b, y)) for y in ys]]); hull.add(v, orient(v, f, lambda c: np.array([1, 0, 0])), 'Hot')
     for y0, y1 in ((Y_IN, YN - HW + .01), (YN + HW - .01, Y_OUT)):
         q = [(XB, y0, .40), (XB, y1, .40), (XB, y1, -.46), (XB, y0, -.46)]; hull.add(q, orient(q, [(0, 1, 2, 3)], lambda c: np.array([1, 0, 0])), 'Hot')
-    v, f = grid([[(XE, y, up1(XE, y)) for y in ls(0, Y_IN, 6)], [(XE, y, lo1(XE, y)) for y in ls(0, Y_IN, 6)]]); hull.add(v, orient(v, f, lambda c: np.array([1, 0, 0])), 'Skin2')
     for sd in (1, -1):                                                              # inner side of the skin over the flaps, seen from behind
         z = up1 if sd > 0 else lo1
         v, f = grid([[(x, y, z(x, y) - sd * .010) for y in ys] for x in ls(XB, XE, 4)]); hull.add(v, orient(v, f, lambda c: np.array([0, 0, -sd])), 'MetalDark')
         v, f = grid([[(XE, y, z(XE, y)) for y in ys], [(XE, y, z(XE, y) - sd * .010) for y in ys]]); hull.add(v, orient(v, f, lambda c: np.array([1, 0, 0])), 'SkinEdge')
-    whole = pair(hull); whole.extend(centre)
-    build('Hull', whole, 'Airframe', 40)
+    build('Hull', pair(hull), 'Airframe', 40)
 
     # ---------------------------------------------------------------- doors
     near = lambda pan, x, y: min(pan.v, key=lambda p: math.dist(p[:2], (x, y)))[2]
@@ -275,6 +315,30 @@ def main():
         door(f'WeaponDoor_Inner_{T}', bay_in, (10.35, BAY_I), (14.85, BAY_I), 'Airframe', 96, (0, -s, -.5))
         door(f'WeaponDoor_Outer_{T}', bay_out, (10.35, BAY_O), (14.85, BAY_O), 'Airframe', 100, (0, s, -.5))
         door(f'WeaponDoor_Side_{T}', side_bay, (9.52, SIDE_OUT(9.52)), (11.78, SIDE_OUT(11.78)), 'Airframe', 78, (0, s, -.3), .016)
+
+    # ---------------------------------------------------------------- arrestor hook and the two halves of its fairing
+    for sd in (1, -1):
+        T, s = left_right(sd); leaf = Mesh(); xs = seg((15.62, 16.02, 3), (16.02, 18.45, 12), (18.45, 18.88, 3))
+        shell = lambda k: [[(x, max(.003, HOOK_W(x) * a - k * .3), lo1(x, HOOK_W(x) * a) if a == 1 else lo1(x, 0) - max(.002, HOOK_D(x) - k)) for a in (0, .30, .62, 1)] for x in xs]
+        out, in_ = shell(0), shell(.014)
+        v, f = grid(out); add_skin(leaf, v, orient(v, f, lambda c: np.array([0, .4, -1])), lambda c: 'bot')
+        v, f = grid(in_); leaf.add(v, orient(v, f, lambda c: np.array([0, -.4, 1])), 'Bay')
+        v, f = grid([[r[0] for r in out], [r[0] for r in in_]]); leaf.add(v, orient(v, f, lambda c: np.array([0, -1, 0])), 'SkinEdge')
+        v, f = grid([[r[3] for r in out], [r[3] for r in in_]]); leaf.add(v, orient(v, f, lambda c: np.array([0, 1, .3])), 'SkinEdge')
+        a, b = ((x, HOOK_W(x), lo1(x, HOOK_W(x))) for x in (16.02, 18.45))
+        hinge_open(f'HookDoor_{T}', flip(a, s), tuple(np.array(flip(b, s)) - np.array(flip(a, s))), side_mesh(leaf, s), 'Airframe', 72, (0, s, -.5))
+    HP, HE = np.array([16.16, 0, lo1(16.16, 0) + .03]), np.array([18.42, 0, lo1(18.42, 0) + .045])      # its hinge and the end of the bar, folded
+    u = (HE - HP) / np.linalg.norm(HE - HP); n_ = np.array([u[2], 0, -u[0]]); at_ = lambda a, b=0, y=0: tuple(HP + (HE - HP) * a + n_ * b + np.array([0, y, 0]))
+    hk = Mesh(); tube(hk, [at_(0, 0, -.115), at_(0, 0, .115)], [.034, .034], 'Metal', 14)
+    for y in (-.075, .075):                                                          # fork that keeps it from swinging sideways
+        tube(hk, [at_(0, 0, y), at_(.16, 0, y * .25)], [.030, .026], 'MetalDark', 10)
+    tube(hk, [at_(.13), at_(.17), at_(1)], [.030, .040, .034], 'MetalDark', 14)
+    for t in (.62, .72, .82):
+        tube(hk, [at_(t), at_(t + .05)], [.0425 - t * .004] * 2, 'GearWhite', 14)
+    tube(hk, [at_(.94), at_(1.0), at_(1.035, .02), at_(1.05, .06), at_(1.035, .095), at_(1.0, .105)], [.040, .050, .050, .045, .036, .018], 'Metal', 12)      # the claw, open to the front
+    box(hk, at_(.985, -.01), (.16, .10, .055), 'Metal', .012)
+    low = lambda a: min(HP[2] + (x - HP[0]) * -math.sin(a) + (z - HP[2]) * math.cos(a) for x, _, z in hk.v)
+    hinge_open('TailHook', tuple(HP), (0, -1, 0), hk, 'Airframe', next(d / 4 for d in range(400) if low(math.radians(d / 4)) < GROUND + .06), (0, 0, -1))
 
     # ---------------------------------------------------------------- wings
     tb = ('top', 'bot'); WP = lambda y, x, sd: (x, y, wing_z(x, y, sd))
@@ -368,7 +432,7 @@ def main():
     node('canopy', 'Airframe', (3.40, 0, .66), (0, -1, 0))
     fr = frame.slab(.030, 'CockpitDark', skip_center=True).both()
     fr.m = ['Rim' if q == 'Skin' else q for q in fr.m]; fr.uv = [None if q == 'Rim' else u for q, u in zip(fr.m, fr.uv)]    # a plain painted rim, lighter than the body
-    seal = [on_skin(x, z, .003) for x, z in GLASS_EDGE()]                                                                 # dark seal round the pane
+    seal = GLASS_EDGE(.002)                                                                 # dark seal round the pane
     for s in (1, -1):
         tube(fr, [(x, s * y, z) for x, y, z in seal], [.009] * len(seal), 'Rubber', 6)
     build('CanopyFrame', fr, 'canopy')
@@ -449,7 +513,7 @@ def main():
             x1 = hte(y) - .02
             loft(ft, [[(x1 - .8 + .8 * t, s * (y + .055 * k * math.cos(a)), wing_z(x1 - .8 + .8 * t, y, -1) + .008 - .05 * k * max(0, -math.sin(a))) for a in ls(0, 2 * math.pi, 13)[:-1]] for t, k in ((0, .08), (.3, .6), (.6, .95), (1, 1))], 'Skin2')
         yy = Y_OUT + .02; blob(ft, (20.96, s * 1.655, 0), (.03, .02, .014), 'NavR', 8, 5)
-    for x, up in ((12.9, 1), (16.3, -1)):                                           # blade aerials
+    for x, up in ((12.9, 1), (15.1, -1)):                                           # blade aerials
         z1 = (up1(x, 0) if up > 0 else lo1(x, 0)) - up * .015; q = [(x + a, k, z1 + up * h) for k in (.008, -.008) for a, h in ((0, 0), (.09, .15), (.17, .15), (.20, 0))]
         ft.add(q, orient(q, [(0, 1, 2, 3), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6)], (x + .1, 0, z1 + up * .07)), 'Skin2')
     blob(ft, (2.95, .0, up1(2.95, 0) - .01), (.085, .055, .035), 'Visor', 14, 8)      # infrared sensor ahead of the canopy

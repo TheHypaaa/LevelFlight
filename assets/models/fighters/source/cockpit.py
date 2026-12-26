@@ -681,11 +681,7 @@ def j50(m, t, k):
         knob(P, m, sg * .252, -.135, .010)
     gear_panel(P, m, -W + .062, -.112, .050); P.face(m, W - .084, -.135, .001, .092, .046, 'lamps')
     hood(m, 3.58, EX - .77, .79, EZ - .212, EZ - .58, EX - .868)
-    # wide sight on a low projector, held by two slim posts
-    g, H0, H1, w = glass(m); z = EZ - .196; x = EX - .88
-    box(m, (x, 0, z - .006), (.34, .29, .046), 'black', .014); box(m, (x + .03, 0, z + .019), (.18, .21, .008), 'bezel', .003); box(m, (x + .03, 0, z + .024), (.14, .17, .004), 'green', .001)
-    for s in (-1, 1):
-        plate(m, [(H0[0] - .05, z - .02), (H0[0] + .13, z - .02), (H0[0] + .11, z + .032), (H1[0] + .013, H1[1] - .09), (H1[0] + .010, H1[1] - .02), (H1[0] - .015, H1[1] - .036), (H0[0] + .01, z + .055)], s * (w + .003), s * (w + .010), [(0, 1, 2, 6), (2, 3, 4, 5, 6)])
+    g, *_ = glass(m, False)                                              # no fixed sight: the bare pane only carries the helmet's symbols
     # seat, consoles, pedals
     e = Mesh(); C.consoles(e); C.pedals(e); C.seat(e); m.extend(shift(e))
     enclose(m, P, W)

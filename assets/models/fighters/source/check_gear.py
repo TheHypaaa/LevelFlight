@@ -71,5 +71,18 @@ if 'WeaponDoor_Inner_L' in bpy.data.objects:       # the weapon bay doors of the
         bad += bool(row)
         if row:
             print('bay', f, row)
+if 'TailHook' in bpy.data.objects:                 # the J-50's hook dropping out of its fairing; the wheels are down by then
+    for o in bpy.data.objects:
+        if o.animation_data:
+            for t in o.animation_data.nla_tracks:
+                t.mute = t.name != 'Hook'
+    for f in range(0, 38, 2):
+        sc.frame_set(f)
+        dg = bpy.context.evaluated_depsgraph_get()
+        T = {n: tree(bpy.data.objects[n], dg) for n in ('TailHook', 'HookDoor_L', 'HookDoor_R', 'Hull', 'Engine_L', 'Nozzle_Lower_L', 'WeaponDoor_Inner_L')}
+        row = [f'{a}x{b}:{len(h)}' for a, b in (('TailHook', 'HookDoor_L'), ('TailHook', 'HookDoor_R'), ('TailHook', 'Hull'), ('HookDoor_L', 'HookDoor_R'), ('TailHook', 'Nozzle_Lower_L'), ('HookDoor_L', 'WeaponDoor_Inner_L')) if (h := T[a].overlap(T[b]))]
+        bad += bool(row)
+        if row:
+            print('hook', f, row)
 print('frames checked:', end // 2 + 1, ' frames with contact:', bad)
 sys.exit(bad > 0)

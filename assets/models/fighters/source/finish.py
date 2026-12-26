@@ -235,6 +235,10 @@ if '--static' not in sys.argv:
             key(n, 'Gear', [(0, 0), (1.0, q['open_deg'])] + ([(t := 2.8 if q['recloses'] is True else q['recloses'], q['open_deg']), (t + .7, 0)] if q.get('recloses') else []))
         elif n.startswith('WeaponDoor'):
             key(n, 'WeaponBay', [(0, 0), (.8, q['open_deg'])])
+        elif n.startswith('HookDoor'):                                  # the fairing opens before the hook drops through
+            key(n, 'Hook', [(0, 0), (.5, q['open_deg'])])
+        elif n == 'TailHook':
+            key(n, 'Hook', [(0, 0), (.4, 0), (1.5, q['open_deg'])])
         elif 'track' in q:                                              # legs and braces move once the doors are open
             track(n, 'Gear', 1.0, 3.2 if 'Nose' in n else 3.6, q['track'])
         elif n.startswith(('FanDoor', 'AuxDoor', 'SwivelDoor', 'RollDoor')):
@@ -358,13 +362,13 @@ for o in bpy.data.objects:
     if o.animation_data:
         o.animation_data_clear()
 skin_material('_1k')
-drop(('Gear_', 'Wheel_', 'Store_', 'Cockpit', 'Fittings', 'StabShaft', 'FormationLights'))
+drop(('Gear_', 'Wheel_', 'Store_', 'TailHook', 'Cockpit', 'Fittings', 'StabShaft', 'FormationLights'))
 bpy.context.view_layer.update()
 g = bpy.data.objects['CanopyGlass']
 mw = g.matrix_world.copy(); g.parent = bpy.data.objects['Airframe']; g.matrix_world = mw
 bpy.context.view_layer.update()
-join([o for o in bpy.data.objects if o.name.startswith(('Hull', 'GearDoor', 'WeaponDoor', 'Wing_', 'Fin', 'Ventral_', 'CanopyFrame', 'WindscreenFrame', *(() if JET == 'f15' else ('Missiles',)))) and o.type == 'MESH' and o.name != 'CanopyGlass'], 'Hull')
-drop(('GearDoor', 'WeaponDoor'))
+join([o for o in bpy.data.objects if o.name.startswith(('Hull', 'GearDoor', 'WeaponDoor', 'HookDoor', 'Wing_', 'Fin', 'Ventral_', 'CanopyFrame', 'WindscreenFrame', *(() if JET == 'f15' else ('Missiles',)))) and o.type == 'MESH' and o.name != 'CanopyGlass'], 'Hull')
+drop(('GearDoor', 'WeaponDoor', 'HookDoor'))
 drop(('canopy', 'gear', 'PilotEye'))
 if 'Windscreen' in bpy.data.objects:                                   # a fixed windscreen becomes part of the canopy glass from afar
     join([bpy.data.objects['Windscreen'], bpy.data.objects['CanopyGlass']], 'CanopyGlass')

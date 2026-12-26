@@ -14,8 +14,8 @@ Original procedural models, built like the F-22 and sharing its toolkit (`../f22
 | `f35b_cockpit.glb` | Its cockpit, with one wide display and no sight | 14,100 | 1.7 MB |
 | `yf23.glb`, `yf23_lod1.glb`, `yf23_lod2.glb` | YF-23, 20.5 m long, 13.3 m span | 100,900 / 21,300 / 2,800 | 3.7 / 1.0 / 0.29 MB |
 | `yf23_cockpit.glb` | Its cockpit, with three large displays and two small ones | 21,600 | 2.3 MB |
-| `j50.glb`, `j50_lod1.glb`, `j50_lod2.glb` | J-50, 21 m long, 18.7 m span | 117,200 / 25,300 / 3,100 | 4.2 / 1.1 / 0.33 MB |
-| `j50_cockpit.glb` | Its cockpit, with one wide display, a wide sight and Chinese labels | 24,600 | 2.5 MB |
+| `j50.glb`, `j50_lod1.glb`, `j50_lod2.glb` | J-50, 21 m long, 18.7 m span | 119,500 / 25,800 / 3,100 | 4.3 / 1.1 / 0.33 MB |
+| `j50_cockpit.glb` | Its cockpit, with one wide display, no fixed sight and Chinese labels | 24,300 | 2.5 MB |
 | `f16_cockpit.glb`, `su27_cockpit.glb` | Cockpits seen from the pilot's eye | 20,700 / 20,400 | 2.3 MB each |
 
 Sizes and proportions follow published figures; cross-sections, panel lines and the cockpit layouts are judged by eye from
@@ -31,6 +31,7 @@ Units are metres, Y up, nose toward +Z, left wing +X, origin near the centre of 
 - What lies ahead of a turning nozzle's hinge is round about that hinge and slides inside the body, on the Su-57 as a ball and on the F-22 as an arc, so no gap opens. `client/test/nozzles.test.ts` checks it. The game reads the hinge from the model to place the flame.
 - The YF-23 has no separate rudders: `Ruddervator_*` turn as one piece each and do the work of tailplane and rudders. `Aileron_*` sits outside `Flaperon_*`.
 - The J-50's long front gear doors (`GearDoor_Nose_*`, `GearDoor_MainFront_*`) shut again once the wheels are down, as in the photographs of the real jet. The short ones round the legs (`GearDoor_NoseSide_*`, `GearDoor_Main_*`) stay open.
+- The J-50 carries its arrestor hook (`TailHook`) under a fairing between the engines that splits into `HookDoor_L` and `HookDoor_R`. The clip `Hook` opens the fairing and then lowers the hook until its claw reaches the ground; `client/src/view/hook.ts` plays it. From afar, and on all other jets, the game draws the plain hook of `client/src/view/gear.ts`. No hook shows in the photographs, so its place and shape are a guess.
 - The J-50 has no tail. On each wing `Elevon_Inner_*` and `Elevon_Outer_*` raise the nose, `Aileron_Inner_*` and `Aileron_Outer_*` roll, and `WingTip_*`, the whole end of the wing, turns as one piece and stands in for the rudders. `Nozzle_Upper_*` and `Nozzle_Lower_*` are built like the F-22's.
 - `VTOL` is the F-35B's clip from wing flight to hover: the doors `FanDoor*`, `AuxDoor_*`, `SwivelDoor_*` and `RollDoor_*` open and `Swivel_A`, `Swivel_B` and `Swivel_C` turn together to point the nozzle down. `LiftFan` spins about its own axle. The turn angles are in `source/f35b.py` and, for the game, in `client/src/view/swivel.ts`; both must match. The file holds `Swivel_A` already turned by 90 degrees, so code that turns it itself has to subtract that; playing the clip needs no correction.
 - `WeaponBay` opens the Su-57's four belly doors and the two doors of its side bays (`WeaponDoor_Side_*`), long fairings under the wing roots with a short missile each. The missiles inside are named `Store_*`; the game hides them, since the doors stay shut in flight.
