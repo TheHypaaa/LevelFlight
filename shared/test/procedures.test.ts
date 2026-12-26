@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  APPROACHES, type Approach, DECK_HEIGHT, DT, GEAR_HEIGHT, type GameEvent, JETS, JET_IDS, type Jet, LAUNCH_POINTS, MATCH, MODE, Terrain, World, approachSpeed, clamp, climbingAway, footing,
-  forward, glidePoint, guide, len, neutralPlayerInput, norm, qAxis, scale, steerToward, sub, takeoffInput, v3,
+  AIRFIELDS, APPROACHES, type Approach, DECK_HEIGHT, DT, GEAR_HEIGHT, type GameEvent, JETS, JET_IDS, type Jet, LAUNCH_POINTS, MATCH, MODE, type MapId, Predictor, Terrain, World, approachSpeed, clamp, climbingAway, footing,
+  forward, glidePoint, guide, len, neutralPlayerInput, norm, qAxis, scale, steerToward, sub, takeoffInput, up, useMap, v3,
 } from '../src/index.ts';
 
 const terrain = new Terrain();
@@ -72,4 +72,47 @@ describe('landing', () => {
 
 it('the ground under every airfield is flat where jets can roll', () => {
   for (let x = -8000; x <= 8000; x += 25) for (let z = -2000; z <= 2000; z += 25) { const f = footing(v3(x, 0, z)); if (f && f.kind !== 'deck') expect(terrain.height(x, z)).toBeGreaterThan(27.5); }
+});
+
+describe('off the catapult', () => {
+  it.each(JET_IDS)('%s raises its nose gently', (type) => {
+    const { w, j } = alone(type), s = j.flight; start(j, 1); let aim = forward(s.rot), was = 0, peak = 0, rate = 0, low = Infinity;
+    for (let i = 0, air = 0; i < 12 / DT && air < 5; i++) {
+      if (s.mode === MODE.stroke && aim.y < 0.1) aim = norm(v3(aim.x, aim.y + 0.12 * DT, aim.z)); // What the mouse aim does during the launch
+      j.input = { ...neutralPlayerInput(), throttle: 1, burner: true, launch: s.mode === MODE.catapult, gear: air < 0.8, ...steerToward(s, aim) }; w.step();
+      if (s.mode === MODE.air) { air += DT; const nose = Math.asin(forward(s.rot).y); peak = Math.max(peak, nose); rate = Math.max(rate, (nose - was) / DT); was = nose; low = Math.min(low, s.pos.y); }
+    }
+    expect(j.deaths).toBe(0); expect((peak * 180) / Math.PI).toBeLessThan(18); expect((rate * 180) / Math.PI).toBeLessThan(25); expect(low).toBeGreaterThan(DECK_HEIGHT);
+  });
+});
+
+describe('open country', () => {
+  /** A jet about to roll off the flat part of its base, `turn` twelfths of a circle from the runway. */
+  function leave(ground: Terrain, type: (typeof JET_IDS)[number], turn: number, speed: number) {
+    const w = new World(ground, 0, 3), j = w.addPlayer('Me', type, 0), a = AIRFIELDS[0], h = a.heading + (turn * Math.PI) / 6, d = v3(Math.sin(h), 0, Math.cos(h)), at = (r: number) => v3(a.x + d.x * r, a.elevation + 0.22 + GEAR_HEIGHT, a.z + d.z * r);
+    let r = 0; while (footing(at(r))) r += 2; Object.assign(j.flight, { pos: at(r - 6), rot: qAxis(v3(0, 1, 0), h), vel: scale(d, speed), mode: MODE.roll, gear: 1, engine: 0 }); j.flown = true; w.takeEvents(); return { w, j };
+  }
+  const braking = { ...neutralPlayerInput(), throttle: 0, gear: true, brake: true };
+  it.each(['isles', 'reef', 'city', 'fjords'] as MapId[])('%s: a jet that brakes on the grass comes to rest on its wheels', (map) => {
+    const ground = new Terrain(map); useMap(map);
+    let wet = 0; for (const type of JET_IDS) for (let turn = 0; turn < 12; turn++) {
+      const { w, j } = leave(ground, type, turn, 25), s = j.flight; let far = 0;
+      for (let i = 0; i < 12 / DT && j.alive; i++) { j.input = braking; w.step(); far = Math.max(far, Math.abs(s.pos.y - GEAR_HEIGHT - (footing(s.pos)?.height ?? ground.height(s.pos.x, s.pos.z)))); }
+      if (!j.alive && ground.height(s.pos.x, s.pos.z) < 0) { wet++; continue; } // One bank on the reef drops straight into the sea.
+      expect(j.deaths, `${type} ${turn}`).toBe(0); expect(len(s.vel)).toBeLessThan(0.5); expect(s.mode).toBe(MODE.roll); expect(far, 'wheels on the ground').toBeLessThan(0.5); const e = 9, g = ground, n = norm(v3((g.height(s.pos.x - e, s.pos.z) - g.height(s.pos.x + e, s.pos.z)) / (2 * e), 1, (g.height(s.pos.x, s.pos.z - e) - g.height(s.pos.x, s.pos.z + e)) / (2 * e))), u = up(s.rot); expect(u.x * n.x + u.y * n.y + u.z * n.z, 'level with the ground').toBeGreaterThan(0.999);
+    }
+    expect(wet).toBeLessThanOrEqual(map === 'reef' ? JET_IDS.length : 0); useMap('isles');
+  });
+  it('still ends in the sea, and against a hillside', () => {
+    const { w, j } = leave(terrain, 'raptor', 0, 60); for (let i = 0; i < 40 / DT && j.alive; i++) { j.input = { ...neutralPlayerInput(), gear: true, throttle: 0.3 }; w.step(); } expect(j.alive).toBe(false); expect(terrain.height(j.flight.pos.x, j.flight.pos.z)).toBeLessThan(0.2);
+    // The steepest slope on the map, taken head on.
+    let best = 0, x = 0, z = 0, dx = 0, dz = 0; for (let a = -7000; a < 7000; a += 50) for (let b = -7000; b < 7000; b += 50) { const gx = (terrain.height(a + 9, b) - terrain.height(a - 9, b)) / 18, gz = (terrain.height(a, b + 9) - terrain.height(a, b - 9)) / 18, g = Math.hypot(gx, gz); if (g > best && terrain.height(a, b) > 20) { best = g; x = a; z = b; dx = gx / g; dz = gz / g; } }
+    expect(best).toBeGreaterThan(0.7); const b = alone(), h = Math.atan2(dx, dz); Object.assign(b.j.flight, { pos: v3(x, terrain.height(x, z) + GEAR_HEIGHT, z), rot: qAxis(v3(0, 1, 0), h), vel: v3(dx * 50, 0, dz * 50), mode: MODE.roll, gear: 1 }); b.j.flown = true;
+    for (let i = 0; i < 60 && b.j.alive; i++) { b.j.input = braking; b.w.step(); } expect(b.j.alive).toBe(false);
+  });
+  it('is predicted by the browser exactly as the server flies it', () => {
+    const { w, j } = leave(terrain, 'falcon', 3, 45), p = new Predictor(); p.spec = j.spec; p.reconcile(w.selfState(j, 0)); let off = 0;
+    for (let i = 0; i < 4 / DT && j.alive; i++) { j.input = p.predict({ ...braking, yaw: 0.4 }).input; w.step(); off = Math.max(off, len(sub(p.state.pos, j.flight.pos))); }
+    expect(off).toBeLessThan(0.01);
+  });
 });

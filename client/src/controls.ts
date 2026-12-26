@@ -55,7 +55,7 @@ export class Controls {
   /** Racing: nothing to shoot with or at, and no wheels, hook or hover. Set every frame. */
   racing = false; /** Racing against the clock. */ trial = false;
   /** Which jet is being flown, for automatic takeoff. */
-  jet: JetId = 'falcon'; /** The same jet as it is loaded, how many of each weapon it takes, and the weapons it has at all. */ spec: JetSpec = JETS.falcon; caps: number[] = []; carried: MissileType[] = []; private fitted = ''; private autopilot = false; private grounded = false; private onSlope = false;
+  jet: JetId = 'falcon'; /** The same jet as it is loaded, how many of each weapon it takes, and the weapons it has at all. */ spec: JetSpec = JETS.falcon; caps: number[] = []; carried: MissileType[] = []; private fitted = ''; private autopilot = false; private grounded = false; private onSlope = false; /** Climbing out by itself after a takeoff, until the stick is moved. */ private climbOut = false;
   view: 'chase' | 'cockpit' | 'nose' = 'chase';
   /** Whether the current jet has a cockpit to sit in. */
   cockpit = false; /** The thermal view is switched on. It shows only where `helmet` is true. */ thermal = false; private head: Quat | null = null;
@@ -295,12 +295,13 @@ export class Controls {
     if (this.hover && s.mode === MODE.air && s.vtol === 0 && len(s.vel) > CONVERT_SPEED) { i.throttle = 0; i.brake = true; i.burner = false; } else i.throttle = !this.hover && s.vtol > 0 && s.mode === MODE.air ? 1 : clamp(this.throttle, 0, 1);
     const flying = s.mode === MODE.air, stick = this.usingPad && g ? { pitch: dz(g.axes[1]) * flip, roll: dz(g.axes[0]), yaw: looking ? 0 : dz(g.axes[2]) } : { pitch: ks.pitch, roll: ks.roll, yaw: ks.yaw };
     // Look a little above the horizon off the bow, so the jet climbs away.
-    if (s.mode === MODE.stroke && this.aim.y < 0.14) this.aim = norm(v3(this.aim.x, this.aim.y + dt * 0.12, this.aim.z));
+    if (s.mode === MODE.stroke && this.aim.y < 0.1) this.aim = norm(v3(this.aim.x, this.aim.y + dt * 0.12, this.aim.z));
     // With the gear down a stick moves the flight path instead of the nose: let go and the jet holds its line to the ground.
     const slope = this.byStick && this.settings.autoLevel && flying && (s.gear > 0.5 || !!this.formation.off) && !this.hover;
-    if (slope && !this.onSlope) { this.aim = norm(s.vel); if (this.grounded) this.aim = norm(v3(this.aim.x, Math.max(0.14, this.aim.y), this.aim.z)); }
+    if (slope && !this.onSlope) { this.aim = norm(s.vel); this.climbOut = this.grounded; if (this.grounded) this.aim = norm(v3(this.aim.x, Math.max(0.1, this.aim.y), this.aim.z)); }
     this.onSlope = slope; this.grounded = !flying;
     if (slope) {
+      if (Math.abs(stick.pitch) > 0.05 || this.aim.y >= 0.14) this.climbOut = false; if (this.climbOut) this.aim = norm(v3(this.aim.x, this.aim.y + dt * 0.02, this.aim.z));
       const y = clamp(this.aim.y + stick.pitch * dt * 0.16, -0.35, 0.45), flat = norm(rotate(qAxis(v3(0, 1, 0), stick.roll * dt * 0.28), v3(this.aim.x, 0, this.aim.z))), h = Math.sqrt(1 - y * y);
       this.aim = this.formation.off && this.tanker ? this.formation.slide(stick.roll, stick.pitch, dt, this.tanker, this.settings.aimHelp) : v3(flat.x * h, y, flat.z * h); Object.assign(i, this.formation.off ? formate(s, this.aim, this.spec, this.formation.rate) : steerToward(s, this.aim)); if (Math.abs(stick.yaw) > 0.01) i.yaw = stick.yaw;
     } else if (this.byStick || arrows) {
