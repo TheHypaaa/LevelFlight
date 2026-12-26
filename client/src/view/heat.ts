@@ -39,7 +39,8 @@ float heatHere() {
   if (${heat}.x <= 0.0) return 0.0; vec2 q = (gl_FragCoord.xy / ${heat}.yz - vec2(0.5, ${f(1 - SHAPE.y)})) / vec2(min(${f(SHAPE.most)}, ${f(SHAPE.half * SHAPE.wide)} * ${heat}.z / ${heat}.y), ${f(SHAPE.half)});
   q *= q; q *= q; return ${heat}.x * smoothstep(1.0, 0.76, q.x + q.y);
 }
-vec3 heatColour(float v) { v = max(v, 0.0); return (vec3(0.055, 0.60, 0.17) * v * (0.35 + v) + vec3(0.9, 0.55, 0.75) * max(v - 0.7, 0.0)) * ${heat}.w; }
+/** White is hot, black is cold. */
+vec3 heatColour(float v) { v = max(v, 0.0); return vec3(0.42 * v * (0.35 + v) + 0.9 * max(v - 0.7, 0.0)) * ${heat}.w; }
 vec3 seen(vec3 c, float v) { float m = heatHere(); return m > 0.0 ? mix(c, heatColour(v), m) : c; }
 /** Warmth from \`dist\` metres away through air this thick. Infrared goes through haze better than light, but not through cloud. */
 float heatFar(float v, float dist, float density) { float k = dist * density * 0.45; return mix(0.17, v, exp(-k * k)); }`;
@@ -87,7 +88,7 @@ precision highp float; uniform vec4 aHeat; uniform sampler2D cockpit; ${HEAT_GLS
 void main() {
   vec4 c = texture2D(cockpit, gl_FragCoord.xy / aHeat.yz); float m = heatHere(), l = dot(c.rgb, vec3(0.3, 0.59, 0.11));
   // Inside the visor the cockpit keeps a little shade and the glow of its displays.
-  gl_FragColor = vec4(mix(c.rgb, vec3(0.2, 1.0, 0.45) * l * 0.10, m), min(c.a, 1.0) * mix(1.0, 0.26, m));
+  gl_FragColor = vec4(mix(c.rgb, vec3(l * 0.08), m), min(c.a, 1.0) * mix(1.0, 0.26, m));
 }`;
 
 /** Draws the cockpit into a picture of its own, and that over the world. */

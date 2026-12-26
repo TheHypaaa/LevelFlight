@@ -10,8 +10,8 @@ import { FONT, NUM, RED, YELLOW } from './look.ts';
 import { visor } from './view/heat.ts';
 import type { Stage } from './view/stage.ts';
 
-/** The one colour of the real display, and lighter over the green thermal picture. */
-const GREEN = '#5cf788', PALE = '#dcffe4';
+/** The one colour of the real display. */
+const GREEN = '#5cf788';
 /** Metres per second at Mach 1, near the ground and in the cold high up. */
 const mach = (speed: number, high: number): number => speed / (340 - 0.0039 * clamp(high, 0, 11000));
 
@@ -39,7 +39,7 @@ export function helmetPlaces(W: number, H: number, u: number, buttons: boolean, 
 export const tapeAt = (H: number, u: number, upright: boolean): number => (upright ? H * 0.75 : H * 0.06 + 74 * u);
 
 export function helmet(h: Hud, v: HelmetView, W: number, H: number, u: number): void {
-  const { me, stage } = v, col = v.thermal ? PALE : GREEN, eye = stage.camera.position, from = v3(eye.x, eye.y, eye.z), at = (d: Vec3) => stage.project(add(from, scale(d, 3000))), c = h.c, cy = H * 0.5, speed = len(me.vel);
+  const { me, stage } = v, col = GREEN, eye = stage.camera.position, from = v3(eye.x, eye.y, eye.z), at = (d: Vec3) => stage.project(add(from, scale(d, 3000))), c = h.c, cy = H * 0.5, speed = len(me.vel);
   const n = forward(me.rot), pitch = Math.asin(clamp(n.y, -1, 1)), heading = Math.atan2(n.x, n.z), nose = at(n), room = visor(W, H), ahead = nose.front && Math.hypot((nose.x - room.x) / room.rx, (nose.y - room.y) / room.ry) < 0.8;
 
   if (ahead) {
