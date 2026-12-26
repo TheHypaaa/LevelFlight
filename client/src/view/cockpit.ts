@@ -33,7 +33,7 @@ export const SEATS: Partial<Record<JetId, Seat>> = {
   flanker: { file: 'su27_cockpit.glb', eye: v3(0, 1.56, 6.98), glass: { y0: -0.215, z0: 0.78, y1: 0.08, z1: 0.6, half: 0.118 } },
   lightning: { file: 'f35b_cockpit.glb', eye: v3(0, 1.02, 5.75), glass: { y0: -0.2, z0: 0.78, y1: 0.1, z1: 0.56, half: 0.17 } }, // No glass in the real jet: the helmet shows the symbols, drawn here on a plane without a frame
   widow: { file: 'yf23_cockpit.glb', eye: v3(0, 1, 6.75), glass: { y0: -0.215, z0: 0.9, y1: 0.07, z1: 0.72, half: 0.14 } },
-  shenyang: { file: 'j50_cockpit.glb', eye: v3(0, 1.53, 7.48), glass: { y0: -0.2, z0: 0.82, y1: 0.062, z1: 0.62, half: 0.15 } },
+  shenyang: { file: 'j50_cockpit.glb', eye: v3(0, 1.485, 7.93), glass: { y0: -0.2, z0: 0.82, y1: 0.062, z1: 0.62, half: 0.15 } },
   felon: { file: 'su57_cockpit.glb', eye: v3(0, 1.15, 7.13), glass: { y0: -0.215, z0: 0.86, y1: 0.085, z1: 0.66, half: 0.165 } },
 };
 /**

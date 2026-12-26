@@ -599,16 +599,16 @@ def enclose(m, P, W):
     lip = [(x, y - .022, z - .012) for x, y, z in rows[0]]; lip = lip[:-1] + [(lip[-1][0], 0, lip[-1][2])]
     tube(m, lip + [(x, -y, z) for x, y, z in lip[-2::-1]], [.020] * (2 * len(lip) - 1), 'edge', 10)                          # padded arch where the canopy shuts
     for s in (-1, 1):
-        box(m, (5.98, s * .40, .80), (.12, .16, .20), 'panel', .015); box(m, (5.915, s * .40, .82), (.012, .11, .07), 'bezel', .004)
-        tube(m, [(5.90, s * .30, .62), (5.92, s * .31, .85), (5.98, s * .27, 1.10)], [.016] * 3, 'steel', 10)                 # canopy rams
-        tube(m, [(5.94, s * .47, .62), (5.94, s * .485, .80), (6.0, s * .44, 1.0)], [.009] * 3, 'rubber', 8)
+        box(m, (5.53, s * .40, .80), (.12, .16, .20), 'panel', .015); box(m, (5.465, s * .40, .82), (.012, .11, .07), 'bezel', .004)
+        tube(m, [(5.45, s * .30, .62), (5.47, s * .31, .85), (5.53, s * .27, 1.10)], [.016] * 3, 'steel', 10)                 # canopy rams
+        tube(m, [(5.49, s * .47, .62), (5.49, s * .485, .80), (5.55, s * .44, 1.0)], [.009] * 3, 'rubber', 8)
     for s in (1, -1):
-        c = J.CORD(4.79, 7); tube(m, [(x, s * y, z) for x, y, z in c], [.0030] * len(c), 'steel', 5)                          # cords in the glass, only those overhead: the front ones would cross the sight
+        c = J.CORD(4.62, 5); tube(m, [(x, s * y, z) for x, y, z in c], [.0030] * len(c), 'steel', 5)                          # cords in the glass, only those overhead: the front ones would cross the sight
         y_at = lambda x, dz=0.: min(skin(x, sill(x) + dz), .62)
         # padded rail, light strip under it, and quilted padding on the wall
-        xs = ls(EX - .90, 5.58, 15)
+        xs = ls(EX - .90, 5.13, 15)
         tube(m, [(x, s * (y_at(x) - .034), sill(x) + .008) for x in xs], [.021] * len(xs), 'edge', 10)
-        tube(m, [(x, s * (min(y_at(x), .54) - .064), sill(x) - .030) for x in ls(EX - .70, 5.40, 10)], [.0021] * 10, 'glow', 6)
+        tube(m, [(x, s * (min(y_at(x), .54) - .064), sill(x) - .030) for x in ls(EX - .70, 4.95, 10)], [.0021] * 10, 'glow', 6)
         U = Plane((0, s * .478, 0), (-s, 0, 0), (0, 0, 1)); U.n = Vector((0, -s, 0)); at = lambda x: -s * x
         U.face(m, at(EX + .24), .515, .002, .56, .125, 'quilt'); U.face(m, at(EX - .19), .515, .002, .26, .125, 'quilt')
         U.box(m, at(EX + .24), .584, 0, .58, .010, .006, 'black', .002)

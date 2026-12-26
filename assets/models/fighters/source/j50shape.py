@@ -94,9 +94,11 @@ def root_z(x, y, sd):
 SPINE = line((0, .0), (.03, .025), (.12, .062), (.36, .135), (1.0, .285), (1.7, .435), (2.4, .575), (3.1, .70), (4.0, .81), (5.0, .89), (6.0, .95), (7.0, .985), (8.0, .97), (9.12, .91))
 U = [0, .12, .25, .40, .55, .70, .85, 1]
 RISE = Sheet(U, [[0, 1, .985, .93, .82, .65, .43, .19, 0], [3.5, 1, .985, .93, .81, .63, .40, .16, 0], [6.5, 1, .985, .92, .77, .555, .33, .125, 0], [9.12, 1, .985, .92, .76, .53, .30, .11, 0]])
-CANOPY = line((3.42, .74), (3.8, .90), (4.3, 1.08), (4.8, 1.22), (5.3, 1.305), (5.7, 1.32), (6.2, 1.29), (6.8, 1.225), (7.4, 1.14), (8.0, 1.045), (8.5, .975), (9.0, .92), (9.12, .91))
-CAN_W = line((3.42, .03), (3.6, .25), (3.9, .42), (4.3, .565), (4.8, .66), (5.4, .695), (6.0, .71), (6.8, .74), (7.6, .76), (9.0, .76))
-HUMP_W = line((5.5, .95), (6.2, 1.06), (7.0, 1.24), (8.0, 1.42), (9.12, 1.5))          # half width of the hump behind the canopy, where it has run out into the back
+# Canopy and the fairing behind it, one low body with sloping sides that meets the flat deck in an edge. Traced through the cameras of two photographs:
+# from above it starts in a point, widens along two straight edges, runs back almost parallel and spreads out behind the pilot.
+CANOPY = line((2.90, .66), (3.4, .835), (4.0, 1.035), (4.6, 1.205), (5.1, 1.305), (5.5, 1.335), (6.2, 1.31), (6.8, 1.245), (7.4, 1.155), (8.0, 1.055), (8.5, .98), (9.0, .92), (9.12, .91))
+FOOT_X, FOOT_Y = [2.90, 3.50, 5.24, 6.2, 7.15, 8.1, 9.12], [0, .54, .645, .79, .96, 1.18, 1.42]
+FOOT = lambda x: float(np.interp(x, FOOT_X, FOOT_Y))          # half width where it meets the deck
 Y_UP = [0, .25, .5, .75, 1.0, 1.25, 1.5, 1.75, 2.0, 2.3, 2.6, 2.95]
 _first = [WING] + [float(.91 * RISE(WING, y / 2.43)) - max(0, y - 1.9) * .25 for y in Y_UP]
 BACK = Sheet(Y_UP, [
@@ -116,12 +118,10 @@ def upper(x, y, canopy=True):
     y = np.atleast_1d(np.asarray(y, float)); e = edge(x)
     if x <= WING:
         z = SPINE(x) * RISE(x, y / e)
-        if canopy and 3.42 < x < 9.0:
-            w, s = CAN_W(x), float(SPINE(x) * RISE(x, CAN_W(x) / e)) - .07
-            c = np.where(y < w, s + max(.0, CANOPY(x) - s) * np.maximum(0, 1 - np.clip(y / w, 0, 1) ** 2.15) ** lin(x, [4.3, 4.8, 5.2, 5.5, 5.75, 6.0], [1 / 2.15, .50, .58, .70, .90, 1.2]), s - (y - w) * 1.6)                  # falls away below the skin outside its foot, so the fillet has no step
-            arch = over(z, c, lin(x, [3.42, 3.9, 4.6, 5.2, 5.8, 7.0], [.001, .07, .12, .20, .38, .45]))
-            hump = z + max(0., CANOPY(x) - SPINE(x)) * np.maximum(0, 1 - (y / HUMP_W(x)) ** 2) ** 2          # runs out into the back without an edge
-            m = np.clip((x - 5.0) / 1.0, 0, 1); m = m * m * (3 - 2 * m); z = arch + (hump - arch) * m
+        if canopy and 2.90 < x < 9.12:
+            w = FOOT(x); s = float(SPINE(x) * RISE(x, w / e))
+            c = np.where(y < w, s + max(0., CANOPY(x) - s) * (1 - np.clip(y / w, 0, 1) ** lin(x, [2.9, 5.3, 7.5], [1.75, 1.75, 2.1])), s - (y - w) * 1.6)
+            k = (9.12 - x) / 1.9; k = min(1, k); z = z + (over(z, c, lin(x, [2.9, 3.4, 5.3, 6.2, 7.5], [.004, .02, .03, .12, .28])) - z) * k * k * (3 - 2 * k)      # the edge softens and runs out into the back
     else:
         base = np.array([root_z(x, q, 1) for q in y]); z = over(BACK(x, y), base, .16 if x < 18 else .10)
         z = np.where(y > e - .25, z + (base - z) * np.clip((y - e + .25) / .25, 0, 1) ** 2, z)
