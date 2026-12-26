@@ -43,7 +43,7 @@ MAT.update({
        {'SkinEdge': ((.205, .212, .222), .3, .55), 'Skin2': ((.225, .232, .243), .3, .5), 'Bay': ((.80, .81, .80), 0, .55), 'Duct': ((.15, .155, .16), .1, .6), 'DuctDark': ((.10, .105, .11), .1, .7), 'NozzleOuter': ((.27, .262, .255), .8, .42),
         'NozzleInner': ((.235, .225, .215), .6, .55), 'Glass': ((.34, .26, .12), .4, .04, None, .42)} if JET == 'yf23' else
        {'SkinEdge': ((.40, .42, .44), .25, .55), 'Skin2': ((.395, .418, .442), .25, .5), 'Bay': ((.82, .83, .82), 0, .55), 'DuctDark': ((.12, .125, .13), .1, .7), 'NozzleOuter': ((.215, .205, .195), .85, .40),
-        'NozzleInner': ((.30, .28, .26), .75, .5), 'Glass': ((.20, .19, .15), .4, .04, None, .46)} if JET == 'j50' else
+        'NozzleInner': ((.30, .28, .26), .75, .5), 'Glass': ((.050, .062, .072), .55, .04, None, .74), 'Cord': ((.42, .44, .44), 0, .6), 'Rim': ((.50, .53, .555), .25, .45)} if JET == 'j50' else
        {'SkinEdge': ((.40, .41, .42), .3, .55), 'Bay': ((.50, .52, .515), 0, .6), 'DuctDark': ((.20, .21, .22), .1, .6), 'Skin2': ((.372, .384, .395), .3, .5), 'Glass': ((.36, .29, .16), .35, .04, None, .40)} if JET == 'f35b' else
        {'SkinEdge': ((.50, .507, .505), .1, .6), 'Skin2': ((.26, .275, .30), .1, .52), 'Radome': ((.585, .592, .588), .05, .5), 'Duct': ((.10, .105, .11), .1, .7), 'NozzleOuter': ((.165, .175, .19), .85, .40), 'GearWhite': ((.80, .82, .82), .1, .4), 'Bay': ((.74, .77, .76), 0, .5),
         'Glass': ((.045, .075, .080), .5, .05, None, .80), 'MissileBody': ((.80, .81, .80), .1, .45), 'MissileNose': ((.86, .86, .84), .05, .5)} if JET == 'su57' else
@@ -119,7 +119,7 @@ if (not os.path.exists(AO) or '--ao' in sys.argv) and '--rig' not in sys.argv:
         if JET == 'su57' and (p.normal.x < -.3 if v * A.ATLAS >= A.rows['side'] else p.normal.z > .3 and v * A.ATLAS >= A.rows['bot']):
             # walls facing the middle use the shading of the outer ones, the top of the intake boxes that of their underside
             p.select = False
-        if JET in ('su57', 'yf23', 'j50') and p.select:           # skin inside another part, such as the intakes or under the missile fairings
+        if JET in ('su57', 'yf23', 'j50') and p.select and not (JET == 'j50' and x < 9 and z > .2):   # beside the J-50's canopy the skin only faces the spine across a hollow           # skin inside another part, such as the intakes or under the missile fairings
             hit = solid.ray_cast(p.center + p.normal * .002, p.normal, .6)
             p.select = hit[0] is None or hit[1].dot(p.normal) < 0 and (JET in ('yf23', 'j50') or hit[3] > .12 and whole.material_slots[whole.data.polygons[hit[2]].material_index].name != 'Duct')
     bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.separate(type='SELECTED'); bpy.ops.object.mode_set(mode='OBJECT')

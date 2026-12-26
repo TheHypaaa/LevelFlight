@@ -14,8 +14,8 @@ Original procedural models, built like the F-22 and sharing its toolkit (`../f22
 | `f35b_cockpit.glb` | Its cockpit, with one wide display and no sight | 14,100 | 1.7 MB |
 | `yf23.glb`, `yf23_lod1.glb`, `yf23_lod2.glb` | YF-23, 20.5 m long, 13.3 m span | 100,900 / 21,300 / 2,800 | 3.7 / 1.0 / 0.29 MB |
 | `yf23_cockpit.glb` | Its cockpit, with three large displays and two small ones | 21,600 | 2.3 MB |
-| `j50.glb`, `j50_lod1.glb`, `j50_lod2.glb` | J-50, 21 m long, 18.7 m span | 116,200 / 25,100 / 3,200 | 4.2 / 1.1 / 0.33 MB |
-| `j50_cockpit.glb` | Its cockpit, with one wide display, a wide sight and Chinese labels | 15,800 | 1.9 MB |
+| `j50.glb`, `j50_lod1.glb`, `j50_lod2.glb` | J-50, 21 m long, 18.7 m span | 117,200 / 25,300 / 3,100 | 4.2 / 1.1 / 0.33 MB |
+| `j50_cockpit.glb` | Its cockpit, with one wide display, a wide sight and Chinese labels | 24,600 | 2.5 MB |
 | `f16_cockpit.glb`, `su27_cockpit.glb` | Cockpits seen from the pilot's eye | 20,700 / 20,400 | 2.3 MB each |
 
 Sizes and proportions follow published figures; cross-sections, panel lines and the cockpit layouts are judged by eye from
@@ -77,6 +77,7 @@ that show in several of them. No photograph is in the model or its textures.
 
 - Length 21 m is assumed. Published guesses run from 20 to 22 m. The span follows from the photographs.
 - Seen in the photographs: outline, intakes with their bumps, turning wing tips and nozzles, twin nose wheel, single main wheels, sensor under the nose, and where the doors are.
+- The canopy follows them too: a short, angular pane that ends right behind the pilot, its painted frame, the zigzag cord on the inside of the glass, and the full-height spine behind it.
 - Guessed: what is inside the bays, how far the doors open, the cockpit, the markings and the number 5001.
 
 ## Rebuild
