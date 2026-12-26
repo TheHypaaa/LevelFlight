@@ -100,6 +100,8 @@ Once the winner is home, the others have 35 seconds to finish. Your best lap on 
 
 The F-22 and Su-57 have **thrust vectoring**: engine nozzles that turn. Slow down to about the thick mark on the speed bar or below it, then pull hard. The nose swings through 90° in about a second and a half, half the time other jets need, and can stay far off the path. It costs a lot of speed, so do it when it wins the shot. When fast, both fly like other jets.
 
+Their nozzles differ. The F-22's are flat and only turn up and down, which swings the nose up and down and helps it roll when slow. The Su-57's are round and turn sideways too: hold the rudder at low speed and its nose slides up to 19° left or right of the path, where other jets manage 7°.
+
 A stealth jet that radar cannot find is missing from your map, your markers and your missile locks until it comes close. Firing, lowering the wheels or hanging weapons outside gives it away. Cloud and darkness hide any jet from eyes and heat seekers, but never from radar. Each pilot sees only what their own jet finds. A line on the screen says whether enemies see you.
 
 ### Helicopters

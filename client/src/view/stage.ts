@@ -161,7 +161,7 @@ export class Stage {
     if (v.last && dt > 0) { // Turn rates, from how far the jet rotated since the last frame.
       const d = qMul(qInv(v.last), rot), k = (d.w < 0 ? -2 : 2) / dt; v.motion.pitch = -d.x * k; v.motion.yaw = d.y * k; v.motion.roll = -d.z * k;
     }
-    if (JETS[type].vectoring) { const b = vel && unrotate(rot, vel); v.motion.aoa = b && b.z > 30 && !gear ? Math.atan2(-b.y, b.z) : 0; }
+    if (JETS[type].vectoring) { const b = vel && unrotate(rot, vel); const fast = b && b.z > 30 && !gear; v.motion.aoa = fast ? Math.atan2(-b.y, b.z) : 0; v.motion.slip = fast ? Math.atan2(-b.x, b.z) : 0; }
     v.last = { ...rot }; v.motion.engine = engine; v.motion.gear = gear; v.motion.hook = hook; v.motion.vtol = vtol; v.motion.turret = turret; v.motion.clock = (v.motion.clock ?? id * 0.37) + dt; const e = this.camera.position; v.model.update(Math.hypot(pos.x - e.x, pos.y - e.y, pos.z - e.z), v.motion);
   }
   private dropJet(id: number): void { const v = this.jets.get(id); if (!v) return; this.unload(v); if (this.shadow) for (const m of v.model.meshes) this.shadow.removeShadowCaster(m, false); v.model.dispose(); this.jets.delete(id); }
