@@ -33,10 +33,11 @@ def zigzag(a, b, n, h):
 
 # ================================================================= outlines of what is cut from the skin
 # Canopy as in the photographs: an angular pane in a thin painted frame of even width, whose outer edge is the line where the canopy meets the deck. Two front edges
-# meet in a point, a long edge runs along each side, and the rear end leans back. Each is (point in front, corner in front, distance in from the foot, rear end at a height).
-REAR = lambda z: 5.24 + (z - .74) * .50
-RIM = (2.90, 3.50, 0., REAR)                                                                                             # outer edge of the frame
-PANE = (3.01, 3.53, .072, lambda z: REAR(z) - .085)                                                                      # and of the glass
+# meet in a point, a long edge runs along each side, and the rear end leans back. Each is (point in front, corner in front, distance in from the foot, rear end at a height,
+# radius at the point in front, at the front corner and at the rear corner).
+REAR = lambda z: 5.24 + (z - .74) * .72
+RIM = (2.90, 3.50, 0., REAR, (.16, .45, .22))                                                                                       # outer edge of the frame
+PANE = (3.01, 3.53, .072, lambda z: REAR(z) - .085, (.10, .37, .14))                                                                # and of the glass
 # Gear doors in two parts: the long front ones shut again once the legs are down, the short ones round the legs stay open
 NOSE_CUT = [(6.42, -.02), (6.42, 0), (6.50, .18), (6.42, .36)]
 NOSE_FRONT = [(4.76, -.02), (4.76, 0), (4.86, .36)] + NOSE_CUT[::-1]
@@ -88,7 +89,7 @@ def on_skin(x, z, out=0.):
 
 def corners(shape):
     """Point in front, front corner and rear corner of the pane or the frame, on the skin."""
-    tip, front, inset, rear = shape; at = lambda x, y: np.array([x, y, float(upper(x, y)[0])]); side = lambda x: F.FOOT(x) - inset
+    tip, front, inset, rear, _ = shape; at = lambda x, y: np.array([x, y, float(upper(x, y)[0])]); side = lambda x: F.FOOT_LINE(x) - inset
     x = 5.2
     for _ in range(20):
         x = rear(at(x, side(x))[2])
@@ -112,19 +113,33 @@ def NICHE():
 
 
 def cuts(shape):
-    """The upright planes that bound the pane or the frame on one side, as point and inward normal."""
-    A, C, D = corners(shape); rear = shape[3]; out = []
+    """The upright planes that bound the pane or the frame on one side, as point and inward normal, and its rounded corners as (corner, axis' point, radius, normals)."""
+    A, C, D = corners(shape); rear = shape[3]; out = []; unit = lambda v: v / np.linalg.norm(v)
     for p, q in ((A, C), (C, D)):
-        c = np.array([q[1] - p[1], p[0] - q[0], 0]); out.append((p, c / np.linalg.norm(c)))
-    return out + [(np.array([rear(1.), 0, 1.]), np.array([-1, 0, rear(1.) - rear(0.)]) / math.hypot(1, rear(1.) - rear(0.)))]
+        out.append((p, unit(np.array([q[1] - p[1], p[0] - q[0], 0]))))
+    out.append((np.array([rear(1.), 0, 1.]), unit(np.array([-1, 0, rear(1.) - rear(0.)])))); n = [q for _, q in out]
+    mirrored = n[0] * (1, -1, 1); rounds = []
+    for p, r, u, v in ((A, shape[4][0], mirrored, n[0]), (C, shape[4][1], n[0], n[1]), (D, shape[4][2], n[1], n[2])):
+        axis = p + r * (u + v) / (1 + u @ v); rounds.append((p, axis, r, [unit(u + (v - u) * t) for t in np.linspace(0, 1, 7)[1:-1]]))
+    return out, rounds
 
 
 def GLASS_EDGE(out=0.):
     """Outline of one side of the pane on the skin: from its point in front along the front edge, the side and the rear end to the middle."""
     A, C, D = corners(PANE); rear = PANE[3]; up = lambda x, y: float(upper(x, y)[0])
-    way = lambda p, q, n: [(x, y, up(x, y) + out) for x, y in ((p + (q - p) * t)[:2] for t in np.linspace(0, 1, n)[:-1])]
+    way = lambda p, q, n: [(p + (q - p) * t)[:2] for t in np.linspace(0, 1, n)[:-1]]
     top = max(z for z in np.linspace(.9, 1.5, 601) if up(rear(z), 0) >= z)
-    return way(A, C, 14) + way(C, D, 20) + [on_skin(rear(z), z, out) for z in D[2] + (top - D[2]) * np.sin(np.linspace(0, math.pi / 2, 16))]
+    pts = [np.array([x, y, up(x, y)]) for x, y in way(A, C, 24) + way(C, D, 48)]
+    pts += [np.array(on_skin(rear(z), z)) for z in D[2] + (top - D[2]) * np.sin(np.linspace(0, 1, 49) ** .9 * math.pi / 2)]
+    for corner, axis, r, ns in cuts(PANE)[1]:                                            # round the corners: pull what lies beyond the arc back onto it
+        a, c = ns[0], ns[-1]; k = np.cross(a, c); k /= np.linalg.norm(k); b = np.cross(k, a)
+        full = math.atan2(c @ b, c @ a)
+        for i, p in enumerate(pts):
+            d = axis - p; t = math.atan2(d @ b, d @ a); far = math.hypot(d @ a, d @ b)
+            if -.12 < t < full + .12 and far > r:
+                q = axis - (a * (d @ a) + b * (d @ b)) * (r / far) - k * (d @ k); y = max(0., q[1])
+                pts[i] = np.array(on_skin(q[0], q[2]) if corner[0] > 5 else [q[0], y, up(q[0], y)])
+    return [(float(x), float(y), float(z) + out) for x, y, z in pts]
 
 
 def CORD(x0=3.55, n=13, down=.013):
@@ -187,9 +202,12 @@ def main():
     hull = Mesh()
     panes = []
     for shape in (PANE, RIM):                                                                                             # the glass first, then the frame round it
-        near, planes = lambda c: 2.7 < c.x < 6.4 and c.y < 1.0 and c.z > .4, cuts(shape)
-        for p, n in planes:
-            fs = [f for f in skin.bm.faces if near(f.calc_center_median())]
+        near = lambda c: 2.7 < c.x < 6.4 and c.y < 1.0 and c.z > .4; planes, rounds = cuts(shape)
+        sharp = [(p, n, None) for p, n in planes]; soft = [(axis - r * n, n, (p, 1.8 * r + .08)) for p, axis, r, ns in rounds for n in ns]
+        planes = [(p, n) for p, n, _ in sharp + soft]
+        for p, n, at in sharp + soft:                                                                                     # a rounded corner is cut only close to it
+            fs = [f for f in skin.bm.faces if near(f.calc_center_median()) and (at is None or np.linalg.norm(np.array(f.calc_center_median()) - at[0]) < at[1]
+                  and all(np.dot(np.array(f.calc_center_median()) - q, k) > 0 for q, k, _ in sharp))]
             bmesh.ops.bisect_plane(skin.bm, geom=list({*fs, *(e for f in fs for e in f.edges), *(v for f in fs for v in f.verts)}), dist=1e-5, plane_co=tuple(p), plane_no=tuple(n))
         fs = [f for f in skin.bm.faces if near(f.calc_center_median()) and all(np.dot(np.array(f.calc_center_median()) - p, n) > 0 for p, n in planes)]
         skin.bm.normal_update(); panes.append(Panel(*skin._take(fs))); bmesh.ops.delete(skin.bm, geom=fs, context='FACES')

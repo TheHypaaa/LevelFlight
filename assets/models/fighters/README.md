@@ -14,7 +14,7 @@ Original procedural models, built like the F-22 and sharing its toolkit (`../f22
 | `f35b_cockpit.glb` | Its cockpit, with one wide display and no sight | 14,100 | 1.7 MB |
 | `yf23.glb`, `yf23_lod1.glb`, `yf23_lod2.glb` | YF-23, 20.5 m long, 13.3 m span | 100,900 / 21,300 / 2,800 | 3.7 / 1.0 / 0.29 MB |
 | `yf23_cockpit.glb` | Its cockpit, with three large displays and two small ones | 21,600 | 2.3 MB |
-| `j50.glb`, `j50_lod1.glb`, `j50_lod2.glb` | J-50, 21 m long, 18.7 m span | 123,600 / 26,900 / 3,200 | 4.4 / 1.1 / 0.33 MB |
+| `j50.glb`, `j50_lod1.glb`, `j50_lod2.glb` | J-50, 21 m long, 18.7 m span | 127,400 / 27,900 / 3,200 | 4.5 / 1.2 / 0.34 MB |
 | `j50_cockpit.glb` | Its cockpit, with one wide display, no fixed sight and Chinese labels | 24,200 | 2.4 MB |
 | `f16_cockpit.glb`, `su27_cockpit.glb` | Cockpits seen from the pilot's eye | 20,700 / 20,400 | 2.3 MB each |
 
