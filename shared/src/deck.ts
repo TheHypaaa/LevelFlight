@@ -4,7 +4,7 @@
  */
 import { type Quat, type Vec3, DEG, addScaled, clamp, forward, len, qAxis, rotate, unrotate, v3 } from './math.ts';
 import { CARRIERS, type Carrier, DECK_HEIGHT, type Team } from './map.ts';
-import { AIRFIELDS, RUNWAY_LENGTH, perMap } from './terrain.ts';
+import { AIRFIELDS, RUNWAY_LENGTH, groundHeight, perMap } from './terrain.ts';
 
 /** From the jet's origin down to the bottom of its wheels. */
 export const GEAR_HEIGHT = 1.98;
@@ -63,6 +63,17 @@ export function footing(p: Vec3): Footing | null {
       ? { kind: 'runway', height: a.elevation + 0.35, team: a.team, carrier: null } : { kind: 'field', height: a.elevation + 0.22, team: a.team, carrier: null };
   }
   return null;
+}
+
+/** Natural ground under a set of wheels: its height, and how much it rises per metre along +X and +Z. */
+export interface Rough { height: number; dx: number; dz: number }
+/** Half the length of ground a jet stands on. Bumps shorter than this are taken by the wheels. */
+const FOOTPRINT = 9;
+/** The open country under a point, or null where that is water. Bases and decks come from `footing`. */
+export function roughGround(p: Vec3): Rough | null {
+  const height = groundHeight(p.x, p.z); if (height === null || height < 0.2) return null;
+  const at = (x: number, z: number) => groundHeight(p.x + x, p.z + z)!, w = FOOTPRINT;
+  return { height, dx: (at(w, 0) - at(-w, 0)) / (2 * w), dz: (at(0, w) - at(0, -w)) / (2 * w) };
 }
 
 /** The catapult closest to a point on a carrier, as the jet's waiting position and the way it faces there. */
