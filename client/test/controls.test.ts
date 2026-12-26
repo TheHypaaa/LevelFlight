@@ -152,7 +152,7 @@ describe('mouse', () => {
     expect(turned(true)).toBeGreaterThan(0.15); expect(turned(false)).toBeCloseTo(turned(true), 5);
     const r = rig('mouse'), a = { ...r.c.aim }; emit('mousemove', { movementX: 0, movementY: 0, clientX: 1279, clientY: 360 }); r.run(0.5); expect(angleBetween(a, r.c.aim)).toBeGreaterThan(0.7);
   });
-  it.each(['falcon', 'raptor', 'flanker', 'eagle', 'felon', 'lightning'] as JetId[])('%s: gets onto a small correction within a second and a half, without rocking', (jet) => {
+  it.each(['falcon', 'raptor', 'flanker', 'eagle', 'felon', 'lightning', 'widow'] as JetId[])('%s: gets onto a small correction within a second and a half, without rocking', (jet) => {
     for (const speed of [140, 240, 330]) for (const turn of [0.05, 0.17]) {
       const s = newFlightState(); s.pos.y = 2000; s.vel.z = speed; const aim = norm({ x: Math.sin(turn), y: 0, z: Math.cos(turn) }); let late = 0, swings = 0, side = 0;
       for (let t = 0; t < 5; t += DT) { stepFlight(s, { ...neutralInput(), throttle: 0.7, ...chase(s, aim, JETS[jet]) }, JETS[jet], DT); if (angleBetween(forward(s.rot), aim) > turn * 0.15) late = t; const now = Math.abs(s.rates.z) > 0.15 ? Math.sign(s.rates.z) : 0; if (now && now !== side) { swings++; side = now; } }
