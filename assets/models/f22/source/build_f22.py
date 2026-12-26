@@ -86,7 +86,7 @@ frame = skinT.cut(can_o, 'xy')
 low = lambda c, n: n.z < -.2
 nose_bay = skinF.cut([(S.DOOR_NOSE[0][0], -.02)] + S.DOOR_NOSE + [(S.DOOR_NOSE[-1][0], -.02)], 'xy', low)
 leaf = lambda a, b: [(x, y - .02 * (y == 0)) for x, y in S.BAY_FRONT if a <= y <= b] + [(x, y - .02 * (y == 0)) for x, y in S.BAY_REAR[::-1] if a <= y <= b]
-bay_in, bay_out = skinN.cut(leaf(0, S.BAY_FOLD), 'xy', low), skinN.cut(leaf(S.BAY_FOLD, 2), 'xy', low)
+bay_in, bay_out = skinN.cut(leaf(0, S.BAY_FOLD), 'xy', low), skinN.cut(leaf(S.BAY_FOLD, S.BAY_HINGE), 'xy', low)
 sidew = lambda c, n: n.y > .3
 sb_top, sb_bot = skinN.cut(S.SIDE_UP, 'xz', sidew), skinN.cut(S.SIDE_DOWN, 'xz', sidew)
 door_in = skinN.cut(S.DOOR_IN, 'xy', lambda c, n: True)
@@ -129,7 +129,7 @@ def without_edge(panel, on):
 bay = joined(bay_in, bay_out)
 bay.edge = [(a, b) for a, b in bay.edge if not (abs(bay.v[a][1] - S.BAY_FOLD) < 1e-3 and abs(bay.v[b][1] - S.BAY_FOLD) < 1e-3)]
 # behind the pointed ends of the doors lies a shallow ledge, then a straight end wall; the roof slopes up under the intake duct
-stepped(bay, lambda p: (min(max(p[0], 6.80), 10.72), min(p[1], 1.08)), lambda x, y: S.belly_z(x, y) + .035, lambda x, y: S.lin(x, [6.80, 7.15], [-.60, -.40]))
+stepped(bay, lambda p: (min(max(p[0], 6.80), 10.72), p[1] + .066 * (p[1] > .98)), lambda x, y: S.belly_z(x, y) + .035, lambda x, y: S.lin(x, [6.80, 7.15], [-.60, -.40]))
 sbay = [Panel(q.v, q.n, q.f, q.uv, q.m) for q in (sb_top, sb_bot)]
 for q in sbay:
     seam = lambda p: abs(p[2] - S.lin(p[0], [6.862, 10.298], [-.437, -.488])) < 1e-3
@@ -147,13 +147,13 @@ stepped(both_, main_wall, lambda x, y: S.belly_z(x, y) + .06, lambda x, y: S.top
 det = Mesh()        # structure inside the bays, left half
 box(det, (8.76, .022, -.63), (3.88, .044, .44), 'Bay')           # wall between the two halves of the belly bay
 for x in ls(7.3, 10.6, 9):
-    box(det, (x, .54, -.425), (.05, 1.04, .05), 'Bay')
+    box(det, (x, .54, -.41), (.05, 1.04, .03), 'Bay')
     box(det, (x, 1.055, -.62), (.05, .05, .42), 'Bay')
-for y in (.2, .52, .86):
-    box(det, (8.95, y, -.44), (2.2, .07, .06), 'Metal', .01)
+for y in (.21, .505, .80):
+    box(det, (8.95, y, -.45), (2.2, .07, .08), 'Metal', .01)
 for x in ls(7.35, 10.1, 7):
     box(det, (x, 1.20, -.36), (.04, .06, .44), 'Bay')
-for k, y in enumerate((.95, 1.0)):
+for k, y in enumerate((.985, 1.02)):
     tube(det, [(7.25, y, -.45), (10.68, y, -.45)], [.014, .014], 'MetalDark' if k else 'Chrome', 6)
 for x in (11.15, 11.45, 12.05, 12.3):
     box(det, (x, 1.04, S.top(x, 1.04) - .06), (.04, .30, .05), 'Bay')
@@ -312,7 +312,7 @@ def hinge(panel, on, up=0.):
     return tuple(a + (0, 0, up)), b - a
 
 
-OUTER, FOLD = hinge(bay_out, lambda p: abs(p[1] - S.BAY_SIDE) < 1e-3), hinge(bay_in, lambda p: abs(p[1] - S.BAY_FOLD) < 1e-3, .028)
+OUTER, FOLD = hinge(bay_out, lambda p: abs(p[1] - S.BAY_HINGE) < 1e-3), hinge(bay_in, lambda p: abs(p[1] - S.BAY_FOLD) < 1e-3, .028)
 SIDE_A = hinge(sb_top, lambda p: abs(p[2] - S.lin(p[0], *zip(*S.SIDE_UP[2:4]))) < 1e-3)
 SIDE_B = hinge(sb_bot, lambda p: abs(p[2] - S.lin(p[0], *zip(*S.SIDE_DOWN[2:4]))) < 1e-3)
 
@@ -358,10 +358,10 @@ def side_y(x, z):
 
 for sd in (1, -1):
     T, s = left_right(sd)
-    ob = ribbed(bay_out, .028, belly(S.BAY_SIDE, S.BAY_FOLD), 6.95, 10.55, 9, (.08, .5, .93), (0, 0, 1))
-    hinge_open(f'BayDoor_Outer_{T}', flip(OUTER[0], s), flip(OUTER[1], s), side_mesh(ob, s), 'Airframe', 110, (0, 0, -1))
+    ob = ribbed(bay_out, .028, belly(S.BAY_HINGE, S.BAY_FOLD), 6.95, 10.55, 9, (.08, .5, .93), (0, 0, 1))
+    hinge_open(f'BayDoor_Outer_{T}', flip(OUTER[0], s), flip(OUTER[1], s), side_mesh(ob, s), 'Airframe', 130, (0, 0, -1))
     ib = bay_in.slab(.028, 'Bay')
-    hinge_open(f'BayDoor_Inner_{T}', flip(FOLD[0], s), flip(FOLD[1], s), side_mesh(ib, s), f'BayDoor_Outer_{T}', 120, (0, 0, 1))
+    hinge_open(f'BayDoor_Inner_{T}', flip(FOLD[0], s), flip(FOLD[1], s), side_mesh(ib, s), f'BayDoor_Outer_{T}', 140, (0, 0, 1))
     for part, panel, outline, line_, deg in (('Upper', sb_top, S.SIDE_UP, SIDE_A, 95), ('Lower', sb_bot, S.SIDE_DOWN, SIDE_B, 110)):
         mesh_ = ribbed(panel, .022, flank(outline), 7.25, 10.0, 7, (.1, .9), (0, -.8, .6), .026, .016)
         hinge_open(f'SideBayDoor_{part}_{T}', flip(line_[0], s), flip(line_[1], s), side_mesh(mesh_, s), 'Airframe', deg, (0, s, 0))
@@ -940,7 +940,7 @@ winder = missile(3.02, .0635, .12, (.98, .22, .10, .055, .10), (2.70, .22, .16, 
 k = 0
 for sd in (1, -1):
     T, s = left_right(sd)
-    for y, x, z in ((.21, 7.04, -.575), (.535, 6.93, -.625), (.87, 7.04, -.575)):
+    for y, x, z in ((.21, 7.04, -.600), (.505, 6.93, -.650), (.80, 7.04, -.600)):
         k += 1
         node(f'AIM120_{k}_rail', 'Airframe', flip((x, y, z), s))
         build(f'AIM120_{k}', amraam.moved(lambda p: (p[0] + x, p[1] + y * s, p[2] + z)), f'AIM120_{k}_rail')
