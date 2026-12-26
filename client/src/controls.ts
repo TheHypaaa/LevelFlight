@@ -338,10 +338,11 @@ export class Controls {
     if (down) {
       this.order = 0; if (g) this.throttle = more; else if (slide) this.throttle = clamp((t.throttle - SLIDER.brake) / (SLIDER.burner - SLIDER.brake), 0, 1);
       if (!boost) this.throttle = clamp(this.throttle + (keys > 0 ? DT * 0.9 : keys < 0 ? -DT * 1.1 : 0), 0, 1);
-      i.throttle = this.throttle; i.burner = boost || more > FULL || (keys > 0 && this.throttle >= 1) || (slide && t.throttle > SLIDER.burner); i.brake = less > 0.8 || (keys < 0 && this.throttle <= 0.02) || (slide && t.throttle < SLIDER.brake); return;
+      i.throttle = this.throttle; i.burner = boost || more > FULL || (slide && t.throttle > SLIDER.burner); i.brake = less > 0.8 || (keys < 0 && this.throttle <= 0.02) || (slide && t.throttle < SLIDER.brake); return;
     }
     if (this.hover) { this.order = 0; i.throttle = this.throttle = 0.5; return; } // Waiting for the doors
-    this.order = clamp(keys + more - less + (slide ? slideOrder(t.throttle) : 0), -1, 1); if (Math.abs(this.order) > 0.05) this.pace = null;
+    // The key for more speed stops short of the afterburner, which has its own. Behind a tanker there is no afterburner, so there it asks for all it can.
+    this.order = clamp((keys > 0 && !boost && !this.formation.off ? FULL : keys) + more - less + (slide ? slideOrder(t.throttle) : 0), -1, 1); if (Math.abs(this.order) > 0.05) this.pace = null;
     if (this.order < 0 || (!this.gear && s.gear === 0)) this.departing = false;
     if (this.formation.off && !down) { this.base = this.formation.speed(this.order, this.settings.aimHelp); Object.assign(i, holdSpeed(s, this.spec, this.base, 0, true)); this.throttle = i.throttle; return; }
     const landing = this.gear && !this.departing; this.base = this.pace ?? baseSpeed(this.spec, landing);

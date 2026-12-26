@@ -97,6 +97,8 @@ export class Sound {
   count(): void { this.blip(440, 0.16, 0.16); }
   go(): void { this.blip(880, 0.5, 0.18); }
   gate(): void { this.blip(980, 0.07, 0.08); setTimeout(() => this.blip(1310, 0.1, 0.08), 60); }
+  /** The afterburner gets a gift: close past a rival. */
+  fill(): void { this.blip(620, 0.06, 0.09); setTimeout(() => this.blip(930, 0.12, 0.09), 50); }
   click(): void { this.blip(520, 0.04, 0.07); }
   private blip(f: number, dur: number, gain: number): void { const c = this.ctx; if (!c) return; const t = c.currentTime, o = c.createOscillator(), g = c.createGain(); o.type = 'triangle'; o.frequency.value = f; g.gain.setValueAtTime(gain, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); o.connect(g); g.connect(this.master); o.start(t); o.stop(t + dur + 0.02); }
 }

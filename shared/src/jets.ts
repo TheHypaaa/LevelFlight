@@ -49,6 +49,8 @@ export interface JetSpec {
   helicopter?: boolean;
   /** Has nobody on board, see `drones.ts`: a jet that fights beside a pilot, or a slow one that blows up on its target. */
   uncrewed?: 'cca' | 'drone';
+  /** Seconds of full afterburner in a full reserve, and to fill an empty one, if not those of `BOOST` in `fuel.ts`. */
+  boost?: { burn: number; refill: number };
   /** Has no gun. */
   noGun?: boolean;
   /** How many of each weapon an aircraft without a loadout carries, by weapon number. Pilots choose theirs in `loadouts.ts`. */

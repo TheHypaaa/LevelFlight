@@ -16,6 +16,8 @@ export const BOOST = {
   /** Share that has to be there before the afterburner lights again, so that it does not flicker. */
   relight: 0.12,
 };
+/** Share of a jet's drag that disappears right behind another one, in its slipstream. */
+export const SLIPSTREAM = 0.34;
 /** In place of an amount of fuel: nobody counts it for this aircraft. */
 export const NO_LIMIT = -1;
 

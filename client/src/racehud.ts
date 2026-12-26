@@ -1,7 +1,7 @@
 /** What a pilot needs to know in a race: place, lap, time, who is close, the next gate, and how to get back inside the limits. */
-import { type Course, type GhostRun, RACE, type RaceSnap, type RacerSnap, type RosterEntry, type Vec3, beside, courseAt, dist, dot, gateAt, gatesLeft, lapOf, len, locate, standings, v3 } from '@levelflight/shared';
+import { type Course, type GhostRun, type JetSnap, RACE, type RaceSnap, type RacerSnap, type RosterEntry, type Terrain, type Vec3, alongCut, beside, courseAt, dist, dot, gateAt, gatesLeft, lapOf, len, locate, onward, pointOn, skimming, standings, v3, wayAt } from '@levelflight/shared';
 import type { Hud } from './hud.ts';
-import { DIM, FONT, GHOST, GREEN, INK, NUM, RED, YELLOW } from './look.ts';
+import { DARE, DIM, FONT, GHOST, GREEN, INK, NUM, RED, YELLOW } from './look.ts';
 import type { Frame } from './session.ts';
 import type { Stage } from './view/stage.ts';
 
@@ -46,25 +46,38 @@ export function raceMarks(h: Hud, f: Frame, course: Course, stage: Stage, u: num
   const q = f.snap.race!, me = f.me!, mine = q.racers.find((r) => r.id === me.id); if (!mine) return '';
   if (q.clock < 0) { if (!q.trial) countdown(h, q, u, W, H); return ''; } if (mine.finish || gatesLeft(course, q, mine) <= 0) return '';
   const at = locate(course, me.pos, mine.s), next = gateAt(course, mine.passed), g = courseAt(course, next), mark = beside(course, next, 0, Math.min(g.low + 75, g.top - 25)), d = next - at.s, p = stage.project(mark), line = q.trial ? (mine.passed ? mine.passed % course.gates.length === 0 : true) : gatesLeft(course, q, mine) === 1, name = mine.passed ? 'Finish' : 'Start';
-  if (d > 60) {
+  // The way out of a shortcut, or the way into the next one
+  const cut = course.cuts[at.cut], away = (k: number) => alongCut(course, course.cuts[k], at.s), left = cut ? cut.exit - away(at.cut) : 0, door = cut ? -1 : course.cuts.findIndex((k, i) => away(i) > k.mouth - 1600 && away(i) < k.mouth - 40), sign = cut ?? course.cuts[door];
+  if (sign && (!cut || left > 80)) {
+    const q = pointOn(sign.line, cut ? sign.exit : sign.mouth + 70), w = stage.project(v3(q.x, 38, q.z)), r = 7 * u;
+    if (w.front && w.x > 30 && w.x < W - 30 && w.y > 30 && w.y < H - 30) { h.line([[w.x, w.y - r], [w.x + r, w.y], [w.x, w.y + r], [w.x - r, w.y]], DARE, 2.4, true); h.text(cut ? `Way out ${Math.round(left / 10) * 10} m` : 'Shortcut', w.x, w.y - 18 * u, 13 * u, DARE, 'center', FONT, 650); }
+  }
+  if (d > 60 && !cut) {
     if (p.front && p.x > 30 && p.x < W - 30 && p.y > 30 && p.y < H - 30) { const k = 7 * u; h.line([[p.x, p.y - k], [p.x + k, p.y], [p.x, p.y + k], [p.x - k, p.y]], YELLOW, 2.4, true); h.text(line ? name : `${Math.round(d / 10) * 10} m`, p.x, p.y - 18 * u, 13 * u, YELLOW, 'center', line ? FONT : NUM, 650); }
     else h.arrow(stage, me.pos, mark, W, H, Math.min(W, H) * 0.3, YELLOW, 15 * u);
   }
   const over = Math.max(at.wide, at.high) > 0; if (over) {
-    const down = at.high > at.wide, go = down ? v3(me.pos.x, g.top - 60, me.pos.z) : courseAt(course, at.s + 260), left = RACE.grace - mine.out;
+    const down = at.high > at.wide, go = down ? v3(me.pos.x, wayAt(course, at.s, at.cut).top - 60, me.pos.z) : wayAt(course, onward(course, at.s, 260, at.cut), at.cut), left = RACE.grace - mine.out;
     if (!down) h.arrow(stage, me.pos, v3(go.x, me.pos.y, (go as { z: number }).z), W, H, 120 * u, RED, 16 * u); else h.line([[W / 2 - 18 * u, H * 0.6], [W / 2, H * 0.6 + 16 * u], [W / 2 + 18 * u, H * 0.6]], RED, 5);
     h.text(left > 0 ? `Missiles in ${Math.max(0.1, left).toFixed(1)}` : 'The batteries are firing', W / 2, H * 0.68 + 28 * u, 16 * u, INK, 'center', FONT, 600); return down ? 'Too high. Get down' : 'Off the course. Turn back';
   }
-  const c = courseAt(course, at.s); if (dot(me.vel, v3(c.tx, 0, c.tz)) < -40) return 'Wrong way. Turn around';
+  const c = wayAt(course, at.s, at.cut); if (dot(me.vel, v3(c.tx, 0, c.tz)) < -40) return 'Wrong way. Turn around';
   return '';
 }
 function countdown(h: Hud, q: RaceSnap, u: number, W: number, H: number): void {
   if (q.held) { h.text('Waiting for everybody to be ready', W / 2, H * 0.36, 20 * u, INK, 'center', FONT, 650); return; }
   const n = Math.ceil(-q.clock); if (n > 3) return; const t = 1 - (-q.clock - (n - 1)); h.text(String(n), W / 2, H * 0.36, (74 - 22 * t) * u, n === 1 ? YELLOW : INK, 'center', NUM, 750);
+  h.text('Skim the water, walls and rivals to fill your afterburner', W / 2, H * 0.36 + 62 * u, 16 * u, INK, 'center', FONT, 600);
+}
+/** What fills the afterburner or pulls the jet along at this moment, over the bar. `passed` is just after a close pass. */
+export function raceGains(h: Hud, terrain: Terrain, me: JetSnap, draft: number, passed: boolean, x: number, y: number, u: number): void {
+  const k = skimming(terrain, me.pos, me.vel); let row = 0; const say = (text: string, on: number, colour: string) => { if (on < 0.08) return; const c = h.c; c.save(); c.globalAlpha = Math.min(1, 0.45 + on * 0.75); h.text(text, x + 6 * u, y - row++ * 18 * u, 13.5 * u, colour, 'right', FONT, 650); c.restore(); };
+  say('Low flying', k.low, GREEN); say('Close to the wall', k.wall, GREEN); if (passed) say('Close pass', 1, GREEN); say('Slipstream', draft, YELLOW);
 }
 /** Where the course runs on the round map, with its launchers. `to` turns a place into canvas units. */
 export function courseLine(h: Hud, course: Course, to: (p: { x: number; z: number }) => [number, number], u: number): void {
   const c = h.c, line = () => { c.beginPath(); course.points.forEach((p, i) => { if (i % 4) return; const [x, y] = to(p); if (i) c.lineTo(x, y); else c.moveTo(x, y); }); c.closePath(); }; c.lineJoin = 'round'; line(); c.strokeStyle = 'rgba(8,14,20,0.6)'; c.lineWidth = 6 * u; c.stroke(); line(); c.strokeStyle = 'rgba(255,255,255,0.85)'; c.lineWidth = 2.6 * u; c.stroke();
+  for (const k of course.cuts) { c.beginPath(); k.line.points.forEach((p, i) => { if (i % 6 && i < k.line.points.length - 1) return; const [x, y] = to(p); if (i) c.lineTo(x, y); else c.moveTo(x, y); }); c.strokeStyle = DARE; c.lineWidth = 1.6 * u; c.stroke(); }
   for (const b of course.batteries) { const [x, y] = to(b.pos); c.fillStyle = RED; c.fillRect(x - 2.2 * u, y - 2.2 * u, 4.4 * u, 4.4 * u); }
 }
 /** The same in a race, with the next gate and the ghost. */
