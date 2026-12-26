@@ -124,7 +124,7 @@ export const MODE_PRESET: Record<string, PresetId> = { dogfight: 'air', escort: 
 
 export const LOAD = {
   /** Share of performance lost for each unit of load beyond the `air` loadout, and how well each jet bears it. Lower is stronger. */
-  cost: 0.011, bears: { falcon: 0.95, eagle: 0.65, flanker: 0.85, raptor: 1, felon: 0.95, lightning: 1, widow: 1, shenyang: 1 } satisfies Record<PilotJet, number>,
+  cost: 0.011, bears: { falcon: 0.95, eagle: 0.65, flanker: 0.85, raptor: 1, felon: 0.95, lightning: 1, widow: 1, shenyang: 1.3 } satisfies Record<PilotJet, number>,
   /** The most that can be lost, or won back by flying lighter. */
   most: 0.24, least: -0.05,
   /** Share of stealth lost for each station with something hanging outside, and the least that is kept. */

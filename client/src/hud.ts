@@ -34,6 +34,8 @@ export class Hud {
   readonly procedures = new Procedures(); private refuel = new RefuelHelp(); /** What is being said on the radio. */ caption: { name: string; text: string; foe?: boolean } | null = null; showNet = false; fps = 60;
   /** Whether an enemy can see this jet. Shown to pilots of stealth jets. */
   spotted = true;
+  /** Enemies that only teammates see, drawn hollow. For jets with a datalink. */
+  relayed: ReadonlySet<number> = new Set();
   /** Hides the match clock and score. */
   training = false;
   /** A place to fly to, pointed at by an arrow when it is out of view. */
@@ -276,7 +278,7 @@ export class Hud {
     for (const j of f.snap.jets) {
       const r = roster.get(j.id); if (!r || !j.alive || j.id === me.id || j.id === ctl.target || j.id === f.snap.escort?.bomber || j.id === ctl.tanker?.id) continue; const p = stage.project(add(j.pos, v3(0, 9, 0))); if (!this.on(p, W, H, 0)) continue;
       const foe = r.team !== team, d = dist(j.pos, me.pos), col = foe ? RED : FRIEND, y = p.y - 14 * u, drone = JETS[r.type].uncrewed === 'drone', s = (drone ? 4 : 6) * u;
-      if (foe) this.line([[p.x - s, y - s], [p.x, y], [p.x + s, y - s]], col, 2.2); else this.line([[p.x - s * 0.7, y - s * 0.7], [p.x, y], [p.x + s * 0.7, y - s * 0.7]], col, 1.8);
+      const relayed = this.relayed.has(j.id); if (foe) this.line([[p.x - s, y - s], [p.x, y], [p.x + s, y - s]], col, relayed ? 1.4 : 2.2, relayed); else this.line([[p.x - s * 0.7, y - s * 0.7], [p.x, y], [p.x + s * 0.7, y - s * 0.7]], col, 1.8);
       // Aces and your wingmen stand out: a second chevron, and their name from any distance.
       const wing = r.wing === me.id, k = foe ? s : s * 0.7; if (r.ace || wing) this.line([[p.x - k, y - k * 2], [p.x, y - k], [p.x + k, y - k * 2]], col, foe ? 2.2 : 1.8);
       if (r.ace || wing || JETS[r.type].bomber || d < (drone ? (foe ? 3000 : 900) : 4200)) this.tag(foe ? `${r.ace || j.turret || JETS[r.type].bomber ? `${r.name}  ` : ''}${this.range(d)}` : r.name, p.x, y - (r.ace || wing ? 23 : 17) * u, 12 * u, col, u, r.ace || wing ? 650 : 500);
@@ -383,7 +385,7 @@ export class Hud {
       if (j.turret) { // A helicopter: crossed blades over a body with a tail
         c.rect(-1.5 * u, -3.2 * u, 3 * u, 6 * u); c.rect(-0.6 * u, 2.8 * u, 1.2 * u, 4.4 * u); for (const a of [0.785, 2.356]) { const x = Math.cos(a) * 5.6 * u, y = Math.sin(a) * 5.6 * u, n = 0.75 * u; c.moveTo(x - n, y); c.lineTo(-x - n, -y); c.lineTo(-x + n, -y); c.lineTo(x + n, y); c.closePath(); }
       } else { c.moveTo(0, -6 * u); c.lineTo(4.4 * u, 5 * u); c.lineTo(0, 2.6 * u); c.lineTo(-4.4 * u, 5 * u); c.closePath(); }
-        c.strokeStyle = 'rgba(8,14,20,0.7)'; c.lineWidth = 2; c.stroke(); c.fill(); if (j.id === ctl.target) { c.strokeStyle = YELLOW; c.lineWidth = 1.6; c.beginPath(); c.arc(0, 0, 8 * u, 0, 7); c.stroke(); } c.restore();
+        c.strokeStyle = 'rgba(8,14,20,0.7)'; c.lineWidth = 2; if (this.relayed.has(j.id)) { c.fillStyle = 'rgba(8,14,20,0.55)'; c.strokeStyle = RED; c.lineWidth = 1.4; c.fill(); c.stroke(); } else { c.stroke(); c.fill(); } if (j.id === ctl.target) { c.strokeStyle = YELLOW; c.lineWidth = 1.6; c.beginPath(); c.arc(0, 0, 8 * u, 0, 7); c.stroke(); } c.restore();
     }
     for (const mi of f.snap.missiles) { c.fillStyle = mi.target === me.id ? YELLOW : '#ffffff'; c.fillRect((mi.pos.x - me.pos.x) * k - 1.5 * u, -(mi.pos.z - me.pos.z) * k - 1.5 * u, 3 * u, 3 * u); }
     const goal = f.snap.mission && this.marker; if (goal) { let px = (goal.x - me.pos.x) * k, py = -(goal.z - me.pos.z) * k; const l = Math.hypot(px, py), most = R - 8 * u; if (l > most) { px *= most / l; py *= most / l; } c.beginPath(); c.arc(px, py, 4.6 * u, 0, 7); c.fillStyle = YELLOW; c.strokeStyle = 'rgba(8,14,20,0.7)'; c.lineWidth = 2; c.stroke(); c.fill(); }

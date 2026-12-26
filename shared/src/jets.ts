@@ -33,6 +33,8 @@ export interface JetSpec {
   stealth: number;
   /** How much further than usual its own radar finds and locks jets. 1 if left out. */
   radarPower?: number;
+  /** Sees every enemy that anyone on its team sees, not only what it and its CCAs find. See `linked` in `drones.ts`. */
+  datalink?: boolean;
   /** Half angle in degrees in which its heat seekers can lock, if wider than the missile's own. */
   heatCone?: number;
   /** Has turning engine nozzles: how far past its usual angle of attack they can swing the nose, in degrees. See `vectoring.ts`. */
@@ -93,14 +95,14 @@ export const JETS: Record<JetId, JetSpec> = {
     rollRate: 225, health: 98, flares: 4, stealth: 0.7,
   },
   widow: {
-    id: 'widow', name: 'YF-23 Black Widow', role: 'Stealth. The hardest jet to find and the quickest of the stealth jets, but its nozzles do not turn.',
+    id: 'widow', name: 'YF-23 Black Widow', role: 'Stealth. Very hard to find and the quickest of the stealth jets, but its nozzles do not turn.',
     stallSpeed: 67, maxG: 9, aoaMax: 29, dryThrust: 16.5, burnerThrust: 27, topSpeed: 452, inducedDrag: 110,
     rollRate: 230, health: 104, flares: 3, stealth: 0.8,
   },
   shenyang: {
-    id: 'shenyang', name: 'J-50 Shenyang', role: 'Stealth. Has no tail at all, hides well from radar and swings its nose round with its nozzles when slow, but rolls slowly.', vectoring: 27,
+    id: 'shenyang', name: 'J-50 Shenyang', role: 'Sixth generation. Sees every enemy its whole team sees and is the hardest jet to find, but rolls slowly and takes little damage.', vectoring: 27, datalink: true,
     stallSpeed: 67, maxG: 8.4, aoaMax: 30, dryThrust: 15.2, burnerThrust: 24.5, topSpeed: 432, inducedDrag: 136,
-    turning: 1.02, rollRate: 210, health: 88, flares: 3, stealth: 0.75,
+    turning: 0.96, rollRate: 210, health: 84, flares: 3, stealth: 0.82,
   },
   raider: {
     id: 'raider', name: 'B-21 Raider', role: 'Stealth bomber. Flies itself, and needs an escort.', bomber: true, hitPoints: [[0, 1], [7, 0], [-7, 0], [14, -3], [-14, -3], [19, -6], [-19, -6]],
