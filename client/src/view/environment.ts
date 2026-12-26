@@ -18,6 +18,7 @@ import { ReflectionProbe } from '@babylonjs/core/Probes/reflectionProbe';
 import { Scene } from '@babylonjs/core/scene';
 import { AIRFIELDS, BRIDGES, CELL, CLEARINGS, CLEARING_RADIUS, GRID, HALF, ICE, type MapId, PLAN, PLOT, STREETS, type SkyId, type Terrain, fromStreets, plotAt, roadHeight, toStreets, type Vec3, Weather, clamp, fbm, noise, smoothstep, v3 } from '@levelflight/shared';
 import { CloudField } from './clouds.ts';
+import { HEAT_GLSL } from './heat.ts';
 import { Lamps } from './lamps.ts';
 import { AIR, AIR_GLSL, AIR_UNIFORMS, type Rgb, light, mixAir, setSky } from './palette.ts';
 import { plantForest } from './forest.ts';
@@ -33,7 +34,7 @@ ShaderStore.ShadersStore.skyVertexShader = `
 precision highp float; attribute vec3 position; uniform mat4 view; uniform mat4 projection; varying vec3 vDir;
 void main() { vDir = position; vec4 p = projection * vec4(mat3(view) * position, 1.0); gl_Position = p.xyww * vec4(1.0, 1.0, 0.99999, 1.0); }`;
 ShaderStore.ShadersStore.skyFragmentShader = `
-precision highp float; varying vec3 vDir; uniform float time; uniform float clouds; ${AIR_GLSL}
+precision highp float; varying vec3 vDir; uniform float time; uniform float clouds; ${AIR_GLSL} ${HEAT_GLSL}
 float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float n(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
@@ -57,7 +58,8 @@ void main() {
   sky += aSun * smoothstep(0.99985, 0.99995, dot(d, aDir)) * 30.0 * clouds * aDisc;
   // Below the horizon only reflections look here.
   if (d.y < 0.0) sky = mix(hazeAt(d), vec3(0.05, 0.10, 0.14) * aAmbient, smoothstep(0.0, -0.25, d.y));
-  gl_FragColor = vec4(mix(sky, aVeilColour, aVeil), 1.0);
+  float warm = mix(0.03 + 0.14 * pow(1.0 - up, 5.0) + 1.6 * smoothstep(0.9998, 0.99995, dot(d, aDir)) * aDisc, 0.17, aVeil);
+  gl_FragColor = vec4(seen(mix(sky, aVeilColour, aVeil), warm), 1.0);
 }`;
 
 /** What the ground of each map is like. */
@@ -265,6 +267,9 @@ export class Environment {
   wakes(on: boolean[]): void { this.ocean.wakes(on); const key = on.join(); if (key !== this.lit) { this.lit = key; this.lamps?.place(on); } }
   get skyMesh(): Mesh { return this.sky; }
   /** Turn off the costliest part of the sea. */
-  simplify(on = true): void { this.ocean.mirror = !on; }
+  simplify(on = true): void { this.simple = on; this.ocean.mirror = !on && !this.thermal; }
+  private simple = false; private thermal = false;
+  /** Infrared shows no mountains in the water. */
+  set heat(on: boolean) { if (on !== this.thermal) { this.thermal = on; this.simplify(this.simple); } }
   get seaMesh(): Mesh { return this.ocean.mesh; }
 }

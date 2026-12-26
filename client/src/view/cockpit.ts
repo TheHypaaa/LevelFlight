@@ -1,4 +1,4 @@
-/** The cockpits as the pilot sees them: the model, working displays and instruments, and the head-up display. */
+/** The cockpits as the pilot sees them: the model, working displays and instruments, and the head-up display of the jets that have one. The others show it on the pilot's visor, see helmet.ts. */
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import { LoadAssetContainerAsync } from '@babylonjs/core/Loading/sceneLoader';
@@ -22,18 +22,21 @@ interface Seat {
   file: string;
   /** Where the pilot's eyes are, in metres from the jet's centre. The cockpit model is built around this point. */
   eye: Vec3;
-  /** The combiner glass, from the eye: middle of its lower edge, middle of its upper edge, half its width. Matches the script that built the model. */
-  glass: { y0: number; z0: number; y1: number; z1: number; half: number };
+  /** The pilot has a helmet display and a thermal view instead of a fixed sight. */
+  helmet?: true;
+  /** The combiner glass of the others, from the eye: middle of its lower edge, middle of its upper edge, half its width. Matches the script that built the model. */
+  glass?: { y0: number; z0: number; y1: number; z1: number; half: number };
 }
 /** The jets with a cockpit to sit in. Scripts: assets/models/f22/source/build_cockpit.py and assets/models/fighters/source/cockpit.py. */
 export const SEATS: Partial<Record<JetId, Seat>> = {
-  raptor: { file: 'f22_cockpit.glb', eye: v3(0, 1.12, 7.08), glass: { y0: -0.225, z0: 1.07, y1: 0.105, z1: 0.81, half: 0.165 } },
+  raptor: { file: 'f22_cockpit.glb', eye: v3(0, 1.12, 7.08), helmet: true },
   falcon: { file: 'f16_cockpit.glb', eye: v3(0, 1.02, 4.62), glass: { y0: -0.215, z0: 0.98, y1: 0.088, z1: 0.765, half: 0.138 } },
   eagle: { file: 'f15_cockpit.glb', eye: v3(0, 1.24, 5.18), glass: { y0: -0.215, z0: 0.98, y1: 0.088, z1: 0.765, half: 0.138 } },
   flanker: { file: 'su27_cockpit.glb', eye: v3(0, 1.56, 6.98), glass: { y0: -0.215, z0: 0.78, y1: 0.08, z1: 0.6, half: 0.118 } },
-  lightning: { file: 'f35b_cockpit.glb', eye: v3(0, 1.02, 5.75), glass: { y0: -0.2, z0: 0.78, y1: 0.1, z1: 0.56, half: 0.17 } }, // No glass in the real jet: the helmet shows the symbols, drawn here on a plane without a frame
-  widow: { file: 'yf23_cockpit.glb', eye: v3(0, 1, 6.75), glass: { y0: -0.215, z0: 0.9, y1: 0.07, z1: 0.72, half: 0.14 } },
-  felon: { file: 'su57_cockpit.glb', eye: v3(0, 1.15, 7.13), glass: { y0: -0.215, z0: 0.86, y1: 0.085, z1: 0.66, half: 0.165 } },
+  lightning: { file: 'f35b_cockpit.glb', eye: v3(0, 1.02, 5.75), helmet: true },
+  widow: { file: 'yf23_cockpit.glb', eye: v3(0, 1, 6.75), helmet: true },
+  shenyang: { file: 'j50_cockpit.glb', eye: v3(0, 1.485, 7.93), helmet: true },
+  felon: { file: 'su57_cockpit.glb', eye: v3(0, 1.15, 7.13), helmet: true },
 };
 /**
  * The camera clips everything closer than 2 m, to keep the far coastline steady. In the cockpit view the jet is drawn this
@@ -84,18 +87,19 @@ export class Cockpit {
       }
       return screen;
     };
-    const g = this.seat.glass, dials = new Dials(this.type === 'flanker' ? 'east' : 'west');
+    const g = this.seat.glass; if (!g) for (const m of this.meshes) if (m.material?.name === 'HudGlass') m.setEnabled(false);
+    const dials = new Dials(this.type === 'flanker' ? 'east' : 'west');
     if (this.type === 'felon') this.screens = [ // Two wide displays, each a picture with smaller ones beside it
       on('ScreenLeft', 672, 527, this.panes([this.attack, 512, 512], [[this.standby, 342, 256], [this.engines, 342, 256], [this.data, 448, 200]])),
       on('ScreenRight', 672, 527, this.panes([this.situation, 512, 512], [[this.defence, 512, 512]])),
       on('ScreenLow', 512, 512, this.stores), on('ScreenData', 448, 200, this.data),
     ].filter((s) => s !== null);
     else this.screens = [
-      on('ScreenMain', 512, 512, this.situation), on('ScreenLeft', 512, 512, this.attack), this.type === 'raptor' || this.type === 'lightning' || this.type === 'widow' ? on('ScreenRight', 512, 512, this.defence) : on('ScreenRight', 512, this.type === 'flanker' ? 416 : 512, this.situation),
+      on('ScreenMain', 512, 512, this.situation), on('ScreenLeft', 512, 512, this.attack), this.type === 'raptor' || this.type === 'lightning' || this.type === 'widow' || this.type === 'shenyang' ? on('ScreenRight', 512, 512, this.defence) : on('ScreenRight', 512, this.type === 'flanker' ? 416 : 512, this.situation),
       on('ScreenLow', 512, 512, this.stores), on('ScreenUpLeft', 342, 256, this.engines), on('ScreenUpRight', 342, 256, this.standby),
       on('ScreenData', 448, 200, this.data), on('ScreenTop', 1024, 64, this.strip), on('ScreenLift', 1024, 80, this.lift), on('Dials', SHEET.w, SHEET.h, (c, f) => dials.draw(c, f)),
     ].filter((s) => s !== null);
-    this.hud = on('HudGlass', 512, Math.round((256 * Math.hypot(g.y1 - g.y0, g.z1 - g.z0)) / g.half), this.headUp);
+    if (g) this.hud = on('HudGlass', 512, Math.round((256 * Math.hypot(g.y1 - g.y0, g.z1 - g.z0)) / g.half), this.headUp);
     // It may arrive in the middle of a flight, so get its shaders ready before anyone sits in it.
     const all = this.meshes; this.meshes = []; await Promise.all(all.filter((m) => m.material && m.getTotalVertices() > 0).map((m) => m.material!.forceCompilationAsync(m).catch(() => { /* It gets its shader when it is first drawn */ }))); this.meshes = all;
   }
@@ -111,6 +115,8 @@ export class Cockpit {
     };
   }
 
+  /** Everything the pilot sees of their own jet. */
+  get parts(): AbstractMesh[] { return [...this.meshes, ...(this.shell?.meshes ?? []), ...(this.rack?.meshes ?? [])]; }
   show(on: boolean): void { this.root.setEnabled(on); this.shell?.root.setEnabled(on); }
 
   /** Put the cockpit around the eye and refresh the displays. */
@@ -200,7 +206,7 @@ export class Cockpit {
   /** Between the knees: the jet from above with what is left in each bay. */
   private stores = (c: Pen, f: Flight, w: number, h: number): void => {
     this.clear(c, w, h, ''); const type = f.roster.get(f.me.id)?.type ?? 'raptor', cx = w / 2, own = type === 'lightning', s = own ? 26.5 : 22.5, y = (z: number) => 44 + z * s;
-    const half: [number, number][] = own ? [[0, 0], [0.9, 3.5], [1.45, 4.4], [1.7, 6.8], [5.33, 9.2], [5.33, 10.8], [1.7, 11.6], [1.4, 12.4], [3.33, 13.7], [3.33, 15.2], [1.9, 15.6], [1.4, 14.5], [0.5, 14.4], [0, 14.5]] : type === 'eagle' ? [[0, 0], [0.5, 1.8], [0.72, 4], [0.75, 5.4], [1.5, 5.4], [1.55, 7.4], [6.1, 12], [6.52, 13.3], [6.52, 14.2], [1.65, 13.2], [2.05, 14.4], [2.1, 15.4], [4.3, 18], [4.3, 19.4], [2.1, 18.6], [1.9, 18.3], [1.5, 16.8], [1, 17.9], [0, 17.9]] : type === 'widow' ? [[0, 0], [0.62, 1.5], [0.8, 4], [1, 6], [2.05, 7.5], [2.4, 8.2], [6.65, 11.6], [6.65, 12.6], [2.5, 15.8], [4.3, 18.6], [4.3, 19.2], [2.6, 20.4], [2, 19], [1.4, 20], [0, 19.3]] : type === 'felon' ? [[0, 0], [0.7, 2.3], [1, 4.6], [1.05, 5.7], [2.08, 7.4], [2.45, 8.4], [7.05, 13.9], [7.05, 14.5], [2.6, 15.8], [5.1, 18.8], [5.1, 19.4], [2.6, 19.8], [2.1, 18.8], [0.6, 18.4], [0, 20.1]] : [[0, 0], [1, 2.6], [1.1, 4.6], [2.05, 7], [2.2, 8.3], [6.78, 13.4], [6.78, 14.4], [2.6, 14.9], [4.4, 17], [4.4, 17.6], [2.6, 18.9], [1.9, 18], [1.6, 17.6], [0, 17.8]];
+    const half: [number, number][] = own ? [[0, 0], [0.9, 3.5], [1.45, 4.4], [1.7, 6.8], [5.33, 9.2], [5.33, 10.8], [1.7, 11.6], [1.4, 12.4], [3.33, 13.7], [3.33, 15.2], [1.9, 15.6], [1.4, 14.5], [0.5, 14.4], [0, 14.5]] : type === 'eagle' ? [[0, 0], [0.5, 1.8], [0.72, 4], [0.75, 5.4], [1.5, 5.4], [1.55, 7.4], [6.1, 12], [6.52, 13.3], [6.52, 14.2], [1.65, 13.2], [2.05, 14.4], [2.1, 15.4], [4.3, 18], [4.3, 19.4], [2.1, 18.6], [1.9, 18.3], [1.5, 16.8], [1, 17.9], [0, 17.9]] : type === 'widow' ? [[0, 0], [0.62, 1.5], [0.8, 4], [1, 6], [2.05, 7.5], [2.4, 8.2], [6.65, 11.6], [6.65, 12.6], [2.5, 15.8], [4.3, 18.6], [4.3, 19.2], [2.6, 20.4], [2, 19], [1.4, 20], [0, 19.3]] : type === 'shenyang' ? [[0, 0], [1.05, 2.4], [2.15, 7.6], [2.35, 8.9], [8.28, 15.8], [9.3, 17.3], [9.3, 18.2], [8.3, 18.8], [4.72, 17.6], [2.95, 19.5], [1.65, 21], [1.35, 19], [0.6, 19], [0, 20.4]] : type === 'felon' ? [[0, 0], [0.7, 2.3], [1, 4.6], [1.05, 5.7], [2.08, 7.4], [2.45, 8.4], [7.05, 13.9], [7.05, 14.5], [2.6, 15.8], [5.1, 18.8], [5.1, 19.4], [2.6, 19.8], [2.1, 18.8], [0.6, 18.4], [0, 20.1]] : [[0, 0], [1, 2.6], [1.1, 4.6], [2.05, 7], [2.2, 8.3], [6.78, 13.4], [6.78, 14.4], [2.6, 14.9], [4.4, 17], [4.4, 17.6], [2.6, 18.9], [1.9, 18], [1.6, 17.6], [0, 17.8]];
     this.path(c, [...half.map(([a, b]): [number, number] => [cx + a * s, y(b)]), ...half.slice().reverse().map(([a, b]): [number, number] => [cx - a * s, y(b)])], '#7f969c', 3);
     const missile = (x: number, z: number, l: number, full: boolean, sel: boolean) => { const col = full ? (sel ? AMBER : GREEN) : '#24423a', X = cx + x * s; this.path(c, [[X, y(z)], [X + 5, y(z + 0.5)], [X + 5, y(z + l)], [X - 5, y(z + l)], [X - 5, y(z + 0.5)]], col, 2.5, full); if (!full) this.path(c, [[X - 6, y(z + l / 2) - 6], [X + 6, y(z + l / 2) + 6]], '#5a2a26', 3); };
     // Everything it took off with, side by side under the wings. What is used up is dimmed.
@@ -213,7 +219,7 @@ export class Cockpit {
   /** F-35B, along the top of its one wide display. */
   private strip = (c: Pen, f: Flight, w: number, h: number): void => {
     c.fillStyle = BACK; c.fillRect(0, 0, w, h); const me = f.me, e = me.engine, y = h / 2 + 2, box = (x: number, l: number, s: string, on: boolean, colour = GREEN) => { c.fillStyle = on ? colour : '#0c211c'; c.fillRect(x, 8, l, h - 16); this.text(c, s, x + l / 2, y, 34, on ? '#03140c' : DIM, 'center'); };
-    this.text(c, `ENG ${Math.round(62 + Math.min(1, e) * 37)}%`, 14, y, 40, e > 1.02 ? AMBER : GREEN); box(270, 130, 'BURN', e > 1.02, AMBER); box(412, 130, 'GEAR', me.gear >= 1, me.gear > 0 && me.gear < 1 ? AMBER : GREEN); box(554, 130, 'HOVER', me.vtol > 0, me.vtol < 1 ? AMBER : GREEN);
+    this.text(c, `ENG ${Math.round(62 + Math.min(1, e) * 37)}%`, 14, y, 40, e > 1.02 ? AMBER : GREEN); box(270, 130, 'BURN', e > 1.02, AMBER); box(412, 130, 'GEAR', me.gear >= 1, me.gear > 0 && me.gear < 1 ? AMBER : GREEN); if (JETS[this.type].hovers) box(554, 130, 'HOVER', me.vtol > 0, me.vtol < 1 ? AMBER : GREEN); else box(554, 130, 'HOOK', me.hook, GREEN);
     this.text(c, `HULL ${Math.ceil(me.health * 100)}`, 700, y, 34, me.health < 0.35 ? RED : GREEN); this.text(c, `${me.g.toFixed(1)}G`, w - 14, y, 40, WHITE, 'right');
   };
   /** F-35B, along the bottom: speed, height, climb, and which way the nozzle points. */
@@ -252,7 +258,7 @@ export class Cockpit {
 
   /** Where a direction seen from the eye crosses the combiner glass, in texture pixels. */
   private onGlass(d: Vec3, w: number, h: number): [number, number] | null {
-    const g = this.seat.glass, uy = g.y1 - g.y0, uz = g.z1 - g.z0, t = (g.y0 * uz - g.z0 * uy) / (d.y * uz - d.z * uy); if (!(t > 0) || t > 40) return null;
+    const g = this.seat.glass!, uy = g.y1 - g.y0, uz = g.z1 - g.z0, t = (g.y0 * uz - g.z0 * uy) / (d.y * uz - d.z * uy); if (!(t > 0) || t > 40) return null;
     return [(0.5 + (t * d.x) / (2 * g.half)) * w, (1 - (t * d.y - g.y0) / uy) * h];
   }
   /** The head-up display. Its horizon, flight path marker and target box line up with the world outside. */

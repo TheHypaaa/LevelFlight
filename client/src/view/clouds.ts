@@ -14,6 +14,7 @@ import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import type { Scene } from '@babylonjs/core/scene';
 import { type Weather, addScaled, clamp, rng, v3 } from '@levelflight/shared';
+import { HEAT_GLSL } from './heat.ts';
 import { AIR, AIR_GLSL, AIR_UNIFORMS, light } from './palette.ts';
 
 ShaderStore.ShadersStore.cloudVertexShader = `
@@ -31,20 +32,20 @@ void main() {
   vFog = clearTo(d); vHaze = hazeAt(-toEye); vRim = aGlow * pow(max(-vSun.z, 0.0), 6.0) * 1.3 + flashFrom(world0.xz) * 0.8; gl_Position = viewProjection * vec4(p, 1.0);
 }`;
 ShaderStore.ShadersStore.cloudFragmentShader = `
-precision highp float; uniform sampler2D noise; ${AIR_GLSL}
+precision highp float; uniform sampler2D noise; ${AIR_GLSL} ${HEAT_GLSL}
 varying vec2 vUv; varying vec4 vCard; varying vec3 vSun; varying vec3 vHaze; varying vec3 vRim; varying float vFog;
 void main() {
   float r = dot(vUv, vUv); if (r > 1.0) discard; vec3 n = texture2D(noise, vUv * 0.29 + vec2(vCard.w, vCard.w * 7.31)).rgb;
   float a = smoothstep(0.02, 0.5, (1.0 - sqrt(r)) * 1.5 - n.r * 0.85) * vCard.z; if (a < 0.006) discard;
   vec3 N = normalize(vec3(vUv * 0.75 + (n.gb - 0.5) * 2.1, sqrt(1.0 - r) + 0.25));
   float sun = vCard.x * (0.62 + 0.55 * dot(N, vSun)); vec3 c = aShade * (0.72 + 0.5 * vCard.y + 0.22 * N.y) + aGlow * max(sun, 0.0) + vRim * (1.0 - a * 0.75) * (0.35 + 0.65 * vCard.x);
-  gl_FragColor = vec4(mix(vHaze, c, vFog), a);
+  gl_FragColor = vec4(seen(mix(vHaze, c, vFog), mix(0.17, 0.10 + 0.07 * N.y + 0.08 * max(sun, 0.0), vFog)), a);
 }`;
 ShaderStore.ShadersStore.deckVertexShader = `
 precision highp float; attribute vec3 position; uniform mat4 viewProjection; uniform vec3 eye; uniform float height; varying vec3 vP;
 void main() { vP = vec3(position.x + eye.x, height, position.z + eye.z); gl_Position = viewProjection * vec4(vP, 1.0); }`;
 ShaderStore.ShadersStore.deckFragmentShader = `
-precision highp float; varying vec3 vP; uniform vec3 eye; uniform float time; uniform sampler2D noise; ${AIR_GLSL}
+precision highp float; varying vec3 vP; uniform vec3 eye; uniform float time; uniform sampler2D noise; ${AIR_GLSL} ${HEAT_GLSL}
 void main() {
   vec3 d = vP - eye; float dist = length(d); vec2 p = vP.xz; float under = step(eye.y, vP.y);
   vec3 a = texture2D(noise, p / 9100.0 + time * 0.0005).rgb, b = texture2D(noise, p.yx / 3300.0 - time * 0.0011).rgb, c = texture2D(noise, p / 1040.0 + time * 0.002).rgb;
@@ -52,7 +53,7 @@ void main() {
   vec3 below = aShade * mix(0.42, 1.55, smoothstep(0.34, 0.68, h)) * (1.0 - g.x * 0.35), N = normalize(vec3(g.x * 1.7, 1.0, g.y * 1.7));
   vec3 above = aShade * (0.62 + h * 0.75) + aGlow * (0.25 + 0.75 * smoothstep(0.1, 0.8, dot(N, aDir))) * (0.6 + h * 0.75);
   vec3 col = mix(above, below, under) + flashFrom(p) * (0.5 + h);
-  float f = clearTo(dist); gl_FragColor = vec4(mix(hazeAt(d / dist), col, f), 1.0);
+  float f = clearTo(dist); gl_FragColor = vec4(seen(mix(hazeAt(d / dist), col, f), mix(0.17, mix(0.08, 0.13, under) + 0.12 * h, f)), 1.0);
 }`;
 
 /** Tiling cauliflower noise. Red: height. Green and blue: which way it slopes. */

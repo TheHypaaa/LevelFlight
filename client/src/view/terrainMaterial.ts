@@ -12,6 +12,7 @@ import type { Scene } from '@babylonjs/core/scene';
 import { type SkyId, HALF, ICE, PLAN, PLOT, STREETS } from '@levelflight/shared';
 import { ShaderStore } from '@babylonjs/core/Engines/shaderStore';
 import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial';
+import { HEAT_GLSL } from './heat.ts';
 import { AIR, AIR_GLSL, AIR_UNIFORMS } from './palette.ts';
 
 /** The light and air of the moment, for materials that extend Babylon's own. `gSunDir.w` is how brightly lamps burn. */
@@ -148,11 +149,11 @@ ShaderStore.ShadersStore.plainlandVertexShader = `
 precision highp float; attribute vec3 position; attribute vec3 normal; uniform mat4 viewProjection; varying vec3 vP; varying vec3 vN;
 void main() { vP = position; vN = normal; gl_Position = viewProjection * vec4(position, 1.0); }`;
 ShaderStore.ShadersStore.plainlandFragmentShader = `
-precision highp float; varying vec3 vP; varying vec3 vN; ${AIR_GLSL} uniform vec3 eye; uniform sampler2D land;
+precision highp float; varying vec3 vP; varying vec3 vN; ${AIR_GLSL} ${HEAT_GLSL} uniform vec3 eye; uniform sampler2D land;
 void main() {
   vec4 c = texture2D(land, vP.xz / ${(2 * HALF).toFixed(1)} + 0.5); vec3 N = normalize(vN), D = vP - eye;
   vec3 col = pow(c.rgb, vec3(2.2)) * (aAmbient * mix(1.9, 1.05, N.y) + aSun * 0.45 * max(dot(N, aDir), 0.0) * smoothstep(0.1, 0.9, c.a) + flashFrom(vP.xz) * 0.4);
-  gl_FragColor = vec4(mix(hazeAt(normalize(D)), col, clearTo(length(D))), 1.0);
+  gl_FragColor = vec4(seen(mix(hazeAt(normalize(D)), col, clearTo(length(D))), heatFar(0.4 - 0.2 * c.g + 0.1 * max(dot(N, aDir), 0.0), length(D), aDensity)), 1.0);
 }`;
 /** The land from the map picture alone. Its shader is tiny, so it draws at once while a graphics card is still busy with the full one. */
 export function plainLand(scene: Scene, land: BaseTexture): ShaderMaterial {

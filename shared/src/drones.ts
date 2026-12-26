@@ -40,7 +40,7 @@ export const CCA = {
   siege: { [HEAT]: 2, [RADAR]: 1, [AGM]: 2 } as Record<number, number>,
 };
 /** Which CCA flies with each jet. */
-const COMPANION: Record<PilotJet, 'fury' | 'hunter'> = { falcon: 'fury', eagle: 'fury', raptor: 'fury', lightning: 'fury', widow: 'fury', flanker: 'hunter', felon: 'hunter' };
+const COMPANION: Record<PilotJet, 'fury' | 'hunter'> = { falcon: 'fury', eagle: 'fury', raptor: 'fury', lightning: 'fury', widow: 'fury', flanker: 'hunter', felon: 'hunter', shenyang: 'hunter' };
 
 export const isCca = (j: Pick<Jet, 'type'>): boolean => JETS[j.type].uncrewed === 'cca';
 export const isAttackDrone = (j: Pick<Jet, 'type'>): boolean => JETS[j.type].uncrewed === 'drone';

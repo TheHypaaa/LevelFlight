@@ -51,6 +51,16 @@ describe('other methods', () => {
   it('touch: dragging right turns right, and the jet keeps the new heading', () => {
     const r = rig('touch'); r.c.touch.x = 0.8; r.run(1.5); r.c.touch.x = 0; r.run(4); const f = forward(r.me.flight.rot); expect(f.x).toBeGreaterThan(0.4); expect(angleBetween(f, r.c.aim)).toBeLessThan(0.1);
   });
+  it('thermal view: I in the cockpit of a jet with a helmet display, and nowhere else', () => {
+    const tap = (r: ReturnType<typeof rig>) => { r.hold('KeyI', true); r.run(0.05); r.hold('KeyI', false); }, r = rig('mouse'); r.c.cockpit = true; r.c.view = 'chase'; tap(r); expect(r.c.thermal).toBe(false);
+    r.c.view = 'cockpit'; expect(r.c.helmet).toBe(true); tap(r); expect(r.c.thermal).toBe(true); tap(r); expect(r.c.thermal).toBe(false);
+    const old = rig('mouse', true, 'falcon'); old.c.cockpit = true; old.c.view = 'cockpit'; expect(old.c.helmet).toBe(false); tap(old); expect(old.c.thermal).toBe(false);
+  });
+  it('gamepad: the camera button switches the thermal view while looking back is held, and the camera without it', () => {
+    const r = rig('gamepad'), buttons = Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })), press = (i: number, on: boolean) => { buttons[i] = { pressed: on, value: on ? 1 : 0 }; r.run(0.05); };
+    pads = [{ connected: true, id: 'Pad', axes: [0, 0, 0, 0], buttons }]; r.c.cockpit = true; r.c.view = 'cockpit'; press(4, true); press(11, true); expect(r.c.thermal).toBe(true); expect(r.c.view).toBe('cockpit');
+    press(11, false); press(4, false); press(11, true); expect(r.c.view).not.toBe('cockpit');
+  });
   it('gamepad: takes over when touched, and pauses the game when unplugged', () => {
     const r = rig('mouse'); let paused = 0; r.c.onEscape = () => { paused++; }; const buttons = Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })), pad = { connected: true, id: 'Pad', axes: [0, 0, 0, 0], buttons };
     pads = [pad]; r.run(0.1); expect(r.c.method).toBe('mouse'); buttons[5] = { pressed: true, value: 1 }; r.run(0.1); expect(r.c.method).toBe('gamepad'); expect(r.me.input.gun).toBe(true);
@@ -152,7 +162,7 @@ describe('mouse', () => {
     expect(turned(true)).toBeGreaterThan(0.15); expect(turned(false)).toBeCloseTo(turned(true), 5);
     const r = rig('mouse'), a = { ...r.c.aim }; emit('mousemove', { movementX: 0, movementY: 0, clientX: 1279, clientY: 360 }); r.run(0.5); expect(angleBetween(a, r.c.aim)).toBeGreaterThan(0.7);
   });
-  it.each(['falcon', 'raptor', 'flanker', 'eagle', 'felon', 'lightning', 'widow'] as JetId[])('%s: gets onto a small correction within a second and a half, without rocking', (jet) => {
+  it.each(['falcon', 'raptor', 'flanker', 'eagle', 'felon', 'lightning', 'widow', 'shenyang'] as JetId[])('%s: gets onto a small correction within a second and a half, without rocking', (jet) => {
     for (const speed of [140, 240, 330]) for (const turn of [0.05, 0.17]) {
       const s = newFlightState(); s.pos.y = 2000; s.vel.z = speed; const aim = norm({ x: Math.sin(turn), y: 0, z: Math.cos(turn) }); let late = 0, swings = 0, side = 0;
       for (let t = 0; t < 5; t += DT) { stepFlight(s, { ...neutralInput(), throttle: 0.7, ...chase(s, aim, JETS[jet]) }, JETS[jet], DT); if (angleBetween(forward(s.rot), aim) > turn * 0.15) late = t; const now = Math.abs(s.rates.z) > 0.15 ? Math.sign(s.rates.z) : 0; if (now && now !== side) { swings++; side = now; } }

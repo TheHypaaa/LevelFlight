@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { type Quat, type Vec3, add, qAxis, qMul, rotate, v3 } from '@levelflight/shared';
 import type { Motion } from '../src/view/jets.ts';
-import { BAY_PARTS, LIFT_PARTS, TWIN_BAY_PARTS, nozzleAngle, nozzleExit } from '../src/view/swivel.ts';
+import { BAY_PARTS, LIFT_PARTS, SIDE_BAY_PARTS, TWIN_BAY_PARTS, nozzleAngle, nozzleExit } from '../src/view/swivel.ts';
 
 interface Node { name: string; children?: number[]; rotation?: number[]; translation?: number[] }
 const nodesOf = (file: string): Node[] => { const d = readFileSync(new URL(`../public/models/${file}`, import.meta.url)); return JSON.parse(d.toString('utf8', 20, 20 + d.readUInt32LE(12))).nodes; };
@@ -28,11 +28,18 @@ describe.each(['f35b.glb', 'f35b_lod1.glb'])('the nozzle in %s', (file) => {
   it('ends well below where it started', () => { expect(place(nodes, 'Exhaust', 1).pos.y).toBeLessThan(rest.pos.y - 1.4); });
 });
 
-describe('the weapon bay doors', () => {
-  const nodes = nodesOf('f35b.glb');
+describe.each(['f35b.glb', 'j50.glb'])('the weapon bay doors in %s', (file) => {
+  const nodes = nodesOf(file);
   it.each(BAY_PARTS.map(([name, by]) => [name, by({ bay: 1 } as Motion)] as const))('%s is in the model and opens to its own side', (name, turn) => {
     expect(nodes.some((n) => n.name === name)).toBe(true); expect(Math.abs(turn)).toBeGreaterThan(90);
     const [, , inner, side] = /^(WeaponDoor)_(Inner|Outer)_([LR])$/.exec(name)!; expect(Math.sign(turn)).toBe((inner === 'Inner' ? 1 : -1) * (side === 'L' ? 1 : -1));
+  });
+});
+
+describe("the J-50's side bay doors", () => {
+  const nodes = nodesOf('j50.glb');
+  it.each(SIDE_BAY_PARTS.map(([name, by]) => [name, by({ bay: 1 } as Motion)] as const))('%s is in the model and opens to its own side', (name, turn) => {
+    expect(nodes.some((n) => n.name === name)).toBe(true); expect(Math.abs(turn)).toBeGreaterThan(70); expect(Math.sign(turn)).toBe(name.endsWith('L') ? -1 : 1);
   });
 });
 

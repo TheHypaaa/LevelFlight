@@ -58,9 +58,10 @@ const MUZZLE = 5;
 
 /** Changes to thrust, top speed and turning that make lap times even, worked out with `npm run laps`. Upgrades, weapons and stealth count for nothing in a race. */
 const TRIM: Record<PilotJet, { thrust: number; topSpeed: number; maxG: number }> = {
-  falcon: { thrust: 0.96, topSpeed: 0.991, maxG: 0.98 }, eagle: { thrust: 0.88, topSpeed: 0.967, maxG: 0.98 }, flanker: { thrust: 1.05, topSpeed: 1.02, maxG: 1.02 },
+  falcon: { thrust: 0.96, topSpeed: 0.987, maxG: 0.98 }, eagle: { thrust: 0.88, topSpeed: 0.977, maxG: 0.98 }, flanker: { thrust: 1.05, topSpeed: 1.02, maxG: 1.02 },
   raptor: { thrust: 1.02, topSpeed: 0.985, maxG: 0.98 }, felon: { thrust: 1.04, topSpeed: 1.015, maxG: 1 }, lightning: { thrust: 1.06, topSpeed: 1.005, maxG: 1.13 },
-  widow: { thrust: 0.94, topSpeed: 0.939, maxG: 1 },
+  widow: { thrust: 0.94, topSpeed: 0.934, maxG: 1 },
+  shenyang: { thrust: 1.08, topSpeed: 1.0, maxG: 1.01 },
 };
 /** The jet as it flies in a mode. The match and the browser both ask this, so that they agree. */
 export function flownSpec(mode: GameMode, type: JetId, loadout: Loadout, upgrades?: Upgrades): JetSpec {

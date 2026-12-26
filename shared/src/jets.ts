@@ -1,5 +1,5 @@
 /** Per-jet tuning. Every number a designer would want to change lives here. */
-export type JetId = 'falcon' | 'eagle' | 'flanker' | 'raptor' | 'felon' | 'lightning' | 'widow' | SupportId;
+export type JetId = 'falcon' | 'eagle' | 'flanker' | 'raptor' | 'felon' | 'lightning' | 'widow' | 'shenyang' | SupportId;
 /** Aircraft that a match adds beside the pilots. They take no seat, and nobody can pick one. */
 export type SupportId = 'raider' | 'fury' | 'hunter' | 'shahed' | 'pegasus' | HeliId;
 export type HeliId = 'apache' | 'alligator';
@@ -97,6 +97,11 @@ export const JETS: Record<JetId, JetSpec> = {
     stallSpeed: 67, maxG: 9, aoaMax: 29, dryThrust: 16.5, burnerThrust: 27, topSpeed: 452, inducedDrag: 110,
     rollRate: 230, health: 104, flares: 3, stealth: 0.8,
   },
+  shenyang: {
+    id: 'shenyang', name: 'J-50 Shenyang', role: 'Stealth. Has no tail at all, hides well from radar and swings its nose round with its nozzles when slow, but rolls slowly.', vectoring: 27,
+    stallSpeed: 67, maxG: 8.4, aoaMax: 30, dryThrust: 15.2, burnerThrust: 24.5, topSpeed: 432, inducedDrag: 136,
+    turning: 1.02, rollRate: 210, health: 88, flares: 3, stealth: 0.75,
+  },
   raider: {
     id: 'raider', name: 'B-21 Raider', role: 'Stealth bomber. Flies itself, and needs an escort.', bomber: true, hitPoints: [[0, 1], [7, 0], [-7, 0], [14, -3], [-14, -3], [19, -6], [-19, -6]],
     stallSpeed: 60, maxG: 2, aoaMax: 12, dryThrust: 8, burnerThrust: 8, topSpeed: 280, inducedDrag: 100,
@@ -108,7 +113,7 @@ export const JETS: Record<JetId, JetSpec> = {
     rollRate: 260, health: 55, flares: 2, stealth: 0.45,
   },
   hunter: {
-    id: 'hunter', name: 'S-70 Okhotnik', role: 'CCA. A flying wing that is hard to find, and fights beside a Russian jet.', uncrewed: 'cca', noGun: true, arms: [2, 2], respawn: 6,
+    id: 'hunter', name: 'S-70 Okhotnik', role: 'CCA. A flying wing that is hard to find, and fights beside a Russian or Chinese jet.', uncrewed: 'cca', noGun: true, arms: [2, 2], respawn: 6,
     stallSpeed: 61, maxG: 8.2, aoaMax: 24, dryThrust: 14.5, burnerThrust: 26, topSpeed: 425, inducedDrag: 112,
     rollRate: 210, health: 66, flares: 2, stealth: 0.6,
   },

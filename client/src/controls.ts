@@ -58,7 +58,7 @@ export class Controls {
   jet: JetId = 'falcon'; /** The same jet as it is loaded, how many of each weapon it takes, and the weapons it has at all. */ spec: JetSpec = JETS.falcon; caps: number[] = []; carried: MissileType[] = []; private fitted = ''; private autopilot = false; private grounded = false; private onSlope = false;
   view: 'chase' | 'cockpit' | 'nose' = 'chase';
   /** Whether the current jet has a cockpit to sit in. */
-  cockpit = false; private head: Quat | null = null;
+  cockpit = false; /** The thermal view is switched on. It shows only where `helmet` is true. */ thermal = false; private head: Quat | null = null;
   scoreboard = false; lookBack = false;
   /** Free look: how far the view is turned away from where the jet is going, in radians. Steering does not change meanwhile. */
   private gaze = { yaw: 0, pitch: 0 }; looking = false;
@@ -117,6 +117,8 @@ export class Controls {
   get byStick(): boolean { return this.method === 'keyboard' || this.method === 'gamepad'; }
   /** Whether the aim circle is what steers right now. */
   get circle(): boolean { return this.hovering ? this.method === 'mouse' : !this.byStick || this.onSlope; }
+  /** Looking out of a cockpit whose pilot has a helmet display. */
+  get helmet(): boolean { return this.view === 'cockpit' && !!SEATS[this.jet]?.helmet; }
   /** Whether the sticks move a hovering jet right now, instead of flying it on its wings. */
   get hovering(): boolean { return this.hover && this.converted; }
   private press(code: string): void { for (const a of Object.keys(BINDINGS) as Action[]) if (BINDINGS[a][this.layout].includes(code)) { this.pressed.add(a); if (a === 'gun') this.burst = BURST; } }
@@ -187,7 +189,7 @@ export class Controls {
     const p = this.pressed;
     const had = this.weapon, arms = this.carried; if (p.has('swap') && arms.length) this.weapon = arms[(arms.indexOf(this.weapon) + 1) % arms.length]; arms.forEach((w, i) => { if (p.has(`arm${i + 1}` as Action)) this.weapon = w; });
     if (p.has('view')) this.view = this.view === 'chase' ? (this.cockpit ? 'cockpit' : 'nose') : this.view === 'cockpit' ? 'nose' : 'chase';
-    if (this.view === 'cockpit' && !this.cockpit) this.view = 'nose';
+    if (this.view === 'cockpit' && !this.cockpit) this.view = 'nose'; if (p.has('thermal') && this.helmet && me?.alive) this.thermal = !this.thermal;
     this.ordered = false; this.triedMissile = p.has('missile'); this.scoreboard = this.held('scores'); this.lookBack = this.held('lookBack');
 
     this.above += ((me && this.hovering ? nearGround(me) : 0) - this.above) * (1 - Math.exp(-dt * 1.2));
@@ -260,8 +262,8 @@ export class Controls {
       if (on && !this.padHeld.has(a)) { if (a === 'pause') this.onEscape(); else this.pressed.add(a); }
       if (on) this.padHeld.add(a); else this.padHeld.delete(a);
     }
-    // Looking back leaves the target button free for calling support.
-    if (this.padHeld.has('lookBack') && this.pressed.delete('target')) this.pressed.add('call');
+    // Looking back leaves the target button free for calling support, and the camera button for the thermal view.
+    if (this.padHeld.has('lookBack')) { if (this.pressed.delete('target')) this.pressed.add('call'); if (this.pressed.delete('view')) this.pressed.add('thermal'); }
     return g;
   }
 

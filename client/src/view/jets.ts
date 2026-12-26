@@ -18,13 +18,15 @@ import type { Scene } from '@babylonjs/core/scene';
 import { type JetId, NOZZLE_TURN, isCrewed, type Team, type Turret, type Vec3 } from '@levelflight/shared';
 import { type P3, loft, panel, ring } from './geometry.ts';
 import { GearKit } from './gear.ts';
+import { warm } from './heat.ts';
 import { TEAM_COLOURS } from './palette.ts';
 import { Texture } from '@babylonjs/core/Materials/Textures/texture';
 import { Paint, markRest, schemeOf } from './paint.ts';
 import { boomParts } from './boom.ts';
+import { hookClip } from './hook.ts';
 import { rotorParts } from './rotors.ts';
 import { asset } from './assets.ts';
-import { BAY_PARTS, LIFT_PARTS, TWIN_BAY_PARTS, nozzleAngle, nozzleExit } from './swivel.ts';
+import { BAY_PARTS, LIFT_PARTS, SIDE_BAY_PARTS, TWIN_BAY_PARTS, nozzleAngle, nozzleExit } from './swivel.ts';
 
 interface Shape {
   length: number; grey: [number, number, number]; accentGrey: [number, number, number];
@@ -99,6 +101,14 @@ export const SHAPES: Record<JetId, Shape> = {
     wing: { root: [2.9, -5], tip: [-0.7, -1.7], span: 6.65, y: 0.05, x: 2.2 },
     tail: { root: [-5.5, -5.6], tip: [-5.5, -5.6], span: 2, y: 0, x: 1.8 }, fins: both({ x: 2.1, root: [-5, -9.3], tip: [-7.6, -8.4], h: 2.2, cant: 0.85, y: 0.1 }),
     intakes: both({ x: 1.75, y: -0.45, z: [2.4, -3] as [number, number], w: 0.5, h: 0.4 }), engines: both({ x: 0.815, y: 0.13, z: -6.55, r: 0.34 }),
+  },
+  shenyang: {
+    length: 21, grey: [0.415, 0.44, 0.466], accentGrey: [0.3, 0.318, 0.34],
+    body: [[12.5, 0.04, 0.04, 0.5, 2], [11.4, 0.66, 0.33, 0.49, 1.5], [10, 1.09, 0.61, 0.51, 1.5], [8.4, 1.45, 0.88, 0.67, 1.5], [7.1, 1.7, 1.02, 0.79, 1.5], [5.1, 2.1, 1.09, 0.47, 1.6], [3.1, 2.5, 1.02, 0.36, 1.8], [-2.4, 2.6, 1.1, 0.45, 1.8], [-4.9, 2.4, 0.95, 0.49, 1.8], [-7, 1.6, 0.4, 0.48, 2]],
+    canopy: { z: 7.4, y: 1.1, l: 3.2, w: 1.2, h: 1.3 },
+    wing: { root: [2.9, -7], tip: [-4.7, -5.6], span: 9.3, y: 0.55, x: 2.6 },
+    tail: { root: [-5.5, -5.6], tip: [-5.5, -5.6], span: 2, y: 0.5, x: 1.8 }, fins: [],
+    intakes: both({ x: 1.2, y: -0.2, z: [3.4, -3] as [number, number], w: 0.8, h: 0.5 }), engines: both({ x: 0.815, y: 0.47, z: -7.15, r: 0.38 }),
   },
   raider: {
     length: 17.8, grey: [0.4, 0.42, 0.44], accentGrey: [0.3, 0.32, 0.34],
@@ -189,6 +199,10 @@ export const MODEL_FILES: Partial<Record<JetId, ModelFile>> = {
     file: 'yf23.glb', credit: 'YF-23 Black Widow II, made for LevelFlight', licence: 'original work', source: 'assets/models/fighters', exact: true,
     wear: 'yf23_wear.webp', far: [{ file: 'yf23_lod1.glb', beyond: 78 }, { file: 'yf23_lod2.glb', beyond: 330 }],
   },
+  shenyang: {
+    file: 'j50.glb', credit: 'J-50, made for LevelFlight', licence: 'original work', source: 'assets/models/fighters', exact: true,
+    wear: 'j50_wear.webp', far: [{ file: 'j50_lod1.glb', beyond: 80 }, { file: 'j50_lod2.glb', beyond: 340 }],
+  },
   felon: {
     file: 'su57.glb', credit: 'Su-57 Felon, made for LevelFlight', licence: 'original work', source: 'assets/models/fighters', exact: true, hide: ['Store'],
     wear: 'su57_wear.webp', far: [{ file: 'su57_lod1.glb', beyond: 78 }, { file: 'su57_lod2.glb', beyond: 330 }],
@@ -243,6 +257,12 @@ const SURFACES: [string, (m: Motion) => number, /** The same sideways, for a bal
   ['Nozzle_L', (m) => ballTurn(m, 1).down, (m) => ballTurn(m, 1).side], ['Nozzle_R', (m) => ballTurn(m, -1).down, (m) => ballTurn(m, -1).side], ['Nozzle_Upper_L', nozzleL], ['Nozzle_Upper_R', nozzleR], ['Nozzle_Lower_L', nozzleL], ['Nozzle_Lower_R', nozzleR],
   // The YF-23's two tail surfaces do the work of tailplane and rudders
   ['Ruddervator_L', (m) => clampTo(-m.pitch * 14 + m.roll * 2 - m.yaw * 26, 24)], ['Ruddervator_R', (m) => clampTo(-m.pitch * 14 - m.roll * 2 + m.yaw * 26, 24)],
+  // The J-50 has no tail: the inner pair on each wing raises the nose, the outer pair rolls, and the wing's ends turn as one piece and stand in for rudders
+  ...(['Inner', 'Outer'] as const).flatMap((at): [string, (m: Motion) => number][] => [
+    [`Elevon_${at}_L`, (m) => clampTo(-m.pitch * 14 + m.roll * 2 + m.gear * 6, 24)], [`Elevon_${at}_R`, (m) => clampTo(-m.pitch * 14 - m.roll * 2 + m.gear * 6, 24)],
+    [`Aileron_${at}_L`, (m) => clampTo(m.roll * 7 - m.pitch * 4, 24)], [`Aileron_${at}_R`, (m) => clampTo(-m.roll * 7 - m.pitch * 4, 24)],
+  ]),
+  ['WingTip_L', (m) => clampTo(m.roll * 5 - m.pitch * 5 - m.yaw * 30, 26)], ['WingTip_R', (m) => clampTo(-m.roll * 5 - m.pitch * 5 + m.yaw * 30, 26)],
   ...BAY_PARTS, ...TWIN_BAY_PARTS, ...LIFT_PARTS,
 ];
 
@@ -276,7 +296,7 @@ export class JetLibrary {
     p = (async () => {
       try {
         const box = await LoadAssetContainerAsync(asset(`models/${file}`), this.scene, REST); if (this.scene.isDisposed) { box.dispose(); return; }
-        await this.compile(box.meshes.filter((m) => m.getTotalVertices() > 0), true); this.loaded.set(file, box); this.arrived.set(id, this.detail(id) + 1);
+        await this.compile(box.meshes.filter((m) => m.getTotalVertices() > 0), true); warm(box.materials); this.loaded.set(file, box); this.arrived.set(id, this.detail(id) + 1);
         const paint = this.wanted.get(id); if (paint) { this.readying.delete(id); await this.readyPaint(id, paint); }
       } catch (e) { if (!this.scene.isDisposed) console.warn(`Could not load ${file}, using a simpler shape`, e); }
       finally { this.settled.add(file); }
@@ -288,7 +308,7 @@ export class JetLibrary {
   }
   private mat(name: string, c: readonly number[], rough: number, metal: number): PBRMaterial {
     let m = this.mats.get(name); if (m) return m;
-    m = new PBRMaterial(name, this.scene); m.albedoColor = new Color3(c[0], c[1], c[2]); m.roughness = rough; m.metallic = metal; m.backFaceCulling = false; m.twoSidedLighting = true; this.mats.set(name, m); return m;
+    m = new PBRMaterial(name, this.scene); m.albedoColor = new Color3(c[0], c[1], c[2]); m.roughness = rough; m.metallic = metal; m.backFaceCulling = false; m.twoSidedLighting = true; warm([m]); this.mats.set(name, m); return m;
   }
   engines(id: JetId): Shape['engines'] { return this.exhausts.get(id) ?? SHAPES[id].engines; }
 
@@ -318,7 +338,7 @@ export class JetLibrary {
           let t = this.wear.get(id); if (!t) { t = new Texture(asset(`models/${spec.wear}`), this.scene, false, false); t.gammaSpace = false; t.anisotropicFilteringLevel = 8; this.wear.set(id, t); }
           coat.albedoTexture = t; coat.albedoColor = Color3.White();
         } else coat.albedoColor = new Color3(0.5, 0, 0); // Clean, with no bare metal
-        new Paint(coat, scheme, [Math.max(...z), -Math.min(...z), s.wing.span]); this.coats.set(key, coat);
+        warm([coat]); new Paint(coat, scheme, [Math.max(...z), -Math.min(...z), s.wing.span]); this.coats.set(key, coat);
       }
       markRest(m); m.material = coat;
     }
@@ -346,8 +366,8 @@ export class JetLibrary {
       if (paint) this.repaint(id, l.file, paint, holder);
       holder.parent = root;
       const nodes = new Map(holder.getDescendants().map((n) => [n.name, n as TransformNode]));
-      const moving = SURFACES.flatMap(([name, by, side]) => { const n = nodes.get(name); return n ? [{ n, by, side, rest: n.rotationQuaternion?.clone() ?? Quaternion.Identity(), at: 0, across: 0 }] : []; });
-      return { ...l, holder, inst, moving, nodes, rotor: rotorParts(nodes), boom: boomParts(nodes), gear: inst.animationGroups.find((g) => g.name === 'Gear') };
+      const moving = (id === 'shenyang' ? [...SURFACES, ...SIDE_BAY_PARTS] : SURFACES).flatMap(([name, by, side]) => { const n = nodes.get(name); return n ? [{ n, by, side, rest: n.rotationQuaternion?.clone() ?? Quaternion.Identity(), at: 0, across: 0 }] : []; });
+      return { ...l, holder, inst, moving, nodes, rotor: rotorParts(nodes), boom: boomParts(nodes), gear: inst.animationGroups.find((g) => g.name === 'Gear'), hook: hookClip(inst.animationGroups) };
     });
     if (!this.exhausts.has(id)) {
       const found = [...levels[0].nodes].filter(([n]) => n.startsWith('Exhaust')).map(([name, n]) => {
@@ -379,7 +399,7 @@ export class JetLibrary {
           const by = Math.hypot(p.at, p.across), a = (by * Math.PI) / 360, k = by && Math.sin(a) / by; turn.set(p.at * k, p.across * k, 0, Math.cos(a)); p.rest.multiplyToRef(turn, (p.n.rotationQuaternion ??= new Quaternion()));
         }
         if (propeller) { spin += 1.9; propeller.rotationQuaternion ??= new Quaternion(); propeller.rotationQuaternion.set(0, 0, Math.sin(spin / 2), Math.cos(spin / 2)); }
-        under?.update(m.gear, m.hook); l.rotor?.(m.clock ?? 0, m.turret ?? AHEAD); l.boom?.(m.boom ?? null);
+        under?.update(m.gear, m.hook && !l.hook); levels[0].hook?.(m.hook); l.rotor?.(m.clock ?? 0, m.turret ?? AHEAD); l.boom?.(m.boom ?? null);
         if (doors[0] && (m.bay ?? 0) !== open) { open = m.bay ?? 0; const a = open * 0.84; doors.forEach((d, k) => (d!.rotationQuaternion ??= new Quaternion()).set(0, 0, Math.sin(k ? -a : a), Math.cos(a))); }
         // Hold the clip wherever the simulation says the gear is.
         if (clip && m.gear !== gear) { if (gear < 0) { clip.start(false, 1, clip.from, clip.to); clip.pause(); } if ((gear > 0) !== (m.gear > 0) || gear < 0) for (const n of legs) n.setEnabled(m.gear > 0); /* Nobody sees them behind closed doors */ gear = m.gear; clip.goToFrame(clip.from + (clip.to - clip.from) * gear); }

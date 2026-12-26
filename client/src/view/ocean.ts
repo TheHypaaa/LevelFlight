@@ -16,6 +16,7 @@ import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import type { Scene } from '@babylonjs/core/scene';
 import { HALF, clamp, rng } from '@levelflight/shared';
 import { SHIPS } from './fleet.ts';
+import { HEAT_GLSL } from './heat.ts';
 import { AIR_GLSL, AIR_UNIFORMS, light } from './palette.ts';
 
 const f = (v: number) => v.toFixed(7);
@@ -62,7 +63,7 @@ void main() {
   vP = p; gl_Position = viewProjection * vec4(p, 1.0);
 }`;
 ShaderStore.ShadersStore.oceanFragmentShader = `
-precision highp float; varying vec3 vP; ${AIR_GLSL}
+precision highp float; varying vec3 vP; ${AIR_GLSL} ${HEAT_GLSL}
 uniform vec3 eye; uniform float time; uniform float mirror; uniform vec3 bed; uniform sampler2D waves; uniform sampler2D foamTex; uniform sampler2D heights; uniform sampler2D land; uniform vec4 ships[${SHIPS.length}]; uniform vec4 hulls[${SHIPS.length}];
 vec2 mapUv(vec2 p) { return p / ${f(2 * HALF)} + 0.5; }
 float ground(vec2 p) { vec2 u = mapUv(p); return any(greaterThan(abs(u - 0.5), vec2(0.5))) ? -200.0 : texture2D(heights, u).r; }
@@ -123,7 +124,7 @@ void main() {
   col = mix(col, vec3(0.78, 0.83, 0.86) * (0.42 + 0.72 * lit) * aAmbient, foam * 0.88);
   col *= mix(0.16, 1.0, smoothstep(0.03, 0.095, here.a)); // Rock overhead
 
-  gl_FragColor = vec4(mix(hazeAt(-V), col, clearTo(dist)), 1.0);
+  gl_FragColor = vec4(seen(mix(hazeAt(-V), col, clearTo(dist)), heatFar(mix(0.17 + crest * 0.05, 0.11, F) + foam * 0.05 + clamp(churn, 0.0, 1.0) * 0.05, dist, aDensity)), 1.0);
 }`;
 
 export class Ocean {
