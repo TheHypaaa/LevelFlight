@@ -34,6 +34,15 @@ describe('thrust vectoring', () => {
     for (let i = 0; i < 4 / DT; i++) { stepFlight(s, { ...neutralInput(), pitch: 1, roll: i * DT > 1 ? 1 : 0, throttle: 1, burner: true }, JETS[id], DT); const b = unrotate(s.rot, norm(s.vel)); slip = Math.max(slip, Math.abs(Math.asin(b.x))); }
     expect(slip / DEG).toBeLessThan(12);
   });
+  it('swings the nose sideways only with round nozzles', () => {
+    const slide = (id: (typeof JET_IDS)[number], vectoring = JETS[id].vectoring) => {
+      const s = { ...newFlightState(), pos: v3(0, 2000, 0), vel: v3(0, 0, 130), engine: 1 }; let most = 0;
+      for (let i = 0; i < 1.5 / DT; i++) { stepFlight(s, { ...neutralInput(), yaw: 1, throttle: 1 }, { ...JETS[id], vectoring }, DT); const b = unrotate(s.rot, norm(s.vel)); most = Math.max(most, Math.abs(Math.asin(b.x)) / DEG); }
+      return most;
+    };
+    expect(slide('felon')).toBeGreaterThan(16); expect(slide('felon', 0)).toBeLessThan(9);
+    for (const id of JET_IDS) if (!JETS[id].yawNozzles) expect(slide(id), id).toBeLessThan(9);
+  });
   it('leaves landing alone, and needs the engines', () => {
     const spec = JETS.raptor; expect(nozzleGrip(spec, approachSpeed(spec), 1, 1, 1)).toBe(0); expect(nozzleGrip(spec, 120, 1, 0, 0)).toBeLessThan(nozzleGrip(spec, 120, 1, 1, 0) * 0.5);
     expect(availableG(spec, 120, 1)).toBeCloseTo((120 / spec.stallSpeed) ** 2, 5);

@@ -37,6 +37,8 @@ export interface JetSpec {
   heatCone?: number;
   /** Has turning engine nozzles: how far past its usual angle of attack they can swing the nose, in degrees. See `vectoring.ts`. */
   vectoring?: number;
+  /** Those nozzles turn sideways as well ("3D"), so they help in yaw too. Others only turn up and down ("2D"), which helps in pitch and roll. */
+  yawNozzles?: boolean;
   /** Can hover, take off and land vertically. Such a jet has no tail hook. */
   hovers?: boolean;
   /** Flown by the match itself along a fixed path, never by a pilot. */
@@ -79,9 +81,9 @@ export const JETS: Record<JetId, JetSpec> = {
     turning: 1.04, rollRate: 240, health: 88, flares: 3, stealth: 0.74,
   },
   felon: {
-    id: 'felon', name: 'Su-57 Felon', role: 'Stealthy brawler. Halves the reach of radar and points its nose anywhere with thrust vectoring, but bleeds speed.', vectoring: 26,
+    id: 'felon', name: 'Su-57 Felon', role: 'Stealthy brawler. Halves the reach of radar and points its nose anywhere with thrust vectoring, but bleeds speed.', vectoring: 26, yawNozzles: true,
     stallSpeed: 66, maxG: 8.6, aoaMax: 34, dryThrust: 15, burnerThrust: 25, topSpeed: 435, inducedDrag: 138,
-    turning: 1.03, rollRate: 235, health: 102, flares: 3, stealth: 0.5,
+    turning: 1.03, rollRate: 235, health: 92, flares: 3, stealth: 0.5,
   },
   lightning: {
     id: 'lightning', name: 'F-35B Lightning', role: 'Stealth. Hides well from radar, hovers and lands vertically, but is no dogfighter.', hovers: true,
