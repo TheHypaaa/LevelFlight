@@ -149,6 +149,16 @@ def orient(v, f, ref):
     return out
 
 
+def wind(v, f, ref):
+    """Like `orient`, but turns all faces of one `grid` together, for sheets where single faces lie too close to edge-on to `ref`."""
+    total = 0
+    for q in f:
+        p = [np.array(v[i], float) for i in q]
+        c = sum(p) / len(p)
+        total += np.dot(sum(np.cross(p[i] - c, p[(i + 1) % len(p)] - c) for i in range(len(p))), ref(c))
+    return f if total >= 0 else [q[::-1] for q in f]
+
+
 def loft(mesh, loops, mat, cap=(True, True), uv=None, inward=False):
     """Closed-section loft, oriented outward from the loops' centre line."""
     cs = [np.mean(np.array(l, float), axis=0) for l in loops]
@@ -280,6 +290,30 @@ class Skin:
             c = P[list(q)].mean(0)
             face[self.ul] = self._idx(self.modes, mode(c) if callable(mode) else mode)
             face[self.ml] = self._idx(self.mats, mat(c) if callable(mat) else mat)
+
+    def take(self, mesh, pick):
+        """Moves the faces of a finished mesh for which `pick(centre, normal)` holds into this skin."""
+        keep = [[], [], [], []]
+        seen = {}
+        for q, m, u, n in zip(mesh.f, mesh.m, mesh.uv, mesh.n):
+            P = np.array([mesh.v[i] for i in q], float)
+            nn = np.cross(P[1] - P[0], P[2] - P[0])
+            if n is None or not pick(P.mean(0), nn / (np.linalg.norm(nn) + 1e-12)):
+                for lst, k in zip(keep, (q, m, u, n)):
+                    lst.append(k)
+                continue
+            vs = []
+            for i, k in zip(q, n):
+                key = tuple(round(c, 5) for c in mesh.v[i])
+                if key not in seen:
+                    seen[key] = self.bm.verts.new(mesh.v[i])
+                    seen[key][self.nl] = Vector(k)
+                if seen[key] not in vs:
+                    vs.append(seen[key])
+            if len(vs) > 2:
+                face = self.bm.faces.new(vs)
+                face[self.ul], face[self.ml] = self._idx(self.modes, u), self._idx(self.mats, m)
+        mesh.f, mesh.m, mesh.uv, mesh.n = keep
 
     @staticmethod
     def _idx(lst, k):

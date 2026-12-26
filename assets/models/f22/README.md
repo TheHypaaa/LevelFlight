@@ -1,17 +1,17 @@
 # F-22 Raptor model
 
 Original procedural model. Shape measured from public-domain US Navy orthographic views on DVIDS
-(images 9081649, 9081653, 9081638, 9081672, 9081641) and scaled to the published 18.92 m length and 13.56 m span. The outer shape was then adjusted to measurements of a reference model that is not in the repository;
-no mesh or texture was copied from it.
+(images 9081649, 9081653, 9081638, 9081672, 9081641) and scaled to the published 18.92 m length. The curves in `source/shape.py` were then fitted to measurements of a reference model that is not in the repository,
+which is why the span is 13.9 m instead of the published 13.56 m. The landing gear, its bays and its doors are modelled after the same reference. No mesh or texture was copied from it.
 
 The game loads the files from `client/public/models/`.
 
 | File | Use | Triangles | Draw calls |
 |---|---|---|---|
-| `f22.glb` | player and nearby jets, 2K textures | 92,840 | 103 |
+| `f22.glb` | player and nearby jets, 2K textures | 100,416 | 107 |
 | `f22_cockpit.glb` | detailed cockpit for the view from the pilot's seat | 26,298 | 10 |
-| `f22_raptor_lod1.glb` | medium distance, 1K textures | 18,657 | 36 |
-| `f22_raptor_lod2.glb` | far distance, 1K textures | 3,282 | 4 |
+| `f22_raptor_lod1.glb` | medium distance, 1K textures | 20,139 | 36 |
+| `f22_raptor_lod2.glb` | far distance, 1K textures | 3,220 | 4 |
 
 Units are metres, Y up, nose toward +Z, left wing +X. The origin is on the fuselage waterline 11.3 m aft of the nose
 (centre of gravity). With gear down the wheels touch the ground at about y = -1.98.
@@ -30,6 +30,7 @@ Limits are in the glTF node `extras`. Positive angles:
 
 Clips: `Gear`, `MainBay`, `SideBay`, `Canopy`. Each runs from closed/up to open/down. In Babylon.js, open with
 `group.start(false, 1, group.from, group.to)` and close with `group.start(false, -1, group.from, group.to)`; keep from/to in that order.
+The main wheels fold outwards into the wing roots; each has an outer door `GearDoor_Main_*` and an inner one `GearDoor_MainInner_*`.
 The file rests with gear up and everything closed. The `Gear` clip opens the doors first (0 to 1 s), then swings the legs.
 The stowed gear sits inside the hull at full size, so you can disable the `Gear_*` meshes in flight to save draw calls.
 Other nodes: `gear`, `canopy`, `Wheel_*`, `AIM120_1..6`, `AIM9X_L/R`, `Exhaust_L/R`, `PilotEye`, `Pilot`, `Cockpit`.

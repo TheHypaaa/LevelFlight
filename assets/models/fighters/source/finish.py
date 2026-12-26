@@ -108,15 +108,18 @@ if (not os.path.exists(AO) or '--ao' in sys.argv) and '--rig' not in sys.argv:
         v = 1 - whole.data.uv_layers[0].data[p.loop_start].uv[1]                 # both halves of the top view, the left half of the rest
         p.select = p.material_index == si and (p.center.x > 0 or (A.right and A.rows['topR'] <= v * A.ATLAS < A.rows['bot'] and p.normal.z > 0))
         x, y, z = p.center.y + CG, abs(p.center.x), p.center.z               # where two surfaces share a spot on the sheet, bake the one in view
-        if z < .1 and ((JET == 'su27' and x > 8 and y < 1.2 and p.normal.x < -.5) or (JET != 'f35b' and LIP < x < LIP + 1.6 and z > -.45 and abs(p.normal.z) > .4 and y < YMAX)):
+        if z < .1 and ((JET == 'su27' and x > 8 and y < 1.2 and p.normal.x < -.5) or (JET not in ('f35b', 'su57') and LIP < x < LIP + 1.6 and z > -.45 and abs(p.normal.z) > .4 and y < YMAX)):
             p.select = False
         if JET == 'f35b' and (4.19 + (1.8 * (z - .15) if z > .15 else .78 * (.15 - z)) < x < 6.02 and y < 1.06 and -.62 < z < .45 or 6.0201 < x < 6.027):      # body beside the intake trunk, and the strip under the joint
             p.select = False
         if JET == 'f15' and 5.3 < x < 6.87 and y < 1.25 and abs(p.normal.z) < .7:           # nose and inner wall behind the intake trunk
             p.select = False
-        if JET in ('su57', 'yf23') and p.select:                      # skin inside another part, such as under the missile fairings
+        if JET == 'su57' and (p.normal.x < -.3 if v * A.ATLAS >= A.rows['side'] else p.normal.z > .3 and v * A.ATLAS >= A.rows['bot']):
+            # walls facing the middle use the shading of the outer ones, the top of the intake boxes that of their underside
+            p.select = False
+        if JET in ('su57', 'yf23') and p.select:           # skin inside another part, such as the intakes or under the missile fairings
             hit = solid.ray_cast(p.center + p.normal * .002, p.normal, .6)
-            p.select = hit[0] is None or hit[1].dot(p.normal) < 0
+            p.select = hit[0] is None or hit[1].dot(p.normal) < 0 and (JET == 'yf23' or hit[3] > .12 and whole.material_slots[whole.data.polygons[hit[2]].material_index].name != 'Duct')
     bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.separate(type='SELECTED'); bpy.ops.object.mode_set(mode='OBJECT')
     tgt = [o for o in bpy.context.selected_objects if o != whole][0]
     tgt.data.materials.clear()

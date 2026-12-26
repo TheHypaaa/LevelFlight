@@ -472,28 +472,26 @@ def su57_lines():
         seam(m, [(6.95, 1.06), (7.85, 2.02)], 130); rivets(m, [(6.95, 1.06), (7.85, 2.02)]); seam(m, [(7.45, 1.06), (7.45, 2.0)], 130)
     # belly and nacelles
     for x in (7.2, 9.7, 13.0, 13.9):
-        seam('bot', [(x, .5 if 7.7 < x < 16.65 else 0), (x, 2.2)]); rivets('bot', [(x, .55 if 7.7 < x < 16.65 else .04), (x, 2.15)]); seam('side', [(x, -1.0), (x, -.1)]); rivets('side', [(x, -.95), (x, -.12)])
+        seam('bot', [(x, .5 if 7.63 < x < 17.33 else 0), (x, 2.2)]); rivets('bot', [(x, .55 if 7.63 < x < 17.33 else .04), (x, 2.15)]); seam('side', [(x, -1.0), (x, -.1)]); rivets('side', [(x, -.95), (x, -.12)])
     for y in (.80, 1.25, 1.75):
         seam('bot', [(9.2, y), (14.4, y)]); rivets('bot', [(9.2, y), (14.4, y)])
     for x0, x1 in ((9.8, 10.2), (13.05, 13.75)):
         panel('bot', x0, x1, 1.32, 1.68)
-    panel('side', 13.05, 13.75, -.8, -.35); grille('side', 9.55, 10.05, -.68, -.40); grille('bot', 9.3, 9.7, 1.0, 1.30)
-    line('bot', J.NOSE_DOOR, 'seal', .05, 255, True)
-    for a, b in J.BAYS.values():
-        line('bot', [(a, 0), (a, J.BAY_Y), (b, J.BAY_Y), (b, 0)], 'seal', .06); line('bot', [(a, .012), (b, .012)], 'groove', .016)
+    panel('side', 13.05, 13.75, -.8, -.35); grille('bot', 9.3, 9.7, 1.0, 1.30)
+    for q in (J.NOSE_FRONT, J.NOSE_SIDE, J.NOSE_AFT, J.MAIN_DOOR):
+        line('bot', q, 'seal', .05, 255, True)
+    for k, (a, b) in J.BAYS.items():
+        line('bot', J.BAY_DOORS[k], 'seal', .06); line('bot', [(a, .012), (b, .012)], 'groove', .016)
         for x in ls(a + .4, b - .4, 5):
             rivets('bot', [(x, .05), (x, J.BAY_Y - .05)])
         rivets('bot', [(a, J.BAY_Y + .03), (b, J.BAY_Y + .03)])
-    lo, hi = J.MAIN_LO, J.MAIN_HI
-    line('bot', [(lo[0], 2.3), (lo[0], lo[1]), (hi[0], lo[1]), (hi[0], 2.3)], 'seal', .06); line('side', [(lo[0], -1.2), (lo[0], hi[2]), (hi[0], hi[2]), (hi[0], -1.2)], 'seal', .06)
-    seam('bot', [(x, J.FAIR(x)) for x in ls(8.9, 12.7, 6)], 255)
-    for x in (9.4, 12.4):
-        seam('bot', [(x, J.FAIR(x) - .15), (x, J.FAIR(x) + .15)])      # missile fairing
+    for ends in J.SIDE_ENDS:                                 # both ends of the side bays' doors
+        seam('bot', [(x, lin(z, [-.42, -.05], [lin(x, [8.5, 12.6], [2.58, 2.84]), lin(x, [8.5, 12.6], [2.77, 3.0])])) for x, z in ends])
     for x in (2.6, 3.4):
         seam('bot', [(x, 0), (x, .42)]); rivets('bot', [(x, 0), (x, .4)])
     MX, y0, y1 = 13.9, J.YN - .66, J.YN + .66               # bare metal engine covers, ribbed at the front like the real ones
     for m in ('top', 'bot'):
-        poly(m, 'metal', [(MX, y0), (17.7, y0), (17.7, y1), (MX, y1)])
+        poly(m, 'metal', [(MX, y0 - .14 * (m == 'bot')), (17.7, y0 - .14 * (m == 'bot')), (17.7, y1), (MX, y1)])
         for x in ls(MX + .12, MX + 1.55, 15):
             line(m, [(x, y0), (x, y1)], 'groove', .010, 120)
         for x in (MX + 1.7, MX + 2.3):

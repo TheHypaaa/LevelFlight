@@ -23,10 +23,14 @@ def tree(o, dg):
 end = int(max(s.frame_end for o in bpy.data.objects if o.animation_data for t in o.animation_data.nla_tracks if t.name == 'Gear' for s in t.strips))
 MOVING = {'main leg L': ['Gear_Main_L', 'Wheel_Main_L'], 'other wheel': ['Wheel_Main_R'], 'main brace L': ['Gear_Main_L_BraceUpper', 'Gear_Main_L_BraceLower'],
           'nose leg': ['Gear_Nose', 'Wheel_Nose'], 'nose brace': ['Gear_Nose_BraceUpper', 'Gear_Nose_BraceLower']}
-DOORS = [n for n in ('GearDoor_Main_L', 'GearDoor_MainFront_L', 'GearDoor_Nose_L', 'GearDoor_Nose_R', 'GearDoor_NoseAft', 'GearDoor_Nose') if n in bpy.data.objects]
+DOORS = [n for n in ('GearDoor_Main_L', 'GearDoor_MainFront_L', 'GearDoor_Nose_L', 'GearDoor_Nose_R', 'GearDoor_NoseSide_L', 'GearDoor_NoseSide_R', 'GearDoor_NoseAft', 'GearDoor_Nose') if n in bpy.data.objects]
+if 'Gear_Nose_Arm' in bpy.data.objects:
+    MOVING['nose leg'].append('Gear_Nose_Arm')
+if 'Gear_Main_L_SideUpper' in bpy.data.objects:
+    MOVING['main side strut L'] = ['Gear_Main_L_SideUpper', 'Gear_Main_L_SideLower']
 if 'Gear_Main_L_Lower' in bpy.data.objects:
     MOVING['main leg L'].append('Gear_Main_L_Lower')
-FIXED = [n for n in ('Hull', 'Wing_L', 'WeaponDoor_Front_L', 'WeaponDoor_Rear_L', 'WeaponDoor_Inner_L', 'WeaponDoor_Outer_L', 'Engine', 'Engine_L', 'LiftFanCase', 'Cockpit', 'Pilot', 'Missiles', 'Ventral_L') if n in bpy.data.objects]
+FIXED = [n for n in ('Hull', 'Wing_L', 'WeaponDoor_Front_L', 'WeaponDoor_Rear_L', 'WeaponDoor_Side_L', 'WeaponDoor_Inner_L', 'WeaponDoor_Outer_L', 'Engine', 'Engine_L', 'LiftFanCase', 'Cockpit', 'Pilot', 'Missiles', 'Ventral_L') if n in bpy.data.objects]
 bad = 0
 for f in range(0, end + 1, 2):
     sc.frame_set(f)

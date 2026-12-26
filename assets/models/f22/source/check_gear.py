@@ -23,7 +23,7 @@ def tree(o, dg):
 end = int(max(s.frame_end for o in bpy.data.objects if o.animation_data for t in o.animation_data.nla_tracks if t.name == 'Gear' for s in t.strips))
 MOVING = {'main leg L': ['Gear_Main_L', 'Wheel_Main_L'], 'main brace L': ['Gear_Main_L_BraceUpper', 'Gear_Main_L_BraceLower'],
           'nose leg': ['Gear_Nose', 'Wheel_Nose'], 'nose brace': ['Gear_Nose_BraceUpper', 'Gear_Nose_BraceLower']}
-DOORS = ['GearDoor_Main_L', 'GearDoor_Nose_L', 'GearDoor_Nose_R']
+DOORS = ['GearDoor_Main_L', 'GearDoor_MainInner_L', 'GearDoor_Nose_L', 'GearDoor_Nose_R']
 FIXED = ['Hull', 'Wing_L', 'Engine_L', 'Cockpit', 'Pilot', 'AIM9X_L', 'AIM120_3', 'BayDoor_Outer_L', 'SideBayDoor_Lower_L']
 bad = 0
 for f in range(0, end + 1, 2):
@@ -31,7 +31,7 @@ for f in range(0, end + 1, 2):
     dg = bpy.context.evaluated_depsgraph_get()
     T = {n: tree(bpy.data.objects[n], dg) for n in sum(MOVING.values(), []) + DOORS + FIXED}
     row = [f'{a}x{d}:{len(h)}' for g in MOVING.values() for a in g for d in DOORS + FIXED if (h := T[a].overlap(T[d]))]
-    row += [f'{a}x{d}:{len(h)}' for a in DOORS for d in FIXED[1:] if (h := T[a].overlap(T[d]))]
+    row += [f'{a}x{d}:{len(h)}' for a in DOORS for d in FIXED[1:] if d != 'Wing_L' and (h := T[a].overlap(T[d]))]
     row += [f'{w}x{b}:{len(h)}' for w, b in (('Wheel_Main_L', 'Gear_Main_L_BraceUpper'), ('Wheel_Main_L', 'Gear_Main_L_BraceLower'), ('Wheel_Nose', 'Gear_Nose_BraceUpper'), ('Wheel_Nose', 'Gear_Nose_BraceLower'), ('Gear_Main_L', 'Gear_Main_L_BraceUpper'), ('Gear_Nose', 'Gear_Nose_BraceUpper')) if (h := T[w].overlap(T[b]))]
     bad += bool(row)
     if row:

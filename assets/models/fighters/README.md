@@ -8,7 +8,7 @@ Original procedural models, built like the F-22 and sharing its toolkit (`../f22
 | `f15_cockpit.glb` | Its cockpit, with two displays and round dials | 21,100 | 2.2 MB |
 | `f16.glb`, `f16_lod1.glb`, `f16_lod2.glb` | F-16C, 15.0 m long | 61,300 / 12,900 / 2,900 | 2.8 / 0.85 / 0.36 MB |
 | `su27.glb`, `su27_lod1.glb`, `su27_lod2.glb` | Su-27, 21.9 m long | 85,000 / 19,000 / 2,800 | 3.5 / 1.0 / 0.4 MB |
-| `su57.glb`, `su57_lod1.glb`, `su57_lod2.glb` | Su-57, 20.1 m long, 14.5 m span | 103,000 / 22,000 / 2,800 | 4.0 / 1.0 / 0.34 MB |
+| `su57.glb`, `su57_lod1.glb`, `su57_lod2.glb` | Su-57, 20.1 m long, 14.6 m span | 113,100 / 22,900 / 2,800 | 4.4 / 1.1 / 0.35 MB |
 | `su57_cockpit.glb` | Its cockpit, with displays instead of dials | 21,700 | 2.3 MB |
 | `f35b.glb`, `f35b_lod1.glb`, `f35b_lod2.glb` | F-35B, 15.6 m long, 10.7 m span | 122,700 / 28,600 / 2,900 | 4.6 / 1.3 / 0.34 MB |
 | `f35b_cockpit.glb` | Its cockpit, with one wide display and no sight | 14,100 | 1.7 MB |
@@ -25,10 +25,11 @@ Units are metres, Y up, nose toward +Z, left wing +X, origin near the centre of 
 - Moving parts turn about their own local X: `Stabilator_*`, `Flaperon_*`, `LEFlap_*`, `Rudder` (F-16), `Rudder_L` and `Rudder_R` (Su-27).
 - The F-15 has `Flap_*` and `Aileron_*` instead of `Flaperon_*`, and no `LEFlap_*`. Its windscreen (`Windscreen`, `WindscreenFrame`) stays put when the canopy opens. `Missiles` is a node of its own in the near and middle models and absent from the far one, so it can be hidden.
 - The Su-57 also has `Aileron_*`, `Levcon_*` (the hinged surfaces ahead of the wing roots) and `Nozzle_*`. Its fins turn as one piece, under the name `Rudder_*`.
+- The Su-57's nose wheels hang on an arm of their own, `Gear_Nose_Arm`, which tips as the leg folds. The front pair of its nose gear doors closes again once the leg is down, the `GearDoor_NoseSide_*` and `GearDoor_NoseAft` doors stay open.
 - What lies ahead of a turning nozzle's hinge is round about that hinge and slides inside the body, on the Su-57 as a ball and on the F-22 as an arc, so no gap opens. `client/test/nozzles.test.ts` checks it. The game reads the hinge from the model to place the flame.
 - The YF-23 has no separate rudders: `Ruddervator_*` turn as one piece each and do the work of tailplane and rudders. `Aileron_*` sits outside `Flaperon_*`.
 - `VTOL` is the F-35B's clip from wing flight to hover: the doors `FanDoor*`, `AuxDoor_*`, `SwivelDoor_*` and `RollDoor_*` open and `Swivel_A`, `Swivel_B` and `Swivel_C` turn together to point the nozzle down. `LiftFan` spins about its own axle. The turn angles are in `source/f35b.py` and, for the game, in `client/src/view/swivel.ts`; both must match. The file holds `Swivel_A` already turned by 90 degrees, so code that turns it itself has to subtract that; playing the clip needs no correction.
-- `WeaponBay` opens the Su-57's four belly doors. The missiles inside are named `Store_*`; the game hides them, since the doors stay shut in flight.
+- `WeaponBay` opens the Su-57's four belly doors and the two doors of its side bays (`WeaponDoor_Side_*`), long fairings under the wing roots with a short missile each. The missiles inside are named `Store_*`; the game hides them, since the doors stay shut in flight.
   The F-35B has the clip too, for `WeaponDoor_Inner_*` and `WeaponDoor_Outer_*`. Its doors open in the game for a moment when it fires a weapon carried inside. The bays are empty in the file; the game hangs the chosen weapons.
   So does the YF-23, for `WeaponDoor_Front_*` and `WeaponDoor_Rear_*`.
 - `Gear` is a clip from gear up to gear down. `Exhaust*` marks each nozzle.
@@ -39,8 +40,8 @@ Units are metres, Y up, nose toward +Z, left wing +X, origin near the centre of 
 ## Photographs measured for the Su-57
 
 From [Wikimedia Commons](https://commons.wikimedia.org/wiki/Category:Sukhoi_Su-57), used only to measure outlines and heights and to follow the paint
-scheme. No part of a photograph is in the model or its textures. The outer shape was then adjusted to measurements of a reference model that is not in the repository,
-which is why the span is 14.5 m instead of the published 14.1 m. No mesh or texture was copied from it.
+scheme. No part of a photograph is in the model or its textures. The curves in `source/su57.py` were then fitted to measurements of a reference model that is not in the repository,
+which is why the span is 14.6 m instead of the published 14.1 m. The landing gear, its bays and its doors are modelled after the same reference. No mesh or texture was copied from it.
 
 - `Sukhoi T-50 in 2011.jpg`, `Sukhoi T-50 in 2011 (4).jpg`, `Sukhoi T-50 in 2012 (8).jpg`
 - `Sukhoi T-50 at the MAKS-2013 (01).jpg`, `Sukhoi T-50 - front view.jpg`, `MAKS Airshow 2013 (Ramenskoye Airport, Russia) (526-12).jpg`
