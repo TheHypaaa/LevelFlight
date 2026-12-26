@@ -96,7 +96,7 @@ U = [0, .12, .25, .40, .55, .70, .85, 1]
 RISE = Sheet(U, [[0, 1, .985, .93, .82, .65, .43, .19, 0], [3.5, 1, .985, .93, .81, .63, .40, .16, 0], [6.5, 1, .985, .92, .77, .555, .33, .125, 0], [9.12, 1, .985, .92, .76, .53, .30, .11, 0]])
 # Canopy and the fairing behind it, one low body with sloping sides that meets the flat deck in an edge. Traced through the cameras of two photographs:
 # from above it starts in a point, widens along two straight edges, runs back almost parallel and spreads out behind the pilot.
-CANOPY = line((2.90, .66), (3.4, .835), (4.0, 1.035), (4.6, 1.205), (5.1, 1.305), (5.5, 1.335), (6.2, 1.31), (6.8, 1.245), (7.4, 1.155), (8.0, 1.055), (8.5, .98), (9.0, .92), (9.12, .91))
+CANOPY = line((2.90, .66), (3.15, .81), (3.5, .975), (4.0, 1.145), (4.6, 1.275), (5.1, 1.33), (5.5, 1.34), (6.2, 1.31), (6.8, 1.245), (7.4, 1.155), (8.0, 1.055), (8.5, .98), (9.0, .92), (9.12, .91))
 FOOT_X, FOOT_Y = [2.90, 3.50, 5.24, 6.2, 7.15, 8.1, 9.12], [0, .54, .645, .79, .96, 1.18, 1.42]
 FOOT = lambda x: float(np.interp(x, FOOT_X, FOOT_Y))          # half width where it meets the deck
 Y_UP = [0, .25, .5, .75, 1.0, 1.25, 1.5, 1.75, 2.0, 2.3, 2.6, 2.95]
@@ -120,7 +120,7 @@ def upper(x, y, canopy=True):
         z = SPINE(x) * RISE(x, y / e)
         if canopy and 2.90 < x < 9.12:
             w = FOOT(x); s = float(SPINE(x) * RISE(x, w / e))
-            c = np.where(y < w, s + max(0., CANOPY(x) - s) * (1 - np.clip(y / w, 0, 1) ** lin(x, [2.9, 5.3, 7.5], [1.75, 1.75, 2.1])), s - (y - w) * 1.6)
+            c = np.where(y < w, s + max(0., CANOPY(x) - s) * (1 - np.clip(y / w, 0, 1) ** lin(x, [2.9, 4.4, 5.3, 7.5], [2.3, 2.2, 1.85, 2.1])), s - (y - w) * 1.6)
             k = (9.12 - x) / 1.9; k = min(1, k); z = z + (over(z, c, lin(x, [2.9, 3.4, 5.3, 6.2, 7.5], [.004, .02, .03, .12, .28])) - z) * k * k * (3 - 2 * k)      # the edge softens and runs out into the back
     else:
         base = np.array([root_z(x, q, 1) for q in y]); z = over(BACK(x, y), base, .16 if x < 18 else .10)
