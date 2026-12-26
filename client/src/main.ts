@@ -34,6 +34,7 @@ import { Tutorial } from './tutorial.ts';
 import { Ui, el } from './ui.ts';
 import { automatic, LEVELS, type Level, slower, thisDevice } from './device.ts';
 import { useLite } from './view/assets.ts';
+import { SEATS } from './view/cockpit.ts';
 import { pictureFor, Stage } from './view/stage.ts';
 import { Structures } from './view/structures.ts';
 import { type Surfaces, loadSurfaces } from './view/textures.ts';
@@ -301,6 +302,8 @@ function heard(f: Pick<Frame, 'snap' | 'me'>, mine: number): Surroundings {
 /** The same for a film, where every jet is somebody else's. */
 function hearFilm(): void { const snap = theatre.on ? (theatre.moving ? theatre.snap : null) : paused ? null : killCam.snap; sound.around(snap ? heard({ snap, me: undefined }, -1) : null); sound.fly(null, 0, null); sound.rain(!!snap && stage.sky === 'storm' && stage.camera.position.y < SKIES.storm.deck![0]); }
 
+/** The pilot has been told about the thermal view. */
+let visored = false;
 let crew: RosterEntry[] | null = null;
 /** Who comes and goes, and whether the connection holds. */
 function link(s: NetSession): void {
@@ -323,6 +326,8 @@ function play(s: Session, dt: number): void {
   const me = f.me; if (me?.alive && !wasAlive) { controls.reset(me); deathCam = null; }
   const roster = new Map(s.roster.map((r) => [r.id, r])), known = f.snap.race ? f.snap : contacts.known(f, roster, team, clock, s.weather.view); controls.frame(dt, me, known, team);
   if (controls.ordered) { sound.click(); radio.answer(f, s.roster, s.myId, controls.wingOrder, clock); }
+  if (me?.alive && controls.pressed.has('thermal')) { sound.click(); if (!controls.helmet) hud.say('No thermal view here', SEATS[controls.jet]?.helmet ? `It is in the pilot's helmet. Switch to the cockpit with ${sayKey('view', controls.method)}` : `The ${JETS[controls.jet].name} has no helmet display`, clock + 3); }
+  if (me?.alive && controls.helmet && !visored) { visored = true; if (!lessons) hud.say('Helmet display', `Thermal view on or off with ${sayKey('thermal', controls.method)}`, clock + 4); }
   if (me?.alive && !controls.racing && controls.pressed.has('gear')) { if (me.mode === MODE.air) sound.gear(); else sound.denied(); } if (me?.alive && controls.pressed.has('vtol') && JETS[controls.jet].hovers && !controls.racing) sound.gear();
   if (me?.alive && controls.active && !controls.racing && controls.triedMissile && ((f.self.lock < 1 && MISSILES[controls.weapon].class === 'missile') || f.self.ammo[controls.weapon] === 0) && !killCam.on) sound.denied(); if (controls.pressed.has('replays') && !lessons) { controls.pressed.clear(); setPaused(true); void theatre.enter(); }
   if (killCam.on && (controls.pressed.has('missile') || (me?.alive && (controls.pressed.has('faster') || controls.pressed.has('launch'))) || KillCam.busy(!!me?.alive, me?.mode ?? MODE.air) || f.snap.phase === 'ended' || theatre.open)) killCam.stop(stage); if (lessons) teach(lessons, s, f, paused ? 0 : dt); if (controls.trial && controls.active && controls.pressed.has('again') && s instanceof LocalSession) { s.again(); sound.click(); } controls.pressed.clear(); if (session !== s) return;
@@ -348,6 +353,7 @@ function play(s: Session, dt: number): void {
   if (mine?.t === 'kill' && settings.killCam && !lessons && !f.snap.race) killCam.note(mine); if (!theatre.open && !paused) killCam.update(st, s.myId, f.self.ammo, s.roster, { key: label('missile', controls.method), press: controls.method === 'touch' ? () => killCam.stop(stage) : null });
   const film = theatre.on || killCam.on; if (!film) for (const e of events) if (e.t === 'kill' && e.weapon !== 'ground') st.shotDown(e.victim);
   if (!film) st.sync(f.snap, roster, me?.alive && controls.view === 'nose' ? s.myId : -1, live ? dt : 0, flight, { id: s.myId, ammo: f.self.ammo });
+  st.thermal = controls.thermal && controls.helmet && !film;
   if (f.snap.race?.trial && hud.ghost) st.phantom.show(hud.ghost.ghost?.jet ?? 'falcon', hud.showGhost && !film ? hud.ghost.pose : null, me?.pos ?? v3(cam.position.x, cam.position.y, cam.position.z), live ? dt : 0);
   if (!film && me?.alive && live && me.mode === MODE.air && !calm.matches) st.effects.rush(v3(cam.position.x, cam.position.y, cam.position.z), me.vel, len(me.vel), dt);
   for (const e of events) { if (!film) happen(e, f.snap, st, sound); onEvent(e, s, f); lessons?.onEvent(e); }

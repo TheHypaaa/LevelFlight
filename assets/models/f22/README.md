@@ -40,8 +40,9 @@ LOD1 keeps the control surfaces and nozzles. LOD2 is static.
 ## Cockpit
 
 `f22_cockpit.glb` has its origin at the pilot's eye, which sits at (0, 1.12, 7.08) in the jet model. It replaces the simple
-`Cockpit`, `Pilot` and `CanopyGlass` nodes. `ScreenMain/Left/Right/Low/UpLeft/UpRight` and `HudGlass` are materials whose
+`Cockpit`, `Pilot` and `CanopyGlass` nodes. `ScreenMain/Left/Right/Low/UpLeft/UpRight` are materials whose
 surfaces run from 0 to 1 in both texture directions; the game draws the displays on them. `Throttle` and `Stick` turn about local X.
+The real jet has a fixed head-up display. Here the pilot wears a helmet display instead, so in its place there is a flat cover and two small cameras that follow the helmet.
 Layout after public-domain USAF photos on Wikimedia Commons: "Lockheed Martin F-22A Raptor cockpit" (National Museum of the
 USAF) and "F-22 cockpit close-up".
 

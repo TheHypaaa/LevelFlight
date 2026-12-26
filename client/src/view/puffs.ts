@@ -10,6 +10,7 @@ import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import type { Scene } from '@babylonjs/core/scene';
 import type { Vec3 } from '@levelflight/shared';
+import { HEAT_GLSL } from './heat.ts';
 import { AIR_GLSL, AIR_UNIFORMS, light } from './palette.ts';
 
 ShaderStore.ShadersStore.puffVertexShader = `
@@ -45,7 +46,7 @@ void main() {
   gl_Position = viewProjection * vec4(p, 1.0);
 }`;
 ShaderStore.ShadersStore.puffFragmentShader = `
-precision highp float; ${AIR_GLSL}
+precision highp float; ${AIR_GLSL} ${HEAT_GLSL}
 varying vec2 vUv; varying vec4 vColor; varying vec4 vMisc; varying float vFog; varying float vUp; varying vec3 vHaze;
 float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float n(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -54,7 +55,7 @@ void main() {
   float r = length(vUv);
   float a = 1.0 - smoothstep(0.0, 1.0, r);
   // vMisc.x = how ragged, vMisc.y = seed, vMisc.z = how much sunlight shapes it, vMisc.w = how hot
-  float k = 0.0;
+  float k = 0.0, hot = 0.0;
   if (vMisc.x > 0.0) {
     k = n(vUv * 2.6 + vMisc.y) * 0.6 + n(vUv * 6.0 - vMisc.y) * 0.4;
     a = clamp(a * 1.7 - k * vMisc.x, 0.0, 1.0);
@@ -67,12 +68,12 @@ void main() {
   #endif
   if (vMisc.w > 0.0) { // Burning: white-yellow where it is hottest, deep red in the folds, then soot.
     float q = vMisc.w * clamp(1.25 - r * 0.75 - k * 0.85, 0.0, 1.0);
-    c = c * (1.0 - min(q, 1.0) * 0.8) + vec3(3.4, 1.35, 0.32) * q * q + vec3(1.5, 0.24, 0.02) * q;
+    hot = min(q * 1.6, 1.6); c = c * (1.0 - min(q, 1.0) * 0.8) + vec3(3.4, 1.35, 0.32) * q * q + vec3(1.5, 0.24, 0.02) * q;
   }
   #ifdef ADDITIVE
-    gl_FragColor = vec4(c * a * vColor.a * vFog, 1.0);
+    c *= a * vColor.a * vFog; gl_FragColor = vec4(seen(c, dot(c, vec3(0.4))), 1.0);
   #else
-    gl_FragColor = vec4(mix(vHaze, c, vFog), a * vColor.a);
+    gl_FragColor = vec4(seen(mix(vHaze, c, vFog), 0.2 + hot), a * vColor.a * (1.0 - heatHere() * 0.6 * (1.0 - min(hot, 1.0)))); // Cold smoke hides little in infrared
   #endif
 }`;
 

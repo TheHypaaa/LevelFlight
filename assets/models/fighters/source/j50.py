@@ -465,7 +465,7 @@ def main():
     q = NICHE()[-1]; pts = [(q[0][0], q[0][1] * .85, .03)] + q + [(q[0][0], 0, .03)]; ck.add(pts, orient(pts, [tuple(range(len(pts)))], lambda c: np.array([-1, 0, 0])), 'CockpitDark')
     dash = [[(x, w * u, z - .05 * u * u) for u in ls(-1, 1, 9)] for x, w, z in ((3.02, .06, .66), (3.25, .22, .70), (3.55, .38, .74), (3.85, .42, .77))]
     ck = ck.both(); v, f = grid(dash); ck.add(v, orient(v, f, lambda c: np.array([0, 0, 1])), 'Rubber')
-    box(ck, (3.61, 0, .78), (.30, .24, .05), 'Rubber', .012)                                                            # projector of the sight
+    box(ck, (3.61, 0, .78), (.30, .24, .05), 'Rubber', .012)                                                            # flat cover on the dashboard
     cock, pilot = crew(EYE, hud=False); ck.extend(cock)
     build('Cockpit', ck, 'Airframe', 40)
     node('PilotEye', 'Airframe', EYE); build('Pilot', pilot, 'Airframe', 50)

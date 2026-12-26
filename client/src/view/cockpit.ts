@@ -1,4 +1,4 @@
-/** The cockpits as the pilot sees them: the model, working displays and instruments, and the head-up display. */
+/** The cockpits as the pilot sees them: the model, working displays and instruments, and the head-up display of the jets that have one. The others show it on the pilot's visor, see helmet.ts. */
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import { LoadAssetContainerAsync } from '@babylonjs/core/Loading/sceneLoader';
@@ -22,19 +22,21 @@ interface Seat {
   file: string;
   /** Where the pilot's eyes are, in metres from the jet's centre. The cockpit model is built around this point. */
   eye: Vec3;
-  /** The combiner glass, from the eye: middle of its lower edge, middle of its upper edge, half its width. Matches the script that built the model. */
-  glass: { y0: number; z0: number; y1: number; z1: number; half: number };
+  /** The pilot has a helmet display and a thermal view instead of a fixed sight. */
+  helmet?: true;
+  /** The combiner glass of the others, from the eye: middle of its lower edge, middle of its upper edge, half its width. Matches the script that built the model. */
+  glass?: { y0: number; z0: number; y1: number; z1: number; half: number };
 }
 /** The jets with a cockpit to sit in. Scripts: assets/models/f22/source/build_cockpit.py and assets/models/fighters/source/cockpit.py. */
 export const SEATS: Partial<Record<JetId, Seat>> = {
-  raptor: { file: 'f22_cockpit.glb', eye: v3(0, 1.12, 7.08), glass: { y0: -0.225, z0: 1.07, y1: 0.105, z1: 0.81, half: 0.165 } },
+  raptor: { file: 'f22_cockpit.glb', eye: v3(0, 1.12, 7.08), helmet: true },
   falcon: { file: 'f16_cockpit.glb', eye: v3(0, 1.02, 4.62), glass: { y0: -0.215, z0: 0.98, y1: 0.088, z1: 0.765, half: 0.138 } },
   eagle: { file: 'f15_cockpit.glb', eye: v3(0, 1.24, 5.18), glass: { y0: -0.215, z0: 0.98, y1: 0.088, z1: 0.765, half: 0.138 } },
   flanker: { file: 'su27_cockpit.glb', eye: v3(0, 1.56, 6.98), glass: { y0: -0.215, z0: 0.78, y1: 0.08, z1: 0.6, half: 0.118 } },
-  lightning: { file: 'f35b_cockpit.glb', eye: v3(0, 1.02, 5.75), glass: { y0: -0.2, z0: 0.78, y1: 0.1, z1: 0.56, half: 0.17 } }, // No glass in the real jet: the helmet shows the symbols, drawn here on a plane without a frame
-  widow: { file: 'yf23_cockpit.glb', eye: v3(0, 1, 6.75), glass: { y0: -0.215, z0: 0.9, y1: 0.07, z1: 0.72, half: 0.14 } },
-  shenyang: { file: 'j50_cockpit.glb', eye: v3(0, 1.485, 7.93), glass: { y0: -0.2, z0: 0.82, y1: 0.062, z1: 0.62, half: 0.15 } },
-  felon: { file: 'su57_cockpit.glb', eye: v3(0, 1.15, 7.13), glass: { y0: -0.215, z0: 0.86, y1: 0.085, z1: 0.66, half: 0.165 } },
+  lightning: { file: 'f35b_cockpit.glb', eye: v3(0, 1.02, 5.75), helmet: true },
+  widow: { file: 'yf23_cockpit.glb', eye: v3(0, 1, 6.75), helmet: true },
+  shenyang: { file: 'j50_cockpit.glb', eye: v3(0, 1.485, 7.93), helmet: true },
+  felon: { file: 'su57_cockpit.glb', eye: v3(0, 1.15, 7.13), helmet: true },
 };
 /**
  * The camera clips everything closer than 2 m, to keep the far coastline steady. In the cockpit view the jet is drawn this
@@ -85,7 +87,8 @@ export class Cockpit {
       }
       return screen;
     };
-    const g = this.seat.glass, dials = new Dials(this.type === 'flanker' ? 'east' : 'west');
+    const g = this.seat.glass; if (!g) for (const m of this.meshes) if (m.material?.name === 'HudGlass') m.setEnabled(false);
+    const dials = new Dials(this.type === 'flanker' ? 'east' : 'west');
     if (this.type === 'felon') this.screens = [ // Two wide displays, each a picture with smaller ones beside it
       on('ScreenLeft', 672, 527, this.panes([this.attack, 512, 512], [[this.standby, 342, 256], [this.engines, 342, 256], [this.data, 448, 200]])),
       on('ScreenRight', 672, 527, this.panes([this.situation, 512, 512], [[this.defence, 512, 512]])),
@@ -96,7 +99,7 @@ export class Cockpit {
       on('ScreenLow', 512, 512, this.stores), on('ScreenUpLeft', 342, 256, this.engines), on('ScreenUpRight', 342, 256, this.standby),
       on('ScreenData', 448, 200, this.data), on('ScreenTop', 1024, 64, this.strip), on('ScreenLift', 1024, 80, this.lift), on('Dials', SHEET.w, SHEET.h, (c, f) => dials.draw(c, f)),
     ].filter((s) => s !== null);
-    this.hud = on('HudGlass', 512, Math.round((256 * Math.hypot(g.y1 - g.y0, g.z1 - g.z0)) / g.half), this.headUp);
+    if (g) this.hud = on('HudGlass', 512, Math.round((256 * Math.hypot(g.y1 - g.y0, g.z1 - g.z0)) / g.half), this.headUp);
     // It may arrive in the middle of a flight, so get its shaders ready before anyone sits in it.
     const all = this.meshes; this.meshes = []; await Promise.all(all.filter((m) => m.material && m.getTotalVertices() > 0).map((m) => m.material!.forceCompilationAsync(m).catch(() => { /* It gets its shader when it is first drawn */ }))); this.meshes = all;
   }
@@ -112,6 +115,8 @@ export class Cockpit {
     };
   }
 
+  /** Everything the pilot sees of their own jet. */
+  get parts(): AbstractMesh[] { return [...this.meshes, ...(this.shell?.meshes ?? []), ...(this.rack?.meshes ?? [])]; }
   show(on: boolean): void { this.root.setEnabled(on); this.shell?.root.setEnabled(on); }
 
   /** Put the cockpit around the eye and refresh the displays. */
@@ -253,7 +258,7 @@ export class Cockpit {
 
   /** Where a direction seen from the eye crosses the combiner glass, in texture pixels. */
   private onGlass(d: Vec3, w: number, h: number): [number, number] | null {
-    const g = this.seat.glass, uy = g.y1 - g.y0, uz = g.z1 - g.z0, t = (g.y0 * uz - g.z0 * uy) / (d.y * uz - d.z * uy); if (!(t > 0) || t > 40) return null;
+    const g = this.seat.glass!, uy = g.y1 - g.y0, uz = g.z1 - g.z0, t = (g.y0 * uz - g.z0 * uy) / (d.y * uz - d.z * uy); if (!(t > 0) || t > 40) return null;
     return [(0.5 + (t * d.x) / (2 * g.half)) * w, (1 - (t * d.y - g.y0) / uy) * h];
   }
   /** The head-up display. Its horizon, flight path marker and target box line up with the world outside. */

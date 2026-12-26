@@ -8,6 +8,7 @@ import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Scene } from '@babylonjs/core/scene';
 import { type JetId, type Loadout, MISSILES, type MissileType, type PilotJet, isCrewed, STORES, type StoreId, stationsOf } from '@levelflight/shared';
 import { type P3, loft, ring, solid } from './geometry.ts';
+import { warm } from './heat.ts';
 
 /**
  * Where each station is on the model, in the order of `STATIONS`, on the right side: x right, y up, z forward from the centre.
@@ -41,7 +42,7 @@ export interface Rack { meshes: AbstractMesh[]; /** Leave only this many of each
 export class Armoury {
   private masters = new Map<string, Mesh>(); private paint: PBRMaterial; private scene: Scene;
   constructor(scene: Scene) {
-    this.scene = scene; const m = (this.paint = new PBRMaterial('stores', scene)); m.metallic = 0.15; m.roughness = 0.5; m.backFaceCulling = false; m.twoSidedLighting = true; // Colours are in the points of the mesh
+    this.scene = scene; const m = (this.paint = new PBRMaterial('stores', scene)); warm([m]); m.metallic = 0.15; m.roughness = 0.5; m.backFaceCulling = false; m.twoSidedLighting = true; // Colours are in the points of the mesh
   }
 
   /** One weapon in flight. */

@@ -3,6 +3,7 @@ import type { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { Color3 } from '@babylonjs/core/Maths/math.color';
 import type { SkyId } from '@levelflight/shared';
+import { heatNow } from './heat.ts';
 
 export type Rgb = [number, number, number];
 export const TEAM_COLOURS: [Rgb, Rgb] = [[0.05, 0.25, 0.75], [0.75, 0.07, 0.04]];
@@ -74,10 +75,10 @@ setSky('day');
 
 const NAMES = { colours: ['sun', 'horizon', 'warm', 'zenith', 'veilColour', 'ambient', 'smoke', 'smokeSun', 'shade', 'glow'], numbers: ['density', 'veil', 'disc', 'stars', 'cirrus', 'sea', 'flash'] } as const;
 const named = (n: string): string => `a${n[0].toUpperCase()}${n.slice(1)}`;
-export const AIR_UNIFORMS = [...NAMES.colours, ...NAMES.numbers, 'dir', 'flashAt'].map(named);
+export const AIR_UNIFORMS = [...NAMES.colours, ...NAMES.numbers, 'dir', 'flashAt', 'heat'].map(named);
 /** Every value above as a uniform, and the colour of the haze along a direction. */
 export const AIR_GLSL = `
-${NAMES.colours.map((n) => `uniform vec3 ${named(n)};`).join(' ')} ${NAMES.numbers.map((n) => `uniform float ${named(n)};`).join(' ')} uniform vec3 aDir; uniform vec2 aFlashAt;
+${NAMES.colours.map((n) => `uniform vec3 ${named(n)};`).join(' ')} ${NAMES.numbers.map((n) => `uniform float ${named(n)};`).join(' ')} uniform vec3 aDir; uniform vec2 aFlashAt; uniform vec4 aHeat;
 vec3 hazeAt(vec3 d) { float s = 0.5 + 0.5 * dot(normalize(d.xz + vec2(1e-5)), normalize(aDir.xz)); return mix(mix(aHorizon, aWarm, s * s * s) + vec3(0.5, 0.55, 0.7) * aFlash * 0.22, aVeilColour, aVeil); }
 float clearTo(float dist) { float f = dist * aDensity; return exp(-f * f); }
 vec3 flashFrom(vec2 p) { vec2 r = (p - aFlashAt) / 3200.0; return vec3(0.75, 0.82, 1.0) * aFlash * exp(-dot(r, r)); }
@@ -87,5 +88,5 @@ const held = Object.fromEntries(NAMES.colours.map((n) => [n, new Color3()])) as 
 /** Hand the light of the moment to a material that uses `AIR_GLSL`. */
 export function light(m: ShaderMaterial): void {
   for (const n of NAMES.colours) m.setColor3(named(n), held[n].set(...AIR[n])); for (const n of NAMES.numbers) m.setFloat(named(n), AIR[n]);
-  m.setVector3('aDir', AIR.dir); flashAt.x = AIR.flashAt[0]; flashAt.y = AIR.flashAt[1]; m.setVector2('aFlashAt', flashAt as never);
+  m.setVector3('aDir', AIR.dir); flashAt.x = AIR.flashAt[0]; flashAt.y = AIR.flashAt[1]; m.setVector2('aFlashAt', flashAt as never); m.setVector4('aHeat', heatNow() as never);
 }

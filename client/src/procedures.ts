@@ -6,6 +6,7 @@ import { type Action, say } from './bindings.ts';
 import type { Controls } from './controls.ts';
 import { DIM, FONT, GREEN, INK, NUM, RED, YELLOW } from './look.ts';
 import { BAR, barAt, besideBar } from './gauges.ts';
+import { tapeAt } from './helmet.ts';
 import type { Hud } from './hud.ts';
 import { HoverHelp } from './hover.ts';
 import type { Stage } from './view/stage.ts';
@@ -60,7 +61,7 @@ export class Procedures {
     this.follow(me); const flying = me.mode === MODE.air, way = flying ? pickApproach(team, me.pos, me.vel) : null, landing = flying && me.gear > 0 && !this.departing;
     this.way = landing ? way : null;
     const s = busy ? null : this.step(me, self, type, way, ctl);
-    const top = ctl.view === 'cockpit' ? H * 0.1 : H * 0.34; // In the cockpit, above the head-up display instead of over it
+    const top = ctl.helmet && W > H ? tapeAt(H, u, false) + 34 * u : ctl.view === 'cockpit' ? H * 0.1 : H * 0.34; // In the cockpit, above the head-up display instead of over it, or under the compass on the visor
     if (s) { hud.text(s.text, W / 2, top, 22 * u, s.colour ?? INK, 'center', FONT, 700); if (s.sub) hud.text(s.sub, W / 2, top + 25 * u, 15 * u, INK, 'center'); }
 
     // Levers, beside the speed
