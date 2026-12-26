@@ -1,6 +1,6 @@
 """Builds the Su-57 in Blender's Python module. Usage: python su57.py out.blend
 
-Sized to published figures: 20.1 m long, 14.1 m span, two 4.4 m by 0.9 m weapon bays in tandem between the engines.
+Sized to published figures: 20.1 m long, 14.1 m span, two weapon bays in tandem between the engines and a slim one under each wing root.
 The first version was measured from photographs on Wikimedia Commons, listed in the README. The cross-sections and outlines below were then adjusted to
 measurements of reference models, whose span is 14.5 m."""
 import math
@@ -226,14 +226,36 @@ NOSE_FRONT = [(4.04, -.02), (4.04, 0), (3.94, .13), (4.04, .28), (5.75, .28), (5
 NOSE_SIDE = [(5.71, -.02), (5.71, 0), (5.75, .07), (5.71, .18), (5.75, .28), (6.14, .28), (6.30, .12), (6.30, -.02)]
 NOSE_AFT = [(6.30, -.02), (6.30, .12), (7.23, .12), (7.54, .01), (7.54, -.02)]
 MAIN_DOOR = [(10.27, 1.94), (10.82, 1.70), (11.41, 1.67), (12.03, 1.78), (13.00, 1.89), (13.02, 2.04), (13.00, 2.35), (12.85, 2.60), (10.45, 2.45), (10.34, 2.39)]
-BAYS = {'Front': (7.63, 12.56), 'Rear': (13.13, 17.33)}
-BAY_Y = .50
+# Weapon bays: outline of the left door of each belly bay, and the ends of the side bays' doors (x, z)
+BAY_DOORS = {'Front': [(7.718, 0), (7.630, .219), (7.815, .534), (12.424, .534), (12.560, .219), (12.497, 0)],
+             'Rear': [(13.210, 0), (13.126, .219), (13.295, .534), (18.121, .534), (18.273, .216), (18.191, 0)]}
+BAYS = {k: (min(x for x, y in q), max(x for x, y in q)) for k, q in BAY_DOORS.items()}
+BAY_Y, BAY_ROOF, BAY_JOINT = .534, .02, 17.0                # BAY_JOINT: from here on the rear bay lies in the tail between the engines
+SIDE_ENDS = [(8.50, -.05), (8.412, -.197), (8.488, -.308)], [(12.554, -.421), (12.647, -.293), (12.622, -.168)]
+SIDE_HINGE = lambda x: (x, 3.075 + .025 * (x - 10.7), -.170 - .022 * (x - 10.7))
 EYE = (5.02 + DX, 0, 1.56 + DZ)
+
+
+def fairing():
+    """Stations of the long fairing under the left wing root: both feet above the skin, outer foot, keel, inner foot."""
+    skid = lambda x: float(np.interp(x, [8, 9, 10, 10.7, 11.5, 13], [-.05, -.08, -.115, -.14, -.165, -.17]))         # underside of the wing root there
+    out = []
+    for x, c, b, a, d in ((8.05, 2.53, -.10, 2.45, 2.62), (8.3, 2.56, -.25, 2.44, 2.72), (8.7, 2.60, -.355, 2.43, 2.81), (9.1, 2.64, -.415, 2.44, 2.89), (9.9, 2.70, -.473, 2.46, 3.01), (10.7, 2.74, -.483, 2.52, 3.06),
+                          (11.5, 2.79, -.472, 2.60, 3.08), (12.0, 2.82, -.452, 2.65, 3.07), (12.4, 2.835, -.425, 2.70, 3.04), (12.7, 2.85, -.390, 2.73, 3.0), (13.0, 2.86, -.33, 2.78, 2.96), (13.2, 2.87, -.25, 2.82, 2.93), (13.45, 2.87, -.165, 2.86, 2.88)):
+        z = max(skid(x), b + .005)
+        out.append([(x, a, z + .06), (x, d, z + .06), (x, d, z), (x, c + .018, b), (x, c - .018, b), (x, a, z)])
+    return out
+
+
+def fairing_at(x, k):
+    """Point `k` of the fairing's section at any station."""
+    rows = fairing()
+    return tuple(float(np.interp(x, [q[0][0] for q in rows], [q[k][i] for q in rows])) for i in range(3))
 
 
 def main():
     import parts as P
-    from parts import (Decals, Mesh, RIG, Wound, add_skin, blob, box, build, burner, crew, flip, foil_panel, folding_brace, grid, hinge_open, lathe,
+    from parts import (Decals, Mesh, RIG, Skin, Wound, add_skin, blob, box, build, burner, crew, flip, foil_panel, folding_brace, grid, hinge_open, lathe,
                        left_right, loft, ls, merged, missile, node, orient, pair, petals, piston, seg, side_mesh, track_leg, tube, wheel, wind)
     bpy.ops.wm.read_factory_settings(use_empty=True)
     node('Su57'); node('Airframe', 'Su57'); node('gear', 'Airframe')
@@ -269,11 +291,42 @@ def main():
     frame = skin.cut(FRAME, 'xz')
     under = lambda c, n: n.z < -.05 and c.z < .1
     nose_front, nose_side, nose_aft = (merged(skin.cut(q, 'xy', under)) for q in (NOSE_FRONT, NOSE_SIDE, NOSE_AFT))
-    bays = {k: merged(skin.cut([(a, -.02), (a, BAY_Y), (b, BAY_Y), (b, -.02)], 'xy', under)) for k, (a, b) in BAYS.items()}
+    # The flat tail between the engines: flat top and bottom, sloping shoulders, sharp edge along each side. Its columns: top, half width of the top, height of
+    # the shoulder, half width and height of the edge, half width of the bottom, bottom
+    tail = [Curve(*zip((16.95, 17.5, 18.0, 18.5, 19.0, 19.4, 19.7, 19.9, 20.05, 20.10), q)) for q in (
+        (.268, .251, .229, .206, .178, .141, .096, .052, .013, -.004), (.47, .42, .38, .33, .30, .22, .13, .06, .012, .003), (.200, .165, .120, .060, .020, -.012, -.020, -.005, .003, -.006), (.69, .68, .66, .626, .576, .467, .32, .169, .042, .006),
+        (-.05, -.05, -.05, -.06, -.06, -.06, -.04, -.02, -.005, -.008), (.56, .56, .56, .53, .44, .33, .20, .10, .02, .003), (-.460, -.458, -.457, -.442, -.400, -.310, -.200, -.109, -.027, -.012))]
+    ring = lambda x, t_, yt, zs, ym, ze, yb, b_: [(x, y, z) for y, z in ((0, t_), (yt * .95, t_), (yt + .03 * ym, t_ - .012 * ym), (ym * .97, zs), (ym, ze), (yb + .1 * (ym - yb), b_ + .1 * (ze - b_)), (yb - .03 * ym, b_), (0, b_))]
+    sting = Wound()
+    sting.sheet([ring(x, *(c(x) for c in tail)) for x in ls(16.95, 17.4, 3) + ls(17.55, 19.2, 10) + [19.35, 19.5, 19.65, 19.8, 19.95, 20.05, 20.10]], lambda c: 'bot' if c[2] < -.2 else 'top')
+
+    def door(outline):
+        """Cuts a belly door out of the body, and out of the tail where the door reaches into it."""
+        q = [(x, y - .02 * (y == 0)) for x, y in outline]
+        if outline[-1][0] < BAY_JOINT:
+            return merged(skin.cut(q, 'xy', under))
+        front_, back_ = q[:3] + [(BAY_JOINT, BAY_Y), (BAY_JOINT, -.02)], [(BAY_JOINT, -.02), (BAY_JOINT, BAY_Y)] + q[3:]
+        skin.cut([(BAY_JOINT, -.02), (BAY_JOINT, BAY_Y), (END + .1, BAY_Y), (END + .1, -.02)], 'xy', under)
+        sting.cut([(16.8, -.02), (16.8, BAY_Y), (BAY_JOINT, BAY_Y), (BAY_JOINT, -.02)], 'xy', under)
+        p = merged(skin.cut(front_, 'xy', under), sting.cut(back_, 'xy', under))
+        p.edge = [(a, b) for a, b in p.edge if not (abs(p.v[a][0] - BAY_JOINT) < 1e-3 and abs(p.v[b][0] - BAY_JOINT) < 1e-3)]
+        return p
+    bays = {k: door(q) for k, q in BAY_DOORS.items()}
     main_bay = merged(skin.cut(MAIN_DOOR, 'xy', lambda c, n: c.z < 0 and n.z < .1))
+    # the engine housing bulges into the side bays: take it out between the inner wall and the edge of the roof
+    inner, outer = [], []
+    for x in ls(10.05, 12.64, 16):
+        foot, keel, top = (np.array(fairing_at(x, k)) for k in (5, 4, 2))
+        row = min(every, key=lambda q: abs(q[0][0] - x))
+        ys = ls(foot[1], top[1] + .02, 120)
+        low = [edge_z(row, y, False) for y in ys]
+        sunk = [y for y, z in zip(ys, low) if z < top[2] - .004 and y > np.interp(-z, [-foot[2], -keel[2]], [foot[1], keel[1]]) + .010]
+        if sunk:
+            inner.append((x, sunk[0])); outer.append((x, sunk[-1]))
+    skin.cut(inner + outer[::-1], 'xy', lambda c, n: n.z < -.02 and c.z < -.05)
     hull.extend(skin.rest())
     for q in bays.values():
-        hull.extend(q.cavity(lambda p: (p[0], p[1], .17), 'Bay'))
+        hull.extend(q.cavity(lambda p: (p[0], p[1], BAY_ROOF), 'Bay'))
 
     def stepped(opening, wall, roof, open_at=None):
         """Gear bay that is wider than its opening: the walls step back to `wall(point)` just above the skin and then rise to the roof."""
@@ -307,12 +360,12 @@ def main():
         box(det, (NOSE_PIVOT[0], y, NOSE_PIVOT[2]), (.13, .05, .13), 'GearWhite', .015)
     for a, b in BAYS.values():                       # frames, pipes and launch rails in the weapon bays
         for x in ls(a + .25, b - .25, 9):
-            box(det, (x, .22, .155), (.05, .44, .03), 'Bay'); b_ = mid(x) - low(x) + .07; box(det, (x, BAY_Y - .012, (.14 + b_) / 2), (.05, .022, .14 - b_), 'Bay')
-        for z in (.10, .04):
+            box(det, (x, .22, BAY_ROOF - .015), (.05, .44, .03), 'Bay'); b_ = -.39; box(det, (x, BAY_Y - .012, (BAY_ROOF - .03 + b_) / 2), (.05, .022, BAY_ROOF - .03 - b_), 'Bay')
+        for z in (-.05, -.11):
             tube(det, [(a + .05, BAY_Y - .035, z), (b - .05, BAY_Y - .035, z)], [.012, .012], 'Chrome', 6)
-        box(det, ((a + b) / 2, .225, .11), (2.6, .075, .11), 'MetalDark', .012)
+        box(det, ((a + b) / 2, .240, -.04), (2.6, .075, .11), 'MetalDark', .012)
         for x in ((a + b) / 2 - .8, (a + b) / 2 + .8):
-            box(det, (x, .225, .05), (.22, .13, .04), 'Metal', .01)
+            box(det, (x, .240, -.095), (.22, .13, .03), 'Metal', .01)
     hull.extend(det)
 
     # step from the fuselage side to the fixed root extension, behind the vortex controls
@@ -388,18 +441,10 @@ def main():
     boom.uv = ['bot' if np.mean([boom.v[i][2] for i in q]) < ZW(boom.v[q[0]][0]) else 'top' for q in boom.f]
     hull.extend(boom)
     v, f = grid([[tuple(p) for p in rear[-1]], [(END - .25, p[1] if p[1] < .72 or p[1] > 2.2 else YN + (p[1] - YN) * .8, p[2] * .85) for p in rear[-1]]])
+    f = [q for q in f if not all(v[i][1] < .60 and v[i][2] < 0 for i in q)]                 # the rear weapon bay runs on through there
     hull.add(v, orient(v, f, lambda c: np.array([1, 0, 0])), 'Hot')
     whole = pair(hull)
-    sting = Mesh()
-    # flat top and bottom, sloping shoulders, sharp edge along each side: top, half width of the top, height of the shoulder, half width and height of the edge,
-    # half width of the bottom, bottom
-    tail = [Curve(*zip((16.95, 17.5, 18.0, 18.5, 19.0, 19.4, 19.7, 19.9, 20.05, 20.10), q)) for q in (
-        (.268, .251, .229, .206, .178, .141, .096, .052, .013, -.004), (.47, .42, .38, .33, .30, .22, .13, .06, .012, .003), (.200, .165, .120, .060, .020, -.012, -.020, -.005, .003, -.006), (.69, .68, .66, .626, .576, .467, .32, .169, .042, .006),
-        (-.05, -.05, -.05, -.06, -.06, -.06, -.04, -.02, -.005, -.008), (.55, .52, .51, .50, .43, .33, .20, .10, .02, .003), (-.460, -.458, -.457, -.442, -.400, -.310, -.200, -.109, -.027, -.012))]
-    ring = lambda x, t_, yt, zs, ym, ze, yb, b_: [(x, y, z) for y, z in ((0, t_), (yt * .95, t_), (yt + .03 * ym, t_ - .012 * ym), (ym * .97, zs), (ym, ze), (yb + .1 * (ym - yb), b_ + .1 * (ze - b_)), (yb - .03 * ym, b_), (0, b_))]
-    ring_ = lambda *q: ring(*q) + [(x, -y, z) for x, y, z in ring(*q)[-2:0:-1]]
-    loft(sting, [ring_(x, *(c(x) for c in tail)) for x in ls(16.95, 17.4, 3) + ls(17.55, 19.2, 10) + [19.35, 19.5, 19.65, 19.8, 19.95, 20.05, 20.10]], 'Skin', (False, True), uv='top')
-    sting.uv = [None if q is None else ('bot' if np.mean([sting.v[i][2] for i in f_]) < -.2 else 'top') for q, f_ in zip(sting.uv, sting.f)]
+    sting = pair(sting.rest())
     for y in (-.2, 0, .2):                           # flare and chaff launchers
         for x in (18.35, 18.6):
             box(sting, (x, y, .168 - .05 * (x - 18.35)), (.19, .13, .10), 'MetalDark', .008)
@@ -417,6 +462,7 @@ def main():
             za, zb = height(pan, a, .28), height(pan, b, .28)
             hinge_open(f'GearDoor_{n}_{T}', flip((a, .282, za), s), (b - a, 0, zb - za), side_mesh(pan.slab(.020, 'Bay'), s), 'gear', 90, (0, s, -.5), extra)
         for k, (a, b) in BAYS.items():
+            (a, _), (b, _) = BAY_DOORS[k][2:4]
             za, zb = height(bays[k], a, BAY_Y), height(bays[k], b, BAY_Y)
             hinge_open(f'WeaponDoor_{k}_{T}', flip((a, BAY_Y, za), s), (b - a, 0, zb - za), side_mesh(bays[k].slab(.025, 'Bay'), s), 'Airframe', 94, (0, s, -.5))
 
@@ -433,13 +479,27 @@ def main():
     wing.extend(foil_panel(WP, ls(TIP + G, 7.265, 8), wing_le, wing_te, 14, tb, le=True))
     box(wing, (15.0, 7.25, wing_z(15, 7.25) + .004), (.22, .07, .05), 'NavL', .010)
     # quick-launch missile bays: long fairings with a triangular section under each wing root
-    skid = lambda x: lin(x, [8, 9, 10, 10.7, 11.5, 13], [-.05, -.08, -.115, -.14, -.165, -.17])           # underside of the wing root there
-    fair = []                                            # station, lowest point across and down, inner and outer foot
-    for x, c, b_, a, d in ((8.05, 2.53, -.10, 2.45, 2.62), (8.3, 2.56, -.25, 2.44, 2.72), (8.7, 2.60, -.355, 2.43, 2.81), (9.1, 2.64, -.415, 2.44, 2.89), (9.9, 2.70, -.473, 2.46, 3.01), (10.7, 2.74, -.483, 2.52, 3.06),
-                           (11.5, 2.79, -.472, 2.60, 3.08), (12.0, 2.82, -.452, 2.65, 3.07), (12.4, 2.835, -.425, 2.70, 3.04), (12.7, 2.85, -.390, 2.73, 3.0), (13.0, 2.86, -.33, 2.78, 2.96), (13.2, 2.87, -.25, 2.82, 2.93), (13.45, 2.87, -.165, 2.86, 2.88)):
-        z = max(skid(x), b_ + .005)
-        fair.append([(x, a, z + .06), (x, d, z + .06), (x, d, z), (x, c + .018, b_), (x, c - .018, b_), (x, a, z)])
-    loft(wing, fair, 'Skin', uv='bot')
+    fair = fairing()                                     # station, lowest point across and down, inner and outer foot
+    shell = Mesh()
+    loft(shell, fair, 'Skin', uv='bot')
+    foot, low_ = {p for q in fair for p in q[2:3]}, {p for q in fair for p in q[3:4]}
+    outside = [len({shell.v[i] for i in q} & (foot | low_)) == len(q) for q in shell.f]          # this side is the door, cut from a sheet of its own
+    shell.f, shell.m, shell.uv, shell.n = ([p for p, out in zip(w, outside) if not out] for w in (shell.f, shell.m, shell.uv, shell.n))
+    wing.extend(shell)
+    cover = Skin()
+    cover.sheet([[tuple(np.array(q[2]) + (np.array(q[3]) - q[2]) * t) for t in ls(0, 1, 5)] for q in fair], lambda c: np.array([0, 1, -.8]), 'bot')
+    (fa, fb, fc), (ra, rb, rc) = SIDE_ENDS
+    side_door = merged(cover.cut([(fa[0], .2), fa, fb, fc, (fc[0], -1), (ra[0], -1), ra, rb, rc, (rc[0], .2)], 'xz'))
+    wing.extend(cover.rest())
+    # lining: roof close under the wing, inner wall and both ends
+    lining = []
+    for x in ls(8.38, 12.68, 24):
+        d, c, a = (np.array(fairing_at(x, k)) for k in (2, 4, 5))
+        lining.append([tuple(p) for p in (d + (0, -.012, -.006), a + (0, .014, -.006), c + (0, .016, .022))])
+    v, f = grid(lining)
+    wing.add(v, wind(v, f, lambda c: np.array([0, 1, -1])), 'Bay')
+    for q, d in ((lining[0], 1), (lining[-1], -1)):
+        wing.add(q, orient(q, [(0, 1, 2)], lambda c, d=d: np.array([d, 0, 0])), 'Bay')
     # slim fairings over the flap drives; the part behind the hinge moves with the flap
     drives = [Mesh(), Mesh()]
     for m, y, a, b, deep, r_ in ((drives[0], 3.90, 14.60, 16.0, .107, .15), (drives[1], 5.51, 14.75, 15.90, .080, .095)):
@@ -498,6 +558,8 @@ def main():
         w = Mesh().extend(side_mesh(wing, s))
         w.m = [('NavG' if s < 0 else 'NavR') if q == 'NavL' else q for q in w.m]
         build(f'Wing_{T}', w, 'Airframe', 40)
+        p, q = SIDE_HINGE(8.41), SIDE_HINGE(12.65)
+        hinge_open(f'WeaponDoor_Side_{T}', flip(p, s), flip(tuple(np.subtract(q, p)), s), side_mesh(side_door.slab(.015, 'Bay'), s), 'Airframe', 95, (0, s, 0))
         build(f'Fin_{T}', side_mesh(fin, s), 'Airframe', 40)
 
         def control(name, a, b, mesh, lim, note, up=(0, 0, 1)):
@@ -650,9 +712,17 @@ def main():
     for k, (a, b) in BAYS.items():
         for sd in (1, -1):
             T, s = left_right(sd)
-            p = ((a + b) / 2 - 1.8, .225 * s, -.075)
+            p = ((a + b) / 2 - 1.8, .240 * s, -.215)
             node(f'Store_{k}_{T}_rail', 'Airframe', p)
             build(f'Store_{k}_{T}', long_.moved(lambda q: (q[0] + p[0], q[1] + p[1], q[2] + p[2])), f'Store_{k}_{T}_rail')
+
+    # a short missile in each side bay, lying along the fairing
+    short = missile(2.75, .080, .34, (.50, .16, .08, .020, .06), (2.45, .22, .14, .022, .06), 'MissileBody', 'MissileNose', None)
+    p, q = np.array((9.20, 2.660, -.205)), np.array((11.95, 2.834, -.274))
+    for sd in (1, -1):
+        T, s = left_right(sd)
+        node(f'Store_Side_{T}_rail', 'Airframe', flip(tuple(p), s))
+        build(f'Store_Side_{T}', side_mesh(short.moved(lambda c: tuple(p + (q - p) * c[0] / 2.75 + (0, c[1], c[2]))), s), f'Store_Side_{T}_rail')
 
     # ---------------------------------------------------------------- fittings
     ft = Mesh()

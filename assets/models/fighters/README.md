@@ -8,7 +8,7 @@ Original procedural models, built like the F-22 and sharing its toolkit (`../f22
 | `f15_cockpit.glb` | Its cockpit, with two displays and round dials | 21,100 | 2.2 MB |
 | `f16.glb`, `f16_lod1.glb`, `f16_lod2.glb` | F-16C, 15.0 m long | 61,300 / 12,900 / 2,900 | 2.8 / 0.85 / 0.36 MB |
 | `su27.glb`, `su27_lod1.glb`, `su27_lod2.glb` | Su-27, 21.9 m long | 85,000 / 19,000 / 2,800 | 3.5 / 1.0 / 0.4 MB |
-| `su57.glb`, `su57_lod1.glb`, `su57_lod2.glb` | Su-57, 20.1 m long, 14.6 m span | 110,900 / 22,900 / 2,800 | 4.4 / 1.1 / 0.35 MB |
+| `su57.glb`, `su57_lod1.glb`, `su57_lod2.glb` | Su-57, 20.1 m long, 14.6 m span | 113,100 / 22,900 / 2,800 | 4.4 / 1.1 / 0.35 MB |
 | `su57_cockpit.glb` | Its cockpit, with displays instead of dials | 21,700 | 2.3 MB |
 | `f35b.glb`, `f35b_lod1.glb`, `f35b_lod2.glb` | F-35B, 15.6 m long, 10.7 m span | 122,700 / 28,600 / 2,900 | 4.6 / 1.3 / 0.34 MB |
 | `f35b_cockpit.glb` | Its cockpit, with one wide display and no sight | 14,100 | 1.7 MB |
@@ -29,7 +29,7 @@ Units are metres, Y up, nose toward +Z, left wing +X, origin near the centre of 
 - What lies ahead of a turning nozzle's hinge is round about that hinge and slides inside the body, on the Su-57 as a ball and on the F-22 as an arc, so no gap opens. `client/test/nozzles.test.ts` checks it. The game reads the hinge from the model to place the flame.
 - The YF-23 has no separate rudders: `Ruddervator_*` turn as one piece each and do the work of tailplane and rudders. `Aileron_*` sits outside `Flaperon_*`.
 - `VTOL` is the F-35B's clip from wing flight to hover: the doors `FanDoor*`, `AuxDoor_*`, `SwivelDoor_*` and `RollDoor_*` open and `Swivel_A`, `Swivel_B` and `Swivel_C` turn together to point the nozzle down. `LiftFan` spins about its own axle. The turn angles are in `source/f35b.py` and, for the game, in `client/src/view/swivel.ts`; both must match. The file holds `Swivel_A` already turned by 90 degrees, so code that turns it itself has to subtract that; playing the clip needs no correction.
-- `WeaponBay` opens the Su-57's four belly doors. The missiles inside are named `Store_*`; the game hides them, since the doors stay shut in flight.
+- `WeaponBay` opens the Su-57's four belly doors and the two doors of its side bays (`WeaponDoor_Side_*`), long fairings under the wing roots with a short missile each. The missiles inside are named `Store_*`; the game hides them, since the doors stay shut in flight.
   The F-35B has the clip too, for `WeaponDoor_Inner_*` and `WeaponDoor_Outer_*`. Its doors open in the game for a moment when it fires a weapon carried inside. The bays are empty in the file; the game hangs the chosen weapons.
   So does the YF-23, for `WeaponDoor_Front_*` and `WeaponDoor_Rear_*`.
 - `Gear` is a clip from gear up to gear down. `Exhaust*` marks each nozzle.

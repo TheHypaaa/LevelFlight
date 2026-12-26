@@ -218,11 +218,11 @@ def _corner(yb, zb, ye, ze, r, v):
     return tuple((1 - t) ** 2 * p0[i] + 2 * t * (1 - t) * p1[i] + t * t * p2[i] for i in (0, 1))
 
 
-def fore_lower(x, v):
+def fore_lower(x, v):                                        # at its end it slopes up behind the front of the weapon bay
     w = half_width(x) if x <= X_A else .85 - .05 * (x - X_A)
     ze = top(x, w) if x <= X_A else _chine(x)
     y, z = _corner(_flat(x) * w, _keel(x), w, ze, lin(x, [0, 2, 5], [.02, .15, .10]), v)
-    return x, y, z + .10 * abs(_keel(x)) * (min(1, y / (_flat(x) * w + 1e-6)) ** 2) * (1 - v)
+    return x, y, z + .10 * abs(_keel(x)) * (min(1, y / (_flat(x) * w + 1e-6)) ** 2) * (1 - v) + .36 * smoothstep((x - 6.48) / .30)
 
 
 def body_edge_low(x):
@@ -269,6 +269,12 @@ def belly_z(x, y, skin=nacelle):
 
 # Landing gear. The main leg swings outward about a trunnion that runs along the lower corner of the body, and the wheel lies down in the wing root.
 # An inner door hinged at the belly and an outer door hinged under the wing cover it.
+# Weapon bays, left half: front and rear edge of the belly doors with the seams between their leaves, then the two doors of the side bay (x, z)
+BAY_FRONT = [(6.779, 0), (6.567, .266), (6.644, .362), (6.662, .384), (6.567, .498), (6.662, .608), (6.567, .717), (6.833, .991), (6.817, 1.014), (6.746, 1.113), (6.773, 1.158)]
+BAY_REAR = [(10.820, 0), (11.074, .362), (11.170, .498), (10.685, .991), (10.699, 1.014), (10.757, 1.113), (10.733, 1.158)]
+BAY_FOLD, BAY_STRIP, BAY_SIDE = .362, 1.014, 1.158
+SIDE_UP = [(6.862, -.437), (7.030, -.235), (6.980, -.165), (10.240, -.212), (10.162, -.320), (10.298, -.488)]
+SIDE_DOWN = [(6.862, -.437), (7.010, -.625), (6.970, -.730), (10.233, -.765), (10.158, -.660), (10.298, -.488)]
 DOOR_IN = [(11.37, 1.65), (12.23, 1.65), (12.06, 1.38), (11.94, 1.25), (11.85, 1.13), (11.18, 1.12), (11.11, 1.26)]
 DOOR_OUT = [(11.37, 1.65), (11.08, 1.86), (11.16, 1.98), (11.08, 2.10), (11.16, 2.23), (11.03, 2.36), (11.24, 2.56), (11.90, 2.56), (12.40, 2.08), (12.27, 1.96), (12.39, 1.81), (12.23, 1.65)]
 DOOR_NOSE = [(4.47, 0), (4.51, .10), (4.60, .18), (4.70, .23), (6.27, .23), (6.20, .16), (6.13, .09), (6.04, 0)]

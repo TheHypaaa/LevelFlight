@@ -480,13 +480,13 @@ def su57_lines():
     panel('side', 13.05, 13.75, -.8, -.35); grille('bot', 9.3, 9.7, 1.0, 1.30)
     for q in (J.NOSE_FRONT, J.NOSE_SIDE, J.NOSE_AFT, J.MAIN_DOOR):
         line('bot', q, 'seal', .05, 255, True)
-    for a, b in J.BAYS.values():
-        line('bot', [(a, 0), (a, J.BAY_Y), (b, J.BAY_Y), (b, 0)], 'seal', .06); line('bot', [(a, .012), (b, .012)], 'groove', .016)
+    for k, (a, b) in J.BAYS.items():
+        line('bot', J.BAY_DOORS[k], 'seal', .06); line('bot', [(a, .012), (b, .012)], 'groove', .016)
         for x in ls(a + .4, b - .4, 5):
             rivets('bot', [(x, .05), (x, J.BAY_Y - .05)])
         rivets('bot', [(a, J.BAY_Y + .03), (b, J.BAY_Y + .03)])
-    for x in (8.75, 12.45):                                  # joints across the missile fairings
-        y = lin(x, [8, 10.7, 13.2], [2.53, 2.74, 2.87]); seam('bot', [(x, y - .25), (x, y + .28)])
+    for ends in J.SIDE_ENDS:                                 # both ends of the side bays' doors
+        seam('bot', [(x, lin(z, [-.42, -.05], [lin(x, [8.5, 12.6], [2.58, 2.84]), lin(x, [8.5, 12.6], [2.77, 3.0])])) for x, z in ends])
     for x in (2.6, 3.4):
         seam('bot', [(x, 0), (x, .42)]); rivets('bot', [(x, 0), (x, .4)])
     MX, y0, y1 = 13.9, J.YN - .66, J.YN + .66               # bare metal engine covers, ribbed at the front like the real ones

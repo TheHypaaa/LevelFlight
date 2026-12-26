@@ -56,11 +56,11 @@ skinT = Skin()
 skinT.sheet([top_row(x) for x in xs], UP, 'top')
 
 skinF = Skin()
-fx = [0, .03, .07, .13, .22, .34, .5] + seg((.5, S.X_A, 26), (S.X_A, 7.3, 12))[1:]
+fx = [0, .03, .07, .13, .22, .34, .5] + seg((.5, S.X_A, 26), (S.X_A, 6.2, 7), (6.2, 6.78, 6))[1:]
 vv = seg((0, .42, 8), (.42, .58, 6), (.58, 1, 12))
 skinF.sheet([[S.fore_lower(x, v * S.lin(x, [6.2, 6.7], [1, .42])) for v in vv] for x in fx], lambda c: np.array([0, c[1] * .8, -1 + c[1]]),
             lambda c: 'bot' if c[1] < .42 * min(.85, S.half_width(min(c[0], S.X_A))) else ('side' if c[0] < 5.68 else None),
-            lambda c: 'Skin' if c[0] < 5.68 or c[1] < .36 else 'Skin2')
+            lambda c: 'Skin' if c[0] < 5.68 or c[0] < 6.6 and c[1] < .36 else 'Skin2')          # its hidden end would share the paint of the bay doors
 
 skinN = Skin()
 kb = (S.X_B - S.lip_x(1)) / (8.0 - S.lip_x(1))       # keeps a row on the corner of the outline
@@ -85,17 +85,10 @@ frame = skinT.cut(can_o, 'xy')
 
 low = lambda c, n: n.z < -.2
 nose_bay = skinF.cut([(S.DOOR_NOSE[0][0], -.02)] + S.DOOR_NOSE + [(S.DOOR_NOSE[-1][0], -.02)], 'xy', low)
-f_in = saw(6.95, 0, .36, 1, .09)
-f_out = saw(6.95, .36, 1.08, 2, .09)
-r_in = saw(11.05, 0, .36, 1, -.09)
-r_out = saw(11.05, .36, 1.08, 2, -.09)
-f_in[0], r_in[0] = (6.95, -.02), (11.05, -.02)
-bay_in = skinN.cut(f_in + r_in[::-1], 'xy', low)
-bay_out = skinN.cut(f_out + r_out[::-1], 'xy', low)
-sidew = lambda c, n: n.y > .4
-sb = lambda z0, z1: [(6.95, z0), (6.95, z1), (10.45, z1), (10.45, z0)]
-sb_top = skinN.cut([(7.06, -.34), (6.95, -.22), (7.06, -.10), (10.34, -.10), (10.45, -.22), (10.34, -.34)], 'xz', sidew)
-sb_bot = skinN.cut([(7.06, -.34), (6.95, -.47), (7.06, -.61), (10.34, -.61), (10.45, -.47), (10.34, -.34)], 'xz', sidew)
+leaf = lambda a, b: [(x, y - .02 * (y == 0)) for x, y in S.BAY_FRONT if a <= y <= b] + [(x, y - .02 * (y == 0)) for x, y in S.BAY_REAR[::-1] if a <= y <= b]
+bay_in, bay_out = skinN.cut(leaf(0, S.BAY_FOLD), 'xy', low), skinN.cut(leaf(S.BAY_FOLD, 2), 'xy', low)
+sidew = lambda c, n: n.y > .3
+sb_top, sb_bot = skinN.cut(S.SIDE_UP, 'xz', sidew), skinN.cut(S.SIDE_DOWN, 'xz', sidew)
 door_in = skinN.cut(S.DOOR_IN, 'xy', lambda c, n: True)
 door_out = skinN.cut(S.DOOR_OUT, 'xy', lambda c, n: True)
 
@@ -134,12 +127,14 @@ def without_edge(panel, on):
 
 
 bay = joined(bay_in, bay_out)
-bay.edge = [(a, b) for a, b in bay.edge if not (abs(bay.v[a][1] - .36) < 1e-3 and abs(bay.v[b][1] - .36) < 1e-3)]
-hull.extend(bay.cavity(lambda p: (p[0], p[1], -.40), 'Bay'))
+bay.edge = [(a, b) for a, b in bay.edge if not (abs(bay.v[a][1] - S.BAY_FOLD) < 1e-3 and abs(bay.v[b][1] - S.BAY_FOLD) < 1e-3)]
+# behind the pointed ends of the doors lies a shallow ledge, then a straight end wall; the roof slopes up under the intake duct
+stepped(bay, lambda p: (min(max(p[0], 6.80), 10.72), min(p[1], 1.08)), lambda x, y: S.belly_z(x, y) + .035, lambda x, y: S.lin(x, [6.80, 7.15], [-.60, -.40]))
 sbay = [Panel(q.v, q.n, q.f, q.uv, q.m) for q in (sb_top, sb_bot)]
 for q in sbay:
-    q.edge = [(a, b) for a, b in q.edge if not (abs(q.v[a][2] + .34) < 1e-3 and abs(q.v[b][2] + .34) < 1e-3)]
-    hull.extend(q.cavity(lambda p: (p[0], S.lin(p[0], [6.95, 7.5], [1.235, 1.16]) + (p[1] - 1.16) * .06, p[2] * .9 - .02), 'Bay'))
+    seam = lambda p: abs(p[2] - S.lin(p[0], [6.862, 10.298], [-.437, -.488])) < 1e-3
+    q.edge = [(a, b) for a, b in q.edge if not (seam(q.v[a]) and seam(q.v[b]))]
+    hull.extend(q.cavity(lambda p: (p[0], S.lin(p[0], [6.86, 7.5], [1.245, 1.17]) + (p[1] - 1.16) * .06, p[2] * .9 - .02), 'Bay'))
 # main gear bay: the walls step back above the skin, which leaves room for the leg and the wheel
 both_ = without_edge(joined(door_in, door_out), lambda p: abs(p[1] - 1.65) < 2e-3 or p[1] > S.Y_ROOT - 2e-3)
 def main_wall(p):
@@ -150,7 +145,8 @@ def main_wall(p):
 stepped(both_, main_wall, lambda x, y: S.belly_z(x, y) + .06, lambda x, y: S.top(x, y) - .02)
 
 det = Mesh()        # structure inside the bays, left half
-for x in ls(7.3, 10.75, 9):
+box(det, (8.76, .022, -.63), (3.88, .044, .44), 'Bay')           # wall between the two halves of the belly bay
+for x in ls(7.3, 10.6, 9):
     box(det, (x, .54, -.425), (.05, 1.04, .05), 'Bay')
     box(det, (x, 1.055, -.62), (.05, .05, .42), 'Bay')
 for y in (.2, .52, .86):
@@ -158,7 +154,7 @@ for y in (.2, .52, .86):
 for x in ls(7.35, 10.1, 7):
     box(det, (x, 1.20, -.36), (.04, .06, .44), 'Bay')
 for k, y in enumerate((.95, 1.0)):
-    tube(det, [(7.05, y, -.45), (10.9, y, -.45)], [.014, .014], 'MetalDark' if k else 'Chrome', 6)
+    tube(det, [(7.25, y, -.45), (10.68, y, -.45)], [.014, .014], 'MetalDark' if k else 'Chrome', 6)
 for x in (11.15, 11.45, 12.05, 12.3):
     box(det, (x, 1.04, S.top(x, 1.04) - .06), (.04, .30, .05), 'Bay')
 for z in (.10, .18):
@@ -201,7 +197,7 @@ v, f = grid([plate, [tuple(np.array(a) * .5 + np.array(b) * .5) for a, b in zip(
 lip.add(v, orient(v, f, lambda c: np.array([0, -1, 0])), 'Skin2')
 # wall behind the gap that lets the slow air along the nose pass under the intake
 edge = [S.nacelle(S.lip_x(v), v) for v in ls(0, S.V_LIP, 9)]
-v, f = grid([edge, [(x + .30, y * .55, z + .30) for x, y, z in edge]])
+v, f = grid([edge, [(min(x + .30, 6.78), y * .55, z + .30) for x, y, z in edge]])
 f = [t for q in f for t in (q[:3], (q[0], *q[2:]))]             # triangles, so that both sides of the bent sheet lie flat on each other
 lip.add(v, orient(v, f, lambda c: np.array([-.6, -1, -.3])), 'Skin2')
 lip.add([(x + .0004, y + .0004, z) for x, y, z in v], orient(v, f, lambda c: np.array([.6, 1, .3])), 'Skin2')         # its other side, which shows past the splitter plate; faces in the same place would be merged into one
@@ -308,14 +304,25 @@ def hinge_open(name, axis_pt, axis, mesh, parent, deg, want, extras=None, up=Non
 _ne = sorted((p[0], p[2]) for p in nose_bay.v if abs(p[1] - .23) < 1e-3)
 nz = lambda x: S.lin(x, [p[0] for p in _ne], [p[1] for p in _ne])
 
+
+def hinge(panel, on, up=0.):
+    """Front end and direction of the door edge on which `on(point)` holds, the front end raised by `up`."""
+    p = sorted(q for q in panel.v if on(q))
+    a, b = np.array(p[0]), np.array(p[-1])
+    return tuple(a + (0, 0, up)), b - a
+
+
+OUTER, FOLD = hinge(bay_out, lambda p: abs(p[1] - S.BAY_SIDE) < 1e-3), hinge(bay_in, lambda p: abs(p[1] - S.BAY_FOLD) < 1e-3, .028)
+SIDE_A = hinge(sb_top, lambda p: abs(p[2] - S.lin(p[0], *zip(*S.SIDE_UP[2:4]))) < 1e-3)
+SIDE_B = hinge(sb_bot, lambda p: abs(p[2] - S.lin(p[0], *zip(*S.SIDE_DOWN[2:4]))) < 1e-3)
 for sd in (1, -1):
     T, s = left_right(sd)
     ob = bay_out.slab(.028, 'Bay')
-    hinge_open(f'BayDoor_Outer_{T}', flip((9, 1.08, -.88), s), (1, 0, 0), side_mesh(ob, s), 'Airframe', 92, (0, 0, -1))
+    hinge_open(f'BayDoor_Outer_{T}', flip(OUTER[0], s), flip(OUTER[1], s), side_mesh(ob, s), 'Airframe', 92, (0, 0, -1))
     ib = bay_in.slab(.028, 'Bay')
-    hinge_open(f'BayDoor_Inner_{T}', flip((9, .36, -.852), s), (1, 0, 0), side_mesh(ib, s), f'BayDoor_Outer_{T}', 165, (0, 0, 1))
-    hinge_open(f'SideBayDoor_Upper_{T}', flip((8.7, 2.09, -.10), s), (1, 0, 0), side_mesh(sb_top.slab(.022, 'Bay'), s), 'Airframe', 100, (0, s, 0))
-    hinge_open(f'SideBayDoor_Lower_{T}', flip((8.7, 1.50, -.61), s), (1, 0, 0), side_mesh(sb_bot.slab(.022, 'Bay'), s), 'Airframe', 100, (0, s, 0))
+    hinge_open(f'BayDoor_Inner_{T}', flip(FOLD[0], s), flip(FOLD[1], s), side_mesh(ib, s), f'BayDoor_Outer_{T}', 165, (0, 0, 1))
+    hinge_open(f'SideBayDoor_Upper_{T}', flip(SIDE_A[0], s), flip(SIDE_A[1], s), side_mesh(sb_top.slab(.022, 'Bay'), s), 'Airframe', 100, (0, s, 0))
+    hinge_open(f'SideBayDoor_Lower_{T}', flip(SIDE_B[0], s), flip(SIDE_B[1], s), side_mesh(sb_bot.slab(.022, 'Bay'), s), 'Airframe', 100, (0, s, 0))
     hinge_open(f'GearDoor_Nose_{T}', flip((4.70, .23, nz(4.70)), s), (1.57, 0, nz(6.27) - nz(4.70)), side_mesh(nose_bay.slab(.025, 'Bay'), s), 'gear', 80, (0, s, -.5))
 
 # ================================================================= lifting surfaces
@@ -891,11 +898,11 @@ winder = missile(3.02, .0635, .12, (.98, .22, .10, .055, .10), (2.70, .22, .16, 
 k = 0
 for sd in (1, -1):
     T, s = left_right(sd)
-    for y, x, z in ((.20, 7.12, -.575), (.525, 7.30, -.625), (.86, 7.12, -.575)):
+    for y, x, z in ((.21, 7.04, -.575), (.535, 6.93, -.625), (.87, 7.04, -.575)):
         k += 1
         node(f'AIM120_{k}_rail', 'Airframe', flip((x, y, z), s))
         build(f'AIM120_{k}', amraam.moved(lambda p: (p[0] + x, p[1] + y * s, p[2] + z)), f'AIM120_{k}_rail')
-    p0 = (7.22, 1.42, -.345)
+    p0 = (7.08, 1.40, -.45)
     node(f'AIM9X_{T}_rail', 'Airframe', flip(p0, s))
     build(f'AIM9X_{T}', winder.moved(lambda p: (p[0] + p0[0], p[1] + p0[1] * s, p[2] + p0[2])), f'AIM9X_{T}_rail')
 

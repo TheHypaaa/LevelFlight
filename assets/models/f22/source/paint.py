@@ -157,10 +157,10 @@ def round_door(pts, off=.045):
     line('bot', pts, 'seal', .075, 255)
 
 
-sw = lambda x, a, b, n, d: [(x + (d if i % 2 else 0), y) for i, y in enumerate(np.linspace(a, b, 2 * n + 1))]
-fr, re = sw(6.95, 0, .36, 1, .09) + sw(6.95, .36, 1.08, 2, .09), sw(11.05, 0, .36, 1, -.09) + sw(11.05, .36, 1.08, 2, -.09)
-round_door(fr); round_door(re)
-round_door([(6.95, 1.08), (11.05, 1.08)]); round_door([(6.95, .36), (11.05, .36)]); round_door([(6.95, 0), (11.05, 0)])
+round_door(S.BAY_FRONT); round_door(S.BAY_REAR)
+for y in (0, S.BAY_FOLD, S.BAY_SIDE):
+    round_door([[p for p in E if p[1] == y][0] for E in (S.BAY_FRONT, S.BAY_REAR)])
+line('bot', [(6.817, S.BAY_STRIP), (10.699, S.BAY_STRIP)], 'groove', .012)
 q = []                                                             # main gear door, densified so it follows the corner
 for a, b in [e for D in (S.DOOR_IN, S.DOOR_OUT) for e in zip(D, D[1:] + D[:1])]:
     q += [tuple(np.array(a) + (np.array(b) - a) * t) for t in np.linspace(0, 1, 13)[:-1]]
@@ -184,9 +184,11 @@ panel('bot', [(13.6, .14), (13.6, .50), (14.35, .50), (14.35, .14)])
 panel('bot', [(12.6, 2.45), (12.75, 2.32), (13.2, 2.32), (13.35, 2.45), (13.2, 2.58), (12.75, 2.58)])
 
 # ---------------------------------------------------------------- flanks
-q = [(6.88, -.22), (7.01, -.04), (10.39, -.04), (10.52, -.22), (10.40, -.345), (10.52, -.48), (10.39, -.68), (7.01, -.68), (6.88, -.48), (7.0, -.345)]
+q = S.SIDE_UP + S.SIDE_DOWN[:0:-1][1:]
 line('side', q, 'seal', .05, 255, True)
-line('side', [(7.0, -.34), (10.40, -.34)], 'seal', .05)
+line('side', [S.SIDE_UP[0], S.SIDE_UP[-1]], 'seal', .05)
+panel('side', [(10.254, -.643), (10.387, -.514), (10.265, -.358), (10.630, -.363), (10.740, -.514), (10.628, -.648)])          # flare doors
+panel('side', [(10.239, -.889), (10.364, -.800), (10.254, -.643), (10.628, -.648), (10.736, -.804), (10.670, -.895)])
 panel('side', [(2.62, -.02), (2.52, -.12), (2.62, -.24), (4.55, -.44), (4.75, -.34), (4.85, .06), (4.72, .12), (3.0, .02)])
 panel('side', [(1.35, -.02), (1.25, -.10), (1.35, -.20), (1.95, -.24), (2.05, -.14), (1.95, -.02)])
 panel('side', [(4.95, .02), (4.92, -.45), (5.25, -.55), (5.42, -.40), (5.42, .02)])
