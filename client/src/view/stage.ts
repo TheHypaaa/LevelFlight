@@ -26,6 +26,7 @@ import { Environment, type Quality } from './environment.ts';
 import { JetLibrary, type JetModel, MODEL_FILES, type Motion, SHAPES } from './jets.ts';
 import { FlightDeck } from './flightdeck.ts';
 import { Glass } from './glass.ts';
+import { HEAT, SUN, SeeThrough, teachHeat } from './heat.ts';
 import { ShipFates } from './shipfate.ts';
 import { Ships } from './ships.ts';
 import { Armoury, type Rack } from './stores.ts';
@@ -48,6 +49,9 @@ export const pictureFor = (level: Level, phone: boolean): Picture => { const q =
 
 /** Seconds a weapon bay stays open after a shot. */
 const BAY_OPEN = 1.6;
+/** Seconds in which the thermal view fades in or out. */
+const THERMAL_FADE = 0.22;
+teachHeat();
 interface JetView { /** How many of the jet's files it was made from. */ detail: number; type: JetId; team: Team; paint: string; model: JetModel; last: Quat | null; motion: Motion; /** As last seen flying. */ seen: JetSnap | null; /** Shot down, and about to be a wreck. */ doomed: boolean; /** What hangs under it, and the loadout that is. */ rack: Rack | null; hung: string; /** Until when its weapon bay stays open. */ bayUntil?: number }
 
 export class Stage {
@@ -64,6 +68,8 @@ export class Stage {
   readonly phantom: Phantom;
   private bombs: { mesh: InstancedMesh; drop: BombDrop; age: number; fall: number }[] = []; private terrain: Terrain; private bay = 0; private droppedAt = -99;
   time = 0;
+  /** Show the thermal view inside the visor. Only while looking out of a cockpit with a helmet display. */
+  thermal = false; private seated: Cockpit | null = null; private through: SeeThrough;
   /** Catching up unseen, before a cut in a replay. */
   hushed = false;
 
@@ -79,7 +85,7 @@ export class Stage {
     s.setRenderingOrder(0, RenderingGroup.frontToBackSortCompare); // Hidden ground is the costliest thing to draw
     const c = (this.camera = new FreeCamera('eye', new Vector3(0, 400, 0), s)); c.minZ = 2; c.maxZ = 60000; c.fov = 1.0; c.rotationQuaternion = Quaternion.Identity(); c.inputs.clear();
     this.environment = new Environment(s, terrain, q, surfaces, sky); this.structures = new Structures(s, surfaces); this.ships = new Ships(s, surfaces, q.lite ? 2 : q.sharp); this.bases = new Bases(s, surfaces); this.deck = new FlightDeck(s, this.ships.roots); this.library = new JetLibrary(s); this.effects = new Effects(s); this.fates = new ShipFates(this.ships.roots, this.effects); this.wrecks = new Wrecks(s, terrain, this.effects);
-    this.armoury = new Armoury(s); this.phantom = new Phantom(s, this.library, this.dimmed);
+    this.armoury = new Armoury(s); this.phantom = new Phantom(s, this.library, this.dimmed); this.through = new SeeThrough(s, q.msaa); HEAT.on = 0;
 
     if (q.shadows) {
       const sun = this.environment.sun; sun.autoUpdateExtends = false; sun.autoCalcShadowZBounds = false; sun.shadowMinZ = 1; sun.shadowMaxZ = 1600;
@@ -163,7 +169,7 @@ export class Stage {
   /** Draw the current state of the match. `flight` is set when looking out of the cockpit. */
   sync(snap: Snapshot, info: Map<number, { type: JetId; team: Team; loadout: Loadout; paint?: string }>, hideId: number, dt: number, flight: Flight | null = null, own: { id: number; ammo: number[] } | null = null): void {
     const race = snap.race, task = snap.mission; this.showCourse(race?.course ?? task?.course ?? null); if (this.course) this.course.update(this.camera.position, snap.jets.find((j) => j.id === own?.id), race?.racers.find((r) => r.id === own?.id), dt, race?.trial, task ? Math.min(1, task.alarm * 2) : undefined);
-    const seen = new Set<number>(), seated = flight && info.get(flight.me.id)?.type; for (const [t, c] of this.cockpits) c.show(t === seated);
+    const seen = new Set<number>(), seated = flight && info.get(flight.me.id)?.type; for (const [t, c] of this.cockpits) c.show(t === seated); this.seated = (seated && SEATS[seated]?.helmet && this.cockpits.get(seated)) || null;
     // The bomber opens its bay a few seconds before the drop and shuts it afterwards.
     const run = snap.escort, want = run && ((run.state === 'flying' && snap.timeLeft < 5) || (run.state === 'struck' && this.time - this.droppedAt < 3.5)) ? 1 : 0; this.bay += Math.max(-dt / 1.6, Math.min(dt / 1.6, want - this.bay));
     for (const j of snap.jets) {
@@ -217,7 +223,7 @@ export class Stage {
   /** Let time pass for smoke and gunfire without drawing. */
   skim(dt: number): void { const e = this.camera.position; this.time += dt; this.ships.update(dt, e, this.around, this.effects); this.bases.update(dt, e, this.around, this.effects); this.effects.update(dt, e); }
   jetIds(): number[] { return [...this.jets.keys()]; }
-  clearJets(): void { this.ships.clear(); this.bases.clear(this.effects); this.around = []; this.fates.update([], 0); this.environment.wakes(SHIPS.map(() => true)); this.placeRing(null); this.showCourse(null); this.phantom.clear(); this.wrecks.clear(); for (const c of this.cockpits.values()) c.show(false); for (const id of this.jetIds()) this.dropJet(id); for (const n of this.missiles.values()) n.dispose(); this.missiles.clear(); for (const b of this.bombs) b.mesh.dispose(); this.bombs = []; this.bay = 0; this.effects.clear(); }
+  clearJets(): void { this.seated = null; this.ships.clear(); this.bases.clear(this.effects); this.around = []; this.fates.update([], 0); this.environment.wakes(SHIPS.map(() => true)); this.placeRing(null); this.showCourse(null); this.phantom.clear(); this.wrecks.clear(); for (const c of this.cockpits.values()) c.show(false); for (const id of this.jetIds()) this.dropJet(id); for (const n of this.missiles.values()) n.dispose(); this.missiles.clear(); for (const b of this.bombs) b.mesh.dispose(); this.bombs = []; this.bay = 0; this.effects.clear(); }
 
   /**
    * Draw one of everything that can turn up in a fight, far out over the sea. The browser prepares each
@@ -250,11 +256,18 @@ export class Stage {
     this.bases.wreckAll(true, this.effects); await this.prepared(at, limit); this.clearJets(); this.bases.wreckAll(false, this.effects); this.effects.shake = 0;
   }
 
+  /** Everything the shaders need to know about the thermal view, before any of them is handed its values. */
+  private feel(dt: number): void {
+    const own = this.seated, want = this.thermal && own && this.through.ready ? 1 : 0; HEAT.on = own ? Math.max(0, Math.min(1, HEAT.on + Math.sign(want - HEAT.on) * Math.min(Math.abs(want - HEAT.on), dt / THERMAL_FADE))) : 0;
+    HEAT.w = this.engine.getRenderWidth(); HEAT.h = this.engine.getRenderHeight(); HEAT.dim = 1.7 / AIR.exposure; SUN.x = AIR.dir.x; SUN.y = AIR.dir.y; SUN.z = AIR.dir.z; SUN.power = 0.075 * AIR.sunPower; SUN.density = AIR.density;
+    this.environment.heat = HEAT.on > 0; this.through.update(HEAT.on > 0 && own ? own.parts : null);
+  }
   private focus = v3();
   /** `focus` is where shadows are sharpest, normally the player's jet. */
   render(dt: number, focus: Vec3): void {
     this.adapt.frame(performance.now()); this.focus = focus; this.time += dt; const e = this.camera.position;
     this.environment.sun.position.set(focus.x + AIR.dir.x * 800, focus.y + AIR.dir.y * 800, focus.z + AIR.dir.z * 800); this.pipeline.imageProcessing.exposure = AIR.exposure;
+    this.feel(Math.min(0.1, this.engine.getDeltaTime() / 1000));
     this.structures.update(dt); this.ships.update(dt, e, this.around, this.effects); this.bases.update(dt, e, this.around, this.effects); this.environment.update(dt, e); this.effects.update(dt, e); this.glass.update(Math.min(0.1, this.engine.getDeltaTime() / 1000)); this.scene.render();
   }
   /** Project a world point to CSS pixels. `front` is false behind the camera. */

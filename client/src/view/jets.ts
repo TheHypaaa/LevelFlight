@@ -18,6 +18,7 @@ import type { Scene } from '@babylonjs/core/scene';
 import { type JetId, NOZZLE_TURN, isCrewed, type Team, type Turret, type Vec3 } from '@levelflight/shared';
 import { type P3, loft, panel, ring } from './geometry.ts';
 import { GearKit } from './gear.ts';
+import { warm } from './heat.ts';
 import { TEAM_COLOURS } from './palette.ts';
 import { Texture } from '@babylonjs/core/Materials/Textures/texture';
 import { Paint, markRest, schemeOf } from './paint.ts';
@@ -276,7 +277,7 @@ export class JetLibrary {
     p = (async () => {
       try {
         const box = await LoadAssetContainerAsync(asset(`models/${file}`), this.scene, REST); if (this.scene.isDisposed) { box.dispose(); return; }
-        await this.compile(box.meshes.filter((m) => m.getTotalVertices() > 0), true); this.loaded.set(file, box); this.arrived.set(id, this.detail(id) + 1);
+        await this.compile(box.meshes.filter((m) => m.getTotalVertices() > 0), true); warm(box.materials); this.loaded.set(file, box); this.arrived.set(id, this.detail(id) + 1);
         const paint = this.wanted.get(id); if (paint) { this.readying.delete(id); await this.readyPaint(id, paint); }
       } catch (e) { if (!this.scene.isDisposed) console.warn(`Could not load ${file}, using a simpler shape`, e); }
       finally { this.settled.add(file); }
@@ -288,7 +289,7 @@ export class JetLibrary {
   }
   private mat(name: string, c: readonly number[], rough: number, metal: number): PBRMaterial {
     let m = this.mats.get(name); if (m) return m;
-    m = new PBRMaterial(name, this.scene); m.albedoColor = new Color3(c[0], c[1], c[2]); m.roughness = rough; m.metallic = metal; m.backFaceCulling = false; m.twoSidedLighting = true; this.mats.set(name, m); return m;
+    m = new PBRMaterial(name, this.scene); m.albedoColor = new Color3(c[0], c[1], c[2]); m.roughness = rough; m.metallic = metal; m.backFaceCulling = false; m.twoSidedLighting = true; warm([m]); this.mats.set(name, m); return m;
   }
   engines(id: JetId): Shape['engines'] { return this.exhausts.get(id) ?? SHAPES[id].engines; }
 
@@ -318,7 +319,7 @@ export class JetLibrary {
           let t = this.wear.get(id); if (!t) { t = new Texture(asset(`models/${spec.wear}`), this.scene, false, false); t.gammaSpace = false; t.anisotropicFilteringLevel = 8; this.wear.set(id, t); }
           coat.albedoTexture = t; coat.albedoColor = Color3.White();
         } else coat.albedoColor = new Color3(0.5, 0, 0); // Clean, with no bare metal
-        new Paint(coat, scheme, [Math.max(...z), -Math.min(...z), s.wing.span]); this.coats.set(key, coat);
+        warm([coat]); new Paint(coat, scheme, [Math.max(...z), -Math.min(...z), s.wing.span]); this.coats.set(key, coat);
       }
       markRest(m); m.material = coat;
     }

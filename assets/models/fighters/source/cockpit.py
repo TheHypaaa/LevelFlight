@@ -6,10 +6,9 @@ draws on the materials Screen*, Dials and HudGlass; GLASS below is written there
 photographs: F-16C with two displays, control panel and round dials between them; Su-27 with its blue-green panels,
 round dials, one display upper right and the tall black frame round its sight. The F-15C follows published descriptions:
 radar display upper left, stores display below it, warning scope upper right, round dials for the rest. The Su-57 follows published descriptions:
-two large displays side by side, small ones above and below, a wide sight and no dials. The F-35B has
-one wide display, a stick on the right and no sight, since its pilot sees those symbols in the helmet. The YF-23, whose real
-cockpit was borrowed from the F-15E, has three large displays, two small ones and a stick in the middle. Labels are made up
-for the game."""
+two large displays side by side, small ones above and below and no dials. The F-35B has one wide display and a stick on the
+right. The YF-23, whose real cockpit was borrowed from the F-15E, has three large displays, two small ones and a stick in the
+middle. These three have no sight, since the game shows its symbols in the pilot's helmet. Labels are made up for the game."""
 import importlib
 import math
 import os
@@ -209,6 +208,17 @@ def glass(m, frame=True):
     return g, H0, H1, w
 
 
+def cover(m, x, z):
+    """Flat cover on the hood, where jets with a fixed sight have its projector."""
+    box(m, (x, 0, z - .012), (.24, .26, .022), 'black', .008); box(m, (x, 0, z), (.19, .20, .004), 'hood', .001)
+
+
+def trackers(m, x, z):
+    """The two small cameras on the hood that follow the pilot's helmet."""
+    for s in (-1, 1):
+        tube(m, [(x, s * .30, z - .040), (x, s * .30, z - .008)], [.010, .008], 'black', 10); box(m, (x, s * .30, z), (.022, .030, .018), 'black', .005); box(m, (x + .0115, s * .30, z), (.002, .014, .009), 'steel', .0005)
+
+
 def plate(m, side, y0, y1, faces, mat='black'):
     """Upright plate parallel to the jet's centre line. `side` lists its outline as (x, z)."""
     v, f = grid([[(x, y0, z) for x, z in side], [(x, y1, z) for x, z in side]], close=True); m.add(v, orient(v, f, (sum(p[0] for p in side) / len(side), (y0 + y1) / 2, sum(p[1] for p in side) / len(side))), mat)
@@ -367,7 +377,6 @@ def f35b(m, t, k):
     for i in range(3):
         knob(P, m, -.09 + i * .09, -.200, .011); toggle(P, m, -.09 + i * .09, -.255, 1 if i % 2 else -1, i == 2)
     hood(m, 2.01, 2.64, .675, EZ - .198, .46, 2.54)
-    g, *_ = glass(m, False)
     # hoop inside the canopy, which opens in one piece
     hoop = [J.hoop(v, .045) for v in ls(0, math.pi, 25)]
     tube(m, hoop, [.020] * 25, 'black', 10)
@@ -376,7 +385,6 @@ def f35b(m, t, k):
     for y in (-.2, .2):
         box(m, (EX + .98, y, EZ - .35), (.34, .26, .05), 'panel', .012)
     hands(t, k)
-    return g
 
 
 def su27(m, t, k):
@@ -479,14 +487,9 @@ def su57(m, t, k):
     gear_panel(P, m, -W + .038, .085, .062)
     P.box(m, W - .036, .070, 0, .052, .100, .006, 'bezel', .003); toggle(P, m, W - .046, .088, 1, True); toggle(P, m, W - .024, .088, -1); knob(P, m, W - .036, .045, .011)
     hood(m, X(3.72), X(4.45), Z(1.215), EZ - .205, Z(1.02), X(4.300))
-    # wide sight on a low projector, held by two slim posts
-    g, H0, H1, w = glass(m); z = EZ - .205
-    box(m, (X(4.16), 0, z - .004), (.36, .30, .046), 'black', .014); box(m, (X(4.20), 0, z + .021), (.19, .22, .008), 'bezel', .003); box(m, (X(4.20), 0, z + .026), (.15, .18, .004), 'green', .001)
-    for s in (-1, 1):
-        plate(m, [(H0[0] - .05, z - .02), (H0[0] + .13, z - .02), (H0[0] + .11, z + .035), (H1[0] + .014, H1[1] - .10), (H1[0] + .010, H1[1] - .02), (H1[0] - .016, H1[1] - .04), (H0[0] + .01, z + .06)], s * (w + .003), s * (w + .010), [(0, 1, 2, 6), (2, 3, 4, 5, 6)])
-    # helmet sight cameras on the hood
-    for s in (-1, 1):
-        tube(m, [(X(4.24), s * .30, z - .040), (X(4.24), s * .30, z - .008)], [.010, .008], 'black', 10); box(m, (X(4.24), s * .30, z), (.022, .030, .018), 'black', .005); box(m, (X(4.2515), s * .30, z), (.002, .014, .009), 'steel', .0005)
+    # no sight: its symbols are in the pilot's helmet, and the hood only carries a flat cover
+    z = EZ - .205; cover(m, X(4.18), z)
+    trackers(m, X(4.24), z)
     # seat, consoles, pedals
     e = Mesh(); C.consoles(e, side_stick=False); C.pedals(e); C.seat(e); m.extend(shift(e))
     for s in (-1, 1):
@@ -509,7 +512,6 @@ def su57(m, t, k):
         box(t, (3.76 + dx, y, .55 + dz), (.022, .010, .09), 'metal', .002); tube(t, [(3.70 + dx, y, .606 + dz), (3.73 + dx, y, .616 + dz), (3.79 + dx, y, .616 + dz), (3.82 + dx, y, .604 + dz)], [.014, .024, .024, .014], 'grip', 16)
     for x, c in ((3.79, 'button'), (3.765, 'red'), (3.74, 'steel')):
         box(t, (x + dx, .334, .622 + dz), (.012, .008, .010), c, .002)
-    return g
 
 
 def yf23(m, t, k):
@@ -535,25 +537,21 @@ def yf23(m, t, k):
     gear_panel(P, m, -W + .036, .060, .054)
     P.box(m, W - .036, .062, 0, .050, .100, .006, 'bezel', .003); toggle(P, m, W - .046, .080, 1, True); toggle(P, m, W - .024, .080, -1); knob(P, m, W - .036, .037, .011)
     hood(m, 2.53, EX - .78, .655, EZ - .222, EZ - .58, EX - .878)
-    # sight: low projector housing, two slim posts and the glass
-    g, H0, H1, w = glass(m); z = EZ - .205; x = EX - .92
-    box(m, (x, 0, z - .005), (.40, .28, .055), 'black', .014); box(m, (x + .04, 0, z + .024), (.19, .20, .008), 'bezel', .004); box(m, (x + .04, 0, z + .029), (.14, .16, .004), 'green', .001)
-    for s in (-1, 1):
-        plate(m, [(H0[0] - .06, z - .02), (H0[0] + .13, z - .02), (H0[0] + .11, z + .04), (H1[0] + .012, H1[1] - .08), (H1[0] + .010, H1[1] - .015), (H1[0] - .018, H1[1] - .035), (H0[0] + .01, z + .07)], s * (w + .003), s * (w + .010), [(0, 1, 2, 6), (2, 3, 4, 5, 6)])
+    # no sight: its symbols are in the pilot's helmet, and the hood only carries a flat cover
+    z = EZ - .205; cover(m, EX - .93, z); trackers(m, EX - .90, z)
     # seat, consoles, pedals
     e = Mesh(); C.consoles(e, side_stick=False); C.pedals(e); C.seat(e); m.extend(shift(e))
     box(m, (EX + 1.02, 0, EZ - .55), (.55, .62, .44), 'black', .03)
     for y in (-.15, .15):
         box(m, (EX + .98, y, EZ - .31), (.34, .22, .05), 'panel', .012)
     middle_stick(m, t, k)
-    return g
 
 
 def make():
     bpy.ops.wm.read_factory_settings(use_empty=True); node('CockpitView', None, EYE)
     m, t, k = Mesh(), Mesh(), Mesh(); g = dict(f15=f15, f16=f16, su27=su27, su57=su57, f35b=f35b, yf23=yf23)[JET](m, t, k)
     m.uv = [((lambda *p: (0, 0)) if u is None else u) for u in m.uv]
-    return [build('CockpitBody', m, 'CockpitView', 35), build('ThrottleGrip', t, 'Throttle', 40), build('StickGrip', k, 'Stick', 40), build('Hud', g, 'CockpitView')]
+    return [build('CockpitBody', m, 'CockpitView', 35), build('ThrottleGrip', t, 'Throttle', 40), build('StickGrip', k, 'Stick', 40)] + ([build('Hud', g, 'CockpitView')] if g else [])  # jets whose pilots see the sight's symbols in their helmets have none
 
 
 if __name__ == '__main__':

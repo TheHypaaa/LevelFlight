@@ -7,6 +7,7 @@ import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import type { Scene } from '@babylonjs/core/scene';
 import { rng } from '@levelflight/shared';
+import { HEAT_GLSL } from './heat.ts';
 import { AIR_GLSL, AIR_UNIFORMS, light } from './palette.ts';
 
 ShaderStore.ShadersStore.rainVertexShader = `
@@ -17,8 +18,8 @@ void main() {
   vUv = uv; vA = smoothstep(BOX * 0.5, BOX * 0.3, d) * smoothstep(1.5, 5.0, d); gl_Position = viewProjection * vec4(eye + p + streak * uv.y + side * uv.x, 1.0);
 }`;
 ShaderStore.ShadersStore.rainFragmentShader = `
-precision highp float; varying vec2 vUv; varying float vA; uniform float strength; ${AIR_GLSL}
-void main() { gl_FragColor = vec4(aHorizon * 1.9 + vec3(0.8, 0.9, 1.0) * aFlash * 0.4, (1.0 - abs(vUv.x)) * (1.0 - vUv.y * vUv.y) * vA * strength); }`;
+precision highp float; varying vec2 vUv; varying float vA; uniform float strength; ${AIR_GLSL} ${HEAT_GLSL}
+void main() { gl_FragColor = vec4(aHorizon * 1.9 + vec3(0.8, 0.9, 1.0) * aFlash * 0.4, (1.0 - abs(vUv.x)) * (1.0 - vUv.y * vUv.y) * vA * strength * (1.0 - 0.85 * heatHere())); }`;
 
 const RAIN = new Vector3(7, -26, 3), SNOW = new Vector3(5, -3.4, 2);
 export class Rain {

@@ -236,6 +236,7 @@ Pick a control method in the menu or the pause screen. Touch is picked for you o
 | Look around, while held | Right click or Left Alt, and move the mouse | Left Alt and the arrows | Left stick click and right stick | Drag on an empty spot on the right |
 | Start the lap again, in a time trial | R | R | Y | Restart |
 | Camera, look back | V, C or middle click | V, C | Right stick click, LB | View, Behind |
+| Thermal view on or off, in the cockpits with a helmet display | I | I | LB + right stick click | Thermal |
 | Scores, pause | Tab, Esc | Tab, Esc | View, Menu | Scores, Pause |
 | Replays | P | P | Menu, then Replays | Pause, then Replays |
 
@@ -246,6 +247,8 @@ The orange circle is where you steer, and the green one is where the nose and th
 The bar on the left is your speed. The big arrow is the speed now, the small one the base speed, and the thick mark the best turning speed, which rises with height. The arrow turns yellow there. The numbers below are speed, height, how fast the jet is turning and how fast it could turn at this speed. The thin instruments are drawn in `client/src/gauges.ts`. Jets turn about 60% tighter than their wings alone would allow, see `shared/src/agility.ts`. Speeds and the automatic throttle are in `shared/src/pace.ts`.
 
 The camera button goes from behind the jet to the cockpit to the nose. Inside the cockpit the displays work, and your head turns toward where you steer.
+
+The pilots of the F-22, F-35B, Su-57 and YF-23 have no fixed head-up display. Speed, height and heading are on the visor of their helmet and stay in view wherever they look. They can also switch on a thermal view: jets, engines and fires glow through haze and darkness, and you look down through the floor of the cockpit.
 
 Looking around works in every jet and every view. The jet keeps flying where it was going, and the view looks ahead again when you let go.
 

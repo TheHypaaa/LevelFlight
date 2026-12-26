@@ -51,6 +51,16 @@ describe('other methods', () => {
   it('touch: dragging right turns right, and the jet keeps the new heading', () => {
     const r = rig('touch'); r.c.touch.x = 0.8; r.run(1.5); r.c.touch.x = 0; r.run(4); const f = forward(r.me.flight.rot); expect(f.x).toBeGreaterThan(0.4); expect(angleBetween(f, r.c.aim)).toBeLessThan(0.1);
   });
+  it('thermal view: I in the cockpit of a jet with a helmet display, and nowhere else', () => {
+    const tap = (r: ReturnType<typeof rig>) => { r.hold('KeyI', true); r.run(0.05); r.hold('KeyI', false); }, r = rig('mouse'); r.c.cockpit = true; r.c.view = 'chase'; tap(r); expect(r.c.thermal).toBe(false);
+    r.c.view = 'cockpit'; expect(r.c.helmet).toBe(true); tap(r); expect(r.c.thermal).toBe(true); tap(r); expect(r.c.thermal).toBe(false);
+    const old = rig('mouse', true, 'falcon'); old.c.cockpit = true; old.c.view = 'cockpit'; expect(old.c.helmet).toBe(false); tap(old); expect(old.c.thermal).toBe(false);
+  });
+  it('gamepad: the camera button switches the thermal view while looking back is held, and the camera without it', () => {
+    const r = rig('gamepad'), buttons = Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })), press = (i: number, on: boolean) => { buttons[i] = { pressed: on, value: on ? 1 : 0 }; r.run(0.05); };
+    pads = [{ connected: true, id: 'Pad', axes: [0, 0, 0, 0], buttons }]; r.c.cockpit = true; r.c.view = 'cockpit'; press(4, true); press(11, true); expect(r.c.thermal).toBe(true); expect(r.c.view).toBe('cockpit');
+    press(11, false); press(4, false); press(11, true); expect(r.c.view).not.toBe('cockpit');
+  });
   it('gamepad: takes over when touched, and pauses the game when unplugged', () => {
     const r = rig('mouse'); let paused = 0; r.c.onEscape = () => { paused++; }; const buttons = Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })), pad = { connected: true, id: 'Pad', axes: [0, 0, 0, 0], buttons };
     pads = [pad]; r.run(0.1); expect(r.c.method).toBe('mouse'); buttons[5] = { pressed: true, value: 1 }; r.run(0.1); expect(r.c.method).toBe('gamepad'); expect(r.me.input.gun).toBe(true);

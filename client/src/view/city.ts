@@ -15,6 +15,7 @@ import type { Scene } from '@babylonjs/core/scene';
 import { BRIDGE, BRIDGES, type Block, type BlockKind, HALF, PLAN, PLOT, STREETS, type Terrain, fromStreets, plotAt, rng, roadHeight } from '@levelflight/shared';
 import { ShaderStore } from '@babylonjs/core/Engines/shaderStore';
 import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial';
+import { HEAT_GLSL } from './heat.ts';
 import { AIR_GLSL, AIR_UNIFORMS } from './palette.ts';
 import { StandIn } from './standin.ts';
 import { AIR_BLOCK, HAZE_GLSL, bindAir } from './terrainMaterial.ts';
@@ -94,11 +95,11 @@ ShaderStore.ShadersStore.plaincityVertexShader = `
 precision highp float; attribute vec3 position; attribute vec3 normal; attribute vec2 look; uniform mat4 viewProjection; varying vec3 vP; varying vec3 vN; varying vec2 vL;
 void main() { vP = position; vN = normal; vL = look; gl_Position = viewProjection * vec4(position, 1.0); }`;
 ShaderStore.ShadersStore.plaincityFragmentShader = `
-precision highp float; varying vec3 vP; varying vec3 vN; varying vec2 vL; ${AIR_GLSL} uniform vec3 eye;
+precision highp float; varying vec3 vP; varying vec3 vN; varying vec2 vL; ${AIR_GLSL} ${HEAT_GLSL} uniform vec3 eye;
 void main() {
   float s = floor(vL.x + 0.5); vec3 c = s < 0.5 ? vec3(0.33, 0.38, 0.41) : s < 2.5 ? mix(vec3(0.47, 0.42, 0.38), vec3(0.58, 0.56, 0.52), vL.y) : s < 4.5 ? vec3(0.46) : s < 5.5 ? vec3(0.47, 0.11, 0.05) : s < 6.5 ? vec3(0.12) : vec3(0.40); vec3 N = normalize(vN), D = vP - eye;
   vec3 col = pow(c, vec3(2.0)) * 0.5 * (aAmbient * mix(1.5, 1.05, max(N.y, 0.0)) + aSun * 0.4 * max(dot(N, aDir), 0.0) + flashFrom(vP.xz) * 0.4);
-  gl_FragColor = vec4(mix(hazeAt(normalize(D)), col, clearTo(length(D))), 1.0);
+  gl_FragColor = vec4(seen(mix(hazeAt(normalize(D)), col, clearTo(length(D))), heatFar(0.36 + 0.1 * max(dot(N, aDir), 0.0), length(D), aDensity)), 1.0);
 }`;
 /** Towers and bridges without windows. Its shader is tiny, so they show at once: a jet must never hit a tower that isn't drawn. */
 function plainCity(scene: Scene): ShaderMaterial { const m = new ShaderMaterial('plaincity', scene, 'plaincity', { attributes: ['position', 'normal', 'look'], uniforms: ['viewProjection', 'eye', ...AIR_UNIFORMS] }); m.backFaceCulling = false; return m; }
