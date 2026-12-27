@@ -1,4 +1,4 @@
-"""Fails if any gear part touches a door or the airframe during the Gear clip: python check_gear.py file.blend. Works for the F-15, F-16, Su-27, Su-57, F-35B, YF-23 and J-50"""
+"""Fails if any gear part touches a door or the airframe during the Gear clip: python check_gear.py file.blend. Works for the F-15, F-16, Su-27, Su-57, F-35B, YF-23, J-50 and F/A-18F"""
 import sys
 import bpy
 import numpy as np
@@ -23,22 +23,27 @@ def tree(o, dg):
 end = int(max(s.frame_end for o in bpy.data.objects if o.animation_data for t in o.animation_data.nla_tracks if t.name == 'Gear' for s in t.strips))
 MOVING = {'main leg L': ['Gear_Main_L', 'Wheel_Main_L'], 'other wheel': ['Wheel_Main_R'], 'main brace L': ['Gear_Main_L_BraceUpper', 'Gear_Main_L_BraceLower'],
           'nose leg': ['Gear_Nose', 'Wheel_Nose'], 'nose brace': ['Gear_Nose_BraceUpper', 'Gear_Nose_BraceLower']}
-DOORS = [n for n in ('GearDoor_Main_L', 'GearDoor_MainFront_L', 'GearDoor_Nose_L', 'GearDoor_Nose_R', 'GearDoor_NoseSide_L', 'GearDoor_NoseSide_R', 'GearDoor_NoseAft', 'GearDoor_Nose') if n in bpy.data.objects]
+DOORS = [n for n in ('GearDoor_Main_L', 'GearDoor_MainFront_L', 'GearDoor_Nose_L', 'GearDoor_Nose_R', 'GearDoor_NoseSide_L', 'GearDoor_NoseSide_R', 'GearDoor_NoseAft', 'GearDoor_Nose', 'GearDoor_NoseSide', 'GearDoor_MainInner_L', 'GearDoor_MainRear_L') if n in bpy.data.objects]
 if 'Gear_Nose_Arm' in bpy.data.objects:
     MOVING['nose leg'].append('Gear_Nose_Arm')
+if 'Gear_Nose_Bar' in bpy.data.objects:
+    MOVING['nose leg'].append('Gear_Nose_Bar')
 if 'Gear_Main_L_SideUpper' in bpy.data.objects:
     MOVING['main side strut L'] = ['Gear_Main_L_SideUpper', 'Gear_Main_L_SideLower']
 if 'Gear_Main_L_Lower' in bpy.data.objects:
     MOVING['main leg L'].append('Gear_Main_L_Lower')
+if 'Gear_Main_L_Axle' in bpy.data.objects:
+    MOVING['main leg L'].append('Gear_Main_L_Axle')
+    MOVING['main shock strut L'] = ['Gear_Main_L_ShockUpper', 'Gear_Main_L_ShockLower']
 FIXED = [n for n in ('Hull', 'Wing_L', 'WeaponDoor_Front_L', 'WeaponDoor_Rear_L', 'WeaponDoor_Side_L', 'WeaponDoor_Inner_L', 'WeaponDoor_Outer_L', 'Engine', 'Engine_L', 'LiftFanCase', 'Cockpit', 'Pilot', 'Missiles', 'Ventral_L') if n in bpy.data.objects]
 bad = 0
 for f in range(0, end + 1, 2):
     sc.frame_set(f)
     dg = bpy.context.evaluated_depsgraph_get()
-    T = {n: tree(bpy.data.objects[n], dg) for n in sum(MOVING.values(), []) + DOORS + FIXED}
-    row = [f'{a}x{d}:{len(h)}' for g in MOVING.values() for a in g for d in DOORS + FIXED if (h := T[a].overlap(T[d]))]
+    T = {n: tree(bpy.data.objects[n], dg) for n in sum(MOVING.values(), []) + DOORS + FIXED if n in bpy.data.objects}
+    row = [f'{a}x{d}:{len(h)}' for g in MOVING.values() for a in g if a in T for d in DOORS + FIXED if (h := T[a].overlap(T[d]))]
     row += [f'{a}x{d}:{len(h)}' for a in DOORS for d in FIXED[1:] if (h := T[a].overlap(T[d]))]
-    row += [f'{w}x{b}:{len(h)}' for w, b in (('Wheel_Main_L', 'Gear_Main_L_BraceUpper'), ('Wheel_Main_L', 'Gear_Main_L_BraceLower'), ('Wheel_Nose', 'Gear_Nose_BraceUpper'), ('Wheel_Nose', 'Gear_Nose_BraceLower'), ('Gear_Main_L', 'Gear_Main_L_BraceUpper'), ('Gear_Nose', 'Gear_Nose_BraceUpper')) if (h := T[w].overlap(T[b]))]
+    row += [f'{w}x{b}:{len(h)}' for w, b in (('Wheel_Main_L', 'Gear_Main_L_BraceUpper'), ('Wheel_Main_L', 'Gear_Main_L_BraceLower'), ('Wheel_Nose', 'Gear_Nose_BraceUpper'), ('Wheel_Nose', 'Gear_Nose_BraceLower'), ('Gear_Main_L', 'Gear_Main_L_BraceUpper'), ('Gear_Nose', 'Gear_Nose_BraceUpper'), ('Wheel_Main_L', 'Gear_Main_L'), ('Wheel_Main_L', 'Gear_Main_L_ShockUpper'), ('Wheel_Main_L', 'Gear_Main_L_ShockLower')) if w in T and b in T and (h := T[w].overlap(T[b]))]
     bad += bool(row)
     if row:
         print(f, row)
@@ -71,7 +76,7 @@ if 'WeaponDoor_Inner_L' in bpy.data.objects:       # the weapon bay doors of the
         bad += bool(row)
         if row:
             print('bay', f, row)
-if 'TailHook' in bpy.data.objects:                 # the J-50's hook dropping out of its fairing; the wheels are down by then
+if 'TailHook' in bpy.data.objects:                 # the hook dropping, on the J-50 out of its fairing; the wheels are down by then
     for o in bpy.data.objects:
         if o.animation_data:
             for t in o.animation_data.nla_tracks:
@@ -79,8 +84,8 @@ if 'TailHook' in bpy.data.objects:                 # the J-50's hook dropping ou
     for f in range(0, 38, 2):
         sc.frame_set(f)
         dg = bpy.context.evaluated_depsgraph_get()
-        T = {n: tree(bpy.data.objects[n], dg) for n in ('TailHook', 'HookDoor_L', 'HookDoor_R', 'Hull', 'Engine_L', 'Nozzle_Lower_L', 'WeaponDoor_Inner_L')}
-        row = [f'{a}x{b}:{len(h)}' for a, b in (('TailHook', 'HookDoor_L'), ('TailHook', 'HookDoor_R'), ('TailHook', 'Hull'), ('HookDoor_L', 'HookDoor_R'), ('TailHook', 'Nozzle_Lower_L'), ('HookDoor_L', 'WeaponDoor_Inner_L')) if (h := T[a].overlap(T[b]))]
+        T = {n: tree(bpy.data.objects[n], dg) for n in ('TailHook', 'HookDoor_L', 'HookDoor_R', 'Hull', 'Engine_L', 'Nozzle_Lower_L', 'WeaponDoor_Inner_L', 'Fittings') if n in bpy.data.objects}
+        row = [f'{a}x{b}:{len(h)}' for a, b in (('TailHook', 'Engine_L') if 'HookDoor_L' not in T else ('TailHook', 'Hull'), ('TailHook', 'HookDoor_L'), ('TailHook', 'HookDoor_R'), ('TailHook', 'Hull'), ('HookDoor_L', 'HookDoor_R'), ('TailHook', 'Nozzle_Lower_L'), ('HookDoor_L', 'WeaponDoor_Inner_L')) if a in T and b in T and (h := T[a].overlap(T[b]))]
         bad += bool(row)
         if row:
             print('hook', f, row)
