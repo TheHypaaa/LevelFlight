@@ -35,7 +35,18 @@ describe.each(COURSE_IDS)('course %s', (id) => {
   it('is finished by every bot', () => {
     const w = race(id, 5); let crashes = 0; while (w.phase === 'live') { w.step(); for (const e of w.takeEvents()) if (e.t === 'kill') crashes++; }
     const all = w.race!.snapshot().racers; expect(all.filter((r) => r.finish).length).toBeGreaterThanOrEqual(9); expect(crashes).toBeLessThan(4);
-    const first = standings(all)[0]; expect(first.finish).toBeGreaterThan(120); expect(first.finish).toBeLessThan(260); expect(first.passed).toBe(gatesIn(c)); expect(lapOf(c, first.passed)).toBe(COURSES[id].laps);
+    const first = standings(all)[0]; expect(first.finish).toBeGreaterThan(100); expect(first.finish).toBeLessThan(200); expect(first.passed).toBe(gatesIn(c)); expect(lapOf(c, first.passed)).toBe(COURSES[id].laps);
+  });
+});
+
+describe('difficulty', () => {
+  /** Who came in when on Island Divide, against ten bots of a level. */
+  const divide = (difficulty: 'easy' | 'normal' | 'hard' | 'elite') => { const w = new World(new Terrain('isles'), 5, 3, false, 'race', 'day', { course: 'divide', difficulty }); while (w.phase === 'live') w.step(); return standings(w.race!.snapshot().racers); };
+  it('makes Elite bots faster than a good pilot who takes it easy, and each level slower than the one above', () => {
+    const [easy, normal, hard, elite] = (['easy', 'normal', 'hard', 'elite'] as const).map(divide);
+    // A person flew this course in 1:51.7 with a best lap of 0:52.9 without trying hard.
+    expect(elite[0].finish).toBeLessThan(107); expect(Math.min(...elite.map((r) => r.best || Infinity))).toBeLessThan(51.5); expect(elite.filter((r) => r.finish && r.finish < 111.7).length).toBeGreaterThanOrEqual(8);
+    expect(hard[0].finish).toBeGreaterThan(elite[0].finish + 1.5); expect(normal[0].finish).toBeGreaterThan(hard[0].finish + 3); expect(easy[0].finish).toBeGreaterThan(normal[0].finish + 10);
   });
 });
 

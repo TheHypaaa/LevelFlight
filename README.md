@@ -88,6 +88,8 @@ Three things win a race:
 - **Slipstream.** Within 300 m behind a rival, in the air they have just flown through, a third of your drag is gone. Get close, swing out and pass.
 - **Shortcuts.** Every course has two, marked by a turquoise gate and turquoise lines on the map. They are narrow clefts with tunnels and rock arches, some 200 to 1,100 m shorter than the way around. They count as part of the course, gates that they leave out included, but they have a low ceiling and solid rock all around. Bots take them too, good ones more often.
 
+The difficulty sets how well the bots fly the course, from wide, slow lines on Easy to the limit of the jet on Elite. They get no extra speed or grip: on Island Divide, Elite bots win in about 1:43 with laps of 0:50, Hard ones in 1:47, Normal ones in 1:57 and Easy ones in 2:22.
+
 Once the winner is home, the others have 35 seconds to finish. Your best lap on each course is kept in the browser. Only laps flown inside the limits all the way count.
 
 **Time trial**, under Canyon race in the menu, is the same course without anybody else and without an end. You start with a run-up, and the clock starts at the line. Your best lap comes back as a see-through **ghost** that flies beside you, and the number at the top says how many seconds you are ahead of it (green) or behind it (red). R starts the lap again, Y on a gamepad, and touch has a Restart button. Tab lists your laps. A lap that leaves the limits, or that you crash on, does not count. Clean laps in a race against bots can become your ghost too, but online only the time is kept.

@@ -2,13 +2,16 @@
  * Canyon race: ten jets, no weapons, a set number of laps. A pilot who strays from the course is shot at by missile
  * batteries. A time trial is the same course with one jet, no end, and a flying start to every attempt. This file holds the rules, how bots race, and every number that tunes the mode.
  */
+import { turnGain } from './agility.ts';
 import type { MissileSpec } from './combat.ts';
 import { type Course, type CourseId, COURSES, COURSE_IDS, type Place, alongCut, beside, courseAt, courseOn, locate, onward, wayAt } from './courses.ts';
 import type { GameMode } from './escort.ts';
-import { DT, GRAVITY, MODE, newFlightState, steerToward } from './flight.ts';
+import { DT, type FlightState, GRAVITY, MODE, airDensity, availableG, newFlightState } from './flight.ts';
 import { type JetId, type JetSpec, type PilotJet, isCrewed } from './jets.ts';
 import { type Loadout, defaultLoadout, loadedSpec } from './loadouts.ts';
-import { clamp, dist, dot, forward, len, lookRotation, norm, scale, sub, type Vec3, v3 } from './math.ts';
+import { clamp, dist, dot, forward, len, lookRotation, norm, scale, sub, unrotate, up, type Vec3, v3 } from './math.ts';
+import { turnRate } from './pace.ts';
+import { besideLine } from './shortcuts.ts';
 import type { MapId, Terrain } from './terrain.ts';
 import { type Upgrades, upgradedSpec } from './upgrades.ts';
 import type { Jet, World } from './world.ts';
@@ -58,10 +61,10 @@ const MUZZLE = 5;
 
 /** Changes to thrust, top speed and turning that make lap times even, worked out with `npm run laps`. Upgrades, weapons and stealth count for nothing in a race. */
 const TRIM: Record<PilotJet, { thrust: number; topSpeed: number; maxG: number }> = {
-  falcon: { thrust: 0.96, topSpeed: 0.987, maxG: 0.98 }, eagle: { thrust: 0.88, topSpeed: 0.977, maxG: 0.98 }, flanker: { thrust: 1.05, topSpeed: 1.02, maxG: 1.02 },
-  raptor: { thrust: 1.02, topSpeed: 0.985, maxG: 0.98 }, felon: { thrust: 1.04, topSpeed: 1.015, maxG: 1 }, lightning: { thrust: 1.06, topSpeed: 1.005, maxG: 1.13 },
-  widow: { thrust: 0.94, topSpeed: 0.934, maxG: 1 },
-  shenyang: { thrust: 1.08, topSpeed: 1.0, maxG: 1.01 },
+  falcon: { thrust: 0.96, topSpeed: 0.987, maxG: 0.98 }, eagle: { thrust: 0.92, topSpeed: 0.985, maxG: 1.29 }, flanker: { thrust: 1.05, topSpeed: 1.02, maxG: 1.02 },
+  raptor: { thrust: 1.0, topSpeed: 0.967, maxG: 0.98 }, felon: { thrust: 1.02, topSpeed: 1.0, maxG: 1 }, lightning: { thrust: 1.06, topSpeed: 1.007, maxG: 1.2 },
+  widow: { thrust: 0.94, topSpeed: 0.95, maxG: 1.01 },
+  shenyang: { thrust: 1.08, topSpeed: 1.0, maxG: 1.075 },
 };
 /** The jet as it flies in a mode. The match and the browser both ask this, so that they agree. */
 export function flownSpec(mode: GameMode, type: JetId, loadout: Loadout, upgrades?: Upgrades): JetSpec {
@@ -233,34 +236,53 @@ export class Race {
 function daring(race: Race, j: Jet, at: Place): number {
   const c = race.course, r = race.racer(j.id); if (at.cut >= 0) return at.cut; if (r.put >= 0 && r.passed < r.put + 3) return -1; // Has just come to grief
   const m = j.bot!, lap = Math.floor(at.s / c.length);
-  return c.cuts.findIndex((k, i) => { const a = alongCut(c, k, at.s), luck = Math.abs(Math.sin((m.talent * 91 + j.id * 7.3 + lap * 3.7 + i * 5.1) * 12.99) * 43758.5) % 1; return a > -700 && a < k.line.length && (a < k.mouth + 30 || a > k.exit) && luck < 0.1 + 0.6 * m.skill; });
+  return c.cuts.findIndex((k, i) => { const a = alongCut(c, k, at.s), luck = Math.abs(Math.sin((m.talent * 91 + j.id * 7.3 + lap * 3.7 + i * 5.1) * 12.99) * 43758.5) % 1; return a > -700 && a < k.line.length && (a < k.mouth + 30 || (a > k.exit && Math.abs(besideLine(k.line, j.flight.pos.x, j.flight.pos.z).side) < 90)) && luck < 0.1 + 0.9 * m.skill; });
+}
+const bends = new WeakMap<JetSpec, number[]>();
+/** Fastest speed at which a jet can still follow a curve, by how tight the curve is (1 / radius). `share` is how much of its turning a pilot uses. */
+function bendSpeed(spec: JetSpec, turn: number, share: number): number {
+  let l = bends.get(spec); if (!l) bends.set(spec, (l = Array.from({ length: 48 }, (_, i) => turnRate(spec, 90 + i * 10, 1) / (90 + i * 10)))); // The tightest curve at each speed
+  const need = turn / share; for (let i = l.length - 1; i > 0; i--) if (l[i] >= need) return 90 + i * 10; return 90;
 }
 /** The rival just ahead whose slipstream is worth having. */
 function towedBy(w: World, race: Race, j: Jet, at: Place): Jet | null {
   let best: Jet | null = null, least = RACE.draft.to; for (const o of w.jets.values()) { if (o === j || !o.alive) continue; const q = race.racer(o.id), gap = q.s - at.s; if (gap > 0 && gap < least && q.cut === at.cut && dist(o.flight.pos, j.flight.pos) < RACE.draft.to) { least = gap; best = o; } } return best;
 }
 
-/** Fly the course: aim at a point some way ahead, and slow down in time for the curves. */
+/** Stick and rudder for bending the path with this acceleration, in m/s², gravity not counted. */
+function bend(s: FlightState, spec: JetSpec, acc: Vec3): { pitch: number; roll: number; yaw: number } {
+  const speed = Math.max(80, len(s.vel)), way = scale(s.vel, 1 / speed), density = airDensity(s.pos.y); let want = v3(acc.x, Math.max(acc.y, -0.95 * GRAVITY) + GRAVITY, acc.z); want = sub(want, scale(way, dot(want, way)));
+  // What the wings must pull, against what they pull anyway to hold the path. Pushing has a smaller range than pulling, and pulling counts for more than its G.
+  const b = unrotate(s.rot, want), off = Math.atan2(b.x, b.y), hold = clamp(up(s.rot).y, -1, 1), more = b.y / GRAVITY - hold, most = Math.min(spec.maxG, availableG(spec, speed, density));
+  return { roll: clamp(off * 2.4 - s.rates.z * 0.2, -1, 1), pitch: clamp(more > 0 ? more / (Math.max(1, most - hold) * turnGain(spec, speed, density)) : (more * 2.5) / (3 + hold), -0.8, 1), yaw: clamp(-s.rates.y * 0.5, -0.3, 0.3) };
+}
+/** What a bot does in a race: follow the course on its own line as fast as the curves ahead allow, tow behind rivals, and stay off the ground. */
 export function raceThink(w: World, race: Race, j: Jet): void {
-  const m = j.bot!, s = j.flight, inp = j.input, c = race.course, at = race.where(j), speed = Math.max(80, len(s.vel)), time = w.time, cut = daring(race, j, at), k = c.cuts[cut], tight = k && alongCut(c, k, at.s) > Math.min(-180, k.mouth - 1150) && alongCut(c, k, at.s) < k.exit, walled = tight && at.cut >= 0;
+  const m = j.bot!, s = j.flight, inp = j.input, c = race.course, at = race.where(j), speed = Math.max(80, len(s.vel)), time = w.time, cut = daring(race, j, at), k = c.cuts[cut];
   Object.assign(inp, { missile: false, flare: false, gun: false, brake: false, gear: false, hook: false, hover: false, launch: false, throttle: 1, burner: true });
+  // Where it is on its way, which leads through a shortcut from where that branches off, and not from where the course ends.
+  const on = k ? besideLine(k.line, s.pos.x, s.pos.z) : null, inLine = !!k && on!.along > 0 && on!.along < k.exit + 60, from = inLine ? at.s + onward(c, k.from, on!.along, cut) - onward(c, k.from, alongCut(c, k, at.s), cut) : at.s;
+  const here = wayAt(c, from, cut), side = (s.pos.x - here.x) * here.tz - (s.pos.z - here.z) * here.tx, tight = !!k && alongCut(c, k, from) > Math.min(-180, k.mouth - 900) && alongCut(c, k, from) < k.exit;
   // Each pilot keeps to a line of their own, which drifts a little. Weak ones wander more. In a shortcut there is room for one line only.
-  let lane = clamp(((m.talent * 7.3 + j.id * 0.37) % 1) - 0.5, -0.5, 0.5) * 70 + Math.sin(time * 0.4 + j.id * 2) * (22 - 14 * m.skill), high = 24 + 22 * (1 - m.skill) + ((j.id * 5) % 9) * 5;
-  const ahead = tight ? speed * 0.5 + 15 : Math.min(240, speed * (0.95 - 0.1 * m.skill) + 25), there = onward(c, at.s, ahead, cut), p = wayAt(c, there, cut);
-  if (tight) { lane *= 0.12; high = (walled ? 24 : 27) + (j.id % 4) * 2; }
+  let lane = clamp(((m.talent * 7.3 + j.id * 0.37) % 1) - 0.5, -0.5, 0.5) * 70 + Math.sin(time * 0.4 + j.id * 2) * (22 - 14 * m.skill), high = 13 + 30 * (1 - m.skill) + ((j.id * 5) % 9) * 4 * (1.1 - m.skill);
+  if (tight) { lane *= 0.15; high = 18 + (j.id % 4) * 2; }
   else { // Sit behind a rival for the pull of their slipstream, then swing out and go past.
-    const o = m.skill > 0.25 ? towedBy(w, race, j, at) : null; if (o) { const q = race.racer(o.id), close = q.s - at.s < 45 + 30 * m.talent; lane = q.side + (close ? (q.side > 0 ? -34 : 34) : 0); high = clamp(o.flight.pos.y - p.low, 20, 70); }
+    const o = m.skill > 0.25 ? towedBy(w, race, j, at) : null; if (o) { const q = race.racer(o.id), close = q.s - at.s < 45 + 30 * m.talent; lane = q.side + (close ? (q.side > 0 ? -34 : 34) : 0); if (!k) high = clamp(o.flight.pos.y - here.low, high, 70); }
+    const room = Math.min(here.half * 0.4, Math.max(18, 75 - Math.abs(here.turn) * 45000)); lane = clamp(lane, -room, room); // No swinging wide where the course bends
+    if ([1.5, 2.2, 3, 3.8].some((t) => { const p = wayAt(c, onward(c, from, speed * t, cut), cut); return w.terrain.surface(p.x + p.tz * lane, p.z - p.tx * lane) > Math.max(0, w.terrain.surface(p.x, p.z)) + 12; })) lane = 0; // Nor over a bank that rises beside it
   }
-  // No swinging wide where the course bends or its walls are close.
-  const room = Math.min(p.half * 0.4, Math.max(18, 75 - Math.abs(p.turn) * 45000)); lane = clamp(lane, -room, room); const aim = v3(p.x + p.tz * lane, p.low + high, p.z - p.tx * lane), to = sub(aim, s.pos);
-  Object.assign(inp, steerToward(s, norm(v3(to.x, clamp(to.y, -ahead * (tight && s.pos.y < 55 ? 0.13 : 0.35), ahead * (tight ? 0.13 : 0.45)), to.z)), 1.1));
+  // Sideways: the curve just ahead, and back to the line.
+  const vel = s.vel, slip = vel.x * here.tz - vel.z * here.tx, soon = wayAt(c, onward(c, from, speed * 0.35, cut), cut), right = speed * speed * soon.turn + 2.2 * (clamp((lane - side) * 0.7, -70, 70) - slip);
+  // Up and down: above whatever the way leads over next. Rising ground sets how fast to climb.
+  let ground = 0, least = -90; for (const t of [0.15, 0.4, 0.7, 1.05, 1.45, 1.9]) {
+    const p = wayAt(c, onward(c, from, speed * t, cut), cut), x = side + (lane - side) * Math.min(1, t * 0.7), y = tight && alongCut(c, k!, from) > k!.mouth - 60 ? 0 : w.terrain.surface(p.x + p.tz * x, p.z - p.tx * x); if (t < 1.3) ground = Math.max(ground, y); least = Math.max(least, (y + 9 - s.pos.y) / t);
+  }
+  const climb = Math.max(least, clamp((ground + high - s.pos.y) * 0.9, -75, 80)), acc = v3(here.tz * right, 2.6 * (climb - vel.y), -here.tx * right); Object.assign(inp, bend(s, j.spec, acc));
   // The fastest that each curve ahead allows, and how soon the brakes must go on for it.
-  const pull = j.spec.maxG * (0.52 + 0.39 * m.skill) * GRAVITY, slows = 30 + 14 * m.skill; let most = j.spec.topSpeed * (0.8 + 0.2 * m.skill);
-  for (let d = 0; d < 1100; d += 40) { const turn = Math.abs(wayAt(c, onward(c, at.s, d, cut), cut).turn); if (turn > 1e-5) most = Math.min(most, Math.sqrt(pull / turn + 2 * slows * Math.max(0, d - speed * 0.35))); }
-  if (tight) most = Math.min(most * 0.9, 212 + 48 * m.skill);
+  // The last bit of skill counts most, which keeps the difficulty levels apart.
+  const flair = m.skill ** 1.7, share = 0.35 + 0.3 * flair, slows = 26 + 34 * m.skill; let most = j.spec.topSpeed * (0.8 + 0.2 * flair);
+  for (let d = 0; d < 1100; d += 40) { const turn = Math.abs(wayAt(c, onward(c, from, d, cut), cut).turn); if (turn > 1e-4) most = Math.min(most, Math.sqrt(bendSpeed(j.spec, turn, tight ? share * 0.7 : share) ** 2 + 2 * slows * Math.max(0, d - speed * 0.35))); }
+  if (tight) most = Math.min(most * 0.97, 210 + 190 * flair);
   if (speed > most) { inp.burner = false; inp.throttle = speed > most * 1.03 ? 0 : 0.6; inp.brake = speed > most * 1.05; }
-  // Terrain dead ahead comes before everything else: back towards the middle of the course, and up.
-  const v = s.vel, blocked = (walled ? [0.7] : tight ? [1, 1.5] : [0.5, 0.9, 1.3, 1.7]).some((t) => s.pos.y + v.y * t < (tight ? 0 : w.terrain.surface(s.pos.x + v.x * t, s.pos.z + v.z * t)) + (walled ? 8 : 12));
-  if (blocked) { const q = tight ? p : wayAt(c, onward(c, at.s, ahead * 0.8, cut), cut), mid = tight ? to : sub(v3(q.x, 0, q.z), s.pos); Object.assign(inp, steerToward(s, norm(v3(mid.x, Math.max(to.y, ahead * (tight ? 0.2 : 0.45)), mid.z)), 1.3)); }
   const chased = w.missiles.find((o) => o.target === j.id && !o.decoy && !o.lost); if (chased && w.time > j.flareUntil && len(sub(chased.pos, s.pos)) < 900 && dot(sub(s.pos, chased.pos), chased.dir) > 0) inp.flare = m.skill > 0.2 || w.tick % 60 === 0;
 }
