@@ -20,7 +20,7 @@ const here = (p: string) => fileURLToPath(new URL(p, import.meta.url));
 /** Weapons modelled into a jet. The game hides these and hangs its own, so they need not be sent. Matches `hide` in jets.ts. */
 const UNSEEN = /^(Missiles|AIM\d|Store_)/;
 /** Parts of a jet that never move against its hull. Joined to it, because each part costs a drawing step of its own. */
-const STILL = /^(Fin(_[LR])?$|Wing_[LR]$|Engine(_[LR])?$|Fittings$|StabShaft_|Ventral_|FormationLights$|GunPod$|LiftFanCase$|WindscreenFrame$|(Side)?BayDoor_)/;
+const STILL = /^(Fin(_[LR])?$|Wing_[LR]$|Engine(_[LR])?$|Fittings$|StabShaft_|Ventral_|FormationLights$|GunPod(_[LR])?$|Sleeves_[LR]$|LiftFanCase$|WindscreenFrame$|(Side)?BayDoor_)/;
 /** Largest picture in a lite file: on what is seen up close, and on what is only seen from further away. */
 const LITE = { near: 1024, far: 512 };
 /** Positions are rounded to a fifth of a millimetre. The zeros this leaves pack well, and unlike whole numbers they need no extra scale on parts that move. */

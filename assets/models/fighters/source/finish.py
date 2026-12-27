@@ -1,19 +1,20 @@
 """Materials, ambient-occlusion bake, landing gear and canopy clips, distance models and GLB export.
 
-Usage: python finish.py f15|f16|su27|su57|f35b|yf23|j50 outdir [--ao]. Needs the .blend and rig from the build script and the sheets from paint.py in the working folder."""
+Usage: python finish.py f15|f16|su27|su57|f35b|yf23|j50|av8b outdir [--ao]. Needs the .blend and rig from the build script and the sheets from paint.py in the working folder."""
 import bpy, sys, math, json, os, struct
 import numpy as np
 from PIL import Image
+from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
 JET, out = sys.argv[1], sys.argv[2]
 os.makedirs(out, exist_ok=True)
 RIG = json.load(open(f'rig_{JET}.json'))
-ROOT = {'f15': 'F15', 'f16': 'F16', 'su27': 'Su27', 'su57': 'Su57', 'f35b': 'F35B', 'yf23': 'YF23', 'j50': 'J50'}[JET]
+ROOT = {'f15': 'F15', 'f16': 'F16', 'su27': 'Su27', 'su57': 'Su57', 'f35b': 'F35B', 'yf23': 'YF23', 'j50': 'J50', 'av8b': 'AV8B'}[JET]
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 J = __import__(JET)
 A, CG = J.ATLAS, J.CG
-LIP, YMAX = {'f15': (5.3, 1.5), 'f16': (4.3, .7), 'su27': (7.9, 1.85), 'su57': (8.0, 2.6), 'f35b': (4.20, 1.5), 'yf23': (99, 0), 'j50': (99, 0)}[JET]
+LIP, YMAX = {'f15': (5.3, 1.5), 'f16': (4.3, .7), 'su27': (7.9, 1.85), 'su57': (8.0, 2.6), 'f35b': (4.20, 1.5), 'yf23': (99, 0), 'j50': (99, 0), 'av8b': (99, 0)}[JET]
 
 
 def srgb(c):
@@ -47,6 +48,8 @@ MAT.update({
        {'SkinEdge': ((.40, .41, .42), .3, .55), 'Bay': ((.50, .52, .515), 0, .6), 'DuctDark': ((.20, .21, .22), .1, .6), 'Skin2': ((.372, .384, .395), .3, .5), 'Glass': ((.36, .29, .16), .35, .04, None, .40)} if JET == 'f35b' else
        {'SkinEdge': ((.50, .507, .505), .1, .6), 'Skin2': ((.26, .275, .30), .1, .52), 'Radome': ((.585, .592, .588), .05, .5), 'Duct': ((.10, .105, .11), .1, .7), 'NozzleOuter': ((.165, .175, .19), .85, .40), 'GearWhite': ((.80, .82, .82), .1, .4), 'Bay': ((.74, .77, .76), 0, .5),
         'Glass': ((.045, .075, .080), .5, .05, None, .80), 'MissileBody': ((.80, .81, .80), .1, .45), 'MissileNose': ((.86, .86, .84), .05, .5)} if JET == 'su57' else
+       {'SkinEdge': ((.48, .505, .52), .15, .6), 'Skin2': ((.50, .525, .54), .15, .55), 'Duct': ((.60, .62, .625), .05, .55), 'DuctDark': ((.06, .06, .065), .1, .8), 'NozzleOuter': ((.20, .185, .175), .85, .48), 'NozzleInner': ((.15, .14, .13), .8, .55),
+        'Bay': ((.82, .83, .82), 0, .55), 'FormationLight': ((.66, .69, .58), 0, .5, (.62, .72, .45), .18), 'Glass': ((.20, .23, .25), .3, .04, None, .30)} if JET == 'av8b' else
        {'SkinEdge': ((.44, .54, .60), .1, .6), 'Skin2': ((.52, .62, .67), .1, .52), 'GearWhite': ((.50, .62, .68), .1, .4), 'Bay': ((.42, .53, .56), 0, .5),
         'Glass': ((.24, .28, .30), .2, .04, None, .26), 'MissileBody': ((.74, .76, .76), .1, .45), 'MissileNose': ((.80, .81, .79), .05, .5)}),
 })
@@ -119,9 +122,11 @@ if (not os.path.exists(AO) or '--ao' in sys.argv) and '--rig' not in sys.argv:
         if JET == 'su57' and (p.normal.x < -.3 if v * A.ATLAS >= A.rows['side'] else p.normal.z > .3 and v * A.ATLAS >= A.rows['bot']):
             # walls facing the middle use the shading of the outer ones, the top of the intake boxes that of their underside
             p.select = False
-        if JET in ('su57', 'yf23', 'j50') and p.select and not (JET == 'j50' and x < 9 and z > .2):   # beside the J-50's canopy the skin only faces the spine across a hollow           # skin inside another part, such as the intakes or under the missile fairings
+        if JET == 'av8b' and v * A.ATLAS >= A.rows['bot'] and x < 8.1 and z < -.7 and p.normal.x < -.2:      # inner sides of the gun pods
+            p.select = False
+        if JET in ('su57', 'yf23', 'j50', 'av8b') and p.select and not (JET == 'j50' and x < 9 and z > .2):   # beside the J-50's canopy the skin only faces the spine across a hollow           # skin inside another part, such as the intakes or under the missile fairings
             hit = solid.ray_cast(p.center + p.normal * .002, p.normal, .6)
-            p.select = hit[0] is None or hit[1].dot(p.normal) < 0 and (JET in ('yf23', 'j50') or hit[3] > .12 and whole.material_slots[whole.data.polygons[hit[2]].material_index].name != 'Duct')
+            p.select = hit[0] is None or hit[1].dot(p.normal) < 0 and (JET in ('yf23', 'j50', 'av8b') or hit[3] > .12 and whole.material_slots[whole.data.polygons[hit[2]].material_index].name != 'Duct')
     bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.separate(type='SELECTED'); bpy.ops.object.mode_set(mode='OBJECT')
     tgt = [o for o in bpy.context.selected_objects if o != whole][0]
     tgt.data.materials.clear()
@@ -143,6 +148,9 @@ if (not os.path.exists(AO) or '--ao' in sys.argv) and '--rig' not in sys.argv:
     bpy.data.materials.remove(m); bpy.data.images.remove(img)
 
 ao = np.asarray(Image.open(AO).convert('L'), np.float32) / 255
+if JET == 'av8b':                                    # even out the grain in deep corners, where some texels come out black
+    near = lambda a: sum(np.roll(a.astype(np.float32), (i, j), (0, 1)) for i in range(-2, 3) for j in range(-2, 3)) / 25
+    share = near(ao >= .02); ao = np.where(share > .16, near(np.where(ao < .02, 0, ao)) / np.maximum(share, .16), ao)
 ao = np.where(ao < .02, 1, ao)                      # texels no face uses
 ao = np.clip(ao * 1.05, 0, 1)
 
@@ -243,11 +251,19 @@ if '--static' not in sys.argv:
             track(n, 'Gear', 1.0, 3.2 if 'Nose' in n else 3.6, q['track'])
         elif n.startswith(('FanDoor', 'AuxDoor', 'SwivelDoor', 'RollDoor')):
             key(n, 'VTOL', [(0, 0), (1.4, q['open_deg'])])
+        elif n.startswith('JetNozzle'):                                 # all four together
+            key(n, 'VTOL', [(0, 0), (2.4, q['open_deg'])])
     if JET == 'f35b':                                                   # the three bearings turn together, so the nozzle swings straight down
         T = json.load(open('f35b_swivel.json'))
         for k, n in enumerate(('Swivel_A', 'Swivel_B', 'Swivel_C')):
             track(n, 'VTOL', .8, 3.6, [r[k] for r in T])
-    key('CanopyFrame', 'Canopy', [(0, 0), (3.5, RIG['CanopyFrame']['open_deg'])])
+    if 'slide_back' in RIG['CanopyFrame']:                               # the Harrier's canopy slides back and up on rails
+        o, q = bpy.data.objects['CanopyFrame'], RIG['CanopyFrame']; up = o.parent.matrix_local.to_3x3().inverted() @ Vector((0, q['slide_back'], q['slide_up']))
+        for t, k in ((0, 0), (3.5, 1)):
+            o.location = up * k; o.keyframe_insert('location', frame=t * 24)
+        stash(o, 'CanopyFrame', 'Canopy'); o.location = (0, 0, 0)
+    else:
+        key('CanopyFrame', 'Canopy', [(0, 0), (3.5, RIG['CanopyFrame']['open_deg'])])
 
 bpy.ops.file.pack_all()
 bpy.ops.wm.save_as_mainfile(filepath=os.path.join(out, f'{JET}.blend'), compress=True)
@@ -367,7 +383,7 @@ bpy.context.view_layer.update()
 g = bpy.data.objects['CanopyGlass']
 mw = g.matrix_world.copy(); g.parent = bpy.data.objects['Airframe']; g.matrix_world = mw
 bpy.context.view_layer.update()
-join([o for o in bpy.data.objects if o.name.startswith(('Hull', 'GearDoor', 'WeaponDoor', 'HookDoor', 'Wing_', 'Fin', 'Ventral_', 'CanopyFrame', 'WindscreenFrame', *(() if JET == 'f15' else ('Missiles',)))) and o.type == 'MESH' and o.name != 'CanopyGlass'], 'Hull')
+join([o for o in bpy.data.objects if o.name.startswith(('Hull', 'GearDoor', 'WeaponDoor', 'HookDoor', 'Wing_', 'Fin', 'Ventral_', 'Sleeves', 'GunPod', 'CanopyFrame', 'WindscreenFrame', *(() if JET == 'f15' else ('Missiles',)))) and o.type == 'MESH' and o.name != 'CanopyGlass'], 'Hull')
 drop(('GearDoor', 'WeaponDoor', 'HookDoor'))
 drop(('canopy', 'gear', 'PilotEye'))
 if 'Windscreen' in bpy.data.objects:                                   # a fixed windscreen becomes part of the canopy glass from afar
@@ -377,7 +393,7 @@ gb = gm.node_tree.nodes['Principled BSDF']; gb.inputs['Alpha'].default_value = 1
 drop(('Pilot',))
 for o in [o for o in bpy.data.objects if o.type == 'MESH']:
     purge_faces(o, ('Bay', 'MetalDark', 'Chrome', 'Metal', 'CockpitDark', 'CockpitTeal', 'NavR', 'NavG'))
-    decimate(o, .30 if o.name == 'Hull' else (.12 if o.name.startswith(('Engine', 'Nozzle')) else (.5 if o.name not in ('Decals',) else .3)))
+    decimate(o, .30 if o.name == 'Hull' else (.12 if o.name.startswith(('Engine', 'Nozzle')) else .35 if o.name.startswith(('JetNozzle', 'Fan')) else (.5 if o.name not in ('Decals',) else .3)))
 print('LOD1 triangles', tris())
 bpy.ops.wm.save_as_mainfile(filepath=f'{JET}_lod1.blend')
 palettize()

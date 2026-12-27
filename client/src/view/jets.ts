@@ -26,7 +26,7 @@ import { boomParts } from './boom.ts';
 import { hookClip } from './hook.ts';
 import { rotorParts } from './rotors.ts';
 import { asset } from './assets.ts';
-import { BAY_PARTS, LIFT_PARTS, SIDE_BAY_PARTS, TWIN_BAY_PARTS, nozzleAngle, nozzleExit } from './swivel.ts';
+import { BAY_PARTS, LIFT_PARTS, SIDE_BAY_PARTS, SIDE_NOZZLES, TWIN_BAY_PARTS, nozzleAngle, nozzleExit, sideNozzleAngle } from './swivel.ts';
 
 interface Shape {
   length: number; grey: [number, number, number]; accentGrey: [number, number, number];
@@ -42,7 +42,7 @@ interface Shape {
   engines: Exhaust[];
 }
 /** `hinge` is how far ahead of the exhaust a turning nozzle has its hinge, in metres. */
-export interface Exhaust { x: number; y: number; z: number; r: number; hinge?: number }
+export interface Exhaust { x: number; y: number; z: number; r: number; hinge?: number; /** Blows air from the fan, which never glows or burns. */ cold?: boolean }
 const both = <T extends { x: number; cant?: number }>(o: T): T[] => [o, { ...o, x: -o.x, ...(o.cant !== undefined ? { cant: -o.cant } : {}) }];
 
 export const SHAPES: Record<JetId, Shape> = {
@@ -109,6 +109,14 @@ export const SHAPES: Record<JetId, Shape> = {
     wing: { root: [2.9, -7], tip: [-4.7, -5.6], span: 9.3, y: 0.55, x: 2.6 },
     tail: { root: [-5.5, -5.6], tip: [-5.5, -5.6], span: 2, y: 0.5, x: 1.8 }, fins: [],
     intakes: both({ x: 1.2, y: -0.2, z: [3.4, -3] as [number, number], w: 0.8, h: 0.5 }), engines: both({ x: 0.815, y: 0.47, z: -7.15, r: 0.38 }),
+  },
+  harrier: {
+    length: 14.65, grey: [0.3, 0.33, 0.35], accentGrey: [0.19, 0.21, 0.23],
+    body: [[7.2, 0.03, 0.03, -0.2, 2], [6, 0.34, 0.36, -0.12, 2], [4.4, 0.52, 0.6, 0, 2], [3.2, 0.9, 0.78, 0, 2.2], [1, 1.05, 0.85, -0.05, 2.4], [-1.5, 0.8, 0.8, -0.05, 2.2], [-4.5, 0.45, 0.5, -0.05, 2], [-7.4, 0.08, 0.1, 0, 2]],
+    canopy: { z: 3.9, y: 0.6, l: 2.6, w: 0.95, h: 1.1 },
+    wing: { root: [2, -2.2], tip: [-1.8, -3], span: 4.62, y: 0.1, x: 0.9 },
+    tail: { root: [-4.9, -6.6], tip: [-6.4, -6.9], span: 2.1, y: 0, x: 0.3 }, fins: [{ x: 0, root: [-3.9, -6.5], tip: [-6.2, -7], h: 1.4, cant: 0, y: 0.3 }],
+    intakes: both({ x: 0.9, y: -0.1, z: [2.9, 0] as [number, number], w: 0.4, h: 0.6 }), engines: both({ x: 0.88, y: -0.52, z: -1.17, r: 0.24 }),
   },
   raider: {
     length: 17.8, grey: [0.4, 0.42, 0.44], accentGrey: [0.3, 0.32, 0.34],
@@ -207,6 +215,10 @@ export const MODEL_FILES: Partial<Record<JetId, ModelFile>> = {
     file: 'su57.glb', credit: 'Su-57 Felon, made for LevelFlight', licence: 'original work', source: 'assets/models/fighters', exact: true, hide: ['Store'],
     wear: 'su57_wear.webp', far: [{ file: 'su57_lod1.glb', beyond: 78 }, { file: 'su57_lod2.glb', beyond: 330 }],
   },
+  harrier: {
+    file: 'av8b.glb', credit: 'AV-8B Harrier II, made for LevelFlight', licence: 'original work', source: 'assets/models/fighters', exact: true,
+    wear: 'av8b_wear.webp', far: [{ file: 'av8b_lod1.glb', beyond: 70 }, { file: 'av8b_lod2.glb', beyond: 300 }],
+  },
   raider: { file: 'b21.glb', credit: 'B-21 Raider, made for LevelFlight', licence: 'original work', source: 'assets/models/b21', exact: true },
   pegasus: { file: 'kc46.glb', credit: 'KC-46 Pegasus, made for LevelFlight', licence: 'original work', source: 'assets/models/tanker', exact: true },
   fury: { file: 'fury.glb', credit: 'YFQ-44A Fury, made for LevelFlight', licence: 'original work', source: 'assets/models/drones', exact: true },
@@ -263,7 +275,7 @@ const SURFACES: [string, (m: Motion) => number, /** The same sideways, for a bal
     [`Aileron_${at}_L`, (m) => clampTo(m.roll * 7 - m.pitch * 4, 24)], [`Aileron_${at}_R`, (m) => clampTo(-m.roll * 7 - m.pitch * 4, 24)],
   ]),
   ['WingTip_L', (m) => clampTo(m.roll * 5 - m.pitch * 5 - m.yaw * 30, 26)], ['WingTip_R', (m) => clampTo(-m.roll * 5 - m.pitch * 5 + m.yaw * 30, 26)],
-  ...BAY_PARTS, ...TWIN_BAY_PARTS, ...LIFT_PARTS,
+  ...BAY_PARTS, ...TWIN_BAY_PARTS, ...LIFT_PARTS, ...SIDE_NOZZLES,
 ];
 
 /** The loader plays a file's first clip by default, which left the weapons bay half open on every F-22. */
@@ -372,14 +384,14 @@ export class JetLibrary {
     if (!this.exhausts.has(id)) {
       const found = [...levels[0].nodes].filter(([n]) => n.startsWith('Exhaust')).map(([name, n]) => {
         const at = (o: TransformNode) => { o.computeWorldMatrix(true); return o.getAbsolutePosition(); }, p = at(n), side = name.slice(-2);
-        const turns = [`Nozzle${side}_hinge`, `Nozzle_Upper${side}_hinge`].map((h) => levels[0].nodes.get(h)).find((h) => h);
-        return { x: p.x, y: p.y, z: p.z, r: SHAPES[id].engines[0].r, hinge: turns && at(turns).z - p.z };
+        const turns = [`Nozzle${side}_hinge`, `${name.replace('Exhaust', 'JetNozzle')}_hinge`, `Nozzle_Upper${side}_hinge`].map((h) => levels[0].nodes.get(h)).find((h) => h);
+        return { x: p.x, y: p.y, z: p.z, r: SHAPES[id].engines[0].r, hinge: turns && at(turns).z - p.z, cold: name.startsWith('Exhaust_Front') };
       });
       if (spec.engines || found.length) this.exhausts.set(id, spec.engines ?? found); // The version for far away has no nozzles to go by
     }
     const propeller = levels[0].nodes.get('Propeller'), clip = levels[0].gear, under = own ? null : this.kit.fit(id, root, !clip && isCrewed(id)); let shown = -1, gear = -1; const turn = new Quaternion();
     const show = (i: number) => { if (i !== shown) { shown = i; levels.forEach((l, k) => l.holder.setEnabled(k === i)); } }; show(0);
-    const ball = levels[0].nodes.has('Nozzle_L'), vectoring = ball || levels[0].nodes.has('Nozzle_Upper_L'), swivel = levels[0].nodes.has('Swivel_A'), fan = levels[0].nodes.get('LiftFan'), fanRest = fan?.rotationQuaternion?.clone() ?? Quaternion.Identity(); let spin = 0;
+    const ball = levels[0].nodes.has('Nozzle_L'), vectoring = ball || levels[0].nodes.has('Nozzle_Upper_L'), swivel = levels[0].nodes.has('Swivel_A'), side = levels[0].nodes.has('JetNozzle_Rear_L'), fan = levels[0].nodes.get('LiftFan'), fanRest = fan?.rotationQuaternion?.clone() ?? Quaternion.Identity(); let spin = 0;
     const legs = [...levels[0].nodes].flatMap(([n, o]) => (/^(Gear|Wheel)_/.test(n) ? [o] : []));
     const doors = [levels[0].nodes.get('BayDoor_L'), levels[0].nodes.get('BayDoor_R')]; let open = -1;
     return {
@@ -389,6 +401,7 @@ export class JetLibrary {
           const to = ball ? ballTurn(m, side) : { down: nozzleTurn(m, side), side: 0 }, now = this.thrustAngle[k];
           now.down += ((to.down * Math.PI) / 180 - now.down) * 0.22; now.side += ((to.side * Math.PI) / 180 - now.side) * 0.22;
         });
+        if (side) this.thrustAngle[0].down = this.thrustAngle[1].down = (sideNozzleAngle(m.vtol) * Math.PI) / 180;
         if (swivel) {
           const down = nozzleAngle(m.vtol), out = nozzleExit(down); this.thrustAngle[0].down = this.thrustAngle[1].down = (down * Math.PI) / 180; this.exhaust = down > 0 ? [{ x: 0, ...out, r: SHAPES[id].engines[0].r }] : null;
           if (fan && m.vtol > 0) { spin += m.vtol * 0.9; turn.set(Math.sin(spin / 2), 0, 0, Math.cos(spin / 2)); fanRest.multiplyToRef(turn, (fan.rotationQuaternion ??= new Quaternion())); }

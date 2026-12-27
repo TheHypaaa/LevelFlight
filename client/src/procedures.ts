@@ -68,7 +68,7 @@ export class Procedures {
     const lx = barAt(W, u) - 14 * u, y = H * 0.5 + (BAR + 15) * u, moving = me.gear > 0 && me.gear < 1;
     hud.text(moving ? 'Gear moving' : me.gear ? 'Gear down' : 'Gear up', lx, y, 13 * u, moving ? YELLOW : me.gear ? GREEN : DIM, 'right');
     if (me.hook || ctl.hook) hud.text('Hook down', lx, y + 19 * u, 13 * u, GREEN, 'right');
-    if (JETS[type].hovers && (me.vtol > 0 || ctl.hover)) { const turning = me.vtol > 0 && me.vtol < 1; hud.text(turning ? 'Nozzle moving' : me.vtol ? 'Nozzle down' : 'Hover on', lx, y + 19 * u, 13 * u, turning ? YELLOW : GREEN, 'right'); this.hovering.draw(hud, me, terrain, stage, u, W - lx, H, ctl.view === 'chase'); return; }
+    if (JETS[type].hovers && (me.vtol > 0 || ctl.hover)) { const turning = me.vtol > 0 && me.vtol < 1, nozzle = JETS[type].sideNozzles ? 'Nozzles' : 'Nozzle'; hud.text(turning ? `${nozzle} moving` : me.vtol ? `${nozzle} down` : 'Hover on', lx, y + 19 * u, 13 * u, turning ? YELLOW : GREEN, 'right'); this.hovering.draw(hud, me, terrain, stage, u, W - lx, H, ctl.view === 'chase'); return; }
     if (!landing) return;
 
     // Where the jet is really going; the nose points higher than that on the way in.
