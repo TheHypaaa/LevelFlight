@@ -1,5 +1,5 @@
 /** Per-jet tuning. Every number a designer would want to change lives here. */
-export type JetId = 'falcon' | 'eagle' | 'flanker' | 'raptor' | 'felon' | 'lightning' | 'widow' | 'shenyang' | SupportId;
+export type JetId = 'falcon' | 'eagle' | 'flanker' | 'raptor' | 'felon' | 'lightning' | 'widow' | 'shenyang' | 'hornet' | SupportId;
 /** Aircraft that a match adds beside the pilots. They take no seat, and nobody can pick one. */
 export type SupportId = 'raider' | 'fury' | 'hunter' | 'shahed' | 'pegasus' | HeliId;
 export type HeliId = 'apache' | 'alligator';
@@ -103,6 +103,11 @@ export const JETS: Record<JetId, JetSpec> = {
     id: 'shenyang', name: 'J-50 Shenyang', role: 'Sixth generation. Sees every enemy its whole team sees and is the hardest jet to find, but rolls slowly and takes little damage.', vectoring: 27, datalink: true,
     stallSpeed: 67, maxG: 8.4, aoaMax: 30, dryThrust: 15.2, burnerThrust: 24.5, topSpeed: 432, inducedDrag: 136,
     turning: 0.96, rollRate: 210, health: 84, flares: 3, stealth: 0.82,
+  },
+  hornet: {
+    id: 'hornet', name: 'F/A-18F Super Hornet', role: 'Carrier strike fighter. Hangs weapons on more stations than any other jet and keeps its nose up when slow, but it is the slowest.',
+    stallSpeed: 63, maxG: 9, aoaMax: 34, dryThrust: 13.4, burnerThrust: 24.5, topSpeed: 408, inducedDrag: 128,
+    rollRate: 225, health: 114, flares: 5, stealth: 0,
   },
   raider: {
     id: 'raider', name: 'B-21 Raider', role: 'Stealth bomber. Flies itself, and needs an escort.', bomber: true, hitPoints: [[0, 1], [7, 0], [-7, 0], [14, -3], [-14, -3], [19, -6], [-19, -6]],

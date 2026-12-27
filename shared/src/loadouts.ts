@@ -88,6 +88,14 @@ export const STATIONS: Record<PilotJet, Station[]> = {
     { name: 'Inner wings', fits: { radar: 2, antiship: 2, agm: 2, bomb: 2 } },
     { name: 'Outer wings', fits: { heat: 2, radar: 2, rockets: 3 } },
   ],
+  hornet: [
+    { name: 'Wingtips', fits: { heat: 2 } },
+    { name: 'Outer wings', fits: { heat: 2, radar: 2, agm: 2, rockets: 3 } },
+    { name: 'Middle wings', fits: { radar: 2, heat: 2, antiship: 2, agm: 2, bomb: 2, rockets: 3 } },
+    { name: 'Inner wings', fits: { radar: 2, antiship: 2, agm: 2, bomb: 2, rockets: 3 } },
+    { name: 'Beside the intakes', fits: { radar: 2 } },
+    { name: 'Centre', fits: { bomb: 1, flares: 2 } },
+  ],
 };
 
 /** One store for each station of a jet. */
@@ -101,22 +109,22 @@ export const PRESETS: Record<PresetId, Record<PilotJet, Loadout>> = {
   air: {
     falcon: ['radar', 'radar', 'heat', 'empty', 'empty'], eagle: ['heat', 'heat', 'radar', 'radar', 'empty', 'empty'], flanker: ['heat', 'heat', 'radar', 'empty', 'radar'],
     raptor: ['heat', 'radar', 'empty', 'empty'], felon: ['heat', 'radar', 'radar', 'empty', 'empty'], lightning: ['heat', 'radar', 'empty', 'empty'], widow: ['heat', 'radar', 'empty', 'empty'],
-    shenyang: ['heat', 'radar', 'empty', 'empty'],
+    shenyang: ['heat', 'radar', 'empty', 'empty'], hornet: ['heat', 'heat', 'radar', 'empty', 'radar', 'empty'],
   },
   ship: {
     falcon: ['radar', 'heat', 'empty', 'antiship', 'bomb'], eagle: ['heat', 'empty', 'radar', 'empty', 'antiship', 'bomb'], flanker: ['heat', 'empty', 'antiship', 'empty', 'bomb'],
     raptor: ['heat', 'radar', 'antiship', 'empty'], felon: ['heat', 'antiship', 'antiship', 'agm', 'empty'], lightning: ['heat', 'radar', 'antiship', 'empty'], widow: ['heat', 'radar', 'antiship', 'empty'],
-    shenyang: ['heat', 'radar', 'antiship', 'empty'],
+    shenyang: ['heat', 'radar', 'antiship', 'empty'], hornet: ['heat', 'empty', 'empty', 'antiship', 'radar', 'bomb'],
   },
   ground: {
     falcon: ['heat', 'rockets', 'agm', 'bomb', 'empty'], eagle: ['heat', 'empty', 'agm', 'bomb', 'agm', 'bomb'], flanker: ['heat', 'rockets', 'agm', 'bomb', 'bomb'],
     raptor: ['heat', 'bomb', 'agm', 'empty'], felon: ['heat', 'agm', 'bomb', 'bomb', 'empty'], lightning: ['heat', 'bomb', 'agm', 'empty'], widow: ['heat', 'bomb', 'agm', 'empty'],
-    shenyang: ['heat', 'bomb', 'agm', 'empty'],
+    shenyang: ['heat', 'bomb', 'agm', 'empty'], hornet: ['heat', 'rockets', 'agm', 'bomb', 'empty', 'bomb'],
   },
   mixed: {
     falcon: ['radar', 'heat', 'agm', 'empty', 'empty'], eagle: ['heat', 'heat', 'radar', 'bomb', 'empty', 'empty'], flanker: ['heat', 'heat', 'agm', 'empty', 'radar'],
     raptor: ['heat', 'radar', 'agm', 'empty'], felon: ['heat', 'radar', 'agm', 'empty', 'empty'], lightning: ['heat', 'radar', 'bomb', 'empty'], widow: ['heat', 'radar', 'agm', 'empty'],
-    shenyang: ['heat', 'radar', 'agm', 'empty'],
+    shenyang: ['heat', 'radar', 'agm', 'empty'], hornet: ['heat', 'heat', 'agm', 'empty', 'radar', 'empty'],
   },
 };
 /** What a jet carries in a game mode until the pilot changes it. Modes not named here get `air`. */
@@ -124,7 +132,7 @@ export const MODE_PRESET: Record<string, PresetId> = { dogfight: 'air', escort: 
 
 export const LOAD = {
   /** Share of performance lost for each unit of load beyond the `air` loadout, and how well each jet bears it. Lower is stronger. */
-  cost: 0.011, bears: { falcon: 0.95, eagle: 0.65, flanker: 0.85, raptor: 1, felon: 0.95, lightning: 1, widow: 1, shenyang: 1.3 } satisfies Record<PilotJet, number>,
+  cost: 0.011, bears: { falcon: 0.95, eagle: 0.65, flanker: 0.85, raptor: 1, felon: 0.95, lightning: 1, widow: 1, shenyang: 1.3, hornet: 0.8 } satisfies Record<PilotJet, number>,
   /** The most that can be lost, or won back by flying lighter. */
   most: 0.24, least: -0.05,
   /** Share of stealth lost for each station with something hanging outside, and the least that is kept. */

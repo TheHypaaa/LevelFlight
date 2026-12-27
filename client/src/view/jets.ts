@@ -110,6 +110,14 @@ export const SHAPES: Record<JetId, Shape> = {
     tail: { root: [-5.5, -5.6], tip: [-5.5, -5.6], span: 2, y: 0.5, x: 1.8 }, fins: [],
     intakes: both({ x: 1.2, y: -0.2, z: [3.4, -3] as [number, number], w: 0.8, h: 0.5 }), engines: both({ x: 0.815, y: 0.47, z: -7.15, r: 0.38 }),
   },
+  hornet: {
+    length: 18.3, grey: [0.33, 0.36, 0.39], accentGrey: [0.22, 0.24, 0.265],
+    body: [[9.4, 0.04, 0.04, -0.1, 2], [8, 0.46, 0.44, 0, 2], [6.2, 0.56, 0.74, 0.18, 2], [4, 0.7, 0.86, 0.3, 2.2], [1.6, 1.25, 0.86, 0.1, 2.6], [-1.5, 1.45, 0.78, 0, 3], [-4.5, 1.25, 0.62, 0, 3], [-6.4, 1.0, 0.45, 0, 3]],
+    canopy: { z: 4.4, y: 0.85, l: 5, w: 1.0, h: 1.25 },
+    wing: { root: [2.2, -3.2], tip: [-1.0, -3.1], span: 6.6, y: 0.2, x: 1.4 }, strake: { from: [5.8, -0.6], to: [2.2, -0.8], x: 0.5, y: 0.3 },
+    tail: { root: [-4.6, -7.2], tip: [-6.6, -7.7], span: 3.5, y: -0.05, x: 1.3 }, fins: both({ x: 1.35, root: [-2.6, -5.6], tip: [-5.0, -6.2], h: 2.6, cant: 0.35, y: 0.4 }),
+    intakes: both({ x: 0.95, y: -0.3, z: [1.4, -3] as [number, number], w: 0.4, h: 0.5 }), engines: both({ x: 0.492, y: 0, z: -7.16, r: 0.42 }),
+  },
   raider: {
     length: 17.8, grey: [0.4, 0.42, 0.44], accentGrey: [0.3, 0.32, 0.34],
     body: [[9.3, 0.1, 0.05, 0, 2], [6, 1.9, 0.8, 0.2, 2], [3, 3.4, 1.4, 0.3, 2], [-1, 4.4, 1.3, 0.3, 2], [-5, 2, 0.6, 0.1, 2], [-7.2, 0.3, 0.1, 0, 2]],
@@ -202,6 +210,10 @@ export const MODEL_FILES: Partial<Record<JetId, ModelFile>> = {
   shenyang: {
     file: 'j50.glb', credit: 'J-50, made for LevelFlight', licence: 'original work', source: 'assets/models/fighters', exact: true,
     wear: 'j50_wear.webp', far: [{ file: 'j50_lod1.glb', beyond: 80 }, { file: 'j50_lod2.glb', beyond: 340 }],
+  },
+  hornet: {
+    file: 'fa18f.glb', credit: 'F/A-18F Super Hornet, made for LevelFlight', licence: 'original work', source: 'assets/models/fighters', exact: true, hide: ['Missiles'],
+    wear: 'fa18f_wear.webp', far: [{ file: 'fa18f_lod1.glb', beyond: 78 }, { file: 'fa18f_lod2.glb', beyond: 330 }],
   },
   felon: {
     file: 'su57.glb', credit: 'Su-57 Felon, made for LevelFlight', licence: 'original work', source: 'assets/models/fighters', exact: true, hide: ['Store'],

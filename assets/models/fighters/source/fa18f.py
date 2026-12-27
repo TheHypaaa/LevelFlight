@@ -340,7 +340,7 @@ def main():
                     r.f.append(mesh.f[k]); r.m.append(mesh.m[k]); r.uv.append(mesh.uv[k]); r.n.append(mesh.n[k])
         return r
     one, pilot = crew(EYE); two, second = crew(EYE2, hud=False)
-    ck.extend(some(one, lambda c: c[0] < 5.60).moved(lambda p: (p[0], p[1] * (.86 if p[0] < 4.3 else .95), p[2]))); ck.extend(some(two, lambda c: 5.47 < c[0] < 7.20)); pilot.extend(some(second, lambda c: c[0] > 5.45))
+    ck.extend(some(one, lambda c: c[0] < 5.60).moved(lambda p: (p[0], p[1] * (.86 if p[0] < 4.3 else .95), min(p[2], SPINE(p[0])[:, 1].max() - .055) if p[0] < 4.5 else p[2]))); ck.extend(some(two, lambda c: 5.47 < c[0] < 7.20)); pilot.extend(some(second, lambda c: c[0] > 5.45))
     box(ck, (5.60, 0, .97), (.20, .66, .34), 'CockpitDark', .03)             # rear instrument panel's housing and shade
     v, f = grid([[(x, .34 * u, z - .06 * u * u) for u in ls(-1, 1, 9)] for x, z in ((5.50, 1.15), (5.68, 1.165), (5.76, 1.15))]); ck.add(v, orient(v, f, lambda c: np.array([0, 0, 1])), 'Rubber')
     box(ck, (6.55, 0, .42), (.8, .5, .24), 'CockpitDark', .03); box(ck, (7.55, 0, .98), (.60, .50, .34), 'CockpitDark', .05); box(ck, (7.52, 0, 1.165), (.42, .36, .05), 'Cockpit', .015)
