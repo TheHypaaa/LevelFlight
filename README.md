@@ -105,7 +105,7 @@ Once the winner is home, the others have 35 seconds to finish. Your best lap on 
 | Su-57 Felon | Hides from radar, and with its turning nozzles points its nose further off its path than any other jet |
 | F-35B Lightning | Hides from radar, hovers and lands vertically |
 | YF-23 Black Widow | Very hard to find on radar and the quickest of the stealth jets, but its nozzles do not turn |
-| F/A-18F Super Hornet | Hangs weapons on more stations than any other jet and keeps its nose up when slow, but is the slowest |
+| F/A-18F Super Hornet | Hangs weapons on more stations than any other jet and keeps its nose up when slow, but is one of the slowest |
 | J-50 Shenyang | The only sixth generation jet. Sees every enemy its whole team sees and is the hardest to find on radar, but rolls slowly and takes little damage |
 
 The F-22, Su-57 and J-50 have **thrust vectoring**: engine nozzles that turn. Slow down to about the thick mark on the speed bar or below it, then pull hard. The nose swings through 90° in about a second and a half, half the time other jets need, and can stay far off the path. It costs a lot of speed, so do it when it wins the shot. When fast, all three fly like other jets.

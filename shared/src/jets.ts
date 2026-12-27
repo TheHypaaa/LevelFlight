@@ -105,9 +105,9 @@ export const JETS: Record<JetId, JetSpec> = {
     turning: 0.96, rollRate: 210, health: 84, flares: 3, stealth: 0.82,
   },
   hornet: {
-    id: 'hornet', name: 'F/A-18F Super Hornet', role: 'Carrier strike fighter. Hangs weapons on more stations than any other jet and keeps its nose up when slow, but it is the slowest.',
+    id: 'hornet', name: 'F/A-18F Super Hornet', role: 'Carrier strike fighter. Hangs weapons on more stations than any other jet and keeps its nose up when slow, but it is one of the slowest.',
     stallSpeed: 63, maxG: 9, aoaMax: 34, dryThrust: 13.4, burnerThrust: 24.5, topSpeed: 408, inducedDrag: 128,
-    rollRate: 225, health: 114, flares: 5, stealth: 0,
+    rollRate: 225, health: 104, flares: 5, stealth: 0,
   },
   raider: {
     id: 'raider', name: 'B-21 Raider', role: 'Stealth bomber. Flies itself, and needs an escort.', bomber: true, hitPoints: [[0, 1], [7, 0], [-7, 0], [14, -3], [-14, -3], [19, -6], [-19, -6]],
