@@ -81,10 +81,11 @@ export function orderFor(w: World, j: Jet): { order: Order; target: number } {
   const t = lead.alive ? w.mark(orderTarget, j.flight.pos) : null, good = t && t.team !== j.team && (!t.jet || (t.jet.flight.mode === MODE.air && w.seen(j, t.jet)));
   return good ? { order, target: orderTarget } : { order: ORDER.cover, target: NO_TARGET };
 }
-/** The aircraft whose radar and eyes a pilot shares: a leader and their CCAs see what any of them sees. */
+/** The aircraft whose radar and eyes a pilot shares: a leader and their CCAs see what any of them sees. With a `datalink`, that is the whole team but its kamikaze drones. */
 export function linked(w: World, j: Jet): Jet[] {
   const lead = isCca(j) ? j.bot!.lead : j.id, all = [j]; if (JETS[j.type].uncrewed === 'drone') return all;
-  for (const o of w.jets.values()) if (o !== j && o.alive && (o.id === lead || (o.bot?.lead === lead && isCca(o)))) all.push(o); return all;
+  const team = !!w.jets.get(lead)?.spec.datalink && w.jets.get(lead)!.alive;
+  for (const o of w.jets.values()) if (o !== j && o.alive && ((team && o.team === j.team && JETS[o.type].uncrewed !== 'drone') || o.id === lead || (o.bot?.lead === lead && isCca(o)))) all.push(o); return all;
 }
 
 // --- Kamikaze drones ------------------------------------------------------------
