@@ -422,7 +422,7 @@ export class World {
   // --- Stealth --------------------------------------------------------------
   /** How much of radar's reach a jet takes away right now. Firing and lowered wheels give most of it up. */
   stealthOf(j: Jet): number { return j.spec.stealth * (this.time < j.loudUntil || j.flight.gear > 0 ? SENSE.loud : 1); }
-  /** Whether a pilot can see a jet, by radar or by eye, or one of their CCAs can. Everybody knows where the bomber of an escort is. */
+  /** Whether a pilot can see a jet, by radar or by eye, or one of their CCAs or, with a datalink, anyone on their team can. Everybody knows where the bomber of an escort is. */
   seen(by: Jet, t: Jet): boolean { return !!JETS[t.type].bomber || by.team === t.team || linked(this, by).some((o) => senses(o.flight.pos, t.flight.pos, this.stealthOf(t), o.spec.radarPower, this.weather.view)); }
 
   // --- Ships ----------------------------------------------------------------

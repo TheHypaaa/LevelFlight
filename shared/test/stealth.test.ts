@@ -33,4 +33,12 @@ describe('stealth', () => {
     expect(radarReach(0) * SENSE.lock).toBeGreaterThanOrEqual(MISSILES[1].lockRange);
     const { w } = pair('raptor', 3000), back = decodeSnapshot(encodeSnapshot(w.snapshot(), null)).snap; expect(back.jets.map((j) => Math.round(j.stealth * 100))).toEqual([0, JETS.raptor.stealth * 100]);
   });
+  it('is no help against a datalink, which shows what any teammate sees', () => {
+    const { w, me, foe } = pair('raptor', 6000), mate = w.addPlayer('Mate', 'eagle', 0), linkedJet = w.addPlayer('J-50', 'shenyang', 0);
+    const put = (j: Jet, z: number) => { j.flight = newFlightState(); j.flight.pos = v3(0, 3000, z); j.flight.vel = v3(0, 0, 230); };
+    put(linkedJet, 0); put(mate, 0); expect(w.seen(linkedJet, foe)).toBe(false);
+    put(mate, 5000); expect(w.seen(mate, foe)).toBe(true); expect(w.seen(linkedJet, foe)).toBe(true); expect(w.seen(me, foe)).toBe(false);
+    expect(w.canLock(linkedJet, w.mark(foe.id, linkedJet.flight.pos)!, 1)).toBe(false); // Its own radar still has to reach the target
+    mate.alive = false; expect(w.seen(linkedJet, foe)).toBe(false);
+  });
 });

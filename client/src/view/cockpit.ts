@@ -48,7 +48,7 @@ const GROUP = 1;
 /** Parts of the jet's outside model that this cockpit replaces. */
 const REPLACED = ['Cockpit', 'Pilot', 'CanopyGlass', 'Windscreen'];
 
-export interface Flight { me: JetSnap; self: SelfState; snap: Snapshot; roster: Map<number, RosterEntry>; target: number; weapon: MissileType; throttle: number }
+export interface Flight { me: JetSnap; self: SelfState; snap: Snapshot; roster: Map<number, RosterEntry>; target: number; weapon: MissileType; throttle: number; /** Enemies known only from teammates, for a jet with a datalink. */ relayed: ReadonlySet<number> }
 
 const GREEN = '#5dff9b', WHITE = '#dfeef2', CYAN = '#58c8ff', RED = '#ff5546', AMBER = '#ffc23d', DIM = '#2c6f58', BLUE = '#3f52e0', BACK = '#03080a';
 const MONO = '"B612 Mono", monospace';
@@ -145,7 +145,8 @@ export class Cockpit {
   private heading = (q: Quat): number => { const f = forward(q); return Math.atan2(f.x, f.z); };
   private degrees = (a: number): string => String(((Math.round((a * 180) / Math.PI) % 360) + 360) % 360).padStart(3, '0');
   /** Enemies as red triangles and friends as green circles, with a stalk showing where each is going. */
-  private contact(c: Pen, x: number, y: number, course: number, foe: boolean, solid: boolean): void {
+  private contact(c: Pen, x: number, y: number, course: number, foe: boolean, solid: boolean, relayed = false): void {
+    if (relayed) { c.save(); c.setLineDash([9, 7]); this.contact(c, x, y, course, foe, solid); c.restore(); return; }
     const col = foe ? RED : GREEN, sx = Math.sin(course), sy = -Math.cos(course); this.path(c, [[x + sx * 14, y + sy * 14], [x + sx * 36, y + sy * 36]], col, 5);
     if (foe) { const p: [number, number][] = [[x, y - 17], [x + 16, y + 12], [x - 16, y + 12]]; if (solid) this.path(c, p, col, 1, true); else this.path(c, [...p, p[0], p[1]], col, 5); } else this.ring(c, x, y, 13, col, 5);
   }
@@ -164,10 +165,10 @@ export class Cockpit {
     c.restore();
     for (const r of [0.33, 0.66, 1]) this.ring(c, cx, cy, h * 0.56 * r, BLUE, 3);
     const at = (p: Vec3): [number, number] => { const dx = (p.x - me.pos.x) * k, dy = -(p.z - me.pos.z) * k, s = Math.sin(-head), o = Math.cos(-head); return [cx + dx * o - dy * s, cy + dx * s + dy * o]; };
-    for (const { j, foe } of this.others(f)) { const [x, y] = at(j.pos); this.contact(c, x, y, this.heading(j.rot) - head, foe, f.self.lockTarget === j.id && f.self.lock >= 1); if (j.id === f.target) this.ring(c, x, y, 29, AMBER, 5); }
+    for (const { j, foe } of this.others(f)) { const [x, y] = at(j.pos); this.contact(c, x, y, this.heading(j.rot) - head, foe, f.self.lockTarget === j.id && f.self.lock >= 1, f.relayed.has(j.id)); if (j.id === f.target) this.ring(c, x, y, 29, AMBER, 5); }
     for (const mi of f.snap.missiles) { const [x, y] = at(mi.pos); c.fillStyle = mi.target === me.id ? AMBER : WHITE; c.fillRect(x - 6, y - 6, 12, 12); }
     this.path(c, [[cx, cy - 26], [cx + 8, cy - 3], [cx + 22, cy + 10], [cx + 8, cy + 13], [cx + 10, cy + 24], [cx - 10, cy + 24], [cx - 8, cy + 13], [cx - 22, cy + 10], [cx - 8, cy - 3]], CYAN, 1, true);
-    c.fillStyle = BACK; c.fillRect(0, 0, w, 58); this.text(c, this.degrees(head), w / 2, 30, 50, WHITE, 'center'); this.text(c, 'MAP', 12, 30, 38, GREEN); this.text(c, `${(span / 1000).toFixed(0)} KM`, w - 12, 30, 38, GREEN, 'right');
+    c.fillStyle = BACK; c.fillRect(0, 0, w, 58); this.text(c, this.degrees(head), w / 2, 30, 50, WHITE, 'center'); this.text(c, 'MAP', 12, 30, 38, GREEN); if (JETS[this.type].datalink) this.text(c, `LINK ${f.relayed.size}`, 12, h - 24, 34, f.relayed.size ? CYAN : DIM); this.text(c, `${(span / 1000).toFixed(0)} KM`, w - 12, 30, 38, GREEN, 'right');
   };
 
   /** Left: radar picture ahead, and the target's data. */
@@ -177,7 +178,7 @@ export class Cockpit {
     const lockY = y0 + H * (1 - spec.lockRange / reach); this.path(c, [[x0, lockY], [x0 + W, lockY]], AMBER, 2); this.text(c, spec.code, w - 12, 28, 38, AMBER, 'right');
     for (const { j, foe } of this.others(f)) {
       const d = unrotate(me.rot, sub(j.pos, me.pos)), az = Math.atan2(d.x, d.z), r = len(d); if (Math.abs(az) > 1.05 || r > reach) continue;
-      const x = x0 + W * (0.5 + az / 2.1), y = y0 + H * (1 - r / reach); this.contact(c, x, y, this.heading(j.rot) - this.heading(me.rot), foe, f.self.lockTarget === j.id && f.self.lock >= 1); if (j.id === f.target) this.ring(c, x, y, 29, AMBER, 5);
+      const x = x0 + W * (0.5 + az / 2.1), y = y0 + H * (1 - r / reach); this.contact(c, x, y, this.heading(j.rot) - this.heading(me.rot), foe, f.self.lockTarget === j.id && f.self.lock >= 1, f.relayed.has(j.id)); if (j.id === f.target) this.ring(c, x, y, 29, AMBER, 5);
     }
     const t = this.others(f).find((o) => o.j.id === f.target); const site = groundIn(f.snap).find((s) => s.id === f.target && s.health > 0);
     if (!t && !site) { this.text(c, 'NO TARGET', w / 2, 420, 48, DIM, 'center'); return; }

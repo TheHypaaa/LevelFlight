@@ -101,17 +101,17 @@ Once the winner is home, the others have 35 seconds to finish. Your best lap on 
 | F-16 Falcon | Rolls quickest and has the most flares |
 | F-15 Eagle | Fastest, carries the most missiles, and its radar finds stealth jets sooner |
 | Su-27 Flanker | Points its nose anywhere and locks heat seekers far off to the side |
-| F-22 Raptor | Hides best from radar and swings its nose round with its engines, but takes the least damage |
+| F-22 Raptor | Hides from radar and swings its nose round with its engines, but takes the least damage |
 | Su-57 Felon | Hides from radar, and with its turning nozzles points its nose further off its path than any other jet |
 | F-35B Lightning | Hides from radar, hovers and lands vertically |
-| YF-23 Black Widow | The hardest to find on radar and the quickest of the stealth jets, but its nozzles do not turn |
-| J-50 Shenyang | Has no tail. Hides well from radar and swings its nose round with its nozzles, but rolls slowly and takes little damage |
+| YF-23 Black Widow | Very hard to find on radar and the quickest of the stealth jets, but its nozzles do not turn |
+| J-50 Shenyang | The only sixth generation jet. Sees every enemy its whole team sees and is the hardest to find on radar, but rolls slowly and takes little damage |
 
 The F-22, Su-57 and J-50 have **thrust vectoring**: engine nozzles that turn. Slow down to about the thick mark on the speed bar or below it, then pull hard. The nose swings through 90° in about a second and a half, half the time other jets need, and can stay far off the path. It costs a lot of speed, so do it when it wins the shot. When fast, all three fly like other jets.
 
 Their nozzles differ. The F-22's are flat and only turn up and down, which swings the nose up and down and helps it roll when slow. The Su-57's are round and turn sideways too: hold the rudder at low speed and its nose slides up to 19° left or right of the path, where other jets manage 7°.
 
-A stealth jet that radar cannot find is missing from your map, your markers and your missile locks until it comes close. Firing, lowering the wheels or hanging weapons outside gives it away. Cloud and darkness hide any jet from eyes and heat seekers, but never from radar. Each pilot sees only what their own jet finds. A line on the screen says whether enemies see you.
+A stealth jet that radar cannot find is missing from your map, your markers and your missile locks until it comes close. Firing, lowering the wheels or hanging weapons outside gives it away. Cloud and darkness hide any jet from eyes and heat seekers, but never from radar. Each pilot sees only what their own jet finds, except in the J-50. Its datalink shows it every enemy that anyone on its team sees. Enemies it knows only from teammates are drawn hollow, and its radar missiles still need its own radar to reach them. A line on the screen says whether enemies see you.
 
 ### Helicopters
 
