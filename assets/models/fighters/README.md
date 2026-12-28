@@ -4,9 +4,9 @@ Original procedural models, built like the F-22 and sharing its toolkit (`../f22
 
 | File in `client/public/models` | What | Triangles | Size |
 | --- | --- | --- | --- |
-| `f15.glb`, `f15_lod1.glb`, `f15_lod2.glb` | F-15C, 19.4 m long | 88,900 / 20,500 / 2,900 | 3.7 / 1.1 / 0.38 MB |
+| `f15.glb`, `f15_lod1.glb`, `f15_lod2.glb` | F-15C, 19.4 m long, 13.0 m span | 113,900 / 26,000 / 2,800 | 4.6 / 1.3 / 0.38 MB |
 | `f15_cockpit.glb` | Its cockpit, with two displays and round dials | 21,100 | 2.2 MB |
-| `f16.glb`, `f16_lod1.glb`, `f16_lod2.glb` | F-16C, 15.0 m long | 61,300 / 12,900 / 2,900 | 2.8 / 0.85 / 0.36 MB |
+| `f16.glb`, `f16_lod1.glb`, `f16_lod2.glb` | F-16C, 15.0 m long with its probe | 95,100 / 20,400 / 2,800 | 3.9 / 1.1 / 0.38 MB |
 | `su27.glb`, `su27_lod1.glb`, `su27_lod2.glb` | Su-27, 21.9 m long | 85,000 / 19,000 / 2,800 | 3.5 / 1.0 / 0.4 MB |
 | `su57.glb`, `su57_lod1.glb`, `su57_lod2.glb` | Su-57, 20.1 m long, 14.6 m span | 113,100 / 22,900 / 2,800 | 4.4 / 1.1 / 0.35 MB |
 | `su57_cockpit.glb` | Its cockpit, with displays instead of dials | 21,700 | 2.3 MB |
@@ -21,8 +21,7 @@ Original procedural models, built like the F-22 and sharing its toolkit (`../f22
 | `f16_cockpit.glb`, `su27_cockpit.glb` | Cockpits seen from the pilot's eye | 20,700 / 20,400 | 2.3 MB each |
 
 Sizes and proportions follow published figures; cross-sections, panel lines and the cockpit layouts are judged by eye from
-photographs. The F-15 was shaped without photographs to measure from,
-from its published length, span, height, wing area, sweep angles and bay sizes. Markings, panel labels and warning lamps are made up for the game.
+photographs, unless a section below says otherwise. Markings, panel labels and warning lamps are made up for the game.
 
 Units are metres, Y up, nose toward +Z, left wing +X, origin near the centre of gravity. The wheels stand 1.98 m below it.
 
@@ -47,6 +46,14 @@ Units are metres, Y up, nose toward +Z, left wing +X, origin near the centre of 
   (`client/src/helmet.ts`), and two small cameras on the dashboard follow the helmet.
   The position of the sight's glass in the older jets is written in both `source/cockpit.py` and `client/src/view/cockpit.ts` and must match.
   `Dials` is one sheet of 4 by 3 round instruments, drawn by `client/src/view/dials.ts`.
+
+- Both also have `Gear_Main_*_Lower`, the lower half of the main leg, which turns the wheel flat as the leg folds. The F-15's front gear doors (`GearDoor_MainFront_*`, `GearDoor_Nose`) shut again once the wheels are down.
+
+## What the F-15 and F-16 were measured from
+
+The tables in `source/f15shape.py` and `source/f16shape.py` are curves fitted to measurements of two reference models that are not in the repository. No mesh or texture is
+copied. The outline, cross-sections, intakes, nozzles, landing gear, its bays and its doors follow them. The average gap between the surfaces is 0.7 cm on the F-16 and 0.8 cm on the F-15.
+Paint, markings, panel lines and the cockpits are our own. `source/rings.py` turns the tables into skins.
 
 ## Photographs measured for the Su-57
 

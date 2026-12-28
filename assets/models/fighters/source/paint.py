@@ -109,139 +109,147 @@ def ring_seam(x, half, lo, hi, side_hi, bolts=True):
 def f16_lines():
     # radome, forebody, spine
     for m in ('top', 'side', 'bot'):
-        poly(m, 'radome', [(-1, 0), (1.72, 0), (1.72, .6), (-1, .6)] if m != 'side' else [(-1, -1.2), (1.72, -1.2), (1.72, 1.55), (-1, 1.55)])
-    ring_seam(1.72, .45, -.45, .5, .5)
-    ring_seam(2.42, .55, -.5, .55, .55)
-    for x in (3.3, 4.2, 6.35, 7.2):
-        seam('side', [(x, -.45 if x < 5 else -.95), (x, .55 if x < 6 else .75)]); rivets('side', [(x, -.4 if x < 5 else -.9), (x, .5)])
-    seam('side', [(1.72, .08), (4.3, .08), (5.1, .30), (6.35, .30)])
-    panel('side', 1.95, 2.35, -.22, .02); panel('side', 2.55, 3.2, -.30, .02); panel('side', 2.55, 3.2, .16, .44); panel('side', 3.4, 4.1, -.36, -.06); panel('side', 3.42, 4.0, .40, .54, .03)
-    panel('side', 5.5, 6.2, -.92, -.52); panel('side', 6.5, 7.1, -.9, -.45); panel('side', 7.35, 8.15, -.85, -.42); panel('side', 5.5, 6.2, .38, .58, .04)
-    grille('side', 5.02, 5.4, .40, .50)
-    line('side', [(4.5, .335), (5.05, .335)], 'dark', .05, 120)
-    for x in (6.6, 7.6, 8.6, 9.6, 10.6, 11.6, 12.5):
-        seam('top', [(x, 0), (x, 1.42 if x < 11.4 else 1.28)]); rivets('top', [(x, .05), (x, 1.4 if x < 11.4 else 1.25)])
-    seam('top', [(6.3, .33), (12.9, .33)]); rivets('top', [(6.3, .33), (12.9, .33)])
-    seam('top', [(5.5, .80), (13.2, .80)]); rivets('top', [(5.5, .80), (13.2, .80)])
-    seam('top', [(4.6, .66), (6.0, 1.02), (7.3, 1.34)], 140)
-    panel('top', 6.72, 7.5, .42, .74); panel('top', 7.72, 8.48, .42, .74); panel('top', 8.75, 9.45, .92, 1.34); panel('top', 9.75, 10.45, .42, .72); panel('top', 10.75, 11.45, .92, 1.34); panel('top', 7.72, 8.45, .92, 1.34)
-    panel('top', 6.85, 7.35, .06, .26, .03); poly('top', 'band', [(6.75, 0), (7.45, 0), (7.45, .12), (6.75, .12)], 90)
-    line('top', [(7.0, .20), (7.25, .20)], 'dark', .09, 90)                # refuelling door
-    line('top', [(6.85, .30), (7.6, .30)], 'groove', .012)
+        poly(m, 'radome', [(-1, 0), (1.42, 0), (1.42, .6), (-1, .6)] if m != 'side' else [(-1, -1.0), (1.42, -1.0), (1.42, 1.1), (-1, 1.1)])
+    ring_seam(1.42, .45, -.40, .30, .30)
+    ring_seam(2.22, .55, -.40, .45, .45)
+    for x in (2.75, 3.45, 5.15):
+        seam('side', [(x, -.36), (x, foot_line(x) - .05)]); rivets('side', [(x, -.32), (x, foot_line(x) - .08)])
+    for x in (4.45, 5.25, 6.2, 7.6, 8.9, 9.7, 10.5, 11.4, 12.2):
+        seam('side', [(x, -1.05), (x, -.42)]); rivets('side', [(x, -1.0), (x, -.45)])
+    seam('side', [(1.42, -.06), (3.2, -.02), (4.3, .14), (5.3, .24)])
+    line('side', [(x, foot_line(x) - .035) for x in ls(2.4, 5.5, 14)], 'seal', .03, 170)
+    panel('side', 1.55, 1.95, -.27, -.09, .03); panel('side', 2.32, 2.68, -.28, -.09, .03); panel('side', 2.85, 3.35, .02, .26, .04); panel('side', 2.85, 3.35, -.28, -.10, .03); panel('side', 3.6, 4.2, .20, .40, .04)
+    panel('side', 4.55, 5.1, -.80, -.50, .04); panel('side', 5.4, 6.05, -.82, -.48); panel('side', 6.32, 6.85, -.80, -.48); panel('side', 8.95, 9.55, -.80, -.48); panel('side', 9.85, 10.35, -.74, -.48, .04); panel('side', 10.65, 11.25, -.70, -.46, .04)
+    grille('side', 5.05, 5.35, .33, .42)
+    line('side', [(4.0, .075), (4.5, .075)], 'dark', .05, 90)
+    for x in (5.9, 6.7, 7.5, 8.35, 9.4, 10.3, 11.1, 11.9):
+        w = J.edge(x) - .05
+        seam('top', [(x, 0), (x, w)]); rivets('top', [(x, .05), (x, w - .03)])
+    seam('top', [(5.6, .30), (12.3, .30)]); rivets('top', [(5.6, .30), (12.3, .30)])
+    seam('top', [(5.2, .68), (12.4, .68)]); rivets('top', [(5.2, .68), (12.4, .68)])
+    seam('top', [(3.5, .62), (4.6, .80), (5.6, 1.06), (6.4, 1.28)], 140)
+    panel('top', 5.98, 6.55, .36, .62); panel('top', 6.82, 7.4, .36, .62); panel('top', 7.62, 8.25, .78, 1.2); panel('top', 8.5, 9.2, .36, .62); panel('top', 9.52, 10.2, .74, 1.02); panel('top', 10.4, 11.0, .74, 1.02); panel('top', 6.82, 7.4, .78, 1.2); panel('top', 9.6, 10.2, .36, .62)
+    panel('top', 7.72, 8.38, .03, .24, .03); poly('top', 'band', [(7.70, 0), (8.40, 0), (8.40, .10), (7.70, .10)], 90)
+    line('top', [(6.0, .27), (6.9, .27)], 'groove', .012)
     # belly
-    for x in (6.95, 7.6, 8.25, 10.3, 11.1, 12.0, 12.8):
-        seam('bot', [(x, 0), (x, .55)]); rivets('bot', [(x, .02), (x, .55)])
-    seam('bot', [(5.45, .42), (8.2, .42)]); seam('bot', [(10.3, .36), (13.3, .36)])
-    panel('bot', 7.05, 7.5, .06, .36); panel('bot', 10.45, 11.0, .06, .3); panel('bot', 11.25, 11.9, .06, .3); panel('bot', 12.15, 12.7, .06, .3)
-    line('bot', J.MAIN_DOOR, 'seal', .05, 255, True); line('bot', J.NOSE_DOOR, 'seal', .05, 255, True); line('side', [(8.30, -1.1), (8.30, -.6), (8.42, -.52), (10.1, -.52), (10.22, -.6), (10.22, -1.1)], 'seal', .05)
-    for x in (10.6, 11.4, 12.2):
-        seam('side', [(x, -.9), (x, .7)]); rivets('side', [(x, -.85), (x, .65)])
-    panel('side', 10.7, 11.3, -.6, -.2); panel('side', 11.5, 12.1, -.45, -.1); panel('side', 11.5, 12.1, .22, .5)
+    for x in (6.35, 6.85, 8.80, 9.5, 10.3, 11.1, 11.9, 12.6):
+        seam('bot', [(x, 0), (x, .55)]); rivets('bot', [(x, .02), (x, .52)])
+    seam('bot', [(4.2, .40), (6.9, .40)]); seam('bot', [(8.75, .33), (12.7, .33)])
+    panel('bot', 6.42, 6.80, .05, .33); panel('bot', 8.95, 9.4, .06, .29); panel('bot', 9.6, 10.2, .10, .29); panel('bot', 10.4, 11.0, .10, .29); panel('bot', 11.2, 11.8, .10, .29)
+    line('bot', J.MAIN_DOOR[:3], 'seal', .05); line('bot', J.NOSE_DOOR, 'seal', .05, 255, True)
+    x0, x1, zh = J.MAIN
+    line('bot', [(x0, .27), (x0, .74)], 'seal', .05); line('bot', [(x1, .06), (x1, .74)], 'seal', .05); line('side', [(x0, -1.05), (x0, zh), (x1, zh), (x1, -1.05)], 'seal', .05)
     # wing, tail
-    wing_lines(J.wing_le, J.wing_te, J.hle, J.hte, 1.62, 4.55, 3.6, (2.35, 3.05, 3.62, 4.2))
-    seam('top', [(7.45, 1.5), (11.3, 1.5)]); rivets('top', [(7.5, 1.5), (11.3, 1.5)]); seam('bot', [(7.45, 1.5), (11.3, 1.5)]); rivets('bot', [(7.5, 1.5), (11.3, 1.5)])
+    wing_lines(J.wing_le, J.wing_te, J.hle, J.hte, 1.62, 4.6, 3.62, (2.2, 2.95, 3.64, 4.2))
+    seam('top', [(6.55, 1.44), (9.4, 1.44)]); rivets('top', [(6.6, 1.44), (9.4, 1.44)]); seam('bot', [(6.55, 1.44), (9.4, 1.44)]); rivets('bot', [(6.6, 1.44), (9.4, 1.44)])
     for m in ('top', 'bot'):
-        panel(m, 9.0, 9.45, 1.75, 2.1, .06); panel(m, 9.7, 10.05, 2.55, 2.85, .05); panel(m, 10.0, 10.3, 3.72, 4.0, .05)
-        seam(m, [(12.0, 1.62), (14.05, 1.62)], 150); seam(m, [(13.05, 1.4), (13.75, 2.72)], 120); rivets(m, [(13.05, 1.4), (13.75, 2.72)]); rivets(m, [(12.35, 1.62), (14.0, 1.62)])
-        poly(m, 'metal', [(13.62, 1.33), (14.4, 1.33), (14.4, 1.62), (13.62, 1.62)], 90)
-        line(m, [(12.75, .60), (12.75, 1.3)], 'seal', .05)
-        poly(m, 'metal', [(13.05, .60), (14.2, .60), (14.2, .78), (13.05, .78)], 120)
+        panel(m, 8.0, 8.5, 1.72, 2.05, .06); panel(m, 8.65, 9.05, 2.35, 2.7, .05); panel(m, 9.0, 9.35, 3.72, 4.0, .05)
+        seam(m, [(11.65, 1.30), (13.85, 1.30)], 150); seam(m, [(12.75, 1.15), (13.35, 2.78)], 120); rivets(m, [(12.75, 1.15), (13.35, 2.78)]); rivets(m, [(12.0, 1.30), (13.8, 1.30)])
+        poly(m, 'metal', [(13.30, 1.09), (14.0, 1.09), (14.0, 1.32), (13.30, 1.32)], 80)
+        line(m, [(12.58, .68), (12.58, 1.08)], 'seal', .05)
+        rivets(m, [(12.70, .88), (13.45, .88)])
+        poly(m, 'metal', [(12.75, .60), (13.6, .60), (13.6, .76), (12.75, .76)], 110)
+    for m in ('top', 'side', 'bot'):                                    # bare metal in front of the nozzle
+        poly(m, 'metal', [(12.72, 0), (13.2, 0), (13.2, .66), (12.72, .66)] if m != 'side' else [(12.72, -.9), (13.2, -.9), (13.2, .5), (12.72, .5)], 170)
     fh = J.FIN_HINGE
     for t in (.28, .55):
-        q = [(J.fin_le(z) + (fh(z) - J.fin_le(z)) * t, z) for z in ls(1.25, 3.0, 5)]
+        q = [(J.fin_le(z) + (fh(z) - J.fin_le(z)) * t, z) for z in ls(1.05, 2.9, 5)]
         seam('fin', q, 130); rivets('fin', q)
-    for z in (1.22, 1.75, 2.3, 2.62, 2.86):
+    for z in (.99, 1.55, 2.15, 2.5, 2.92):
         seam('fin', [(J.fin_le(z) + .06, z), (fh(z) - .02, z)], 150); rivets('fin', [(J.fin_le(z) + .1, z), (fh(z) - .05, z)])
-    poly('fin', 'radome', [(J.fin_le(2.86), 2.86), (13.9, 2.86), (13.9, 3.1), (J.fin_le(3.1), 3.1)])
-    line('fin', [(fh(z), z) for z in ls(1.22, 3.05, 5)], 'seal', .05, 150)
-    panel('fin', 11.2, 11.9, .86, 1.12, .04); panel('fin', 12.1, 12.7, .86, 1.12, .04); grille('fin', 10.3, 10.75, .90, 1.02)
-    for z in ls(1.4, 2.9, 5):
+    poly('fin', 'radome', [(J.fin_le(2.94), 2.94), (14.3, 2.94), (14.3, 3.3), (J.fin_le(3.3), 3.3)])
+    line('fin', [(fh(z), z) for z in ls(.99, 2.92, 5)], 'seal', .05, 150)
+    panel('fin', 10.9, 11.5, .62, .88, .04); panel('fin', 11.7, 12.3, .62, .88, .04); grille('fin', 10.0, 10.4, .62, .73); seam('fin', [(12.62, .50), (12.62, .95)]); rivets('fin', [(9.3, .56), (12.5, .56)])
+    for z in ls(1.2, 2.75, 5):
         rivets('fin', [(fh(z) + .04, z), (J.fin_te(z) - .04, z)])
+
+
+foot_line = lambda x: float(J.UPPER(x)[0][1])                           # where the F-16's canopy meets its body
 
 
 def f15_lines():
     for m, a, b in (('top', 0, .9), ('bot', 0, .9), ('side', -1.2, 1.3)):
-        poly(m, 'radome', [(-1, a), (1.75, a), (1.75, b), (-1, b)])
-    ring_seam(1.75, .52, -.5, .45, .45)
-    ring_seam(2.90, .66, -.62, .5, .52)
-    for x in (3.75, 4.7, 5.36):                          # behind this the trunks' outer sides use the same spot on the sheet
-        seam('side', [(x, -.68), (x, .62)]); rivets('side', [(x, -.65), (x, .56)])
-    seam('side', [(1.75, .12), (3.4, .20), (5.36, .24)]); rivets('side', [(1.8, .12), (3.4, .20), (5.36, .24)])
-    panel('side', 1.95, 2.75, -.42, -.18); panel('side', 1.95, 2.75, .20, .40); panel('side', 3.02, 3.65, -.52, -.22); panel('side', 3.88, 4.58, -.50, -.05); panel('side', 4.80, 5.28, -.50, -.05); panel('side', 4.80, 5.28, .34, .55, .04)
-    # intake sides: hinge line of the movable lip, bleed louvres
-    seam('side', [(6.05, -.75), (6.05, .60)], 255); line('side', [(5.45, .30), (6.05, .30)], 'groove', .012)
+        poly(m, 'radome', [(-1, a), (1.72, a), (1.72, b), (-1, b)])
+    ring_seam(1.72, .62, -.24, .34, .34)
+    ring_seam(2.92, .90, -.30, .40, .40)
+    for x, lo, hi in ((3.75, -.32, .92), (4.55, -.34, .98), (5.30, -.36, 1.06)):
+        seam('side', [(x, lo), (x, hi)]); rivets('side', [(x, lo + .03), (x, hi - .04)])
+    seam('side', [(1.72, .27), (3.4, .36), (5.42, .38)]); rivets('side', [(1.8, .27), (3.4, .36), (5.4, .38)])
+    seam('side', [(3.3, .88), (4.4, .95), (5.4, 1.05), (6.6, 1.17), (7.4, 1.22)], 200); rivets('side', [(3.35, .85), (4.4, .92), (5.4, 1.02), (6.6, 1.13)])       # sill under the canopy
+    panel('side', 1.95, 2.80, -.16, .10); panel('side', 1.95, 2.80, .36, .60); panel('side', 3.05, 3.65, -.24, .22); panel('side', 3.88, 4.45, -.24, .24); panel('side', 4.66, 5.20, -.26, .24); panel('side', 4.66, 5.20, .46, .68, .04); panel('side', 5.75, 6.55, .84, 1.04, .04)
+    # intake sides: joint of the movable lip, bleed louvres
+    seam('side', [(6.98, -.02), (6.62, .70)], 255); line('side', [(5.60, .68), (6.62, .70)], 'groove', .012)
     for k in range(6):
-        line('side', [(7.05 + k * .085, .16), (7.12 + k * .085, .40)], 'dark', .035, 190)
+        line('side', [(7.12 + k * .075, .02), (7.17 + k * .075, .20)], 'dark', .032, 190)
+    seam('top', [(6.62, .69), (6.62, 1.49)], 255); rivets('top', [(6.68, .72), (6.68, 1.46)]); seam('top', [(7.45, .70), (7.45, 1.48)]); grille('top', 7.02, 7.36, .86, 1.32)
     # upper surface: long joints either side of the airbrake, cross joints, access panels
-    for x in (6.7, 7.5, 8.35, 11.6, 12.5, 13.3, 14.1, 14.9, 15.6):
-        w = min(J.edge(x) - .03, 1.55 if x < 13 else 1.40)
-        seam('top', [(x, 0), (x, w)]); rivets('top', [(x, .04), (x, w)])
-    for y, a, b in ((.55, 6.7, 16.6), (.98, 6.9, 16.6), (1.40, 7.2, 16.6)):
+    for x in (8.2, 8.9, 12.25, 13.2, 14.1, 15.0, 15.8):
+        w = min(J.edge(x) - .05, 1.72 if x < 9.4 else 2.03 if x < 15 else 1.60); a = .60 if x < 8.5 else .45 if x < 9 else 0
+        seam('top', [(x, a), (x, w)]); rivets('top', [(x, a + .04), (x, w)])
+    for y, a, b in ((.62, 8.2, 16.8), (1.04, 8.2, 16.8), (1.46, 8.2, 15.4)):
         seam('top', [(a, y), (b, y)]); rivets('top', [(a, y), (b, y)])
-    q = [(8.42, 0), (8.42, .30), (8.62, .46), (11.25, .46), (11.45, .34), (11.45, 0)]                    # airbrake
-    seam('top', q, 255); line('top', q, 'seal', .05); rivets('top', [(8.7, .40), (11.2, .40)])
-    for x in (9.2, 9.9, 10.6):
-        rivets('top', [(x, 0), (x, .42)])
-    for x0, x1, y0, y1 in ((7.62, 8.22, .64, .90), (8.6, 9.3, 1.06, 1.33), (9.6, 10.3, .64, .90), (10.6, 11.3, 1.06, 1.33), (11.75, 12.35, .64, .90), (12.65, 13.15, 1.06, 1.33), (13.45, 13.95, .64, .90), (14.25, 14.75, 1.06, 1.33), (12.65, 13.2, .12, .42), (13.45, 14.0, .12, .42)):
+    q = [(9.02, 0), (9.02, .30), (9.22, .50), (11.85, .50), (12.05, .36), (12.05, 0)]                    # airbrake
+    seam('top', q, 255); line('top', q, 'seal', .05); rivets('top', [(9.3, .44), (11.8, .44)])
+    for x in (9.9, 10.6, 11.3):
+        rivets('top', [(x, 0), (x, .46)])
+    for x0, x1, y0, y1 in ((8.35, 8.78, .70, .96), (9.2, 9.9, 1.12, 1.38), (10.2, 10.9, .70, .96), (11.2, 11.9, 1.12, 1.38), (12.42, 13.02, .70, .96), (13.38, 13.92, 1.12, 1.38), (14.28, 14.82, .70, .96), (10.4, 11.0, 1.58, 1.90), (12.5, 13.05, 1.58, 1.90), (12.45, 13.0, .14, .46), (13.4, 13.95, .14, .46)):
         panel('top', x0, x1, y0, y1)
-    grille('top', 6.95, 7.40, .64, .90); grille('top', 7.62, 8.15, 1.06, 1.33); grille('top', 14.25, 14.75, .64, .90)
-    poly('top', 'band', [(7.55, 1.62), (7.95, 1.95), (8.35, 1.95), (8.35, 1.62)], 60)
+    panel('top', 8.0, 8.54, 1.18, 1.42); grille('top', 14.28, 14.78, 1.14, 1.38)
     # belly and trunks
-    for x in (7.6, 8.45, 11.25, 12.1, 13.0, 13.9, 14.8, 15.6):
-        seam('bot', [(x, 0), (x, 1.40)]); rivets('bot', [(x, .04), (x, 1.36)]); seam('side', [(x, -.72), (x, .34)]); rivets('side', [(x, -.66), (x, .30)])
-    for y in (.36, .84):
-        seam('bot', [(6.95, y), (16.6, y)]); rivets('bot', [(6.95, y), (16.6, y)])
-    seam('side', [(11.05, -.18), (16.6, -.18)]); rivets('side', [(11.05, -.18), (16.6, -.18)]); seam('side', [(6.9, -.18), (8.65, -.18)])
-    for x0, x1 in ((7.0, 7.5), (7.75, 8.3), (11.4, 11.95), (12.25, 12.85), (13.15, 13.75), (14.05, 14.65)):
-        panel('bot', x0, x1, .94, 1.26)
-    panel('bot', 9.0, 9.9, .06, .30); panel('bot', 10.2, 11.0, .06, .30); panel('bot', 12.3, 12.9, .06, .30)
-    panel('side', 7.72, 8.35, -.62, -.28); panel('side', 11.4, 12.0, -.62, -.28); panel('side', 12.25, 12.9, -.60, -.28); panel('side', 13.15, 13.8, -.56, -.26); panel('side', 11.4, 12.0, -.05, .22); grille('side', 14.1, 14.6, -.50, -.28)
-    line('bot', J.NOSE_DOOR, 'seal', .05, 255, True)
-    lo, hi = J.MAIN_LO, J.MAIN_HI
-    line('bot', [(lo[0], 1.6), (lo[0], lo[1]), (hi[0], lo[1]), (hi[0], 1.6)], 'seal', .06); line('side', [(lo[0], -1.0), (lo[0], hi[2]), (hi[0], hi[2]), (hi[0], -1.0)], 'seal', .06)
-    for x in (2.3, 3.2):
-        seam('bot', [(x, 0), (x, .42)]); rivets('bot', [(x, 0), (x, .4)])
+    for x in (7.85, 8.75, 9.85, 12.25, 13.15, 14.05, 14.95, 15.8):
+        seam('bot', [(x, 0), (x, 1.36)]); rivets('bot', [(x, .04), (x, 1.32)]); seam('side', [(x, -.60), (x, min(.20, -.04 if x > 12 else .0))]); rivets('side', [(x, -.56), (x, -.10)])
+    for y in (.30, .90):
+        seam('bot', [(7.85, y), (9.85, y)]); seam('bot', [(12.25, y), (16.7, y)]); rivets('bot', [(12.25, y), (16.7, y)]); rivets('bot', [(7.85, y), (9.85, y)])
+    seam('side', [(7.9, -.26), (9.9, -.26)]); seam('side', [(12.2, -.36), (16.6, -.36)]); rivets('side', [(12.2, -.36), (16.6, -.36)])
+    for x0, x1 in ((8.0, 8.6), (8.9, 9.7), (12.4, 13.0), (13.3, 13.9), (14.2, 14.8)):
+        panel('bot', x0, x1, 1.0, 1.26)
+    panel('bot', 8.9, 9.7, .36, .80); panel('bot', 10.2, 11.0, .05, .24); panel('bot', 12.4, 13.0, .36, .80); panel('bot', 13.3, 13.9, .36, .80)
+    panel('side', 8.0, 8.6, -.50, -.10); panel('side', 8.95, 9.65, -.52, -.12); panel('side', 12.4, 13.0, -.58, -.18); panel('side', 13.3, 13.9, -.56, -.20); grille('side', 14.25, 14.8, -.52, -.30)
+    line('bot', J.NOSE_DOOR, 'seal', .05, 255, True); line('bot', [(J.NOSE_SPLIT, 0), (J.NOSE_SPLIT, J.NY)], 'seal', .05)
+    for q in (J.MAIN_FRONT, J.MAIN_AFT):
+        line('bot', q, 'seal', .055, 255, True)
+    for x in (2.3, 3.4):
+        seam('bot', [(x, 0), (x, .30)]); rivets('bot', [(x, 0), (x, .28)])
     # bare titanium round the engines
     for m in ('top', 'bot'):
-        poly(m, 'metal', [(14.92, 0), (17.1, 0), (17.1, 1.38), (14.92, 1.38)])
-        for x in ls(15.25, 16.55, 5):
-            seam(m, [(x, 0), (x, 1.36)], 120); rivets(m, [(x, 0), (x, 1.36)])
-        line(m, [(14.92, 0), (14.92, 1.38)], 'seal', .05)
-    poly('side', 'metal', [(14.92, -1.0), (17.1, -1.0), (17.1, .02), (14.92, .02)])
+        poly(m, 'metal', [(15.0, 0), (17.3, 0), (17.3, 1.30), (16.8, 1.33), (15.0, 1.42)])
+        for x in ls(15.35, 16.95, 5):
+            seam(m, [(x, 0), (x, 1.32)], 120); rivets(m, [(x, 0), (x, 1.32)])
+        line(m, [(15.0, 0), (15.0, 1.42)], 'seal', .05)
+    poly('side', 'metal', [(15.0, -1.0), (16.79, -1.0), (16.79, -.17), (15.0, -.17)])
+    seam('side', [(15.0, -.14), (15.0, .38)]); seam('side', [(17.6, -.14), (17.6, .30)]); rivets('side', [(15.1, .02), (18.4, .02)])
     # wing
     for m in ('top', 'bot'):
         F = lambda t, y: (J.wing_le(y) + (J.hte(y) - J.wing_le(y)) * t, y)
         for t in (.12, .36, .58, .82):
-            q = [F(t, y) for y in ls(1.75, 6.0 if t < .2 else 5.6, 9)]
+            q = [F(t, y) for y in ls(2.15, 6.0 if t < .2 else 5.6, 9)]
             seam(m, q, 130); rivets(m, q[::2])
-        for y in (2.35, 2.95, 3.75, 4.55, 5.62, 6.12):
+        for y in (2.55, 3.25, 3.88, 4.55, 5.62, 6.12):
             seam(m, [F(.12, y), F(.98, y)], 110); rivets(m, [F(.14, y), F(.96, y)])
-        rivets(m, [F(.98, y) for y in ls(1.75, 5.55, 6)], .05)
-        line(m, [(J.hte(y), y) for y in ls(1.7, J.FLAP, 5)], 'seal', .05, 170); line(m, [(J.hte(y), y) for y in ls(J.AIL0, J.AIL1, 5)], 'seal', .05, 170)
-        poly(m, 'band', [(J.wing_le(y) - .02, y) for y in ls(1.6, 6.1, 6)] + [(J.wing_le(y) + .06, y) for y in ls(6.1, 1.6, 6)], 160)
-        seam(m, [(7.6, 1.64), (12.9, 1.64)]); rivets(m, [(7.7, 1.64), (12.9, 1.64)])
-        for x, y in ((9.6, 2.05), (10.9, 2.65), (11.4, 3.4), (12.3, 5.0)):
+        rivets(m, [F(.98, y) for y in ls(2.15, 5.55, 6)], .05)
+        line(m, [(J.hte(y), y) for y in ls(J.FLAP0, J.FLAP, 5)], 'seal', .05, 170); line(m, [(J.hte(y), y) for y in ls(J.AIL0, J.AIL1, 5)], 'seal', .05, 170)
+        poly(m, 'band', [(J.wing_le(y) - .02, y) for y in ls(2.05, 6.1, 6)] + [(J.wing_le(y) + .06, y) for y in ls(6.1, 2.05, 6)], 160)
+        seam(m, [(9.5, 2.06), (14.9, 2.06)]); rivets(m, [(9.6, 2.10), (13.5, 2.10)])
+        for x, y in ((11.1, 2.8), (11.9, 2.9), (12.5, 3.55), (13.2, 5.0)):
             panel(m, x - .2, x + .2, y - .13, y + .13)
         # tailplane
         S = lambda t, y: (J.stab_le(y) + (J.stab_te(y) - J.stab_le(y)) * t, y)
         for t in (.14, .45, .74):
-            q = [S(t, y) for y in ls(2.2, 4.2, 5)]
+            q = [S(t, y) for y in ls(2.05, 4.2, 5)]
             seam(m, q, 130); rivets(m, q)
-        for y in (2.55, J.SNAG, 3.70):
+        for y in (2.35, J.SNAG, 3.50):
             seam(m, [S(.04, y), S(.96, y)], 130); rivets(m, [S(.06, y), S(.94, y)])
-        poly(m, 'metal', [(17.0, 1.38), (18.5, 1.38), (18.5, 1.60), (17.0, 1.60)], 110)
-    line('top', [(8.0, 1.72), (8.35, 1.72), (8.35, 1.90), (8.0, 1.90)], 'seal', .03, 255, True)          # refuelling door
     fh = J.FIN_HINGE
     for t in (.10, .38, .68):
-        q = [(J.fin_le(z) + (fh(z) - J.fin_le(z)) * t, z) for z in ls(.6, 3.2, 6)]
+        q = [(J.fin_le(z) + (fh(z) - J.fin_le(z)) * t, z) for z in ls(.45, 3.2, 6)]
         seam('fin', q, 130); rivets('fin', q)
-    for z in (.92, 1.30, 1.72, 2.20, 2.72, 3.05):
-        b = (fh(z) - .02) if z < 2.7 else J.fin_te(z) - .02
+    for z in (.58, 1.10, 1.80, 2.32, 2.86):
+        b = (fh(z) - .02) if z < 1.78 else J.fin_te(z) - .02
         seam('fin', [(J.fin_le(z) + .06, z), (b, z)], 150); rivets('fin', [(J.fin_le(z) + .1, z), (b - .03, z)])
     line('fin', [(fh(z), z) for z in ls(J.RUD0, J.RUD1, 5)], 'seal', .05, 170)
-    poly('fin', 'band', [(J.fin_le(z) - .02, z) for z in ls(.4, 3.5, 4)] + [(J.fin_le(z) + .05, z) for z in ls(3.5, .4, 4)], 150)
-    panel('fin', 14.9, 15.5, .56, .82, .05); grille('fin', 14.45, 14.75, .56, .72)
-    for z in ls(1.1, 2.6, 5):
+    poly('fin', 'band', [(J.fin_le(z) - .02, z) for z in ls(.3, 3.4, 4)] + [(J.fin_le(z) + .05, z) for z in ls(3.4, .3, 4)], 150)
+    panel('fin', 16.0, 16.6, .70, .96, .05); grille('fin', 15.75, 16.05, .64, .80)
+    for z in ls(.75, 1.65, 4):
         rivets('fin', [(fh(z) + .04, z), (J.fin_te(z) - .04, z)])
 
 
@@ -721,7 +729,7 @@ row_of[VV >= R['side'] - .02] = 'side'
 x0, z0, y0 = A.fin_at
 FIN = np.zeros((M, M), bool)
 FZ = np.zeros((M, M), np.float32); FX = np.zeros((M, M), np.float32)
-fin_len, fin_high = {'f15': (3.75, 3.35), 'f16': (5.3, 2.42), 'su27': (5.4, 3.95), 'su57': (4.2, 2.75), 'f35b': (3.85, 2.25), 'yf23': (4.6, 2.4), 'j50': (.01, .01), 'av8b': (3.1, 1.9)}[JET]
+fin_len, fin_high = {'f15': (3.55, 3.32), 'f16': (5.7, 2.90), 'su27': (5.4, 3.95), 'su57': (4.2, 2.75), 'f35b': (3.85, 2.25), 'yf23': (4.6, 2.4), 'j50': (.01, .01), 'av8b': (3.1, 1.9)}[JET]
 for m in ('fin', 'finR'):
     top = R[A.fin_rows[m]] + y0
     box_ = (VV < top + .06) & (VV > top - fin_high) & (UU < fin_len)
@@ -754,28 +762,38 @@ C = lambda *c: np.array(c, np.float32)
 def skin_height():
     """Height of the upper skin over the top view, and distance out over the side view, read off the jet's own sections."""
     from hull import sections
-    end = J.END - .01
-    xs = np.linspace(.02, end, 150)
+    end = (J.REAR if JET == 'f15' else J.END) - .01
+    xs = np.linspace(.02, end, 700 if JET in ('f15', 'f16') else 150)
     if JET in ('yf23', 'j50', 'av8b'):
         rows = []
         for x in xs:
             y = np.linspace(0, J.edge(x), 60); rows.append(np.c_[y, np.minimum.accumulate(np.ravel(J.upper(x, y)))])
         return heights(xs, end, rows)
-    ref = {'f16': (1.7, -1.25, 1.55, lambda x: lin(x, [0, 1.2], [.08, 0])), 'su27': (2.75, -1.3, 2.15, lambda x: lin(x, [0, 1.5], [.06, .15])),
-           'su57': (3.4, -1.15, 1.85, lambda x: J.chine(x)), 'f15': (2.4, -1.0, 1.8, lambda x: lin(x, [0, 1.75, 5, 6.84, 6.85], [-.10, -.05, .04, .06, .47]) if x < 6.85 else J.plane(x)), 'f35b': (2.6, -1.3, 1.5, lambda x: J.mark(x))}[JET]
+    if JET in ('f15', 'f16'):
+        rows = []
+        for x in xs:
+            q = J.outline(x if JET == 'f15' else min(x, J.TAIL - .01)); q[:, 0] = np.maximum.accumulate(q[:, 0]); rows.append(q)
+        return heights(xs, end, rows)
+    ref = {'su27': (2.75, -1.3, 2.15, lambda x: lin(x, [0, 1.5], [.06, .15])),
+           'su57': (3.4, -1.15, 1.85, lambda x: J.chine(x)), 'f35b': (2.6, -1.3, 1.5, lambda x: J.mark(x))}[JET]
     rows = [np.array(r)[:27, 1:] for r in sections(xs, J.field, ref[0], ref[1], ref[2], 26, 8, ref[3])]
     return heights(xs, end, rows)
 
 
 def heights(xs, end, rows):
-    ty, tz = np.linspace(0, A.half, 200), np.linspace(-1.3, 2.2, 200)
+    n, k = len(xs) - 1, 899 if len(xs) > 150 else 199                    # finer where a colour's edge runs along a shallow surface
+    ty, tz = np.linspace(0, A.half, k + 1), np.linspace(-1.3, 2.2, k + 1)
     top = np.array([np.interp(ty, r[:, 0], r[:, 1]) for r in rows], np.float32)
     out = np.array([np.interp(tz, r[::-1, 1], r[::-1, 0]) for r in rows], np.float32)
-    pick = lambda T, a, b: T[np.clip(((XX - .02) / (end - .02) * 149).round().astype(int), 0, 149), np.clip(((a - b[0]) / (b[-1] - b[0]) * 199).round().astype(int), 0, 199)]
+    pick = lambda T, a, b: T[np.clip(((XX - .02) / (end - .02) * n).round().astype(int), 0, n), np.clip(((a - b[0]) / (b[-1] - b[0]) * k).round().astype(int), 0, k)]
     return pick(top, np.abs(SY), ty), pick(out, SZ, tz)
 
 
 TOPZ, SIDEY = skin_height()
+if JET == 'f15':                                         # the intakes reach forward beside the nose
+    ahead = XX < J.FRONT; roof = np.vectorize(J.box_top)(np.clip(XX[0], 5.5, J.FRONT)).astype(np.float32)[None]
+    TOPZ = np.where(ahead & (np.abs(SY) > .66) & (XX > 5.4), roof, TOPZ)
+    SIDEY = np.where(ahead & (XX > 5.5 + .9 * np.clip(.7 - SZ, 0, 1.3)) & (SZ < roof), 1.5, SIDEY)
 HZ = np.where(is_top, TOPZ, SZ)                          # height and distance out of every texel on the jet
 HY = np.where(is_side, SIDEY, np.abs(SY))
 
@@ -783,9 +801,10 @@ if JET == 'f16':
     f16_lines()
     BASE, MIDC, DARKC, RADC = C(.500, .528, .545), C(.405, .430, .450), C(.292, .316, .340), C(.430, .450, .462)
     wob = (value(XX, HY - .8 * HZ, 3, 1.1) - .5) * .10
-    edge_ = np.where(XX < 5.6, .02 + np.clip(5.0 - XX, 0, 9) * .42, .02)          # sweeps up across the cockpit side
-    dark = np.where(is_top | is_side, smooth((HZ - edge_ + wob) / .035), 0) * (XX > 2.6)
-    dark = np.where(is_top & (XX > 7.2) & (HY > 1.2), 1, dark)
+    J_EDGE = np.interp(XX, [5.6, 6.4], [1.24, 1.44])
+    edge_ = np.where(XX < 4.6, .06 + np.clip(4.2 - XX, 0, 9) * .38, .04)          # sweeps up across the cockpit side
+    dark = np.where(is_top | is_side, smooth((HZ - edge_ + wob) / .035), 0) * (XX > 2.1)
+    dark = np.where(is_top & (XX > 5.6) & (HY > J_EDGE - .45), 1, dark)
     midm = np.where(is_top | FIN, 1, np.where(is_side, smooth((HZ - .10 + .10 * np.sin(XX * 1.3)) / .04), 0))
     TINT = ((MIDC, midm), (DARKC, dark))
     METALC = C(.34, .33, .325)
