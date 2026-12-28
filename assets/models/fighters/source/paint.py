@@ -32,7 +32,7 @@ def modes(mode):
 
 def at(mode, p):
     x, b = p
-    q = A.atlas(mode, x, b if mode in ('top', 'topR', 'bot') else 0, b)
+    q = A.atlas(mode, x, b if mode in ('top', 'topR', 'bot', 'noz_top', 'noz_low') else 9 * (mode == 'noz_side'), b)
     return q[0] * K, q[1] * K
 
 
@@ -477,20 +477,30 @@ def av8b_lines():
     for (a, b, w, _), c in ((J.NOSE_BAY, 1), (J.NOSE_SLOT, 0), (J.MAIN_SLOT, 0), (J.MAIN_BAY, 1)):
         line('bot', [(a, 0), (a, w), (b, w), (b, 0)], 'seal', .04)
     a, b, w = J.BRAKE; line('bot', [(a, 0), (a, w), (b, w), (b, 0)], 'seal', .04)
-    # steel behind the hot rear nozzles, with soot trailing off it
-    poly('side', 'metal', [(7.7, -.22), (8.6, -.24), (9.42, -.30), (9.42, -.84), (7.7, -.90)])
-    line('side', [(9.42, -.30), (9.42, -.84), (7.7, -.90)], 'seal', .035)
-    for x in ls(8.1, 9.3, 6):
-        seam('side', [(x, -.88), (x, -.24)], 120); rivets('side', [(x, -.86), (x, -.26)])
-    for k, z in enumerate((-.30, -.38, -.47, -.56, -.65, -.74, -.82)):
-        line('side', [(8.05, z), (9.9 + .55 * ((k * 7) % 5) / 4, z - .02)], 'dark', .085, 120)
-        line('side', [(9.4, z), (10.9 + .8 * ((k * 3) % 5) / 4, z - .03)], 'dark', .07, 60)
+    # scorched steel behind the hot rear nozzles, streaked with soot
+    poly('side', 'metal', [(7.8, -.21), (8.6, -.25), (9.32, -.31), (9.32, -.72), (8.6, -.80), (8.06, -.86), (7.8, -.80)])
+    line('side', [(7.8, -.21), (8.6, -.25), (9.32, -.31), (9.32, -.72), (8.6, -.80), (8.06, -.86), (7.8, -.80)], 'groove', .012, 255)
+    for x in (8.12, 8.36, 8.62, 8.9, 9.16):
+        seam('side', [(x, -.86 + (x - 8.1) * .08), (x, -.24)], 90); rivets('side', [(x, -.84 + (x - 8.1) * .08), (x, -.26)])
+    for k in range(17):
+        z = -.27 - k * .029; r = ((k * 7) % 5) / 4
+        line('side', [(8.0 + .35 * ((k * 3) % 4), z), (8.7 + .66 * r, z - .01)], 'dark', .016 + .02 * r, 130 + 25 * (k % 5))
+    line('side', [(9.36, -.42), (9.36, -.62)], 'dark', .05, 90)
+    # the front nozzles: joints and light stripes round the box, bolts, a dark arrow towards the mouth; the rear ones are blackened, most of all towards the mouth
+    for m, lo, hi in (('noz_side', -.60, .10), ('noz_in', -.60, .10), ('noz_top', .8, 1.3), ('noz_low', .8, 1.3)):
+        for x in (6.215, 6.275, 6.40):
+            line(m, [(x, lo), (x + .02, hi)], 'band', .022); line(m, [(x + .016, lo), (x + .036, hi)], 'groove', .006, 150)
+        rivets(m, [(6.335, lo), (6.355, hi)], .075, .014, .0065)
+        for x0, w in ((7.0, 215), (7.86, 235), (8.05, 255)):
+            poly(m, 'dark', [(x0, lo - .5 if lo < 0 else .4), (8.7, lo - .5 if lo < 0 else .4), (8.7, hi), (x0, hi)], w)
+        line(m, [(7.82, lo - .4 if lo < 0 else .4), (7.82, hi)], 'groove', .008, 150)
+    poly('noz_side', 'dark', [(6.245, -.15), (6.245, -.35), (6.385, -.25)], 255)
     # gun pods, nozzle fairings, outrigger fairings
     for x in (5.36, 6.1, 7.0, 7.75):
         seam('pod', [(x, -1.6), (x, -.78)]); rivets('pod', [(x, -1.4), (x, -.8)])
     panel('pod', 6.25, 6.85, -1.22, -1.0, .03); panel('pod', 7.12, 7.6, -1.2, -1.0, .03); panel('pod', 5.5, 5.95, -1.15, -.96, .03)
     line('pod', [(5.9, -1.27), (8.4, -1.27)], 'seal', .03, 160)
-    for a, b, z0, z1 in ((4.98, 5.62, -.36, 0), (6.70, 7.45, -.68, -.18)):
+    for a, b, z0, z1 in ((4.98, 5.62, -.36, 0), (6.70, 7.42, -.68, -.18)):
         rivets('sleeve', [(a, z0), (b, z0 - .04), (b, z1), (a, z1)], .05, 0, close=True); seam('sleeve', [(b, -1), (b, .1)])
     for x in (7.9, 8.5, 9.1, 9.7):
         seam('rail', [(x, -.7), (x, -.2)], 130)
@@ -809,7 +819,7 @@ elif JET == 'av8b':
     root_ = np.interp(XX, [5.0, 9.4, 9.6, 11.4], [1.2, 1.0, .60, .46]); body_ = np.minimum(np.minimum(XX - 4.98, 11.45 - XX), root_ - y_)
     dark = smooth((np.maximum(np.where(y_ > .86, wing_, -9), body_) + wavy) / .05) * is_top
     TINT = ((DARKC, dark),)
-    METALC = C(.27, .245, .225)
+    METALC = C(.170, .160, .152)
 elif JET == 'j50':
     j50_lines()
     BASE, RADC, TAPEC = C(.415, .440, .466), C(.300, .318, .340), C(.505, .532, .556)       # cool grey with a darker nose and paler edges
@@ -880,6 +890,8 @@ hot = METALC + noise(70, 16, 11, 3)[..., None] * (C(.10, .085, .075) if JET == '
 if JET == 'su57' and not WEAR:                                          # heat-stained bands and fasteners round the engine covers
     xx = np.arange(N) / N * A.ATLAS - .05
     hot = hot * (1 + .22 * np.sin(xx * 9.5) * np.sin(xx * 23) + .20 * (((xx * 5.2) % 1) < .10))[None, :, None] * (1 + .5 * (noise(420, 260, 31) > .33))[..., None]
+if JET == 'av8b' and not WEAR:                                          # streaks along the hot air, browner patches
+    hot = METALC * (1 + 0.55 * noise(24, 900, 51, 2) + .5 * noise(70, 50, 53, 2))[..., None] + np.clip(noise(60, 50, 57, 2), 0, 1)[..., None] * C(.13, .085, .045)
 rgb += (hot - rgb) * mt[..., None]
 rgb *= (1 - .55 * dk)[..., None]
 p = np.arange(N)

@@ -1,4 +1,5 @@
 """Fails if any gear part touches a door or the airframe during the Gear clip: python check_gear.py file.blend. Works for the F-15, F-16, Su-27, Su-57, F-35B, YF-23, J-50 and Harrier"""
+import math
 import sys
 import bpy
 import numpy as np
@@ -70,7 +71,10 @@ if 'JetNozzle_Front_L' in bpy.data.objects:        # the Harrier's nozzles; thei
         dg = bpy.context.evaluated_depsgraph_get()
         T = {n: tree(bpy.data.objects[n], dg) for n in ('JetNozzle_Front_L', 'JetNozzle_Rear_L', 'Hull', 'Wing_L', 'Flap_L', 'GunPod_L', 'Sleeves_L', 'GearDoor_MainRear_L')}
         row = [f'{a}x{b}:{len(h)}' for a in ('JetNozzle_Front_L', 'JetNozzle_Rear_L') for b in list(T)[1:] if a != b and b != 'Hull' and (h := T[a].overlap(T[b]))]
-        v = T['Hull']; row += [f'{a}xHull beside the joint' for a, x in (('JetNozzle_Front_L', .97), ('JetNozzle_Rear_L', .72)) if any((bpy.data.objects[a].matrix_world @ bpy.data.objects[a].data.polygons[i].center).x > x for i, _ in T[a].overlap(v))]
+        for a, joint, r in (('JetNozzle_Front_L', .97, .26), ('JetNozzle_Rear_L', .755, .30)):      # only the round joint may pass through the skin
+            o = bpy.data.objects[a]; h = bpy.data.objects[a + '_hinge'].matrix_world.translation
+            c = [o.matrix_world @ o.data.polygons[i].center for i, _ in T[a].overlap(T['Hull'])]
+            row += [f'{a}xHull beside the joint'] * any(p.x > joint or p.x > .62 and math.hypot(p.y - h.y, p.z - h.z) > r for p in c)
         bad += bool(row)
         if row:
             print('nozzles', f, row)

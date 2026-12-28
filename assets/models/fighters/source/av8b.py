@@ -12,9 +12,14 @@ from hull import Atlas, use
 
 class Sheet(Atlas):
     """The usual layout, with the parts that hang beside the body in the corner of the lower view that the nose leaves free: gun pods, fairings ahead of the nozzles, outrigger fairings."""
-    EXTRA = dict(pod=(4.8, .80), sleeve=(4.8, 2.70), rail=(7.4, 3.45))      # x at the left edge, place of z = 0 in the row
+    EXTRA = dict(pod=(4.8, .80), sleeve=(4.8, 2.70), rail=(7.4, 3.45),
+                 noz_side=(-4.2, 1.50), noz_top=(-4.2, 3.55), noz_in=(-4.2, 2.93), noz_low=(-4.2, 5.00))      # x at the left edge, place of z = 0 in the row
 
     def atlas(self, mode, x, y, z):
+        if mode == 'noz_side':                           # the rounded front is unrolled so that it gets its share of the sheet
+            x -= .8 * max(0, (1.20 if x < 7 else 1.0 - max(0, x - 7.89) * .66) - abs(y))
+        elif mode in ('noz_top', 'noz_low'):
+            z = abs(y)
         if mode in self.EXTRA:
             x0, v0 = self.EXTRA[mode]
             return x - x0, self.rows['bot'] + v0 - z
@@ -39,9 +44,12 @@ MAIN_SLOT = (8.16, 8.56, .125, -.34)
 MAIN_BAY = (8.56, 9.50, .335, -.34)
 BRAKE = (6.87, 8.02, .262)                               # airbrake: from, to, half width
 
-# the nozzles: pivot x and z, radius, end of the nozzle, inner and outer wall there, start inside the body
-FRONT = dict(px=6.015, pz=-.245, r=.245, x1=6.46, yi=.922, yo=1.235, y0=.78)
-REAR = dict(px=7.90, pz=-.52, r=.285, x1=8.37, yi=.765, yo=1.005, y0=.56)
+# the nozzles: pivot x and z, joint radius, start inside the body and end of the straight part in front and behind (low: further out underneath, clear of the body when turned down); then the mouth: its outer front and inner rear edge (x, y), middle and half height, lean of the
+# edge with height, squareness; how strongly the walls leave the joint and enter the mouth, in front and behind; the vanes (x, y) with their height range and their shift from bottom to top
+FRONT = dict(px=6.015, pz=-.245, r=.245, y0=.78, y1=(1.0, .85), low=0, out=(6.425, 1.228), inn=(6.445, .912), mz=-.267, mh=.233, lean=.10, sq=8, go=(.20, .05), come=(.54, .20),
+             vanes=[([(5.99, 1.034), (6.02, 1.112), (6.112, 1.129)], (-.425, -.05), (.03, 0)), ([(6.185, .972), (6.217, 1.05), (6.31, 1.060)], (-.478, -.03), (.035, 0))])
+REAR = dict(px=7.90, pz=-.52, r=.285, y0=.56, y1=(.78, .64), low=.11, out=(7.885, 1.004), inn=(8.372, .702), mz=-.524, mh=.281, lean=0, sq=3.4, go=(.21, .03), come=(.17, .13),
+            vanes=[([(7.872, .825), (7.922, .900), (8.012, .890)], (-.775, -.245), (.02, -.04)), ([(8.02, .765), (8.058, .812), (8.15, .803)], (-.79, -.26), (.02, -.04))])
 NOZZLE_DEG = 98.                                         # furthest turn; the game uses the same figure (client/src/view/swivel.ts)
 
 # hinges
@@ -295,39 +303,40 @@ def main():
     SP = lambda y, x, sd: (x, y, mid(x, y) + sd * (.003 + lin(y, [.2, 2.06, 2.12], [.036, .014, .003]) * _shape((x - st_le(y)) / (st_te(y) - st_le(y)))))
     stab = foil_panel(SP, [.20, .35, .6, .9, 1.2, 1.5, 1.8, 2.0, 2.06, 2.10, 2.12], st_le, st_te, 20, tb, le=True)
 
-    # ---------------------------------------------------------------- the four turning nozzles: an elbow from a round joint in the body's side to a flat, square end
-    def oval(I, O, h, z, n, k=28):
-        """Closed section between the inner point I and the outer point O (x, y), 2h high, squarer with a larger n."""
-        c, u = (np.array(I) + O) / 2, (np.array(O) - I) / 2; r = []
+    # ---------------------------------------------------------------- the four turning nozzles: from a round joint in the body's side the walls bend over to the mouth. The front ones end in a box that points aft,
+    # the rear ones are cut off at a slant, so their mouth looks outwards as well
+    def elbow(N, t=0., ts=(0, .10, .2, .3, .4, .5, .6, .7, .8, .9, 1), k=48):
+        """The sections of a nozzle from the joint to the mouth, shrunk by t for its inside."""
+        O, I = np.array(N['out']), np.array(N['inn']); c, u = (O + I) / 2, (O - I) / 2; w = np.linalg.norm(u); L = [[] for _ in ts]
         for a in ls(0, 2 * math.pi, k + 1)[:-1]:
-            p, q = (math.copysign(abs(t) ** (2 / n), t) for t in (math.cos(a), math.sin(a))); x, y = c + u * p; r.append((x, y, z + h * q))
-        return r
-
-    def elbow(N, t=0.):
-        """The sections of a nozzle, shrunk by t for its inside."""
-        px, z, r, x1, yi, yo, y0 = (N[k] for k in ('px', 'pz', 'r', 'x1', 'yi', 'yo', 'y0')); b = yo - (yi + .07); I = (px + r, yi)
-        arc = lambda a: (px - (r - t) * math.cos(a), yi + .07 + (b - t) * math.sin(a))
-        L = [((I[0] - t, y0), (px - r + t, y0), r, 2), ((I[0] - t, yi - .06), (px - r + t, yi + .03), r, 2), ((I[0] + .004 - t, yi - .025), arc(.35), r, 2.1), ((I[0] + .010 - t, yi - .008), arc(.75), r, 2.3),
-             ((I[0] + .022 - t, yi + t * .6), arc(1.12), r, 2.7), ((I[0] + .045, yi + t), (px + .02, yo - t), r, 3.2), ((I[0] + .09, yi + t), (px + r * .6, yo - t), r, 4.0), ((x1, yi + t), (x1, yo - t), r - .008, 5.0)]
-        return [oval(i, o, h - t, z, n_) for i, o, h, n_ in L]
+            p, q = math.cos(a), math.sin(a); f = (1 + p) / 2; e = (abs(p) ** N['sq'] + abs(q) ** N['sq']) ** (-1 / N['sq'])
+            m = c + u * (1 - t / w) * p * e; z = N['mz'] + (N['mh'] - t) * q * e; go, come = (N[g][1] + (N[g][0] - N[g][1]) * f for g in ('go', 'come'))
+            A = np.array((N['px'] - (N['r'] - t) * p, N['y1'][1] + (N['y1'][0] - N['y1'][1]) * f ** 1.5 + N['low'] * max(0, -q) * (1 - f), N['pz'] + (N['r'] - t) * q)); D = np.array((m[0] + N['lean'] * (z - N['mz']), m[1], z))
+            B, C = A + (0, go, 0), D - np.array((.997, .075, 0)) * come
+            for r, h in zip(L, ts):
+                r.append(tuple(A * (1 - h) ** 3 + B * 3 * h * (1 - h) ** 2 + C * 3 * h * h * (1 - h) + D * h ** 3))
+        return L
+    side_of = lambda n: 'noz_top' if n[2] > .72 else 'noz_low' if n[2] < -.72 else 'noz_in' if n[1] < -.3 else 'noz_side'
     noz = {}
-    for key, N, mat in (('Front', FRONT, 'Skin2'), ('Rear', REAR, 'NozzleOuter')):
-        m = Mesh(); A_, B_ = elbow(N), elbow(N, .014)
-        loft(m, A_, mat, (False, False)); loft(m, B_[2:], 'NozzleInner' if key == 'Rear' else 'Duct', (True, False), inward=True)
-        v, f = grid([A_[-1], B_[-1]], close=True); m.add(v, orient(v, f, lambda c: np.array([1, 0, 0])), 'NozzleInner')
-        for t in (.25, .5, .75):                                     # vanes that turn the air round the bend
-            yv = N['yi'] + (N['yo'] - N['yi']) * t; xv = N['px'] + N['r'] * (1 - 1.15 * t); h = N['r'] - .02
-            pl = [(xv - .02, yv - .10), (xv + .035, yv - .035), (xv + .11, yv - .004), (N['x1'] - .035, yv)]
-            for d in (-.0035, .0035):
-                v, f = grid([[(x, y + d, N['pz'] - h * (.97 if x > N['px'] + N['r'] else .80)) for x, y in pl], [(x, y + d, N['pz'] + h * (.97 if x > N['px'] + N['r'] else .80)) for x, y in pl]]); m.add(v, orient(v, f, lambda c: np.array([0, d, 0])), 'NozzleInner')
-        lathe(m, (N['px'], N['y0'] + .02, N['pz']), (0, 1, 0), [(0, N['r'] + .006), (N['yi'] - N['y0'] - .135, N['r'] + .006), (N['yi'] - N['y0'] - .13, N['r'] - .004)], 'MetalDark', 36)      # bearing ring
-        if key == 'Front':
-            for x in (N['x1'] - .10, N['x1'] - .015):                    # stiffening bands
-                q = [oval((x + d, N['yi'] - .004), (x + d, N['yo'] + .004), N['r'] - .006 + .004, N['pz'], 4.8) for d in (-.012, .012)]; loft(m, q, 'MetalDark', (False, False))
+    for key, N in (('Front', FRONT), ('Rear', REAR)):
+        m = Mesh(); L = elbow(N); inside = elbow(N, .010); root = [(x, N['y0'], z) for x, y, z in L[0]]
+        loft(m, [root, L[0]], 'NozzleOuter', (False, False))
+        v, f = grid(L, close=True); core, skins = np.mean(L, 1), {}
+        for q in orient(v, f, lambda c: c - core[np.argmin(np.linalg.norm(core - c, axis=1))]):
+            e = [np.array(v[i]) for i in q]; n = np.cross(e[2] - e[0], e[-1] - e[1]); skins.setdefault(side_of(n / np.linalg.norm(n)), []).append(q)
+        o = len(m.v); m.v += v
+        for way, q in skins.items():
+            m.add([], [tuple(i + o - len(m.v) for i in c) for c in q], 'Skin', way)
+        loft(m, inside[1:], 'NozzleInner', (True, False), inward=True)
+        v, f = grid([L[-1], inside[-1]], close=True); m.add(v, orient(v, f, lambda c: np.array([1, .4, 0])), 'NozzleOuter')
+        for pl, (lo, hi), (dx, dy) in N['vanes']:                    # two bent vanes turn the air round the corner
+            for d in (-.003, .003):
+                v, f = grid([[(x, y + d, lo) for x, y in pl], [(x + dx, y + dy + d, hi) for x, y in pl]]); m.add(v, orient(v, f, lambda c: np.array([-d * .5, d, 0])), 'NozzleInner')
+        lathe(m, (N['px'], N['y0'] + .02, N['pz']), (0, 1, 0), [(0, N['r'] + .006), (N['y1'][1] - N['y0'] - .05, N['r'] + .006), (N['y1'][1] - N['y0'] - .045, N['r'] - .004)], 'MetalDark', 36)      # bearing ring
         noz[key] = m
 
-    def sleeve(x0, x1, N, R, out, zlo, zhi):
-        """Fairing on the body's side ahead of a nozzle; its rear edge follows the nozzle's joint."""
+    def sleeve(x0, x1, N, R, out, zlo, zhi, edge):
+        """Fairing on the body's side ahead of a nozzle; its rear edge (z, x) reaches back over the top of the nozzle."""
         L = []; ks = [0, .015, .05, .11, .2, .35, .55, .75, .9, 1]
         for t in ks:
             x = x0 + (x1 - x0) * t; g = min(1, .25 + .75 * (1 - (1 - min(1, t / .2)) ** 2) ** .5); yo_ = lin(t, [0, 1], out); a, b = lin(t, [0, 1], zlo), lin(t, [0, 1], zhi); m_, h = (a + b) / 2, (b - a) / 2 * (.6 + .4 * g); yb_ = side_at(x, m_) - .10
@@ -335,15 +344,22 @@ def main():
             for c in ls(-math.pi / 2, math.pi / 2, 15):
                 y = yb_ + (yb_ + .10 + (yo_ - yb_ - .10) * g - yb_) * abs(math.cos(c)) ** .5; z = m_ + h * math.copysign(abs(math.sin(c)) ** .62, math.sin(c)); xx = x
                 if t == 1:
-                    xx = N['px'] - (math.sqrt(max(.004, R * R - (z - N['pz']) ** 2)) if z > N['pz'] else R + .16 * (N['pz'] - z))      # below the joint it leaves room for the lowered nozzle
+                    for _ in range(3):                           # height and width follow the taper at the place where the edge lies
+                        xx = lin(z, *zip(*edge)); q = (xx - x0) / (x1 - x0); a, b = (e[0] + (e[1] - e[0]) * q for e in (zlo, zhi)); z = (a + b) / 2 + (b - a) / 2 * math.copysign(abs(math.sin(c)) ** .62, math.sin(c))
+                    y = yb_ + (out[0] + (out[1] - out[0]) * q - yb_) * abs(math.cos(c)) ** .5
                 r.append((xx, y, z))
             L.append(r)
         L = [r for r, t in zip(L, ks) if t == 1 or max(p[0] for p in r) < min(p[0] for p in L[-1]) - .01]; m = Mesh()
         v, f = grid(L); m.add(v, orient(v, f, lambda c: np.array([0, 1, 0]) if c[1] > np.interp(c[0], [x0, x1], out) - .07 else np.array([0, .15, c[2] - (np.interp(c[0], [x0, x1], zlo) + np.interp(c[0], [x0, x1], zhi)) / 2])), 'Skin', 'sleeve')
         m.add(L[0], orient(L[0], [tuple(range(15))], lambda c: np.array([-1, 0, 0])), 'Skin', 'sleeve')
-        back = L[-1]; w = [(x, y - .012, z) for x, y, z in back]; v, f = grid([back, [(p[0], side_at(min(p[0], 9), p[2]) - .10, p[2]) for p in back]]); m.add(v, orient(v, f, lambda c: np.array([1, 0, 0])), 'DuctDark')
+        back = L[-1]; joint = lambda z: N['px'] - math.sqrt(max(.004, R * R - (z - N['pz']) ** 2)) if z > N['pz'] else N['px'] - R - .16 * (N['pz'] - z)      # below the joint it leaves room for the lowered nozzle
+        lip = [(x - .004, y - .010, z + .008 * (1 if z < m_ else -1) * min(1, abs(z - m_) / .1)) for x, y, z in back]; deep = [(min(x - .02, joint(z)), y, z) for x, y, z in lip]; deep = [(a[0], a[1], a[2] + min(1, max(0, (m_ - a[2]) / h - .7) / .2) * .3 * (b[0] - a[0])) for a, b in zip(deep, lip)]
+        v, f = grid([back, lip]); m.add(v, orient(v, f, lambda c: np.array([1, 0, 0])), 'SkinEdge')
+        v, f = grid([lip, deep]); m.add(v, orient(v, f, lambda c: np.array([0, side_at(c[0], m_) - .1 - c[1], (m_ - c[2]) * 1.5])), 'DuctDark')
+        v, f = grid([deep, [(p[0], side_at(min(p[0], 9), p[2]) - .10, p[2]) for p in deep]]); m.add(v, orient(v, f, lambda c: np.array([1, 0, 0])), 'DuctDark')
         return m
-    sleeves = sleeve(4.88, 5.77, FRONT, .266, (1.13, 1.225), (-.28, -.43), (.02, .045)); sleeves.extend(sleeve(6.54, 7.60, REAR, .312, (.925, .985), (-.50, -.785), (-.08, -.17)))
+    sleeves = sleeve(4.88, 5.77, FRONT, .262, (1.13, 1.215), (-.28, -.43), (.02, .045), [(-.43, 5.69), (-.25, 5.80), (-.10, 5.885), (0, 5.95), (.045, 6.03)])
+    sleeves.extend(sleeve(6.54, 7.60, REAR, .303, (.925, .980), (-.50, -.785), (-.08, -.17), [(-.785, 7.51), (-.70, 7.54), (-.52, 7.60), (-.32, 7.695), (-.20, 7.82), (-.17, 7.85)]))
 
     # ---------------------------------------------------------------- gun pods under the body, the gun in the left one
     px_ = [5.35, 5.6, 5.85, 6.2, 6.8, 7.2, 7.6, 7.9, 8.1, 8.3, 8.36]
@@ -381,7 +397,7 @@ def main():
             nm = f'JetNozzle_{key}_{T}'
             node(nm + '_hinge', 'Airframe', (N['px'], s * N['y0'], N['pz']), (0, -1, 0)); build(nm, side_mesh(noz[key], s), nm + '_hinge', 40)      # + turns the end down
             RIG[nm] = dict(axis='local X', open_deg=NOZZLE_DEG)
-            node(f'Exhaust_{key}_{T}', nm, (N['x1'], s * (N['yi'] + N['yo']) / 2, N['pz']))
+            node(f'Exhaust_{key}_{T}', nm, (N['inn'][0] - .02, s * (N['inn'][1] + .15), N['pz']))
 
     # ---------------------------------------------------------------- canopy and cockpit
     build('Windscreen', screen.outer('Glass', uv=False).both(), 'Airframe', 180)
