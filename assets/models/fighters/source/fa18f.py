@@ -347,7 +347,7 @@ def main():
     build('Cockpit', ck, 'Airframe', 40)
     node('PilotEye', 'Airframe', EYE); build('Pilot', pilot, 'Airframe', 50)
 
-    # ---------------------------------------------------------------- main gear: the leg folds aft while its trailing arm brings the wheel in under the duct
+    # ---------------------------------------------------------------- main gear: the leg swings aft while links roll its trailing arm a quarter turn, which lays the wheel flat under the duct
     R, W = .36, .25
     GP, KN, AX = (10.67, .97, -.40), (10.74, 1.02, -1.42), (11.29, 1.60, GROUND + R)
     K1 = np.array(GP) + np.array([.945, -.02, .165]) / math.hypot(.945, .02, .165) * math.dist(GP, KN); WH = np.array([12.185, .668, -.40])                 # stowed knee and hub
@@ -367,9 +367,17 @@ def main():
     vb = lambda p: Vector((p[1], p[0], p[2])).normalized(); vd = lambda q: (q.y, q.x, q.z)
     ease2 = lambda a, b: [(lambda t: t * t * (3 - 2 * t))(min(1, max(0, (k / P.STEPS - a) / (b - a)))) for k in range(P.STEPS + 1)]
 
-    def fold(name, parent, base, at, v0, v1, mesh, ease):
-        """Joint further down the leg: turns the direction v0 (wheels down) so that it points along v1 with the wheels up. Returns the turn it then has."""
-        a = vb(v0); b = base.inverted() @ vb(v1); ax = a.cross(b).normalized(); ang_ = math.degrees(a.angle(b))
+    def fold(name, parent, base, at, v0, v1, mesh, ease, w0=None, w1=None):
+        """Joint further down the leg: turns the direction v0 (wheels down) so that it points along v1 with the wheels up, and with w0 and w1 also rolls about it
+        to bring w0 as near to w1 as it goes, all in one turn about one axis. Returns the turn it then has."""
+        a = vb(v0); b = base.inverted() @ vb(v1)
+        if w0:
+            side = lambda d, w: Matrix((d, (e := (w - d * w.dot(d)).normalized()), d.cross(e))).transposed()
+            q = (side(b, base.inverted() @ vb(w1)) @ side(a, vb(w0)).transposed()).to_quaternion(); ax, ang_ = q.axis, math.degrees(q.angle)
+            if ang_ > 180:
+                ax, ang_ = -ax, 360 - ang_
+        else:
+            ax = a.cross(b).normalized(); ang_ = math.degrees(a.angle(b))
         node(name + '_hinge', parent, at, vd(ax)); build(name, mesh, name + '_hinge', 40); RIG[name] = dict(axis='local X', stowed_deg=ang_, track=[ang_ * (1 - e) for e in ease])
         turns[name] = (ax, ang_); return base @ Matrix.Rotation(math.radians(ang_), 3, ax)
     turns = {}
@@ -377,7 +385,7 @@ def main():
         T, s = left_right(sd); n = f'Gear_Main_{T}'; gp, kn, axl, hb = (flip(q, s) for q in (GP, KN, AX, hub)); eye3 = Matrix.Identity(3)
         k1, wh = np.array(flip(K1, s)), np.array(flip(WH, s))
         r1 = fold(n, 'gear', eye3, gp, np.array(kn) - gp, k1 - gp, side_mesh(mg, s), ease2(*LEG))
-        r2 = fold(f'{n}_Lower', n, r1, kn, np.array(hb) - kn, wh - k1, side_mesh(ml, s), ease2(*ARM))
+        r2 = fold(f'{n}_Lower', n, r1, kn, np.array(hb) - kn, wh - k1, side_mesh(ml, s), ease2(*ARM), (0, s, 0), (0, 0, -1))
         fold(f'{n}_Axle', f'{n}_Lower', r2, hb, (0, s, 0), (0, 0, -1), side_mesh(mx, s), ease2(*AXLE))
         # shock strut between the leg and the arm, its two halves always in line
         fa, qa = B(flip(lv(.10, .15, .02), s)), B(flip(ar(.55, .085, -.13), s)); kb, gb = B(kn), B(gp); d0 = qa - fa; up_t, lo_t = [], []
@@ -507,7 +515,7 @@ def at_nac(x, z):
 
 
 reach = []
-LEG, ARM, AXLE = (0, .72), (.52, 1), (.52, 1)               # when, from wheels up to wheels down, the leg comes down, the arm swings out and the wheel turns upright
+LEG, ARM, AXLE = (0, .90), (.30, .85), (.20, 1)             # when, from wheels up to wheels down, the leg swings, the arm turns out and the wheel lines up: overlapping, so it reads as one movement
 
 if __name__ == '__main__':
     main()
