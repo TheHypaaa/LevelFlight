@@ -1,4 +1,4 @@
-/** Weapon bay doors, and the F-35B's lift parts: which way each door opens, and how the nozzle's three slanted bearings turn together to point it down. */
+/** Weapon bay doors, and the lift parts of the F-35B and the Harrier: which way each door opens, and how the F-35B nozzle's three slanted bearings turn together to point it down. */
 import type { Motion } from './jets.ts';
 
 /**
@@ -26,6 +26,9 @@ export const LIFT_PARTS: [string, (m: Motion) => number][] = [
   ['RollDoor_L', (m) => doors(m) * 95], ['RollDoor_R', (m) => doors(m) * -95],
   ['Swivel_A', (m) => bend(nozzleAngle(m.vtol), 0) - BENDS[0][0]], ['Swivel_B', (m) => bend(nozzleAngle(m.vtol), 1)], ['Swivel_C', (m) => -bend(nozzleAngle(m.vtol), 1)],
 ];
+/** How far down the Harrier's four nozzles point, in degrees. They have no doors to wait for. */
+export const sideNozzleAngle = (vtol: number): number => share(vtol, 0, 1) * 90;
+export const SIDE_NOZZLES: [string, (m: Motion) => number][] = ['Front_L', 'Front_R', 'Rear_L', 'Rear_R'].map((at) => [`JetNozzle_${at}`, (m) => sideNozzleAngle(m.vtol)]);
 /** The weapon bay doors of the F-35B and the J-50, an inner and an outer one on each side, in the same form. */
 export const BAY_PARTS: [string, (m: Motion) => number][] = [
   ['WeaponDoor_Inner_L', (m) => (m.bay ?? 0) * 96], ['WeaponDoor_Inner_R', (m) => (m.bay ?? 0) * -96], ['WeaponDoor_Outer_L', (m) => (m.bay ?? 0) * -100], ['WeaponDoor_Outer_R', (m) => (m.bay ?? 0) * 100],

@@ -58,6 +58,7 @@ export class Effects {
   jet(j: JetSnap, engines: Exhaust[], span: number, dt: number, time: number, thrustAngle?: readonly [Turn, Turn], /** A gun that aims on its own. */ gun?: { at: Vec3; dir: Vec3 }): void {
     const f = forward(j.rot), burn = Math.max(0, j.engine - 1);
     for (const e of engines) {
+      if (e.cold) continue;
       const hinge = e.hinge ?? 0, turned = thrustAngle?.[e.x < 0 ? 0 : 1], by = turned ? Math.hypot(turned.down, turned.side) : 0, sin = by && Math.sin(by) / by;
       const own = v3(-sin * (turned?.side ?? 0), sin * (turned?.down ?? 0), Math.cos(by)), thrust = rotate(j.rot, own);
       // The nozzle turns about a hinge ahead of the exhaust, so its exit moves as well.
