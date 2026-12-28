@@ -12,7 +12,7 @@ Original procedural models, built like the F-22 and sharing its toolkit (`../f22
 | `su57_cockpit.glb` | Its cockpit, with displays instead of dials | 21,700 | 2.3 MB |
 | `f35b.glb`, `f35b_lod1.glb`, `f35b_lod2.glb` | F-35B, 15.6 m long, 10.7 m span | 122,700 / 28,600 / 2,900 | 4.6 / 1.3 / 0.34 MB |
 | `f35b_cockpit.glb` | Its cockpit, with one wide display and no sight | 14,100 | 1.7 MB |
-| `av8b.glb`, `av8b_lod1.glb`, `av8b_lod2.glb` | AV-8B Harrier II, 14.7 m long, 9.3 m span | 69,200 / 14,000 / 2,800 | 3.1 / 0.9 / 0.37 MB |
+| `av8b.glb`, `av8b_lod1.glb`, `av8b_lod2.glb` | AV-8B Harrier II, 14.7 m long, 9.3 m span | 74,400 / 16,000 / 2,800 | 3.2 / 1.0 / 0.37 MB |
 | `av8b_cockpit.glb` | Its cockpit, with two displays, round dials and a nozzle lever beside the throttle | 20,500 | 2.2 MB |
 | `yf23.glb`, `yf23_lod1.glb`, `yf23_lod2.glb` | YF-23, 20.5 m long, 13.3 m span | 100,900 / 21,300 / 2,800 | 3.7 / 1.0 / 0.29 MB |
 | `yf23_cockpit.glb` | Its cockpit, with three large displays and two small ones | 21,600 | 2.3 MB |
