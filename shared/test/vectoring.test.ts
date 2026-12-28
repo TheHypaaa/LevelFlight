@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DEG, DT, JETS, JET_IDS, airDensity, angleBetween, approachSpeed, availableG, bestTurnSpeed, forward, len, lookRotation, neutralInput, newFlightState, norm, nozzleGrip, stepFlight, unrotate, v3 } from '../src/index.ts';
 
-const VECTORING = ['raptor', 'felon', 'shenyang'] as const;
+const VECTORING = ['flanker', 'raptor', 'felon', 'shenyang'] as const;
 /** On its side with the stick back at a given speed. */
 const banked = (speed: number) => ({ ...newFlightState(), pos: v3(0, 2000, 0), vel: v3(0, 0, speed), rot: lookRotation(v3(0, 0, 1), v3(1, 0, 0)), engine: 1 });
 /** Seconds until the nose has swung this far. */
@@ -12,7 +12,7 @@ function swing(id: (typeof JET_IDS)[number], speed: number, degrees: number, vec
 }
 
 describe('thrust vectoring', () => {
-  it('belongs to the F-22, the Su-57 and the J-50 only', () => { expect(JET_IDS.filter((id) => JETS[id].vectoring)).toEqual([...VECTORING]); });
+  it('belongs to the F-22, the Su-35, the Su-57 and the J-50 only', () => { expect(JET_IDS.filter((id) => JETS[id].vectoring)).toEqual([...VECTORING]); });
 
   it.each(VECTORING)('%s: swings its nose round much sooner than without it, and than any other jet', (id) => {
     for (const v of [110, 160, 200]) {
@@ -40,7 +40,7 @@ describe('thrust vectoring', () => {
       for (let i = 0; i < 1.5 / DT; i++) { stepFlight(s, { ...neutralInput(), yaw: 1, throttle: 1 }, { ...JETS[id], vectoring }, DT); const b = unrotate(s.rot, norm(s.vel)); most = Math.max(most, Math.abs(Math.asin(b.x)) / DEG); }
       return most;
     };
-    expect(slide('felon')).toBeGreaterThan(16); expect(slide('felon', 0)).toBeLessThan(9);
+    for (const id of ['flanker', 'felon'] as const) { expect(slide(id), id).toBeGreaterThan(16); expect(slide(id, 0), id).toBeLessThan(9); }
     for (const id of JET_IDS) if (!JETS[id].yawNozzles) expect(slide(id), id).toBeLessThan(9);
   });
   it('leaves landing alone, and needs the engines', () => {

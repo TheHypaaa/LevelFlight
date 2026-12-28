@@ -1,4 +1,4 @@
-# F-15C, F-16C, F/A-18F, Su-27, Su-57, F-35B, AV-8B, YF-23 and J-50 models
+# F-15C, F-16C, F/A-18F, Su-35, Su-57, F-35B, AV-8B, YF-23 and J-50 models
 
 Original procedural models, built like the F-22 and sharing its toolkit (`../f22/source/kit.py`). No third-party model is used.
 
@@ -7,7 +7,8 @@ Original procedural models, built like the F-22 and sharing its toolkit (`../f22
 | `f15.glb`, `f15_lod1.glb`, `f15_lod2.glb` | F-15C, 19.4 m long, 13.0 m span | 113,900 / 26,000 / 2,800 | 4.6 / 1.3 / 0.38 MB |
 | `f15_cockpit.glb` | Its cockpit, with two displays and round dials | 21,100 | 2.2 MB |
 | `f16.glb`, `f16_lod1.glb`, `f16_lod2.glb` | F-16C, 15.0 m long with its probe | 95,100 / 20,400 / 2,800 | 3.9 / 1.1 / 0.38 MB |
-| `su27.glb`, `su27_lod1.glb`, `su27_lod2.glb` | Su-27, 21.9 m long | 85,000 / 19,000 / 2,800 | 3.5 / 1.0 / 0.4 MB |
+| `su35.glb`, `su35_lod1.glb`, `su35_lod2.glb` | Su-35, 22.0 m long, 14.8 m span | 152,600 / 32,100 / 2,800 | 5.7 / 1.4 / 0.39 MB |
+| `su35_cockpit.glb` | Its cockpit, with two wide displays and a wide sight | 21,400 | 2.3 MB |
 | `su57.glb`, `su57_lod1.glb`, `su57_lod2.glb` | Su-57, 20.1 m long, 14.6 m span | 113,100 / 22,900 / 2,800 | 4.4 / 1.1 / 0.35 MB |
 | `su57_cockpit.glb` | Its cockpit, with displays instead of dials | 21,700 | 2.3 MB |
 | `f35b.glb`, `f35b_lod1.glb`, `f35b_lod2.glb` | F-35B, 15.6 m long, 10.7 m span | 122,700 / 28,600 / 2,900 | 4.6 / 1.3 / 0.34 MB |
@@ -20,18 +21,20 @@ Original procedural models, built like the F-22 and sharing its toolkit (`../f22
 | `j50_cockpit.glb` | Its cockpit, with one wide display, no fixed sight and Chinese labels | 24,200 | 2.4 MB |
 | `fa18f.glb`, `fa18f_lod1.glb`, `fa18f_lod2.glb` | F/A-18F, 18.3 m long, 13.4 m span | 110,300 / 23,400 / 3,000 | 4.6 / 1.2 / 0.40 MB |
 | `fa18f_cockpit.glb` | Its cockpit, with four displays, two small ones, a low sight and the second crew member behind | 25,000 | 2.7 MB |
-| `f16_cockpit.glb`, `su27_cockpit.glb` | Cockpits seen from the pilot's eye | 20,700 / 20,400 | 2.3 MB each |
+| `f16_cockpit.glb` | F-16C cockpit seen from the pilot's eye | 20,700 | 2.3 MB |
 
 Sizes and proportions follow published figures; cross-sections, panel lines and the cockpit layouts are judged by eye from
 photographs, unless a section below says otherwise. Markings, panel labels and warning lamps are made up for the game.
 
 Units are metres, Y up, nose toward +Z, left wing +X, origin near the centre of gravity. The wheels stand 1.98 m below it.
 
-- Moving parts turn about their own local X: `Stabilator_*`, `Flaperon_*`, `LEFlap_*`, `Rudder` (F-16), `Rudder_L` and `Rudder_R` (Su-27).
+- Moving parts turn about their own local X: `Stabilator_*`, `Flaperon_*`, `LEFlap_*`, `Rudder` (F-16), `Rudder_L` and `Rudder_R` (Su-35).
 - The F-15 has `Flap_*` and `Aileron_*` instead of `Flaperon_*`, and no `LEFlap_*`. Its windscreen (`Windscreen`, `WindscreenFrame`) stays put when the canopy opens. `Missiles` is a node of its own in the near and middle models and absent from the far one, so it can be hidden.
 - The Su-57 also has `Aileron_*`, `Levcon_*` (the hinged surfaces ahead of the wing roots) and `Nozzle_*`. Its fins turn as one piece, under the name `Rudder_*`.
+- The Su-35 has `Nozzle_*` like the Su-57. Its main legs turn about a slanting pin: the wheel arcs out past the intake and ends up flat in the wing root, on top of the leg.
+  The doors ahead of them (`GearDoor_MainFront_*`) shut again once the wheels are down. `Missiles` is a node of its own like the F-15's; the game hides it.
 - The Su-57's nose wheels hang on an arm of their own, `Gear_Nose_Arm`, which tips as the leg folds. The front pair of its nose gear doors closes again once the leg is down, the `GearDoor_NoseSide_*` and `GearDoor_NoseAft` doors stay open.
-- What lies ahead of a turning nozzle's hinge is round about that hinge and slides inside the body, on the Su-57 as a ball and on the F-22 as an arc, so no gap opens. `client/test/nozzles.test.ts` checks it. The game reads the hinge from the model to place the flame.
+- What lies ahead of a turning nozzle's hinge is round about that hinge and slides inside the body, on the Su-35 and Su-57 as a ball and on the F-22 as an arc, so no gap opens. `client/test/nozzles.test.ts` checks it. The game reads the hinge from the model to place the flame.
 - The YF-23 has no separate rudders: `Ruddervator_*` turn as one piece each and do the work of tailplane and rudders. `Aileron_*` sits outside `Flaperon_*`.
 - The J-50's long front gear doors (`GearDoor_Nose_*`, `GearDoor_MainFront_*`) shut again once the wheels are down, as in the photographs of the real jet. The short ones round the legs (`GearDoor_NoseSide_*`, `GearDoor_Main_*`) stay open.
 - The J-50 carries its arrestor hook (`TailHook`) under a fairing between the engines that splits into `HookDoor_L` and `HookDoor_R`. The clip `Hook` opens the fairing and then lowers the hook until its claw reaches the ground; `client/src/view/hook.ts` plays it. From afar, and on all other jets, the game draws the plain hook of `client/src/view/gear.ts`. No hook shows in the photographs, so its place and shape are a guess.
@@ -58,6 +61,12 @@ Units are metres, Y up, nose toward +Z, left wing +X, origin near the centre of 
 The tables in `source/f15shape.py` and `source/f16shape.py` are curves fitted to measurements of two reference models that are not in the repository. No mesh or texture is
 copied. The outline, cross-sections, intakes, nozzles, landing gear, its bays and its doors follow them. The average gap between the surfaces is 0.7 cm on the F-16 and 0.8 cm on the F-15.
 Paint, markings, panel lines and the cockpits are our own. `source/rings.py` turns the tables into skins.
+
+## What the Su-35 was measured from
+
+The numbers in `source/su35shape.py` and `source/su35.py` are curves and outlines fitted to measurements of a reference model that is not in the repository. No mesh or texture is copied.
+The body, wings, fins, intakes, nozzles, pylons, landing gear and its doors follow it, on average within about 1 cm. The reference shows the gear only up and down; the movement between
+follows descriptions of the real one. Paint, markings, panel lines and the cockpit are our own.
 
 ## Photographs measured for the Su-57
 
@@ -120,5 +129,5 @@ that show in several of them. No photograph is in the model or its textures.
     python .../source/check_gear.py out/f16.blend
     python .../source/cockpit.py f16 f16_cockpit.glb
 
-The same with `f15`, `fa18f`, `su27`, `su57`, `f35b`, `av8b`, `yf23` and `j50`. Run `check_gear.py` after any change to the gear, doors or bays: it fails if a leg, wheel or brace
+The same with `f15`, `fa18f`, `su35`, `su57`, `f35b`, `av8b`, `yf23` and `j50`. Run `check_gear.py` after any change to the gear, doors or bays: it fails if a leg, wheel or brace
 touches a door or the hull at any point of the movement. `look.py` renders previews.

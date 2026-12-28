@@ -32,7 +32,7 @@ export const SEATS: Partial<Record<JetId, Seat>> = {
   raptor: { file: 'f22_cockpit.glb', eye: v3(0, 1.12, 7.08), helmet: true },
   falcon: { file: 'f16_cockpit.glb', eye: v3(0, 0.8, 3.9), glass: { y0: -0.215, z0: 0.98, y1: 0.088, z1: 0.765, half: 0.138 } },
   eagle: { file: 'f15_cockpit.glb', eye: v3(0, 1.33, 5.78), glass: { y0: -0.215, z0: 0.98, y1: 0.088, z1: 0.765, half: 0.138 } },
-  flanker: { file: 'su27_cockpit.glb', eye: v3(0, 1.56, 6.98), glass: { y0: -0.215, z0: 0.78, y1: 0.08, z1: 0.6, half: 0.118 } },
+  flanker: { file: 'su35_cockpit.glb', eye: v3(0, 1.655, 7.65), glass: { y0: -0.215, z0: 0.86, y1: 0.085, z1: 0.66, half: 0.165 } },
   lightning: { file: 'f35b_cockpit.glb', eye: v3(0, 1.02, 5.75), helmet: true },
   harrier: { file: 'av8b_cockpit.glb', eye: v3(0, 0.8, 3.82), glass: { y0: -0.205, z0: 0.86, y1: 0.07, z1: 0.665, half: 0.12 } },
   widow: { file: 'yf23_cockpit.glb', eye: v3(0, 1, 6.75), helmet: true },
@@ -90,14 +90,14 @@ export class Cockpit {
       return screen;
     };
     const g = this.seat.glass; if (!g) for (const m of this.meshes) if (m.material?.name === 'HudGlass') m.setEnabled(false);
-    const dials = new Dials(this.type === 'flanker' ? 'east' : 'west');
-    if (this.type === 'felon') this.screens = [ // Two wide displays, each a picture with smaller ones beside it
+    const dials = new Dials();
+    if (this.type === 'felon' || this.type === 'flanker') this.screens = [ // Two wide displays, each a picture with smaller ones beside it
       on('ScreenLeft', 672, 527, this.panes([this.attack, 512, 512], [[this.standby, 342, 256], [this.engines, 342, 256], [this.data, 448, 200]])),
       on('ScreenRight', 672, 527, this.panes([this.situation, 512, 512], [[this.defence, 512, 512]])),
       on('ScreenLow', 512, 512, this.stores), on('ScreenData', 448, 200, this.data),
     ].filter((s) => s !== null);
     else this.screens = [
-      on('ScreenMain', 512, 512, this.situation), on('ScreenLeft', 512, 512, this.attack), this.type === 'raptor' || this.type === 'lightning' || this.type === 'widow' || this.type === 'shenyang' || this.type === 'hornet' ? on('ScreenRight', 512, 512, this.defence) : on('ScreenRight', 512, this.type === 'flanker' ? 416 : 512, this.situation),
+      on('ScreenMain', 512, 512, this.situation), on('ScreenLeft', 512, 512, this.attack), this.type === 'raptor' || this.type === 'lightning' || this.type === 'widow' || this.type === 'shenyang' || this.type === 'hornet' ? on('ScreenRight', 512, 512, this.defence) : on('ScreenRight', 512, 512, this.situation),
       on('ScreenLow', 512, 512, this.stores), on('ScreenUpLeft', 342, 256, this.engines), on('ScreenUpRight', 342, 256, this.standby),
       on('ScreenData', 448, 200, this.data), on('ScreenTop', 1024, 64, this.strip), on('ScreenLift', 1024, 80, this.lift), on('Dials', SHEET.w, SHEET.h, (c, f) => dials.draw(c, f)),
     ].filter((s) => s !== null);

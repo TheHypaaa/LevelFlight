@@ -19,7 +19,7 @@ interface Point { at: P3; pylon?: number; tip?: boolean; inside?: boolean }
 export const POINTS: Record<PilotJet, (Point | null)[]> = {
   falcon: [{ at: [4.83, -0.19, -1.48], tip: true }, { at: [3.915, -0.53, -1.68] }, { at: [2.985, -0.53, -1.06] }, { at: [1.95, -0.56, -0.75], pylon: 0.36 }, { at: [0, -1.22, -0.6], pylon: 0.2 }],
   eagle: [{ at: [3.33, 0.015, 0], tip: true }, { at: [2.49, 0.015, 0], tip: true }, { at: [1.17, -0.65, 2.32] }, { at: [1.07, -0.785, -3.78] }, { at: [2.945, -0.23, -1.5] }, { at: [0, -0.65, -0.3], pylon: 0.12 }],
-  flanker: [{ at: [7.2, 0.15, -2.5], tip: true }, { at: [5.55, -0.22, -2] }, { at: [4.1, -0.27, -0.95] }, { at: [1.3, -1.16, -1.2], pylon: 0.12 }, { at: [0, -0.47, -0.25], pylon: 0.2 }],
+  flanker: [{ at: [7.49, 0.455, -2.6], tip: true }, { at: [6.255, 0.222, -2.77] }, { at: [4.675, 0.222, -1.54] }, { at: [1.215, -0.85, -0.6], pylon: 0.12 }, { at: [0, 0.06, -0.6], pylon: 0.2 }],
   raptor: [null, null, { at: [3.2, -0.4, -1], pylon: 0.42 }, { at: [4.75, -0.39, -1.5], pylon: 0.38 }],
   felon: [null, null, null, { at: [3.9, -0.5, -2.1], pylon: 0.4 }, { at: [5.3, -0.46, -2.9], pylon: 0.36 }],
   widow: [{ at: [0.27, -0.12, 5.2], inside: true }, { at: [0.32, 0.03, 1.65], inside: true }, { at: [3.4, -0.52, -0.75], pylon: 0.42 }, { at: [4.9, -0.42, -0.95], pylon: 0.38 }],
