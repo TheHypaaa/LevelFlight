@@ -104,6 +104,7 @@ Once the winner is home, the others have 35 seconds to finish. Your best lap on 
 | F-22 Raptor | Hides from radar and swings its nose round with its engines, but takes the least damage |
 | Su-57 Felon | Hides from radar, and with its turning nozzles points its nose further off its path than any other jet |
 | F-35B Lightning | Hides from radar, hovers and lands vertically |
+| AV-8B Harrier | Hovers and lands vertically on four turning nozzles and carries heavy weapons well, but is the slowest jet |
 | YF-23 Black Widow | Very hard to find on radar and the quickest of the stealth jets, but its nozzles do not turn |
 | F/A-18F Super Hornet | Hangs weapons on more stations than any other jet and keeps its nose up when slow, but is one of the slowest |
 | J-50 Shenyang | The only sixth generation jet. Sees every enemy its whole team sees and is the hardest to find on radar, but rolls slowly and takes little damage |
@@ -238,7 +239,7 @@ Pick a control method in the menu or the pause screen. Touch is picked for you o
 | Next target | T or R | R or T | Y | Target |
 | Landing gear | G | G | D-pad down | Gear |
 | Tail hook, for the carrier | H | H | D-pad left | Hook |
-| Hover on or off, F-35B only | B | B | D-pad left | Hover |
+| Hover on or off, F-35B and Harrier only | B | B | D-pad left | Hover |
 | Fire the catapult, or go back to it | L | L | D-pad up | Launch |
 | Orders for your wingmen: tap to attack your target or cover you, hold to attack freely | Z | Z | D-pad up, in the air | Wingmen |
 | Call your wingmen back, again to have them cover you | J | J | D-pad right | Regroup |
@@ -283,9 +284,9 @@ The game shows each step as you go. **Settings > Takeoff** can fly the takeoff f
 - **Landing.** Lower the gear with G at least a kilometre out, and the hook with H for the carrier. The jet slows to about 270 km/h and holds it while you fly through the green frames. With the gear down, the jet goes where the circle points, and a stick or the arrow keys move that circle. On the runway, hold S to brake. Rolling off onto the grass is fine too, as long as you stop before the sea or a steep hillside. On the carrier, a wire stops you; if you miss them all, go to full throttle and climb.
 - **After a carrier landing.** Press L and the crew moves you back to the catapult.
 
-### Hovering in the F-35B
+### Hovering in the F-35B and the Harrier
 
-Press B (D-pad left, or the Hover button) at any speed. The jet slows down by itself, opens its lift doors below 590 km/h and swings the nozzle down. In a hover it glides to a stop and holds its height when you let go. It reaches about 400 km/h forward, 140 km/h sideways and 125 km/h backward.
+Press B (D-pad left, or the Hover button) at any speed. The jet slows down by itself, opens its lift doors below 590 km/h and swings the nozzle down. The Harrier has no doors: its four nozzles simply turn down. In a hover it glides to a stop and holds its height when you let go. It reaches about 400 km/h forward, 140 km/h sideways and 125 km/h backward.
 
 | In a hover | Mouse | Keyboard only | Gamepad | Touch |
 |---|---|---|---|---|
@@ -294,11 +295,11 @@ Press B (D-pad left, or the Hover button) at any speed. The jet slows down by it
 | Turn | Mouse | A / D | Right stick | Drag on the left half |
 | Aim the nose up or down | Mouse | | Right stick | |
 
-- **Vertical takeoff.** On the ground, press B, wait for the doors, then hold the up control.
+- **Vertical takeoff.** On the ground, press B, wait for the doors or nozzles, then hold the up control.
 - **Vertical landing.** Stop over the deck or runway with the gear down and hold the down control. The ring shows where you will touch down, and the jet slows its fall near the ground.
 - **Flying away.** Press B again. The nozzle swings back and the jet speeds up until the wings carry it.
 
-The F-35B can still use the catapult. It has no tail hook, so it lands on the carrier only straight down.
+Both can still use the catapult. They have no tail hook, so they land on the carrier only straight down.
 
 Coming down with the gear up, too fast or tilted wrecks the jet.
 
@@ -355,4 +356,4 @@ The browser sends only stick and trigger input. It flies its own jet ahead with 
 
 ## Credits
 
-The F-15, F-16, F/A-18F, Su-27, Su-57, F-22, F-35B, YF-23, J-50, B-21, KC-46, YFQ-44A, S-70, kamikaze drone, AH-64, Ka-52, aircraft carrier and destroyer models are original work made for this project. Ground, rock, runway and building textures are photo scans from [Poly Haven](https://polyhaven.com), CC0. The voices on the radio are computer speech made for this game with [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) (Apache License 2.0), see `assets/radio`. Other sounds, the shape of the land, trees, sky and water are generated in code. Fonts: Inter, B612 Mono and Big Shoulders Stencil, all under the SIL Open Font License.
+The F-15, F-16, F/A-18F, Su-27, Su-57, F-22, F-35B, AV-8B, YF-23, J-50, B-21, KC-46, YFQ-44A, S-70, kamikaze drone, AH-64, Ka-52, aircraft carrier and destroyer models are original work made for this project. The AV-8B's shape was measured from ["AV-8B Harrier II"](https://sketchfab.com/3d-models/av-8b-harrier-ii-8482e199f18b44f3bede5a5806aa1cb1) by 42manako, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Ground, rock, runway and building textures are photo scans from [Poly Haven](https://polyhaven.com), CC0. The voices on the radio are computer speech made for this game with [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) (Apache License 2.0), see `assets/radio`. Other sounds, the shape of the land, trees, sky and water are generated in code. Fonts: Inter, B612 Mono and Big Shoulders Stencil, all under the SIL Open Font License.

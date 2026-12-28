@@ -1,5 +1,5 @@
 /** Help for hovering drawn over the view: the next step, the spot below the jet, and how fast it is sinking or drifting. */
-import { CONVERT_SPEED, GEAR_HEIGHT, MODE, type JetSnap, type Terrain, add, footing, len, scale, v3 } from '@levelflight/shared';
+import { CONVERT_SPEED, GEAR_HEIGHT, JETS, MODE, type JetSnap, type Terrain, add, footing, len, scale, v3 } from '@levelflight/shared';
 import { HOVER_KEYS, liftKey, say } from './bindings.ts';
 import type { Controls } from './controls.ts';
 import { DIM, FONT, GREEN, INK, NUM, RED, YELLOW } from './look.ts';
@@ -17,11 +17,11 @@ export class HoverHelp {
 
   /** What to do next while the hover is on, or null when the usual advice applies. */
   step(me: JetSnap, ctl: Controls): Step | null {
-    const down = me.mode !== MODE.air, key = say('vtol', ctl.method); if (down && !this.wasDown) this.landed = true; if (!down) this.landed = false; this.wasDown = down;
+    const down = me.mode !== MODE.air, side = !!JETS[ctl.jet].sideNozzles, key = say('vtol', ctl.method); if (down && !this.wasDown) this.landed = true; if (!down) this.landed = false; this.wasDown = down;
     if (!ctl.hover) { this.since = 0; return null; } this.since++;
-    if (down) return this.landed ? { text: 'Down safely', sub: `${this.lift(ctl, true)} to rise again, or close the doors with ${key}`, colour: GREEN } : me.vtol < 1 ? { text: 'Opening the lift doors' } : { text: `${this.lift(ctl, true)} to rise` };
-    if (me.vtol === 0) return { text: 'Slowing down to hover', sub: `The doors open below ${Math.round(CONVERT_SPEED * 0.36) * 10} km/h` };
-    if (me.vtol < 1) return { text: 'Lift doors open' };
+    if (down) return this.landed ? { text: 'Down safely', sub: `${this.lift(ctl, true)} to rise again, or ${side ? 'turn the nozzles back' : 'close the doors'} with ${key}`, colour: GREEN } : me.vtol < 1 ? { text: side ? 'Turning the nozzles down' : 'Opening the lift doors' } : { text: `${this.lift(ctl, true)} to rise` };
+    if (me.vtol === 0) return { text: 'Slowing down to hover', sub: `The ${side ? 'nozzles turn' : 'doors open'} below ${Math.round(CONVERT_SPEED * 0.36) * 10} km/h` };
+    if (me.vtol < 1) return { text: side ? 'Nozzles turning down' : 'Lift doors open' };
     const on = footing(me.pos), high = on ? me.pos.y - GEAR_HEIGHT - on.height : Infinity;
     if (high < 70 && me.gear < 1 && me.vel.y < 2) return { text: ctl.gear ? 'Gear moving' : `Lower the gear with ${say('gear', ctl.method)}`, colour: YELLOW };
     if (high < 70 && me.vel.y < 2) return { text: `${this.lift(ctl, false)} to set down`, sub: `It slows for the ground by itself${ctl.method === 'mouse' ? '. Aim lower to see the spot' : ''}` };

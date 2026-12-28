@@ -1,5 +1,5 @@
 /** Per-jet tuning. Every number a designer would want to change lives here. */
-export type JetId = 'falcon' | 'eagle' | 'flanker' | 'raptor' | 'felon' | 'lightning' | 'widow' | 'shenyang' | 'hornet' | SupportId;
+export type JetId = 'falcon' | 'eagle' | 'flanker' | 'raptor' | 'felon' | 'lightning' | 'widow' | 'shenyang' | 'hornet' | 'harrier' | SupportId;
 /** Aircraft that a match adds beside the pilots. They take no seat, and nobody can pick one. */
 export type SupportId = 'raider' | 'fury' | 'hunter' | 'shahed' | 'pegasus' | HeliId;
 export type HeliId = 'apache' | 'alligator';
@@ -43,6 +43,8 @@ export interface JetSpec {
   yawNozzles?: boolean;
   /** Can hover, take off and land vertically. Such a jet has no tail hook. */
   hovers?: boolean;
+  /** Hovers on four nozzles on its sides that turn down, without a lift fan or doors that have to open first. */
+  sideNozzles?: boolean;
   /** Flown by the match itself along a fixed path, never by a pilot. */
   bomber?: boolean;
   /** Flown by the match itself on a long oval, to refuel jets, see `tanker.ts`. */
@@ -108,6 +110,11 @@ export const JETS: Record<JetId, JetSpec> = {
     id: 'hornet', name: 'F/A-18F Super Hornet', role: 'Carrier strike fighter. Hangs weapons on more stations than any other jet and keeps its nose up when slow, but it is one of the slowest.',
     stallSpeed: 63, maxG: 9, aoaMax: 34, dryThrust: 13.4, burnerThrust: 24.5, topSpeed: 408, inducedDrag: 128,
     rollRate: 225, health: 104, flares: 5, stealth: 0,
+  },
+  harrier: {
+    id: 'harrier', name: 'AV-8B Harrier', role: 'Jump jet. Hovers and lands vertically on four turning nozzles and hardly feels heavy weapons, but is the slowest jet and easy to find.', hovers: true, sideNozzles: true,
+    stallSpeed: 62, maxG: 8.75, aoaMax: 27, dryThrust: 14, burnerThrust: 25, topSpeed: 392, inducedDrag: 118,
+    rollRate: 235, health: 108, flares: 6, stealth: 0,
   },
   raider: {
     id: 'raider', name: 'B-21 Raider', role: 'Stealth bomber. Flies itself, and needs an escort.', bomber: true, hitPoints: [[0, 1], [7, 0], [-7, 0], [14, -3], [-14, -3], [19, -6], [-19, -6]],

@@ -2,14 +2,14 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { type Quat, type Vec3, add, qAxis, qMul, rotate, v3 } from '@levelflight/shared';
 import type { Motion } from '../src/view/jets.ts';
-import { BAY_PARTS, LIFT_PARTS, SIDE_BAY_PARTS, TWIN_BAY_PARTS, nozzleAngle, nozzleExit } from '../src/view/swivel.ts';
+import { BAY_PARTS, LIFT_PARTS, SIDE_BAY_PARTS, SIDE_NOZZLES, TWIN_BAY_PARTS, nozzleAngle, nozzleExit, sideNozzleAngle } from '../src/view/swivel.ts';
 
 interface Node { name: string; children?: number[]; rotation?: number[]; translation?: number[] }
 const nodesOf = (file: string): Node[] => { const d = readFileSync(new URL(`../public/models/${file}`, import.meta.url)); return JSON.parse(d.toString('utf8', 20, 20 + d.readUInt32LE(12))).nodes; };
 
 /** Where a node is and which way it points, with the lift parts turned the way the game turns them. */
 function place(nodes: Node[], name: string, vtol: number): { pos: Vec3; rot: Quat } {
-  const turns = new Map(LIFT_PARTS); let i = nodes.findIndex((n) => n.name === name), pos = v3(), rot: Quat = { x: 0, y: 0, z: 0, w: 1 };
+  const turns = new Map([...LIFT_PARTS, ...SIDE_NOZZLES]); let i = nodes.findIndex((n) => n.name === name), pos = v3(), rot: Quat = { x: 0, y: 0, z: 0, w: 1 };
   while (i >= 0) {
     const n = nodes[i], [x, y, z, w] = n.rotation ?? [0, 0, 0, 1], t = n.translation ?? [0, 0, 0], by = turns.get(n.name);
     const own = qMul({ x, y, z, w }, qAxis(v3(1, 0, 0), ((by?.({ vtol } as Motion) ?? 0) * Math.PI) / 180));
@@ -26,6 +26,16 @@ describe.each(['f35b.glb', 'f35b_lod1.glb'])('the nozzle in %s', (file) => {
     expect(Math.abs(pos.x)).toBeLessThan(0.02); expect(Math.abs(pos.y - out.y)).toBeLessThan(0.06); expect(Math.abs(pos.z - out.z)).toBeLessThan(0.06);
   });
   it('ends well below where it started', () => { expect(place(nodes, 'Exhaust', 1).pos.y).toBeLessThan(rest.pos.y - 1.4); });
+});
+
+describe.each(['av8b.glb', 'av8b_lod1.glb'])('the four nozzles in %s', (file) => {
+  const nodes = nodesOf(file);
+  it.each(SIDE_NOZZLES.map(([name]) => name))('%s swings straight down about its hinge', (name) => {
+    const exit = name.replace('JetNozzle', 'Exhaust'), hinge = place(nodes, `${name}_hinge`, 0).pos;
+    const rest = place(nodes, exit, 0).pos, down = place(nodes, exit, 1).pos, reach = Math.hypot(rest.y - hinge.y, rest.z - hinge.z);
+    expect(sideNozzleAngle(1)).toBe(90); expect(rest.z).toBeLessThan(hinge.z - 0.4); expect(Math.abs(rest.y - hinge.y)).toBeLessThan(0.02);
+    expect(down.x).toBeCloseTo(rest.x, 2); expect(down.y).toBeCloseTo(hinge.y - reach, 2); expect(down.z).toBeCloseTo(hinge.z, 1);
+  });
 });
 
 describe.each(['f35b.glb', 'j50.glb'])('the weapon bay doors in %s', (file) => {

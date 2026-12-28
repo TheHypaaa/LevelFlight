@@ -1,4 +1,5 @@
-"""Fails if any gear part touches a door or the airframe during the Gear clip: python check_gear.py file.blend. Works for the F-15, F-16, Su-27, Su-57, F-35B, YF-23, J-50 and F/A-18F"""
+"""Fails if any gear part touches a door or the airframe during the Gear clip: python check_gear.py file.blend. Works for the F-15, F-16, Su-27, Su-57, F-35B, YF-23, J-50, F/A-18F and Harrier"""
+import math
 import sys
 import bpy
 import numpy as np
@@ -23,7 +24,10 @@ def tree(o, dg):
 end = int(max(s.frame_end for o in bpy.data.objects if o.animation_data for t in o.animation_data.nla_tracks if t.name == 'Gear' for s in t.strips))
 MOVING = {'main leg L': ['Gear_Main_L', 'Wheel_Main_L'], 'other wheel': ['Wheel_Main_R'], 'main brace L': ['Gear_Main_L_BraceUpper', 'Gear_Main_L_BraceLower'],
           'nose leg': ['Gear_Nose', 'Wheel_Nose'], 'nose brace': ['Gear_Nose_BraceUpper', 'Gear_Nose_BraceLower']}
-DOORS = [n for n in ('GearDoor_Main_L', 'GearDoor_MainFront_L', 'GearDoor_Nose_L', 'GearDoor_Nose_R', 'GearDoor_NoseSide_L', 'GearDoor_NoseSide_R', 'GearDoor_NoseAft', 'GearDoor_Nose', 'GearDoor_NoseSide', 'GearDoor_MainInner_L', 'GearDoor_MainRear_L') if n in bpy.data.objects]
+MOVING = {k: [n for n in v if n in bpy.data.objects] for k, v in MOVING.items()}
+if 'Gear_Main' in bpy.data.objects:                 # the Harrier: one main leg in the middle, an outrigger under each wing
+    MOVING['main leg'] = ['Gear_Main', 'Wheel_Main']; MOVING['outrigger L'] = ['Gear_Outrigger_L', 'Wheel_Outrigger_L']
+DOORS = [n for n in ('GearDoor_NoseFront_L', 'GearDoor_NoseFront_R', 'GearDoor_NoseSlot_L', 'GearDoor_NoseSlot_R', 'GearDoor_MainRear_L', 'GearDoor_MainRear_R', 'GearDoor_MainSlot_L', 'GearDoor_MainSlot_R', 'GearDoor_Airbrake', 'GearDoor_Main_L', 'GearDoor_MainFront_L', 'GearDoor_Nose_L', 'GearDoor_Nose_R', 'GearDoor_NoseSide_L', 'GearDoor_NoseSide_R', 'GearDoor_NoseAft', 'GearDoor_Nose', 'GearDoor_NoseSide', 'GearDoor_MainInner_L', 'GearDoor_MainRear_L') if n in bpy.data.objects]
 if 'Gear_Nose_Arm' in bpy.data.objects:
     MOVING['nose leg'].append('Gear_Nose_Arm')
 if 'Gear_Nose_Bar' in bpy.data.objects:
@@ -35,7 +39,7 @@ if 'Gear_Main_L_Lower' in bpy.data.objects:
 if 'Gear_Main_L_Axle' in bpy.data.objects:
     MOVING['main leg L'].append('Gear_Main_L_Axle')
     MOVING['main shock strut L'] = ['Gear_Main_L_ShockUpper', 'Gear_Main_L_ShockLower']
-FIXED = [n for n in ('Hull', 'Wing_L', 'WeaponDoor_Front_L', 'WeaponDoor_Rear_L', 'WeaponDoor_Side_L', 'WeaponDoor_Inner_L', 'WeaponDoor_Outer_L', 'Engine', 'Engine_L', 'LiftFanCase', 'Cockpit', 'Pilot', 'Missiles', 'Ventral_L') if n in bpy.data.objects]
+FIXED = [n for n in ('Hull', 'Wing_L', 'WeaponDoor_Front_L', 'WeaponDoor_Rear_L', 'WeaponDoor_Side_L', 'WeaponDoor_Inner_L', 'WeaponDoor_Outer_L', 'Engine', 'Engine_L', 'LiftFanCase', 'Cockpit', 'Pilot', 'Missiles', 'Ventral_L', 'Flap_L', 'GunPod_L') if n in bpy.data.objects]
 bad = 0
 for f in range(0, end + 1, 2):
     sc.frame_set(f)
@@ -62,6 +66,23 @@ if 'Swivel_A' in bpy.data.objects:                 # the F-35B's lift doors and 
         bad += bool(row)
         if row:
             print('lift', f, row)
+if 'JetNozzle_Front_L' in bpy.data.objects:        # the Harrier's nozzles; their round ends turn inside the body's side
+    for o in bpy.data.objects:
+        if o.animation_data:
+            for t in o.animation_data.nla_tracks:
+                t.mute = t.name != 'VTOL'
+    for f in range(0, 60, 2):
+        sc.frame_set(f)
+        dg = bpy.context.evaluated_depsgraph_get()
+        T = {n: tree(bpy.data.objects[n], dg) for n in ('JetNozzle_Front_L', 'JetNozzle_Rear_L', 'Hull', 'Wing_L', 'Flap_L', 'GunPod_L', 'Sleeves_L', 'GearDoor_MainRear_L')}
+        row = [f'{a}x{b}:{len(h)}' for a in ('JetNozzle_Front_L', 'JetNozzle_Rear_L') for b in list(T)[1:] if a != b and b != 'Hull' and (h := T[a].overlap(T[b]))]
+        for a, joint, r in (('JetNozzle_Front_L', .97, .26), ('JetNozzle_Rear_L', .755, .30)):      # only the round joint may pass through the skin
+            o = bpy.data.objects[a]; h = bpy.data.objects[a + '_hinge'].matrix_world.translation
+            c = [o.matrix_world @ o.data.polygons[i].center for i, _ in T[a].overlap(T['Hull'])]
+            row += [f'{a}xHull beside the joint'] * any(p.x > joint or p.x > .62 and math.hypot(p.y - h.y, p.z - h.z) > r for p in c)
+        bad += bool(row)
+        if row:
+            print('nozzles', f, row)
 if 'WeaponDoor_Inner_L' in bpy.data.objects:       # the weapon bay doors of the F-35B and the J-50, wheels up
     for o in bpy.data.objects:
         if o.animation_data:
