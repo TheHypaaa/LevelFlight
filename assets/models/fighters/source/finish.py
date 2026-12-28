@@ -1,6 +1,6 @@
 """Materials, ambient-occlusion bake, landing gear and canopy clips, distance models and GLB export.
 
-Usage: python finish.py f15|f16|su27|su57|f35b|yf23|j50|av8b outdir [--ao]. Needs the .blend and rig from the build script and the sheets from paint.py in the working folder."""
+Usage: python finish.py f15|f16|su27|su57|f35b|yf23|j50|fa18f|av8b outdir [--ao]. Needs the .blend and rig from the build script and the sheets from paint.py in the working folder."""
 import bpy, sys, math, json, os, struct
 import numpy as np
 from PIL import Image
@@ -10,11 +10,11 @@ from mathutils.bvhtree import BVHTree
 JET, out = sys.argv[1], sys.argv[2]
 os.makedirs(out, exist_ok=True)
 RIG = json.load(open(f'rig_{JET}.json'))
-ROOT = {'f15': 'F15', 'f16': 'F16', 'su27': 'Su27', 'su57': 'Su57', 'f35b': 'F35B', 'yf23': 'YF23', 'j50': 'J50', 'av8b': 'AV8B'}[JET]
+ROOT = {'f15': 'F15', 'f16': 'F16', 'su27': 'Su27', 'su57': 'Su57', 'f35b': 'F35B', 'yf23': 'YF23', 'j50': 'J50', 'fa18f': 'FA18F', 'av8b': 'AV8B'}[JET]
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 J = __import__(JET)
 A, CG = J.ATLAS, J.CG
-LIP, YMAX = {'f15': (99, 0), 'f16': (99, 0), 'su27': (7.9, 1.85), 'su57': (8.0, 2.6), 'f35b': (4.20, 1.5), 'yf23': (99, 0), 'j50': (99, 0), 'av8b': (99, 0)}[JET]
+LIP, YMAX = {'f15': (99, 0), 'f16': (99, 0), 'su27': (7.9, 1.85), 'su57': (8.0, 2.6), 'f35b': (4.20, 1.5), 'yf23': (99, 0), 'j50': (99, 0), 'fa18f': (99, 0), 'av8b': (99, 0)}[JET]
 
 
 def srgb(c):
@@ -41,6 +41,7 @@ MAT.update({
     'NozzleOuter': ((.235, .225, .220), .85, .42), 'CockpitTeal': ((.20, .37, .38), .05, .6),
     **({'SkinEdge': ((.37, .395, .415), .2, .6), 'Skin2': ((.40, .425, .445), .2, .52), 'Glass': ((.30, .27, .20), .25, .04, None, .30)} if JET == 'f16' else
        {'SkinEdge': ((.42, .445, .46), .2, .6), 'Skin2': ((.45, .475, .495), .2, .52), 'NozzleOuter': ((.30, .285, .275), .9, .38), 'Glass': ((.30, .27, .20), .25, .04, None, .30)} if JET == 'f15' else
+       {'SkinEdge': ((.47, .495, .515), .15, .6), 'Skin2': ((.50, .525, .545), .15, .52), 'NozzleOuter': ((.27, .26, .25), .85, .40), 'Glass': ((.30, .27, .20), .25, .04, None, .30)} if JET == 'fa18f' else
        {'SkinEdge': ((.205, .212, .222), .3, .55), 'Skin2': ((.225, .232, .243), .3, .5), 'Bay': ((.80, .81, .80), 0, .55), 'Duct': ((.15, .155, .16), .1, .6), 'DuctDark': ((.10, .105, .11), .1, .7), 'NozzleOuter': ((.27, .262, .255), .8, .42),
         'NozzleInner': ((.235, .225, .215), .6, .55), 'Glass': ((.34, .26, .12), .4, .04, None, .42)} if JET == 'yf23' else
        {'SkinEdge': ((.40, .42, .44), .25, .55), 'Skin2': ((.395, .418, .442), .25, .5), 'Bay': ((.82, .83, .82), 0, .55), 'DuctDark': ((.12, .125, .13), .1, .7), 'NozzleOuter': ((.215, .205, .195), .85, .40),
@@ -122,9 +123,9 @@ if (not os.path.exists(AO) or '--ao' in sys.argv) and '--rig' not in sys.argv:
             p.select = False
         if JET == 'av8b' and v * A.ATLAS >= A.rows['bot'] and x < 8.1 and z < -.7 and p.normal.x < -.2:      # inner sides of the gun pods
             p.select = False
-        if JET in ('su57', 'yf23', 'j50', 'f15', 'f16', 'av8b') and p.select and not (JET == 'j50' and x < 9 and z > .2):   # beside the J-50's canopy the skin only faces the spine across a hollow           # skin inside another part, such as the intakes or under the missile fairings
+        if JET in ('su57', 'yf23', 'j50', 'f15', 'f16', 'fa18f', 'av8b') and p.select and not (JET == 'j50' and x < 9 and z > .2):   # beside the J-50's canopy the skin only faces the spine across a hollow           # skin inside another part, such as the intakes or under the missile fairings
             hit = solid.ray_cast(p.center + p.normal * .002, p.normal, .6)
-            p.select = hit[0] is None or hit[1].dot(p.normal) < 0 and (JET in ('yf23', 'j50', 'f15', 'f16', 'av8b') or hit[3] > .12 and whole.material_slots[whole.data.polygons[hit[2]].material_index].name != 'Duct')
+            p.select = hit[0] is None or hit[1].dot(p.normal) < 0 and (JET in ('yf23', 'j50', 'f15', 'f16', 'fa18f', 'av8b') or hit[3] > .12 and whole.material_slots[whole.data.polygons[hit[2]].material_index].name != 'Duct')
     bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.separate(type='SELECTED'); bpy.ops.object.mode_set(mode='OBJECT')
     tgt = [o for o in bpy.context.selected_objects if o != whole][0]
     tgt.data.materials.clear()
@@ -381,7 +382,7 @@ bpy.context.view_layer.update()
 g = bpy.data.objects['CanopyGlass']
 mw = g.matrix_world.copy(); g.parent = bpy.data.objects['Airframe']; g.matrix_world = mw
 bpy.context.view_layer.update()
-join([o for o in bpy.data.objects if o.name.startswith(('Hull', 'GearDoor', 'WeaponDoor', 'HookDoor', 'Wing_', 'Fin', 'Ventral_', 'Sleeves', 'GunPod', 'CanopyFrame', 'WindscreenFrame', *(() if JET == 'f15' else ('Missiles',)))) and o.type == 'MESH' and o.name != 'CanopyGlass'], 'Hull')
+join([o for o in bpy.data.objects if o.name.startswith(('Hull', 'GearDoor', 'WeaponDoor', 'HookDoor', 'Wing_', 'Fin', 'Ventral_', 'Sleeves', 'GunPod', 'CanopyFrame', 'WindscreenFrame', *(() if JET in ('f15', 'fa18f') else ('Missiles',)))) and o.type == 'MESH' and o.name != 'CanopyGlass'], 'Hull')
 drop(('GearDoor', 'WeaponDoor', 'HookDoor'))
 drop(('canopy', 'gear', 'PilotEye'))
 if 'Windscreen' in bpy.data.objects:                                   # a fixed windscreen becomes part of the canopy glass from afar
@@ -398,7 +399,7 @@ palettize()
 export(os.path.join(out, f'{JET}_lod1.glb'), False)
 bpy.ops.wm.open_mainfile(filepath=f'{JET}_lod1.blend')
 
-drop(('Decals', *(('Missiles',) if JET == 'f15' else ())))
+drop(('Decals', *(('Missiles',) if JET in ('f15', 'fa18f') else ())))
 join([o for o in bpy.data.objects if o.type == 'MESH' and o.name != 'CanopyGlass'], 'Hull')
 h = bpy.data.objects['Hull']
 drop(tuple(o.name for o in bpy.data.objects if o.type == 'EMPTY' and o.name not in (ROOT, 'Airframe')))

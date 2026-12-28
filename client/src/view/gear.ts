@@ -16,6 +16,7 @@ const LAYOUT: Record<JetId, Layout> = {
   lightning: { nose: 5.1, main: [1.95, -0.7], top: -0.4, hook: [-0.5, -3] },
   harrier: { nose: 2.3, main: [0.2, -1.1], top: -0.6, hook: [-0.5, -3] },
   widow: { nose: 7.6, main: [1.9, -1.1], top: -0.45, hook: [-0.32, -6.2] },
+  hornet: { nose: 5.5, main: [1.6, -1.1], top: -0.6, hook: [-0.55, -5.4] },
   shenyang: { nose: 5.6, main: [2.45, -1.6], top: -0.3, hook: [0.04, -5.6] },
   felon: { nose: 5.3, main: [1.9, -1], top: -0.6, hook: [-0.2, -6.3] },
   apache: { nose: 3, main: [1, 1], top: -1, hook: [-0.5, -4] }, alligator: { nose: 3, main: [1.2, -1], top: -1, hook: [-0.5, -4] },
