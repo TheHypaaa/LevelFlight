@@ -19,8 +19,7 @@ from f16shape import (CANOPY, END, FIN_HINGE, JOIN, NOZ_Z, PLATE, SHELF, SPLIT, 
 # ================================================================= outlines of what is cut from the skin
 foot = lambda x: float(CANOPY(x)[-1][1])                               # height at which the canopy meets the body
 CAN0, CAN1 = 2.30, 4.74                                                # the part that opens
-GLASS = [(x, foot(x) + lin(x, [2.36, 2.6, 4.5], [.018, .034, .040])) for x in (2.365, 2.5, 2.7, 3.0, 3.4, 3.8, 4.2, 4.555)] + [(4.50, .80), (4.40, 1.3), (2.365, 1.3)]
-REAR_GLASS = [(4.80, foot(4.80) + .045), (5.05, foot(5.05) + .035), (5.36, foot(5.36) + .035), (5.33, .80), (5.2, 1.2), (4.70, 1.2), (4.76, .82)]
+GLASS = [(x, foot(x) + lin(x, [2.36, 2.6, 4.5], [.018, .034, .040])) for x in (2.365, 2.5, 2.7, 3.0, 3.4, 3.8, 4.2, 4.341)] + [(4.368, .681), (4.414, .763), (4.456, .837), (4.489, .898), (4.520, .949), (4.538, .979), (4.545, 1.3), (2.365, 1.3)]
 MAIN = (6.98, 8.65, -.585)                                              # main wheel bay: front, rear, height of the hinge on the trunk's side
 MAIN_DOOR = [(6.98, .27), (7.50, .062), (8.65, .062), (8.65, 1.2), (6.98, 1.2)]
 NOSE_DOOR = [(4.57, -.02), (4.57, .27), (5.93, .27), (6.08, .16), (6.08, -.02)]
@@ -101,7 +100,6 @@ def main():
         split(skC, (x, 0, 0), (1, 0, 0), lambda c: abs(c[0] - x) < .2)
     glass = skC.cut(GLASS, 'xz', in_can)
     frame = skC.cut([(CAN0, -1), (CAN1, -1), (CAN1, 2), (CAN0, 2)], 'xz')
-    aft_glass = skC.cut(REAR_GLASS, 'xz')
     down = lambda c, n: n.z < -.05 and c.z < -.6
     x0, x1, zh = MAIN
     split(skN, (0, 0, zh), (0, 0, 1), lambda c: x0 - .3 < c[0] < x1 + .3 and c[1] > .5)
@@ -269,10 +267,15 @@ def main():
     for y in (1.6, 2.1, 2.45):
         tube(stab, [(13.92, y, stab_z(13.9, y, 0)), (14.05, y, stab_z(13.9, y, 0) - .01)], [.004, .002], 'Rubber', 4)
     vent = Mesh()
-    vle, vte = lambda t: 9.93 + .15 * t, lambda t: 11.18
-    VP = lambda t, x, sd: (x, .385 + .185 * t + sd * .955 * (.004 + .017 * foil_((x - vle(t)) / (vte(t) - vle(t)))), -.90 - .57 * t + sd * .30 * .02)
-    foil_ = F.foil
-    vent.extend(foil_panel(VP, [-.12, .1, .3, .5, .7, .9, 1], vle, vte, 12, (None, None), le=True, mat='Skin2'))
+    LE_, TE_ = (A(9.813, .3704, -.872), A(.3386, .2130, -.6265)), (A(11.188, .3904, -.853), A(-.015, .1537, -.4740))     # front and rear edge: root, and from there to the tip
+    vle, vte = lambda t: LE_[0][0] + LE_[1][0] * t, lambda t: TE_[0][0] + TE_[1][0] * t
+
+    def VP(t, x, sd):
+        """A wedge, thickest at the root and sharp along the tip, which slopes up towards the rear."""
+        c = (x - vle(t)) / (vte(t) - vle(t)); q = (LE_[0] + LE_[1] * t) * (1 - c) + (TE_[0] + TE_[1] * t) * c
+        h = sd * (.0012 + .0225 * (1 - t) * lin(min(1, max(0, c)), [0, .27, .42, .68, .86, 1], [0, .93, 1, 1, .60, 0]))
+        return (x, q[1] + .945 * h, q[2] + .325 * h)
+    vent.extend(foil_panel(VP, [-.12, .05, .2, .4, .6, .8, 1], vle, vte, 14, (None, None), le=True, mat='Skin2'))
     S0, S1 = (12.86, YS + .008, stab_z(12.86, YS, 0)), (12.86, 2.8, stab_z(12.86, YS, 0) - .18 * (2.8 - YS) - .06)
     for sd in (1, -1):
         T, s = left_right(sd)
@@ -319,7 +322,6 @@ def main():
     node('canopy', 'Airframe', (4.72, 0, foot(4.70) + .02), (0, -1, 0))
     build('CanopyFrame', frame.slab(.024, 'CockpitDark', skip_center=True).both(), 'canopy')
     build('CanopyGlass', glass.outer('Glass', uv=False).both(), 'CanopyFrame', 180)
-    build('Windscreen', aft_glass.outer('Glass', uv=False).both(), 'Airframe', 180)      # the fixed pane behind the seat
     RIG['CanopyFrame'] = dict(axis='local X', open_deg=30)
     ck, rows = Mesh(), []
     low_ = lambda x: lin(x, [2.33, 2.75, 2.86, 5.4], [.17, .14, -.17, -.17])
@@ -333,10 +335,9 @@ def main():
     cock, pilot = crew(EYE)
     fit = lambda p: (p[0] + max(0, 2.75 - p[0]) * .42, p[1] * lin(p[0], [2.2, 2.9, 3.4], [.62, .82, .92]), p[2])       # the nose is narrow ahead of the instruments
     ck.extend(cock.moved(fit))
-    zb_ = lambda x: foot(x) - .04
-    loft(ck, [[(x, a * w, zb_(x) + h) for a, h in ((-1, -.3), (-1, 0), (-.7, .02), (.7, .02), (1, 0), (1, -.3))] for x, w in ((4.62, .30), (4.95, .22), (5.40, .10))], 'CockpitDark')      # deck under the rear pane
-    for y in (-.09, .09):
-        box(ck, (4.86, y, zb_(4.86) + .05), (.30, .13, .06), 'Cockpit', .012)
+    wall_ = [(4.752, y * .985, z - .006) for y, z in CANOPY(4.752)]        # bulkhead behind the seat, which closes the fairing
+    wall_ += [(4.752, wall_[-1][1], foot(4.752) - .32), (4.752, 0, foot(4.752) - .32)]; wall_ += [(x, -y, z) for x, y, z in wall_[-2:0:-1]]
+    ck.add(wall_, orient(wall_, [tuple(range(len(wall_)))], lambda c: A(-1, 0, 0)), 'CockpitDark')
     build('Cockpit', ck, 'Airframe', 40)
     node('PilotEye', 'Airframe', EYE); build('Pilot', pilot, 'Airframe', 50)
 
