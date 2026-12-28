@@ -13,7 +13,7 @@ ROOT = {'f15': 'F15', 'f16': 'F16', 'su27': 'Su27', 'su57': 'Su57', 'f35b': 'F35
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 J = __import__(JET)
 A, CG = J.ATLAS, J.CG
-LIP, YMAX = {'f15': (5.3, 1.5), 'f16': (4.3, .7), 'su27': (7.9, 1.85), 'su57': (8.0, 2.6), 'f35b': (4.20, 1.5), 'yf23': (99, 0), 'j50': (99, 0), 'fa18f': (99, 0)}[JET]
+LIP, YMAX = {'f15': (99, 0), 'f16': (99, 0), 'su27': (7.9, 1.85), 'su57': (8.0, 2.6), 'f35b': (4.20, 1.5), 'yf23': (99, 0), 'j50': (99, 0), 'fa18f': (99, 0)}[JET]
 
 
 def srgb(c):
@@ -115,14 +115,12 @@ if (not os.path.exists(AO) or '--ao' in sys.argv) and '--rig' not in sys.argv:
             p.select = False
         if JET == 'f35b' and (4.19 + (1.8 * (z - .15) if z > .15 else .78 * (.15 - z)) < x < 6.02 and y < 1.06 and -.62 < z < .45 or 6.0201 < x < 6.027):      # body beside the intake trunk, and the strip under the joint
             p.select = False
-        if JET == 'f15' and 5.3 < x < 6.87 and y < 1.25 and abs(p.normal.z) < .7:           # nose and inner wall behind the intake trunk
-            p.select = False
         if JET == 'su57' and (p.normal.x < -.3 if v * A.ATLAS >= A.rows['side'] else p.normal.z > .3 and v * A.ATLAS >= A.rows['bot']):
             # walls facing the middle use the shading of the outer ones, the top of the intake boxes that of their underside
             p.select = False
-        if JET in ('su57', 'yf23', 'j50', 'fa18f') and p.select and not (JET == 'j50' and x < 9 and z > .2):   # beside the J-50's canopy the skin only faces the spine across a hollow           # skin inside another part, such as the intakes or under the missile fairings
+        if JET in ('su57', 'yf23', 'j50', 'f15', 'f16', 'fa18f') and p.select and not (JET == 'j50' and x < 9 and z > .2):   # beside the J-50's canopy the skin only faces the spine across a hollow           # skin inside another part, such as the intakes or under the missile fairings
             hit = solid.ray_cast(p.center + p.normal * .002, p.normal, .6)
-            p.select = hit[0] is None or hit[1].dot(p.normal) < 0 and (JET in ('yf23', 'j50', 'fa18f') or hit[3] > .12 and whole.material_slots[whole.data.polygons[hit[2]].material_index].name != 'Duct')
+            p.select = hit[0] is None or hit[1].dot(p.normal) < 0 and (JET in ('yf23', 'j50', 'f15', 'f16', 'fa18f') or hit[3] > .12 and whole.material_slots[whole.data.polygons[hit[2]].material_index].name != 'Duct')
     bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.separate(type='SELECTED'); bpy.ops.object.mode_set(mode='OBJECT')
     tgt = [o for o in bpy.context.selected_objects if o != whole][0]
     tgt.data.materials.clear()
@@ -233,7 +231,7 @@ def stash(o, name, clip):
 if '--static' not in sys.argv:
     for n, q in RIG.items():
         if n.startswith('GearDoor'):
-            key(n, 'Gear', [(0, 0), (1.0, q['open_deg'])] + ([(t := 2.8 if q['recloses'] is True else q['recloses'], q['open_deg']), (t + .7, 0)] if q.get('recloses') else []))
+            key(n, 'Gear', [(0, 0), (1.0, q['swings_to']), (3.05, q['swings_to']), (3.6, q['open_deg'])] if 'swings_to' in q else [(0, 0), (1.0, q['open_deg'])] + ([(t := 2.8 if q['recloses'] is True else q['recloses'], q['open_deg']), (t + .7, 0)] if q.get('recloses') else []))
         elif n.startswith('WeaponDoor'):
             key(n, 'WeaponBay', [(0, 0), (.8, q['open_deg'])])
         elif n.startswith('HookDoor'):                                  # the fairing opens before the hook drops through

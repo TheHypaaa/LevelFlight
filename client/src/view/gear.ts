@@ -11,7 +11,7 @@ import { GEAR_HEIGHT, type JetId } from '@levelflight/shared';
 interface Layout { nose: number; main: [number, number]; top: number; hook: [number, number] }
 /** Nose leg z, main leg x and z, height where the legs leave the body, and the hook's hinge y and z. */
 const LAYOUT: Record<JetId, Layout> = {
-  falcon: { nose: 2.4, main: [1.15, -1.5], top: -0.7, hook: [-0.84, -2.8] }, eagle: { nose: 5.2, main: [1.5, -1.6], top: -0.7, hook: [-0.6, -5.9] },
+  falcon: { nose: 3, main: [1.18, -0.8], top: -0.7, hook: [-1.04, -2.8] }, eagle: { nose: 4.1, main: [1.33, -1.3], top: -0.7, hook: [-0.44, -5.7] },
   flanker: { nose: 5.4, main: [2.0, -1.6], top: -0.5, hook: [-0.22, -5.6] }, raptor: { nose: 5.4, main: [1.6, -1.2], top: -0.7, hook: [-0.3, -7.1] },
   lightning: { nose: 5.1, main: [1.95, -0.7], top: -0.4, hook: [-0.5, -3] },
   widow: { nose: 7.6, main: [1.9, -1.1], top: -0.45, hook: [-0.32, -6.2] },

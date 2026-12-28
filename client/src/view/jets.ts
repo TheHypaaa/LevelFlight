@@ -52,7 +52,7 @@ export const SHAPES: Record<JetId, Shape> = {
     canopy: { z: 3.7, y: 0.72, l: 4.1, w: 1.05, h: 1.25 },
     wing: { root: [1.6, -3], tip: [-1.6, -2.7], span: 4.9, y: 0.02, x: 0.9 }, strake: { from: [5, -0.4], to: [1.6, -0.6], x: 0.55, y: 0.06 },
     tail: { root: [-4.4, -6.7], tip: [-6.2, -7], span: 2.8, y: -0.05, x: 0.8 }, fins: [{ x: 0, root: [-2.9, -6.4], tip: [-5.6, -6.9], h: 3.1, cant: 0, y: 0.7 }],
-    intakes: [{ x: 0, y: -0.86, z: [3.3, -1.5], w: 0.72, h: 0.42 }], engines: [{ x: 0, y: 0.08, z: -6.6, r: 0.6 }],
+    intakes: [{ x: 0, y: -0.86, z: [3.3, -1.5], w: 0.72, h: 0.42 }], engines: [{ x: 0, y: -0.22, z: -6.1, r: 0.46 }],
   },
   eagle: {
     length: 19.4, grey: [0.27, 0.3, 0.33], accentGrey: [0.16, 0.18, 0.21],
@@ -60,7 +60,7 @@ export const SHAPES: Record<JetId, Shape> = {
     canopy: { z: 5.3, y: 0.92, l: 4.3, w: 1.2, h: 1.35 },
     wing: { root: [2.6, -4], tip: [-2.6, -4.3], span: 6.5, y: 0.35, x: 1.6 },
     tail: { root: [-5.6, -8.8], tip: [-7.7, -9.5], span: 4.3, y: 0, x: 1.7 }, fins: both({ x: 1.85, root: [-4.6, -8.2], tip: [-6.8, -8.5], h: 3.4, cant: 0.02, y: 0.4 }),
-    intakes: both({ x: 1.55, y: 0.05, z: [4.4, -2] as [number, number], w: 0.55, h: 0.95 }), engines: both({ x: 0.78, y: 0, z: -7.9, r: 0.64 }),
+    intakes: both({ x: 1.55, y: 0.05, z: [4.4, -2] as [number, number], w: 0.55, h: 0.95 }), engines: both({ x: 0.683, y: 0.03, z: -7.32, r: 0.44 }),
   },
   flanker: {
     length: 21.5, grey: [0.24, 0.33, 0.41], accentGrey: [0.13, 0.2, 0.28],

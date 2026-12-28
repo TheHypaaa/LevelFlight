@@ -146,7 +146,7 @@ def skin(x, z):
     return lo
 
 
-LOW_EDGE = J.SILL if JET in ('yf23', 'j50', 'fa18f') else sorted(p for p in J.FRAME if p[1] < J.FRAME[0][1] + .4)
+LOW_EDGE = J.SILL if hasattr(J, 'SILL') else sorted(p for p in J.FRAME if p[1] < J.FRAME[0][1] + .4)
 sill = lambda x: J.lin(x, *zip(*LOW_EDGE)) - .004
 
 
@@ -302,9 +302,10 @@ def middle_stick(m, t, k):
 
 
 def f16(m, t, k):
-    tub(m, 2.95, 5.45, -.04, .40)
-    P = Plane((3.47, 0, .50), (0, -1, 0), (-math.sin(math.radians(14)), 0, math.cos(math.radians(14))))
-    W = skin(3.44, .56) - .03
+    X, Z = EX - 4.28, EZ - 1.02                                         # the layout was first fitted round an eye at 4.28 / 1.02
+    tub(m, X + 2.95, X + 5.45, Z - .04, Z + .40)
+    P = Plane((X + 3.47, 0, Z + .50), (0, -1, 0), (-math.sin(math.radians(14)), 0, math.cos(math.radians(14))))
+    W = skin(X + 3.44, Z + .56) - .03
     edge = [(-W, .05), (-W + .04, .185), (-.27, .262), (.27, .262), (W - .04, .185), (W, .05), (W, -.15), (.29, -.19), (.135, -.19), (.135, -.34), (-.135, -.34), (-.135, -.19), (-.29, -.19), (-W, -.15)]
     panel(m, P, edge, [(0, 1, 2, 3, 4, 5, 6, 7, 12, 13), (8, 9, 10, 11), (7, 8, 11, 12)])
     for sg, name in ((-1, 'ScreenLeft'), (1, 'ScreenRight')):
@@ -335,17 +336,17 @@ def f16(m, t, k):
         dial(P, m, x, h, .027, c)
     gear_panel(P, m, -x, -.035, .072)
     P.face(m, -.222, -.145, .001, .15, .062, 'lamps'); P.face(m, .222, -.145, .001, .15, .062, 'lamps')
-    hood(m, 2.80, 3.50, .665, EZ - .222, .44, 3.402)
+    hood(m, X + 2.90, X + 3.50, Z + .665, EZ - .222, Z + .44, X + 3.402)
     # sight: projector housing, two cheek plates and the glass
     g, H0, H1, w = glass(m); z = EZ - .205
-    box(m, (3.30, 0, z - .005), (.42, .25, .06), 'black', .014); box(m, (3.36, 0, z + .026), (.17, .16, .010), 'bezel', .004); box(m, (3.36, 0, z + .032), (.12, .12, .004), 'green', .001)
+    box(m, (X + 3.30, 0, z - .005), (.42, .25, .06), 'black', .014); box(m, (X + 3.36, 0, z + .026), (.17, .16, .010), 'bezel', .004); box(m, (X + 3.36, 0, z + .032), (.12, .12, .004), 'green', .001)
     for s in (-1, 1):
         plate(m, [(H0[0] - .10, z - .02), (H0[0] + .15, z - .02), (H0[0] + .13, z + .05), (H1[0] + .012, H1[1] - .06), (H1[0] + .012, H1[1] - .012), (H1[0] - .022, H1[1] - .03), (H0[0] + .02, z + .10)], s * (w + .003), s * (w + .012), [(0, 1, 2, 6), (2, 3, 4, 5, 6)])
     # seat, consoles, pedals
     e = Mesh(); C.consoles(e); C.pedals(e); C.seat(e); m.extend(shift(e))
-    box(m, (5.30, 0, .40), (.55, .74, .50), 'black', .03)
+    box(m, (X + 5.30, 0, Z + .40), (.55, .74, .50), 'black', .03)
     for y, w_ in ((-.2, .26), (.2, .26)):
-        box(m, (5.26, y, .67), (.34, w_, .05), 'panel', .012)
+        box(m, (X + 5.26, y, Z + .67), (.34, w_, .05), 'panel', .012)
     hands(t, k)
     return g
 
