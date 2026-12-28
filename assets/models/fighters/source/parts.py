@@ -1,4 +1,4 @@
-"""Aircraft parts shared by the F-16 and Su-27: surfaces, landing gear, missiles, nozzles, crew and decals.
+"""Aircraft parts shared by all the jets here: surfaces, landing gear, missiles, nozzles, crew and decals.
 
 Grown out of the F-22's build script. Everything works in the design frame of hull.py."""
 import json

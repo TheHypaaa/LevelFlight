@@ -1,4 +1,4 @@
-"""Shared shape tools for the F-16 and Su-27: blended cross-sections and the texture layout.
+"""Shared shape tools for the older jets: blended cross-sections and the texture layout.
 
 Design frame, metres: x aft from the radome tip, y outboard (left), z up from the wing plane.
 A cross-section is a 2D distance field built from rounded shapes joined with a fillet, traced with
@@ -42,14 +42,6 @@ def use(atlas, cg):
 
 
 # ---------------------------------------------------------------- 2D fields: negative inside, about metres
-def oval(y, z, cy, cz, w, hu, hl, n=2.0):
-    """Superellipse with separate upper and lower heights."""
-    dy, dz = np.abs(y - cy), z - cz
-    h = np.where(dz > 0, hu, hl)
-    q = ((dy / w) ** n + (np.abs(dz) / h) ** n) ** (1 / n)
-    return np.hypot(dy, dz) * (1 - 1 / np.maximum(q, 1e-3)) - np.where(q < 1e-3, min(w, hu, hl), 0)
-
-
 def plate(y, z, zc, t, edge):
     """Thin plate of half thickness t(y) about height zc(y), ending at y = edge."""
     return np.maximum(np.abs(z - zc) - t, y - edge)

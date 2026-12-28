@@ -77,9 +77,9 @@ export const JETS: Record<JetId, JetSpec> = {
     turning: 0.87, rollRate: 220, health: 126, flares: 4, stealth: 0,
   },
   flanker: {
-    id: 'flanker', name: 'Su-27 Flanker', role: 'Brawler. Points its nose anywhere and locks heat seekers far off to the side, but bleeds speed.', heatCone: 38,
-    stallSpeed: 64, maxG: 9, aoaMax: 32, dryThrust: 13.5, burnerThrust: 25, topSpeed: 420, inducedDrag: 150,
-    rollRate: 230, health: 107, flares: 4, stealth: 0,
+    id: 'flanker', name: 'Su-35 Flanker', role: 'Brawler. Points its nose anywhere with thrust vectoring and locks heat seekers far off to the side, but bleeds speed.', heatCone: 38, vectoring: 27, yawNozzles: true,
+    stallSpeed: 64, maxG: 8.6, aoaMax: 32, dryThrust: 13.5, burnerThrust: 25, topSpeed: 420, inducedDrag: 150,
+    rollRate: 230, health: 98, flares: 4, stealth: 0,
   },
   raptor: {
     id: 'raptor', name: 'F-22 Raptor', role: 'Stealth. Radar only finds it up close, and thrust vectoring swings its nose round when slow. Carries fewer missiles.', vectoring: 28,

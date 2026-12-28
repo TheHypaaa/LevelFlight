@@ -16,6 +16,7 @@ function points(file: string, name: string): number[][] {
 
 /** What lies ahead of the hinge slides inside the body. It only stays closed if it is round about the hinge and reaches further than the nozzle turns. */
 describe.each([
+  ['su35.glb', 'Nozzle_L', true], ['su35.glb', 'Nozzle_R', true],
   ['su57.glb', 'Nozzle_L', true], ['su57.glb', 'Nozzle_R', true],
   ['f22.glb', 'Nozzle_Upper_L', false], ['f22.glb', 'Nozzle_Upper_R', false], ['f22.glb', 'Nozzle_Lower_L', false], ['f22.glb', 'Nozzle_Lower_R', false],
   ['j50.glb', 'Nozzle_Upper_L', false], ['j50.glb', 'Nozzle_Upper_R', false], ['j50.glb', 'Nozzle_Lower_L', false], ['j50.glb', 'Nozzle_Lower_R', false],
@@ -28,7 +29,7 @@ describe.each([
   it('reaches far enough into the body', () => { expect(Math.max(...ahead.map((p) => Math.asin(-p[2] / reach(p)) * 180 / Math.PI))).toBeGreaterThan(NOZZLE_TURN); });
 });
 
-describe('the round nozzles of the Su-57', () => {
+describe('the round nozzles of the Su-35 and Su-57', () => {
   const flying: Motion = { pitch: 0, roll: 0, yaw: 0, engine: 1, gear: 0, hook: false, vtol: 0 };
   it('blow to the side the nose swings to, both together', () => {
     for (const yaw of [1, -1]) for (const side of [1, -1] as const) { const t = ballTurn({ ...flying, yaw }, side); expect(t.side * yaw).toBeGreaterThan(8); expect(t.down).toBeCloseTo(0, 5); }

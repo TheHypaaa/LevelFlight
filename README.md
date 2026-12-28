@@ -100,7 +100,7 @@ Once the winner is home, the others have 35 seconds to finish. Your best lap on 
 | --- | --- |
 | F-16 Falcon | Rolls quickest and has the most flares |
 | F-15 Eagle | Fastest, carries the most missiles, and its radar finds stealth jets sooner |
-| Su-27 Flanker | Points its nose anywhere and locks heat seekers far off to the side |
+| Su-35 Flanker | Points its nose anywhere with its turning nozzles and locks heat seekers far off to the side |
 | F-22 Raptor | Hides from radar and swings its nose round with its engines, but takes the least damage |
 | Su-57 Felon | Hides from radar, and with its turning nozzles points its nose further off its path than any other jet |
 | F-35B Lightning | Hides from radar, hovers and lands vertically |
@@ -109,7 +109,7 @@ Once the winner is home, the others have 35 seconds to finish. Your best lap on 
 | F/A-18F Super Hornet | Hangs weapons on more stations than any other jet and keeps its nose up when slow, but is one of the slowest |
 | J-50 Shenyang | The only sixth generation jet. Sees every enemy its whole team sees and is the hardest to find on radar, but rolls slowly and takes little damage |
 
-The F-22, Su-57 and J-50 have **thrust vectoring**: engine nozzles that turn. Slow down to about the thick mark on the speed bar or below it, then pull hard. The nose swings through 90° in about a second and a half, half the time other jets need, and can stay far off the path. It costs a lot of speed, so do it when it wins the shot. When fast, all three fly like other jets.
+The F-22, Su-35, Su-57 and J-50 have **thrust vectoring**: engine nozzles that turn. Slow down to about the thick mark on the speed bar or below it, then pull hard. The nose swings through 90° in about a second and a half, half the time other jets need, and can stay far off the path. It costs a lot of speed, so do it when it wins the shot. When fast, all four fly like other jets.
 
 Their nozzles differ. The F-22's are flat and only turn up and down, which swings the nose up and down and helps it roll when slow. The Su-57's are round and turn sideways too: hold the rudder at low speed and its nose slides up to 19° left or right of the path, where other jets manage 7°.
 
@@ -356,4 +356,4 @@ The browser sends only stick and trigger input. It flies its own jet ahead with 
 
 ## Credits
 
-The F-15, F-16, F/A-18F, Su-27, Su-57, F-22, F-35B, AV-8B, YF-23, J-50, B-21, KC-46, YFQ-44A, S-70, kamikaze drone, AH-64, Ka-52, aircraft carrier and destroyer models are original work made for this project. The AV-8B's shape was measured from ["AV-8B Harrier II"](https://sketchfab.com/3d-models/av-8b-harrier-ii-8482e199f18b44f3bede5a5806aa1cb1) by 42manako, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Ground, rock, runway and building textures are photo scans from [Poly Haven](https://polyhaven.com), CC0. The voices on the radio are computer speech made for this game with [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) (Apache License 2.0), see `assets/radio`. Other sounds, the shape of the land, trees, sky and water are generated in code. Fonts: Inter, B612 Mono and Big Shoulders Stencil, all under the SIL Open Font License.
+The F-15, F-16, F/A-18F, Su-35, Su-57, F-22, F-35B, AV-8B, YF-23, J-50, B-21, KC-46, YFQ-44A, S-70, kamikaze drone, AH-64, Ka-52, aircraft carrier and destroyer models are original work made for this project. The AV-8B's shape was measured from ["AV-8B Harrier II"](https://sketchfab.com/3d-models/av-8b-harrier-ii-8482e199f18b44f3bede5a5806aa1cb1) by 42manako, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Ground, rock, runway and building textures are photo scans from [Poly Haven](https://polyhaven.com), CC0. The voices on the radio are computer speech made for this game with [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) (Apache License 2.0), see `assets/radio`. Other sounds, the shape of the land, trees, sky and water are generated in code. Fonts: Inter, B612 Mono and Big Shoulders Stencil, all under the SIL Open Font License.

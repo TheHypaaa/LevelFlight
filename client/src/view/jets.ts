@@ -63,7 +63,7 @@ export const SHAPES: Record<JetId, Shape> = {
     intakes: both({ x: 1.55, y: 0.05, z: [4.4, -2] as [number, number], w: 0.55, h: 0.95 }), engines: both({ x: 0.683, y: 0.03, z: -7.32, r: 0.44 }),
   },
   flanker: {
-    length: 21.5, grey: [0.24, 0.33, 0.41], accentGrey: [0.13, 0.2, 0.28],
+    length: 21.9, grey: [0.16, 0.21, 0.26], accentGrey: [0.3, 0.4, 0.48],
     body: [[11.2, 0.04, 0.04, -0.25, 2], [9.6, 0.42, 0.42, -0.15, 2], [7.4, 0.78, 0.85, 0.08, 2], [5, 0.9, 1.0, 0.3, 2], [2.4, 1.2, 0.86, 0.32, 2.2], [-1.5, 1.4, 0.6, 0.2, 2.6], [-6, 1.0, 0.45, 0.1, 2.4], [-9.2, 0.3, 0.32, 0.1, 2], [-10.6, 0.16, 0.16, 0.1, 2]],
     canopy: { z: 6.4, y: 0.95, l: 3.9, w: 1.15, h: 1.3 },
     wing: { root: [2.2, -4.2], tip: [-3, -4.7], span: 7.3, y: 0.12, x: 1.7 }, strake: { from: [7, -1], to: [2.2, -1.2], x: 0.8, y: 0.12 },
@@ -204,8 +204,8 @@ export const MODEL_FILES: Partial<Record<JetId, ModelFile>> = {
     wear: 'f16_wear.webp', far: [{ file: 'f16_lod1.glb', beyond: 70 }, { file: 'f16_lod2.glb', beyond: 300 }],
   },
   flanker: {
-    file: 'su27.glb', credit: 'Su-27 Flanker, made for LevelFlight', licence: 'original work', source: 'assets/models/fighters', exact: true, hide: ['Missiles'],
-    wear: 'su27_wear.webp', far: [{ file: 'su27_lod1.glb', beyond: 80 }, { file: 'su27_lod2.glb', beyond: 340 }],
+    file: 'su35.glb', credit: 'Su-35 Flanker, made for LevelFlight', licence: 'original work', source: 'assets/models/fighters', exact: true, hide: ['Missiles'],
+    wear: 'su35_wear.webp', far: [{ file: 'su35_lod1.glb', beyond: 80 }, { file: 'su35_lod2.glb', beyond: 340 }],
   },
   lightning: {
     file: 'f35b.glb', credit: 'F-35B Lightning II, made for LevelFlight', licence: 'original work', source: 'assets/models/fighters', exact: true,
