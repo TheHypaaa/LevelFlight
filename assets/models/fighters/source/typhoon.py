@@ -482,7 +482,7 @@ def main():
     for s in (1, -1):
         d = 1 if s > 0 else -1; on = lambda x, z: (x, s * fin_t(x, z), z)      # text reads aft on the left side and forward on the right
         D.put(lambda u, v: flank(1.62 + d * u, .05 + v, s), -.36, .36, -.18, .18, ROUND, (0, s, 0), 12, 8)
-        D.put(lambda u, v: flank(3.30 + d * u, .56 + v, s), -.20, .20, -.05, .05, RESCUE, (0, s, .2), 6, 2)
+        D.put(lambda u, v: flank(3.30 + d * u, (.56 if s > 0 else .41) + v, s), -.20, .20, -.05, .05, RESCUE, (0, s, .2), 6, 2)      # lower on the right, clear of the probe housing
         D.put(lambda u, v: (5.12 + d * u, s * wall_y(5.12, -.66 + v), -.66 + v), -.13, .13, -.13, .13, WARN, (0, s, 0), 3, 3)
         D.put(lambda u, v: on(14.12 + d * u, 2.42 + v), -.40, .40, -.21, .21, CODE, (0, s, 0), 8, 5)
         D.put(lambda u, v: on(13.15 + d * u, 1.45 + v), -.42, .42, -.085, .085, SERIAL, (0, s, 0), 8, 2)
