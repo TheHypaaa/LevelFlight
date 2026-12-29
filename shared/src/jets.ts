@@ -1,5 +1,5 @@
 /** Per-jet tuning. Every number a designer would want to change lives here. */
-export type JetId = 'falcon' | 'eagle' | 'flanker' | 'raptor' | 'felon' | 'lightning' | 'widow' | 'shenyang' | 'hornet' | 'harrier' | 'typhoon' | SupportId;
+export type JetId = 'falcon' | 'eagle' | 'flanker' | 'raptor' | 'felon' | 'lightning' | 'widow' | 'shenyang' | 'hornet' | 'harrier' | 'typhoon' | 'rafale' | 'rafalec' | SupportId;
 /** Aircraft that a match adds beside the pilots. They take no seat, and nobody can pick one. */
 export type SupportId = 'raider' | 'fury' | 'hunter' | 'shahed' | 'pegasus' | HeliId;
 export type HeliId = 'apache' | 'alligator';
@@ -120,6 +120,16 @@ export const JETS: Record<JetId, JetSpec> = {
     id: 'typhoon', name: 'Eurofighter Typhoon', role: 'All-rounder. Strongest engines without the afterburner, so it gets lost speed back soonest, but no thrust vectoring and nothing to hide it.',
     stallSpeed: 63.5, maxG: 9.5, aoaMax: 29, dryThrust: 17.2, burnerThrust: 27.5, topSpeed: 442, inducedDrag: 112,
     turning: 1.05, rollRate: 250, health: 114, flares: 5, stealth: 0,
+  },
+  rafale: {
+    id: 'rafale', name: 'Dassault Rafale B', role: 'Omnirole. Hangs weapons on many stations, hardly feels them, and rolls and points its nose quickly, but its engines are small and nothing hides it.',
+    stallSpeed: 61.5, maxG: 9.3, aoaMax: 32, dryThrust: 15, burnerThrust: 25.8, topSpeed: 424, inducedDrag: 113,
+    turning: 1.03, rollRate: 265, health: 108, flares: 6, stealth: 0,
+  },
+  rafalec: {
+    id: 'rafalec', name: 'Dassault Rafale C', role: 'The single-seater. Lighter than the two-seat B, so it gathers speed and rolls quicker with the same weapons, but it carries fewer flares and takes fewer hits.',
+    stallSpeed: 61.5, maxG: 9.4, aoaMax: 32, dryThrust: 15.6, burnerThrust: 26.6, topSpeed: 432, inducedDrag: 113,
+    turning: 1.03, rollRate: 275, health: 105, flares: 5, stealth: 0,
   },
   raider: {
     id: 'raider', name: 'B-21 Raider', role: 'Stealth bomber. Flies itself, and needs an escort.', bomber: true, hitPoints: [[0, 1], [7, 0], [-7, 0], [14, -3], [-14, -3], [19, -6], [-19, -6]],

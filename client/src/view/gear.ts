@@ -18,6 +18,8 @@ const LAYOUT: Record<JetId, Layout> = {
   widow: { nose: 7.6, main: [1.9, -1.1], top: -0.45, hook: [-0.32, -6.2] },
   hornet: { nose: 5.5, main: [1.6, -1.1], top: -0.6, hook: [-0.55, -5.4] },
   typhoon: { nose: 4.4, main: [1.9, -1.2], top: -0.6, hook: [-0.42, -3.85] },
+  rafale: { nose: 3.7, main: [1.23, -0.93], top: -0.6, hook: [-0.72, -3.4] },
+  rafalec: { nose: 3.7, main: [1.23, -0.93], top: -0.6, hook: [-0.72, -3.4] },
   shenyang: { nose: 5.6, main: [2.45, -1.6], top: -0.3, hook: [0.04, -5.6] },
   felon: { nose: 5.3, main: [1.9, -1], top: -0.6, hook: [-0.2, -6.3] },
   apache: { nose: 3, main: [1, 1], top: -1, hook: [-0.5, -4] }, alligator: { nose: 3, main: [1.2, -1], top: -1, hook: [-0.5, -4] },

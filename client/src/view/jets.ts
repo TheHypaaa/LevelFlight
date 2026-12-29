@@ -134,6 +134,22 @@ export const SHAPES: Record<JetId, Shape> = {
     tail: { root: [4.2, 3.2], tip: [3.2, 2.8], span: 1.95, y: 0.1, x: 0.6 }, fins: [{ x: 0, root: [-2.6, -6.4], tip: [-5.8, -7.1], h: 2.9, cant: 0, y: 0.8 }],
     intakes: [{ x: 0, y: -0.6, z: [4, 0], w: 0.9, h: 0.4 }], engines: both({ x: 0.484, y: -0.011, z: -6.3, r: 0.4 }),
   },
+  rafale: {
+    length: 15.3, grey: [0.3, 0.33, 0.35], accentGrey: [0.22, 0.24, 0.26],
+    body: [[8.5, 0.03, 0.03, 0, 2], [7, 0.35, 0.33, 0, 2], [5.2, 0.6, 0.6, 0.1, 2], [3.4, 1.1, 0.75, 0.05, 2.2], [1.2, 1.3, 0.8, -0.1, 2.5], [-2, 1.25, 0.72, -0.1, 2.5], [-4.8, 1.05, 0.55, -0.15, 2.5], [-5.4, 0.95, 0.45, -0.2, 2.5]],
+    canopy: { z: 4.1, y: 0.7, l: 4, w: 0.85, h: 1 },
+    wing: { root: [1.1, -4.3], tip: [-2.4, -4.1], span: 5.27, y: -0.2, x: 1.3 },
+    tail: { root: [3.2, 2.1], tip: [1.8, 1.45], span: 2.68, y: 0.3, x: 1.2 }, fins: [{ x: 0, root: [-1.6, -5], tip: [-5.4, -6.3], h: 2.5, cant: 0, y: 0.6 }],
+    intakes: both({ x: 0.95, y: -0.4, z: [3.2, 0] as [number, number], w: 0.45, h: 0.6 }), engines: both({ x: 0.525, y: -0.22, z: -5.67, r: 0.38 }),
+  },
+  rafalec: {
+    length: 15.3, grey: [0.3, 0.33, 0.35], accentGrey: [0.22, 0.24, 0.26],
+    body: [[8.5, 0.03, 0.03, 0, 2], [7, 0.35, 0.33, 0, 2], [5.2, 0.6, 0.6, 0.1, 2], [3.4, 1.1, 0.75, 0.05, 2.2], [1.2, 1.3, 0.8, -0.1, 2.5], [-2, 1.25, 0.72, -0.1, 2.5], [-4.8, 1.05, 0.55, -0.15, 2.5], [-5.4, 0.95, 0.45, -0.2, 2.5]],
+    canopy: { z: 4.5, y: 0.7, l: 3.2, w: 0.85, h: 0.85 },
+    wing: { root: [1.1, -4.3], tip: [-2.4, -4.1], span: 5.27, y: -0.2, x: 1.3 },
+    tail: { root: [3.2, 2.1], tip: [1.8, 1.45], span: 2.68, y: 0.3, x: 1.2 }, fins: [{ x: 0, root: [-1.6, -5], tip: [-5.4, -6.3], h: 2.5, cant: 0, y: 0.6 }],
+    intakes: both({ x: 0.95, y: -0.4, z: [3.2, 0] as [number, number], w: 0.45, h: 0.6 }), engines: both({ x: 0.525, y: -0.22, z: -5.67, r: 0.38 }),
+  },
   raider: {
     length: 17.8, grey: [0.4, 0.42, 0.44], accentGrey: [0.3, 0.32, 0.34],
     body: [[9.3, 0.1, 0.05, 0, 2], [6, 1.9, 0.8, 0.2, 2], [3, 3.4, 1.4, 0.3, 2], [-1, 4.4, 1.3, 0.3, 2], [-5, 2, 0.6, 0.1, 2], [-7.2, 0.3, 0.1, 0, 2]],
@@ -242,6 +258,14 @@ export const MODEL_FILES: Partial<Record<JetId, ModelFile>> = {
   typhoon: {
     file: 'typhoon.glb', credit: 'Eurofighter Typhoon, made for LevelFlight', licence: 'original work', source: 'assets/models/fighters', exact: true, hide: ['Missiles'],
     wear: 'typhoon_wear.webp', far: [{ file: 'typhoon_lod1.glb', beyond: 72 }, { file: 'typhoon_lod2.glb', beyond: 310 }],
+  },
+  rafale: {
+    file: 'rafale.glb', credit: 'Dassault Rafale B, made for LevelFlight', licence: 'original work', source: 'assets/models/fighters', exact: true, hide: ['Missiles'],
+    wear: 'rafale_wear.webp', far: [{ file: 'rafale_lod1.glb', beyond: 70 }, { file: 'rafale_lod2.glb', beyond: 300 }],
+  },
+  rafalec: {
+    file: 'rafalec.glb', credit: 'Dassault Rafale C, made for LevelFlight', licence: 'original work', source: 'assets/models/fighters', exact: true, hide: ['Missiles'],
+    wear: 'rafalec_wear.webp', far: [{ file: 'rafalec_lod1.glb', beyond: 70 }, { file: 'rafalec_lod2.glb', beyond: 300 }],
   },
   raider: { file: 'b21.glb', credit: 'B-21 Raider, made for LevelFlight', licence: 'original work', source: 'assets/models/b21', exact: true },
   pegasus: { file: 'kc46.glb', credit: 'KC-46 Pegasus, made for LevelFlight', licence: 'original work', source: 'assets/models/tanker', exact: true },

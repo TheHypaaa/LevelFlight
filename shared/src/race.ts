@@ -65,6 +65,8 @@ const TRIM: Record<PilotJet, { thrust: number; topSpeed: number; maxG: number }>
   raptor: { thrust: 1.0, topSpeed: 0.967, maxG: 0.98 }, felon: { thrust: 1.02, topSpeed: 1.0, maxG: 1 }, lightning: { thrust: 1.06, topSpeed: 1.007, maxG: 1.2 },
   widow: { thrust: 0.94, topSpeed: 0.95, maxG: 1.01 },
   shenyang: { thrust: 1.08, topSpeed: 1.0, maxG: 1.075 }, hornet: { thrust: 1.05, topSpeed: 1.03, maxG: 1.02 }, harrier: { thrust: 1.06, topSpeed: 1.05, maxG: 1.056 }, typhoon: { thrust: 0.915, topSpeed: 0.952, maxG: 0.95 },
+  rafale: { thrust: 0.99, topSpeed: 0.99, maxG: 0.96 },
+  rafalec: { thrust: 0.95, topSpeed: 0.968, maxG: 0.95 },
 };
 /** The jet as it flies in a mode. The match and the browser both ask this, so that they agree. */
 export function flownSpec(mode: GameMode, type: JetId, loadout: Loadout, upgrades?: Upgrades): JetSpec {
