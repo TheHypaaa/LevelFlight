@@ -1,4 +1,4 @@
-# F-15C, F-16C, F/A-18F, Su-35, Su-57, F-35B, AV-8B, YF-23 and J-50 models
+# F-15C, F-16C, F/A-18F, Eurofighter, Su-35, Su-57, F-35B, AV-8B, YF-23 and J-50 models
 
 Original procedural models, built like the F-22 and sharing its toolkit (`../f22/source/kit.py`). No third-party model is used.
 
@@ -21,6 +21,8 @@ Original procedural models, built like the F-22 and sharing its toolkit (`../f22
 | `j50_cockpit.glb` | Its cockpit, with one wide display, no fixed sight and Chinese labels | 24,200 | 2.4 MB |
 | `fa18f.glb`, `fa18f_lod1.glb`, `fa18f_lod2.glb` | F/A-18F, 18.3 m long, 13.4 m span | 110,300 / 23,400 / 3,000 | 4.6 / 1.2 / 0.40 MB |
 | `fa18f_cockpit.glb` | Its cockpit, with four displays, two small ones, a low sight and the second crew member behind | 25,000 | 2.7 MB |
+| `typhoon.glb`, `typhoon_lod1.glb`, `typhoon_lod2.glb` | Eurofighter Typhoon, 16.0 m long with its boom, 11.2 m span over the wingtip pods | 123,900 / 28,300 / 3,100 | 4.7 / 1.3 / 0.39 MB |
+| `typhoon_cockpit.glb` | Its cockpit, with three equal displays, two small ones and a wide sight | 20,600 | 2.3 MB |
 | `f16_cockpit.glb` | F-16C cockpit seen from the pilot's eye | 20,700 | 2.3 MB |
 
 Sizes and proportions follow published figures; cross-sections, panel lines and the cockpit layouts are judged by eye from
@@ -41,6 +43,8 @@ Units are metres, Y up, nose toward +Z, left wing +X, origin near the centre of 
 - The J-50 has no tail. On each wing `Elevon_Inner_*` and `Elevon_Outer_*` raise the nose, `Aileron_Inner_*` and `Aileron_Outer_*` roll, and `WingTip_*`, the whole end of the wing, turns as one piece and stands in for the rudders. `Nozzle_Upper_*` and `Nozzle_Lower_*` are built like the F-22's.
 - The F/A-18F has `Flap_*`, `Aileron_*`, `LEFlap_*`, `Stabilator_*` and `Rudder_*`. Both seats share one canopy, `CanopyFrame`, ahead of which `Windscreen` and `WindscreenFrame` stay put. `Missiles` is a node of its own like the F-15's; the game hides it and hangs the chosen weapons on the pylons, which are part of the wing.
 - The F/A-18F's `TailHook` lies open under the tail, so its clip `Hook` only lowers it. The two halves of each main gear leg turn about different axes: the leg swings back while, in the same movement, its lower arm (`Gear_Main_*_Lower`) rolls a quarter turn and lays the wheel flat, as the planing links do on the real jet.
+- The Eurofighter's foreplanes are `Canard_*`. `Elevon_Inner_*` and `Elevon_Outer_*` behind them raise the nose and roll, `LEFlap_*` are its slats. Its main wheels fold inwards and lie flat in the belly. The belly door
+  (`GearDoor_MainInner_*`) shuts again once they are down, the one on the wing (`GearDoor_Main_*`) stays open. `Missiles` and `TailHook` work like the F/A-18F's. In the cockpit view the game keeps `WindscreenFrame`, the bow the real pilot looks past.
 - `VTOL` is the F-35B's clip from wing flight to hover: the doors `FanDoor*`, `AuxDoor_*`, `SwivelDoor_*` and `RollDoor_*` open and `Swivel_A`, `Swivel_B` and `Swivel_C` turn together to point the nozzle down. `LiftFan` spins about its own axle. The turn angles are in `source/f35b.py` and, for the game, in `client/src/view/swivel.ts`; both must match. The file holds `Swivel_A` already turned by 90 degrees, so code that turns it itself has to subtract that; playing the clip needs no correction.
 - `VTOL` on the AV-8B turns its four nozzles, `JetNozzle_Front_*` and `JetNozzle_Rear_*`, from straight back to 98 degrees down, the hardest stop of the real ones. The game turns them itself, up to 90 degrees (`SIDE_NOZZLES` in `client/src/view/swivel.ts`), and reads their hinges from the file to place flame and dust. The front pair blows cold air, so no flame shows there.
 - The AV-8B stands on a nose wheel, a twin main wheel in the middle (`Gear_Main`) and a small wheel under each wing (`Gear_Outrigger_*`) that folds back into a channel. Its canopy slides back instead of tipping up. It has no tail hook.
@@ -102,6 +106,12 @@ The numbers in `source/fa18fshape.py` and `source/fa18f.py` are curves and outli
 or texture is copied. The body, wings, fins, intakes, nozzles, pylons, tail hook, landing gear and its doors follow it. Half of the surface lies within 2 mm of it and nine tenths within 12 mm.
 What differs is mostly inside the nozzles, and the sensor pod on the left of the body, which is left out. Paint, markings, panel lines and the cockpit are our own.
 
+## What the Eurofighter was measured from
+
+The numbers in `source/typhoonshape.py` and `source/typhoon.py` are curves and outlines fitted to measurements of a reference model that is not in the repository. No mesh
+or texture is copied. The body, wings, foreplanes, fin, intake, nozzles, pylons, landing gear and its doors follow it, on average within 0.8 cm.
+Paint, markings, panel lines and the cockpit are our own.
+
 ## What the Harrier was measured from
 
 The numbers in `source/av8bshape.py` and `source/av8b.py` are curves fitted to measurements of the model ["AV-8B Harrier II"](https://sketchfab.com/3d-models/av-8b-harrier-ii-8482e199f18b44f3bede5a5806aa1cb1)
@@ -129,5 +139,5 @@ that show in several of them. No photograph is in the model or its textures.
     python .../source/check_gear.py out/f16.blend
     python .../source/cockpit.py f16 f16_cockpit.glb
 
-The same with `f15`, `fa18f`, `su35`, `su57`, `f35b`, `av8b`, `yf23` and `j50`. Run `check_gear.py` after any change to the gear, doors or bays: it fails if a leg, wheel or brace
+The same with `f15`, `fa18f`, `typhoon`, `su35`, `su57`, `f35b`, `av8b`, `yf23` and `j50`. Run `check_gear.py` after any change to the gear, doors or bays: it fails if a leg, wheel or brace
 touches a door or the hull at any point of the movement. `look.py` renders previews.

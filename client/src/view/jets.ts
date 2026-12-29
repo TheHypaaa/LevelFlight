@@ -126,6 +126,14 @@ export const SHAPES: Record<JetId, Shape> = {
     tail: { root: [-4.9, -6.6], tip: [-6.4, -6.9], span: 2.1, y: 0, x: 0.3 }, fins: [{ x: 0, root: [-3.9, -6.5], tip: [-6.2, -7], h: 1.4, cant: 0, y: 0.3 }],
     intakes: both({ x: 0.9, y: -0.1, z: [2.9, 0] as [number, number], w: 0.4, h: 0.6 }), engines: both({ x: 0.88, y: -0.52, z: -1.17, r: 0.24 }),
   },
+  typhoon: {
+    length: 16, grey: [0.42, 0.45, 0.47], accentGrey: [0.3, 0.32, 0.34],
+    body: [[8.4, 0.03, 0.03, 0, 2], [7, 0.42, 0.4, 0.05, 2], [5.2, 0.62, 0.66, 0.2, 2], [3.6, 0.8, 0.85, 0.1, 2.3], [1.2, 1.05, 0.95, 0, 2.6], [-2, 1.1, 0.85, 0, 2.6], [-5.2, 0.95, 0.55, 0, 2.6], [-6.3, 0.85, 0.45, 0, 2.6]],
+    canopy: { z: 4.4, y: 0.75, l: 3.2, w: 0.95, h: 1.2 },
+    wing: { root: [2.6, -5], tip: [-3.4, -4.6], span: 5.3, y: -0.3, x: 0.9 },
+    tail: { root: [4.2, 3.2], tip: [3.2, 2.8], span: 1.95, y: 0.1, x: 0.6 }, fins: [{ x: 0, root: [-2.6, -6.4], tip: [-5.8, -7.1], h: 2.9, cant: 0, y: 0.8 }],
+    intakes: [{ x: 0, y: -0.6, z: [4, 0], w: 0.9, h: 0.4 }], engines: both({ x: 0.484, y: -0.011, z: -6.3, r: 0.4 }),
+  },
   raider: {
     length: 17.8, grey: [0.4, 0.42, 0.44], accentGrey: [0.3, 0.32, 0.34],
     body: [[9.3, 0.1, 0.05, 0, 2], [6, 1.9, 0.8, 0.2, 2], [3, 3.4, 1.4, 0.3, 2], [-1, 4.4, 1.3, 0.3, 2], [-5, 2, 0.6, 0.1, 2], [-7.2, 0.3, 0.1, 0, 2]],
@@ -231,6 +239,10 @@ export const MODEL_FILES: Partial<Record<JetId, ModelFile>> = {
     file: 'av8b.glb', credit: 'AV-8B Harrier II, made for LevelFlight', licence: 'original work', source: 'assets/models/fighters', exact: true,
     wear: 'av8b_wear.webp', far: [{ file: 'av8b_lod1.glb', beyond: 70 }, { file: 'av8b_lod2.glb', beyond: 300 }],
   },
+  typhoon: {
+    file: 'typhoon.glb', credit: 'Eurofighter Typhoon, made for LevelFlight', licence: 'original work', source: 'assets/models/fighters', exact: true, hide: ['Missiles'],
+    wear: 'typhoon_wear.webp', far: [{ file: 'typhoon_lod1.glb', beyond: 72 }, { file: 'typhoon_lod2.glb', beyond: 310 }],
+  },
   raider: { file: 'b21.glb', credit: 'B-21 Raider, made for LevelFlight', licence: 'original work', source: 'assets/models/b21', exact: true },
   pegasus: { file: 'kc46.glb', credit: 'KC-46 Pegasus, made for LevelFlight', licence: 'original work', source: 'assets/models/tanker', exact: true },
   fury: { file: 'fury.glb', credit: 'YFQ-44A Fury, made for LevelFlight', licence: 'original work', source: 'assets/models/drones', exact: true },
@@ -281,6 +293,8 @@ const SURFACES: [string, (m: Motion) => number, /** The same sideways, for a bal
   ['Nozzle_L', (m) => ballTurn(m, 1).down, (m) => ballTurn(m, 1).side], ['Nozzle_R', (m) => ballTurn(m, -1).down, (m) => ballTurn(m, -1).side], ['Nozzle_Upper_L', nozzleL], ['Nozzle_Upper_R', nozzleR], ['Nozzle_Lower_L', nozzleL], ['Nozzle_Lower_R', nozzleR],
   // The YF-23's two tail surfaces do the work of tailplane and rudders
   ['Ruddervator_L', (m) => clampTo(-m.pitch * 14 + m.roll * 2 - m.yaw * 26, 24)], ['Ruddervator_R', (m) => clampTo(-m.pitch * 14 - m.roll * 2 + m.yaw * 26, 24)],
+  // The Eurofighter's foreplanes raise the nose together with the elevons behind them
+  ['Canard_L', (m) => clampTo(m.pitch * 14 - m.roll * 2, 24)], ['Canard_R', (m) => clampTo(m.pitch * 14 + m.roll * 2, 24)],
   // The J-50 has no tail: the inner pair on each wing raises the nose, the outer pair rolls, and the wing's ends turn as one piece and stand in for rudders
   ...(['Inner', 'Outer'] as const).flatMap((at): [string, (m: Motion) => number][] => [
     [`Elevon_${at}_L`, (m) => clampTo(-m.pitch * 14 + m.roll * 2 + m.gear * 6, 24)], [`Elevon_${at}_R`, (m) => clampTo(-m.pitch * 14 - m.roll * 2 + m.gear * 6, 24)],
