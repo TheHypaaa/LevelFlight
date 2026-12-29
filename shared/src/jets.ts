@@ -1,5 +1,5 @@
 /** Per-jet tuning. Every number a designer would want to change lives here. */
-export type JetId = 'falcon' | 'eagle' | 'flanker' | 'raptor' | 'felon' | 'lightning' | 'widow' | 'shenyang' | 'hornet' | 'harrier' | SupportId;
+export type JetId = 'falcon' | 'eagle' | 'flanker' | 'raptor' | 'felon' | 'lightning' | 'widow' | 'shenyang' | 'hornet' | 'harrier' | 'typhoon' | SupportId;
 /** Aircraft that a match adds beside the pilots. They take no seat, and nobody can pick one. */
 export type SupportId = 'raider' | 'fury' | 'hunter' | 'shahed' | 'pegasus' | HeliId;
 export type HeliId = 'apache' | 'alligator';
@@ -116,13 +116,18 @@ export const JETS: Record<JetId, JetSpec> = {
     stallSpeed: 62, maxG: 8.75, aoaMax: 27, dryThrust: 14, burnerThrust: 25, topSpeed: 392, inducedDrag: 118,
     rollRate: 235, health: 108, flares: 6, stealth: 0,
   },
+  typhoon: {
+    id: 'typhoon', name: 'Eurofighter Typhoon', role: 'All-rounder. Strongest engines without the afterburner, so it gets lost speed back soonest, but no thrust vectoring and nothing to hide it.',
+    stallSpeed: 63.5, maxG: 9.5, aoaMax: 29, dryThrust: 17.2, burnerThrust: 27.5, topSpeed: 442, inducedDrag: 112,
+    turning: 1.05, rollRate: 250, health: 114, flares: 5, stealth: 0,
+  },
   raider: {
     id: 'raider', name: 'B-21 Raider', role: 'Stealth bomber. Flies itself, and needs an escort.', bomber: true, hitPoints: [[0, 1], [7, 0], [-7, 0], [14, -3], [-14, -3], [19, -6], [-19, -6]],
     stallSpeed: 60, maxG: 2, aoaMax: 12, dryThrust: 8, burnerThrust: 8, topSpeed: 280, inducedDrag: 100,
     rollRate: 30, health: 420, flares: 5, stealth: 0.45,
   },
   fury: {
-    id: 'fury', name: 'YFQ-44A Fury', role: 'CCA. Small and quick, and fights beside an American jet.', uncrewed: 'cca', noGun: true, arms: [2, 2], respawn: 6,
+    id: 'fury', name: 'YFQ-44A Fury', role: 'CCA. Small and quick, and fights beside an American or European jet.', uncrewed: 'cca', noGun: true, arms: [2, 2], respawn: 6,
     stallSpeed: 63, maxG: 9, aoaMax: 26, dryThrust: 15, burnerThrust: 27, topSpeed: 440, inducedDrag: 112,
     rollRate: 260, health: 55, flares: 2, stealth: 0.45,
   },
