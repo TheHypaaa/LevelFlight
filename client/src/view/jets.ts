@@ -150,6 +150,14 @@ export const SHAPES: Record<JetId, Shape> = {
     tail: { root: [3.2, 2.1], tip: [1.8, 1.45], span: 2.68, y: 0.3, x: 1.2 }, fins: [{ x: 0, root: [-1.6, -5], tip: [-5.4, -6.3], h: 2.5, cant: 0, y: 0.6 }],
     intakes: both({ x: 0.95, y: -0.4, z: [3.2, 0] as [number, number], w: 0.45, h: 0.6 }), engines: both({ x: 0.525, y: -0.22, z: -5.67, r: 0.38 }),
   },
+  gripen: {
+    length: 15.2, grey: [0.33, 0.35, 0.365], accentGrey: [0.25, 0.265, 0.275],
+    body: [[7.65, 0.03, 0.03, -0.26, 2], [6.6, 0.28, 0.24, -0.15, 2], [5.2, 0.44, 0.42, -0.05, 2], [3.5, 0.75, 0.62, -0.05, 2.2], [1.5, 0.95, 0.68, -0.15, 2.5], [-1.5, 0.95, 0.66, -0.15, 2.5], [-4.5, 0.75, 0.5, -0.2, 2.3], [-6.1, 0.44, 0.42, -0.26, 2]],
+    canopy: { z: 3.9, y: 0.45, l: 3.1, w: 0.75, h: 0.9 },
+    wing: { root: [0.8, -3.9], tip: [-1.9, -3.7], span: 4.12, y: -0.25, x: 0.9 },
+    tail: { root: [3.0, 1.4], tip: [1.0, 0.6], span: 2.2, y: 0.12, x: 0.95 }, fins: [{ x: 0, root: [-2.6, -5.3], tip: [-4.9, -5.6], h: 2, cant: 0, y: 0.45 }],
+    intakes: both({ x: 0.72, y: -0.17, z: [3.4, 0.5] as [number, number], w: 0.35, h: 0.6 }), engines: [{ x: 0, y: -0.265, z: -6.79, r: 0.3 }],
+  },
   raider: {
     length: 17.8, grey: [0.4, 0.42, 0.44], accentGrey: [0.3, 0.32, 0.34],
     body: [[9.3, 0.1, 0.05, 0, 2], [6, 1.9, 0.8, 0.2, 2], [3, 3.4, 1.4, 0.3, 2], [-1, 4.4, 1.3, 0.3, 2], [-5, 2, 0.6, 0.1, 2], [-7.2, 0.3, 0.1, 0, 2]],
@@ -266,6 +274,10 @@ export const MODEL_FILES: Partial<Record<JetId, ModelFile>> = {
   rafalec: {
     file: 'rafalec.glb', credit: 'Dassault Rafale C, made for LevelFlight', licence: 'original work', source: 'assets/models/fighters', exact: true, hide: ['Missiles'],
     wear: 'rafalec_wear.webp', far: [{ file: 'rafalec_lod1.glb', beyond: 70 }, { file: 'rafalec_lod2.glb', beyond: 300 }],
+  },
+  gripen: {
+    file: 'gripen.glb', credit: 'Saab JAS 39E Gripen, made for LevelFlight', licence: 'original work', source: 'assets/models/fighters', exact: true, hide: ['Missiles'],
+    wear: 'gripen_wear.webp', far: [{ file: 'gripen_lod1.glb', beyond: 66 }, { file: 'gripen_lod2.glb', beyond: 285 }],
   },
   raider: { file: 'b21.glb', credit: 'B-21 Raider, made for LevelFlight', licence: 'original work', source: 'assets/models/b21', exact: true },
   pegasus: { file: 'kc46.glb', credit: 'KC-46 Pegasus, made for LevelFlight', licence: 'original work', source: 'assets/models/tanker', exact: true },

@@ -1,4 +1,4 @@
-# F-15C, F-16C, F/A-18F, Eurofighter, Rafale, Su-35, Su-57, F-35B, AV-8B, YF-23 and J-50 models
+# F-15C, F-16C, F/A-18F, Eurofighter, Rafale, Gripen, Su-35, Su-57, F-35B, AV-8B, YF-23 and J-50 models
 
 Original procedural models, built like the F-22 and sharing its toolkit (`../f22/source/kit.py`). No third-party model is used.
 
@@ -27,6 +27,8 @@ Original procedural models, built like the F-22 and sharing its toolkit (`../f22
 | `rafale_cockpit.glb` | Its cockpit, with one display set high, a touch display on either side, a wide sight, the stick on the right and the second crew member behind | 20,000 | 2.3 MB |
 | `rafalec.glb`, `rafalec_lod1.glb`, `rafalec_lod2.glb` | Rafale C with one seat, otherwise the same jet | 141,300 / 31,400 / 3,000 | 5.1 / 1.3 / 0.35 MB |
 | `rafalec_cockpit.glb` | The same cockpit without the rear seat | 16,200 | 1.9 MB |
+| `gripen.glb`, `gripen_lod1.glb`, `gripen_lod2.glb` | JAS 39E Gripen, 15.2 m long, 8.9 m span over the wingtip rails | 145,300 / 34,000 / 3,000 | 5.2 / 1.4 / 0.36 MB |
+| `gripen_cockpit.glb` | Its cockpit, with one display as wide as the panel showing three pictures side by side, two small ones and a wide sight | 15,600 | 1.9 MB |
 | `f16_cockpit.glb` | F-16C cockpit seen from the pilot's eye | 20,700 | 2.3 MB |
 
 Sizes and proportions follow published figures; cross-sections, panel lines and the cockpit layouts are judged by eye from
@@ -51,6 +53,8 @@ Units are metres, Y up, nose toward +Z, left wing +X, origin near the centre of 
   (`GearDoor_MainInner_*`) shuts again once they are down, the one on the wing (`GearDoor_Main_*`) stays open. `Missiles` and `TailHook` work like the F/A-18F's. In the cockpit view the game keeps `WindscreenFrame`, the bow the real pilot looks past.
 - The Rafales have the Eurofighter's moving parts under the same names. All their wheels fold forwards. Each main leg turns about one slanting pin that lays the wheel into the belly.
   `GearDoor_NoseFront` and `GearDoor_MainFront_*` shut again once the wheels are down. The canopy opens to the right. On the B it covers both seats; on the C `CanopyArch` stiffens it behind the pilot.
+- The Gripen has the Eurofighter's moving parts under the same names, with one engine and one `Rudder`. Each main leg folds forwards about one slanting pin, helped by a brace, and lays its wheel beside the intake duct. The outer door
+  (`GearDoor_MainOuter_*`) swings wide to let the wheel past and then settles, and the inner ones shut again. The nose leg slides into itself (`Gear_Nose_Strut`) as it folds, since it is longer than its bay. The canopy opens to the left.
 - `VTOL` is the F-35B's clip from wing flight to hover: the doors `FanDoor*`, `AuxDoor_*`, `SwivelDoor_*` and `RollDoor_*` open and `Swivel_A`, `Swivel_B` and `Swivel_C` turn together to point the nozzle down. `LiftFan` spins about its own axle. The turn angles are in `source/f35b.py` and, for the game, in `client/src/view/swivel.ts`; both must match. The file holds `Swivel_A` already turned by 90 degrees, so code that turns it itself has to subtract that; playing the clip needs no correction.
 - `VTOL` on the AV-8B turns its four nozzles, `JetNozzle_Front_*` and `JetNozzle_Rear_*`, from straight back to 98 degrees down, the hardest stop of the real ones. The game turns them itself, up to 90 degrees (`SIDE_NOZZLES` in `client/src/view/swivel.ts`), and reads their hinges from the file to place flame and dust. The front pair blows cold air, so no flame shows there.
 - The AV-8B stands on a nose wheel, a twin main wheel in the middle (`Gear_Main`) and a small wheel under each wing (`Gear_Outrigger_*`) that folds back into a channel. Its canopy slides back instead of tipping up. It has no tail hook.
@@ -127,6 +131,13 @@ model at nose, fin and tail; the two agree within about 5 cm. The width of the c
 the same photographs, since the reference model has it too thin. The photographs are not in the repository.
 Paint, markings, panel lines and the cockpits are our own.
 
+## What the Gripen was measured from
+
+The numbers in `source/gripenshape.py` and `source/gripen.py` are curves and outlines fitted to measurements of a reference model of the JAS 39E that is not in the repository. No mesh
+or texture is copied. The body, wings, foreplanes, fin, intakes, nozzle, pylons, landing gear and its doors follow it, half of the surface within 0.1 cm and 95% within 2 cm.
+The sensor pods the reference carries are left out. The nose leg is longer than the reference's, whose nose wheel hangs 13 cm above the ground.
+Paint, markings, panel lines and the cockpit are our own.
+
 ## What the Harrier was measured from
 
 The numbers in `source/av8bshape.py` and `source/av8b.py` are curves fitted to measurements of the model ["AV-8B Harrier II"](https://sketchfab.com/3d-models/av-8b-harrier-ii-8482e199f18b44f3bede5a5806aa1cb1)
@@ -154,5 +165,5 @@ that show in several of them. No photograph is in the model or its textures.
     python .../source/check_gear.py out/f16.blend
     python .../source/cockpit.py f16 f16_cockpit.glb
 
-The same with `f15`, `fa18f`, `typhoon`, `rafale`, `rafalec`, `su35`, `su57`, `f35b`, `av8b`, `yf23` and `j50`. Run `check_gear.py` after any change to the gear, doors or bays: it fails if a leg, wheel or brace
+The same with `f15`, `fa18f`, `typhoon`, `rafale`, `rafalec`, `gripen`, `su35`, `su57`, `f35b`, `av8b`, `yf23` and `j50`. Run `check_gear.py` after any change to the gear, doors or bays: it fails if a leg, wheel or brace
 touches a door or the hull at any point of the movement. `look.py` renders previews.
