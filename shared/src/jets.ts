@@ -1,5 +1,5 @@
 /** Per-jet tuning. Every number a designer would want to change lives here. */
-export type JetId = 'falcon' | 'eagle' | 'flanker' | 'raptor' | 'felon' | 'lightning' | 'widow' | 'shenyang' | 'hornet' | 'harrier' | 'typhoon' | 'rafale' | 'rafalec' | SupportId;
+export type JetId = 'falcon' | 'eagle' | 'flanker' | 'raptor' | 'felon' | 'lightning' | 'widow' | 'shenyang' | 'hornet' | 'harrier' | 'typhoon' | 'rafale' | 'rafalec' | 'gripen' | SupportId;
 /** Aircraft that a match adds beside the pilots. They take no seat, and nobody can pick one. */
 export type SupportId = 'raider' | 'fury' | 'hunter' | 'shahed' | 'pegasus' | HeliId;
 export type HeliId = 'apache' | 'alligator';
@@ -67,7 +67,7 @@ export interface JetSpec {
 
 export const JETS: Record<JetId, JetSpec> = {
   falcon: {
-    id: 'falcon', name: 'F-16 Falcon', role: 'Dogfighter. Quickest to roll, hard to pin down, most flares.',
+    id: 'falcon', name: 'F-16 Falcon', role: 'Dogfighter. Quickest to roll, hard to pin down, plenty of flares.',
     stallSpeed: 65, maxG: 9.6, aoaMax: 25, dryThrust: 13.5, burnerThrust: 25, topSpeed: 425, inducedDrag: 108,
     rollRate: 280, health: 112, flares: 6, stealth: 0,
   },
@@ -130,6 +130,11 @@ export const JETS: Record<JetId, JetSpec> = {
     id: 'rafalec', name: 'Dassault Rafale C', role: 'The single-seater. Lighter than the two-seat B, so it gathers speed and rolls quicker with the same weapons, but it carries fewer flares and takes fewer hits.',
     stallSpeed: 61.5, maxG: 9.4, aoaMax: 32, dryThrust: 15.6, burnerThrust: 26.6, topSpeed: 432, inducedDrag: 113,
     turning: 1.03, rollRate: 275, health: 105, flares: 5, stealth: 0,
+  },
+  gripen: {
+    id: 'gripen', name: 'Saab JAS 39E Gripen', role: 'Small and light. Carries the most flares and keeps its speed well in a turn, but its single engine is modest and it takes fewer hits than the other Europeans.',
+    stallSpeed: 61.5, maxG: 9.3, aoaMax: 32, dryThrust: 14.2, burnerThrust: 24.8, topSpeed: 420, inducedDrag: 108,
+    turning: 1.03, rollRate: 275, health: 102, flares: 7, stealth: 0,
   },
   raider: {
     id: 'raider', name: 'B-21 Raider', role: 'Stealth bomber. Flies itself, and needs an escort.', bomber: true, hitPoints: [[0, 1], [7, 0], [-7, 0], [14, -3], [-14, -3], [19, -6], [-19, -6]],

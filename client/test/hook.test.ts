@@ -16,6 +16,6 @@ describe("the J-50's arrestor hook", () => {
   });
 });
 
-describe.each(['fa18f.glb', 'typhoon.glb', 'rafale.glb', 'rafalec.glb'])('the arrestor hook in %s', (file) => {
+describe.each(['fa18f.glb', 'typhoon.glb', 'rafale.glb', 'rafalec.glb', 'gripen.glb'])('the arrestor hook in %s', (file) => {
   it('lies in the open, so its clip moves nothing else', () => { expect(moved(load(file))).toEqual(['TailHook']); });
 });
