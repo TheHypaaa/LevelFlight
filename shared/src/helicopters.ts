@@ -21,6 +21,8 @@ import { type Jet, NO_TARGET, type World } from './world.ts';
 export interface Turret { yaw: number; pitch: number }
 export interface Rotor {
   turret: Turret;
+  /** Seconds since anyone needed the gun, and whether it is out and ready to fire. Only the Comanche ever puts it away. */
+  idle: number; ready: boolean;
   /** Id of what the gun and the nose are after, or NO_TARGET. */
   target: number; rethink: number;
   /** Where to be, and the heading on the way there that steers around hills. */
@@ -37,7 +39,7 @@ export interface Rotor {
   repairing: boolean;
 }
 export const newRotor = (random: () => number): Rotor => ({
-  turret: { yaw: 0, pitch: 0 }, target: NO_TARGET, rethink: random(), post: v3(), steer: 0, rise: 0, duck: 0, side: random() < 0.5 ? -1 : 1, wait: 3 + random() * 3, burst: -1, aimError: v3(), flareIn: -1, floor: 0, pace: 40, repairing: false,
+  turret: { yaw: 0, pitch: 0 }, idle: 0, ready: true, target: NO_TARGET, rethink: random(), post: v3(), steer: 0, rise: 0, duck: 0, side: random() < 0.5 ? -1 : 1, wait: 3 + random() * 3, burst: -1, aimError: v3(), flareIn: -1, floor: 0, pace: 40, repairing: false,
 });
 
 /** Helicopters count up from here in the ids of aircraft. */
@@ -63,12 +65,14 @@ export const HELI_GUN = {
   range: 1150,
   /** Radians per second. */
   slew: 2.4,
+  /** For a gun that folds away: seconds without use before it does, how fast it swings round, and how slowly it moves in the last `ease` radians, while its door opens or shuts. */
+  stowAfter: 4, swing: 5, ease: 0.2, creep: 0.7,
 };
 /** What sets the two apart: how quickly they turn, how far the gun swings, and where the gun sits. Positions are in metres from the centre and match the models. */
-export const HELI_KIT: Record<HeliId, { turn: number; yaw: number; up: number; down: number; mount: Vec3; pivot: Vec3; barrel: number; /** Damage of a round, compared with a jet's. */ punch: number }> = {
+export const HELI_KIT: Record<HeliId, { turn: number; yaw: number; up: number; down: number; mount: Vec3; pivot: Vec3; barrel: number; /** Damage of a round, compared with a jet's. */ punch: number; /** Turns round to the left and into the fairing behind it when idle. */ stows?: true }> = {
   apache: { turn: 1.05, yaw: 1.9, up: 0.25, down: 1, mount: v3(0, -0.92, 3.4), pivot: v3(0, -0.33, 0.02), barrel: 1.63, punch: 1 },
   alligator: { turn: 1.8, yaw: 1.3, up: 0.35, down: 0.65, mount: v3(1.02, -0.42, 1), pivot: v3(0.04, -0.08, 0.2), barrel: 2.45, punch: 1.7 },
-  comanche: { turn: 1.3, yaw: 1.9, up: 0.25, down: 0.8, mount: v3(0, -0.47, 3.41), pivot: v3(0, -0.115, 0.24), barrel: 1.13, punch: 1.05 },
+  comanche: { turn: 1.3, yaw: 1.9, up: 0.25, down: 0.8, mount: v3(0, -0.47, 3.41), pivot: v3(0, -0.155, 0.24), barrel: 1.045, punch: 1.05, stows: true },
 };
 const kit = (t: JetId) => HELI_KIT[t as HeliId];
 export const gunPunch = (t: JetId): number => kit(t).punch;
@@ -108,7 +112,7 @@ export function startHelicopter(w: World, j: Jet, r: Rotor): void {
     const out = rotate(qAxis(v3(0, 1, 0), afloat ? c.heading : (b ?? a).heading), v3(afloat ? (n % 2 ? 50 : -50) : 45 + n * 40, 0, afloat ? 70 + n * 45 : 0)); f.pos.x += out.x; f.pos.z += out.z; f.pos.y = Math.max(f.pos.y, topAt(w, f.pos.x, f.pos.z) + (afloat ? 25 : 60));
   }
   const heading = afloat ? c.heading : (b ?? a).heading; f.rot = qAxis(v3(0, 1, 0), heading); f.vel = v3(); f.mode = MODE.air; f.gear = 0; f.engine = 0.6; j.flight = f;
-  Object.assign(r, { target: NO_TARGET, rethink: 0.5, post: { ...f.pos }, steer: heading, rise: 0, duck: 0, burst: -1, flareIn: -1, repairing: false, turret: { yaw: 0, pitch: 0 }, floor: f.pos.y, pace: 30 });
+  Object.assign(r, { target: NO_TARGET, rethink: 0.5, post: { ...f.pos }, steer: heading, rise: 0, duck: 0, burst: -1, flareIn: -1, repairing: false, turret: { yaw: 0, pitch: 0 }, idle: 0, ready: true, floor: f.pos.y, pace: 30 });
   if (!j.bot) return; const s = levelOf(w, j.team).skill; j.bot.skill = w.rules.skill ?? (s[0] + s[1]) / 2;
 }
 
@@ -238,12 +242,19 @@ export function stepGunner(w: World, j: Jet, r: Rotor, random: () => number): vo
   aimGun(j, r, foe && d < HELI_GUN.range * 1.3 ? add(leadPoint(muzzle(j.type, s, r.turret), s.vel, foe.pos, foe.vel, GUN.speed), foe.jet ? scale(r.aimError, clamp(d / 700, 0.4, 1.6)) : v3()) : null, 0);
 }
 
-/** Swings the turret toward a point in the world, or back to straight ahead and `rest` above the nose. */
+/** Swings the turret toward a point in the world, or back to straight ahead and `rest` above the nose. A gun that folds away does so after a while without a target or a finger on the trigger. */
 function aimGun(j: Jet, r: Rotor, at: Vec3 | null, rest = -0.06): void {
   const k = kit(j.type), s = j.flight; let yaw = 0, pitch = rest;
   if (at) { const l = unrotate(s.rot, sub(at, muzzle(j.type, s, r.turret))); yaw = Math.atan2(l.x, l.z); pitch = Math.atan2(l.y, Math.hypot(l.x, l.z)); if (Math.abs(yaw) > k.yaw + 0.5) { yaw = 0; pitch = rest; } }
-  const go = HELI_GUN.slew * DT, to = (from: number, goal: number) => from + clamp(goal - from, -go, go);
-  r.turret.yaw = to(r.turret.yaw, clamp(yaw, -k.yaw, k.yaw)); r.turret.pitch = to(r.turret.pitch, clamp(pitch, -k.down, k.up));
+  const to = (from: number, goal: number, rate = HELI_GUN.slew) => from + clamp(goal - from, -rate * DT, rate * DT), g = r.turret;
+  yaw = clamp(yaw, -k.yaw, k.yaw); pitch = clamp(pitch, -k.down, k.up);
+  if (k.stows) {
+    r.idle = at || j.input.gun ? 0 : r.idle + DT; const away = r.idle > HELI_GUN.stowAfter, folded = Math.PI + g.yaw;
+    // The barrels fit through the slot in the fairing only when level.
+    if (away) { pitch = 0; yaw = Math.abs(g.pitch) > 0.03 ? Math.max(g.yaw, -k.yaw) : -Math.PI; } else if (g.yaw < -k.yaw) pitch = 0;
+    if (away || !r.ready) { r.ready = !away && Math.abs(g.yaw - yaw) < 0.15; g.yaw = to(g.yaw, yaw, folded < HELI_GUN.ease ? HELI_GUN.creep : away ? HELI_GUN.slew : HELI_GUN.swing); g.pitch = to(g.pitch, pitch); return; }
+  }
+  g.yaw = to(g.yaw, yaw); g.pitch = to(g.pitch, pitch);
 }
 
 /**

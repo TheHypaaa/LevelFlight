@@ -354,28 +354,47 @@ def main():
 
     # ---------------------------------------------------------------- gun: the turning head under the nose, and the fixed fairing behind it
     TC, TR = (1.12, 0, -.47), .330
-    fair = Mesh(); loops = []
-    for x, w, zb in ((1.17, .322, -.722), (1.4, .325, -.728), (1.75, .325, -.73), (2.2, .31, -.70), (2.6, .275, -.66), (2.92, .215, -.545)):
-        zt_ = -.47; c = .055; loops.append([(x, w * 1.06, zt_), (x, w, zb + c), (x, w - c * 1.1, zb), (x, -(w - c * 1.1), zb), (x, -w, zb + c), (x, -w * 1.06, zt_)])
-    v, f = grid(loops); add_skin(fair, v, orient(v, f, lambda c: np.array([.15, c[1], c[2] + .55])), lambda c: 'bot')
-    q = loops[-1]; fair.add(q, orient(q, [tuple(range(6))], vec(1, 0, 0)), 'SkinEdge'); q = loops[0]; fair.add(q, orient(q, [tuple(range(6))], vec(-1, 0, 0)), 'MetalDark')
-    fair.f = fair.f
+    # The fairing is hollow: the gun turns right round and its barrels swing in through a slot on the left, which a door closes.
+    FX = [1.34, 1.40, 1.75, 2.20, 2.395, 2.62, 2.92]; F0, F1, SZ = FX[0], 2.395, (-.548, -.691); ft_ = -.47
+    fw, fb, fc = (lambda x: lin(x, [1.34, 1.75, 2.2, 2.6, 2.92], [.325, .325, .312, .278, .215])), (lambda x: lin(x, [1.34, 1.75, 2.2, 2.6, 2.92], [-.744, -.748, -.746, -.738, -.590])), lambda x: lin(x, [1.4, 1.75, 2.92], [.050, .048, .044])
+    def wall(x, z, d=0.):                               # half width of its side at a height, d inside the surface
+        z0 = fb(x) + fc(x); return fw(x) * (1 + .06 * (z - z0) / (ft_ - z0)) - d
+    def section(x, d=0.):
+        z0, b_ = fb(x) + fc(x), fw(x) - fc(x) * 1.1; side = [(x, wall(x, z, d), z) for z in (ft_ - d, max(SZ[0], z0 + .02), max(SZ[1], z0 + .004), z0)]
+        return side + [(x, b_ - d * .5, fb(x) + d), (x, -(b_ - d * .5), fb(x) + d)] + [(x, -y, z) for x, y, z in side[::-1]]
+    fair = Mesh(); xs_ = sorted({*FX, *ls(F0, F1, 9)}); outer, inner = [section(x) for x in xs_], [section(x, .011) for x in xs_ if x < 2.7]
+    slot = lambda c: c[1] > .15 and SZ[1] - .002 < c[2] < SZ[0] + .002 and c[0] < F1
+    v, f = grid(outer); f = [q for q in orient(v, f, lambda c: np.array([.05, c[1], c[2] + .55 if abs(c[1]) < .2 else 0])) if not slot(np.mean([v[i] for i in q], axis=0))]; add_skin(fair, v, f, lambda c: 'side' if c[2] > fb(c[0]) + fc(c[0]) else 'bot')
+    v, f = grid(inner); f = [q for q in orient(v, f, lambda c: np.array([-.02, -c[1], -(c[2] + .55) if abs(c[1]) < .2 else 0])) if not slot(np.mean([v[i] for i in q], axis=0))]; fair.add(v, f, 'DuctDark')
+    q = outer[-1]; fair.add(q, orient(q, [tuple(range(len(q)))], vec(1, 0, 0)), 'SkinEdge'); q = inner[-1]; fair.add(q, orient(q, [tuple(range(len(q)))], vec(-1, 0, 0)), 'DuctDark')
+    q = [inner[0][0], inner[-1][0], inner[-1][-1], inner[0][-1]]; fair.add(q, orient(q, [(0, 1, 2, 3)], vec(0, 0, -1)), 'DuctDark')                 # its roof
+    v, f = grid([outer[0], inner[0]]); f = [q for q in orient(v, f, vec(-1, 0, 0)) if not slot(np.mean([v[i] for i in q], axis=0))]; fair.add(v, f, 'SkinEdge')
+    for k_, up_ in ((1, -1), (2, 1)):                   # edges of the slot
+        v, f = grid([[r[k_] for r in outer if r[0][0] <= F1 + 1e-6], [r[k_] for r in inner if r[0][0] <= F1 + 1e-6]]); fair.add(v, orient(v, f, vec(0, 0, up_)), 'SkinEdge')
+    q = [next(r for r in g if abs(r[0][0] - F1) < 1e-6)[k_] for g, k_ in ((outer, 1), (outer, 2), (inner, 2), (inner, 1))]; fair.add(q, orient(q, [(0, 1, 2, 3)], vec(-1, 0, 0)), 'SkinEdge')
     build('HullTurret', fair, 'Airframe', 40)
-    head = Mesh(); pr = [(0, TR * 1.03), (.035, TR * 1.03), (.20, TR), (.235, TR - .035), (.253, TR - .085), (.253, 0)]
+    dr = Mesh(); zt_, zl = SZ[0] - .003, SZ[1] + .003; g = [[(x, wall(x, z, d), z) for z, d in ((zt_, 0), (zl, 0), (zl, .009), (zt_, .009))] for x in ls(F0 + .003, F1 - .003, 9)]
+    v, f = grid([r[:2] for r in g]); add_skin(dr, v, orient(v, f, vec(0, 1, 0)), lambda c: 'side'); v, f = grid([r[2:] for r in g]); dr.add(v, orient(v, f, vec(0, -1, 0)), 'DuctDark')
+    for i, j, d in ((0, 3, 1), (1, 2, -1)):
+        v, f = grid([[r[i], r[j]] for r in g]); dr.add(v, orient(v, f, vec(0, 0, d)), 'SkinEdge')
+    for r, d in ((g[0], -1), (g[-1], 1)):
+        dr.add(r, orient(r, [(0, 1, 2, 3)], vec(d, 0, 0)), 'SkinEdge')
+    hinge_open('GunDoor_L', g[0][0], tuple(np.array(g[-1][0]) - np.array(g[0][0])), dr, 'Airframe', 95, (0, 1, .6))
+    head = Mesh(); pr = [(0, TR * 1.03), (.035, TR * 1.03), (.20, TR), (.255, TR - .035), (.273, TR - .085), (.273, 0)]
     v, f = grid([[(TC[0] - r * math.cos(a), r * math.sin(a), TC[2] - h) for a in ls(-math.pi, math.pi, 41)] for h, r in pr])
     add_skin(head, v, orient(v, f, lambda c: np.array([c[0] - TC[0], c[1], (c[2] + .62) * .8])), lambda c: 'bot')
-    box(head, (TC[0] - TR + .035, 0, TC[2] - .135), (.10, .135, .205), 'DuctDark', .01)
+    box(head, (TC[0] - TR + .035, 0, TC[2] - .160), (.10, .135, .200), 'DuctDark', .01)
     for s in (1, -1):
-        box(head, (TC[0] - TR + .03, s * .085, TC[2] - .135), (.13, .030, .19), 'Skin2', .01)
+        box(head, (TC[0] - TR + .03, s * .085, TC[2] - .152), (.13, .030, .118), 'Skin2', .01)
     node('GunTurret', 'Airframe', TC, (0, 0, 1), (1, 0, 0)); build('GunBase', head, 'GunTurret', 40)
-    GC = (.88, 0, -.585); node('GunMount', 'GunTurret', GC, (0, 1, 0)); gun = Mesh(); g_ = lambda x, y=0, z=0: (x, y, GC[2] + z)
+    GC = (.88, 0, -.625); node('GunMount', 'GunTurret', GC, (0, 1, 0)); gun = Mesh(); g_ = lambda x, y=0, z=0: (x, y, GC[2] + z)
     tube(gun, [(GC[0], -.075, GC[2]), (GC[0], .075, GC[2])], [.055, .055], 'MetalDark', 14)
-    tube(gun, [g_(.94), g_(.72), g_(.68)], [.060, .064, .052], 'MetalDark', 18)
+    tube(gun, [g_(.94), g_(.72), g_(.68)], [.056, .057, .052], 'MetalDark', 18)
     for k_ in range(3):                                 # three barrels in a cluster
-        a = 2 * math.pi * k_ / 3 + math.pi / 2; y, z = .030 * math.cos(a), .030 * math.sin(a); tube(gun, [g_(.74, y, z), g_(.20, y, z), g_(-.22, y, z)], [.0165, .0145, .0145], 'MetalDark', 10, (True, False)); tube(gun, [g_(-.16, y, z), g_(-.23, y, z)], [.021, .021], 'MetalDark', 10); q = g_(-.2315, y, z); lathe(gun, q, (-1, 0, 0), [(0, .0105), (.0005, 0)], 'Hot', 10)
-    for x in (.54, .20, -.12):
+        a = 2 * math.pi * k_ / 3 + math.pi / 2; y, z = .030 * math.cos(a), .030 * math.sin(a); tube(gun, [g_(.74, y, z), g_(.20, y, z), g_(-.135, y, z)], [.0165, .0145, .0145], 'MetalDark', 10, (True, False)); tube(gun, [g_(-.075, y, z), g_(-.145, y, z)], [.021, .021], 'MetalDark', 10); q = g_(-.1465, y, z); lathe(gun, q, (-1, 0, 0), [(0, .0105), (.0005, 0)], 'Hot', 10)
+    for x in (.54, .22, -.04):
         tube(gun, [g_(x + .012), g_(x - .012)], [.056, .056], 'MetalDark', 16)
-    build('GunBarrel', gun, 'GunMount', 40); node('Muzzle', 'GunMount', g_(-.25))
+    build('GunBarrel', gun, 'GunMount', 40); node('Muzzle', 'GunMount', g_(-.165))
 
     # ---------------------------------------------------------------- main rotor, all in dark composite
     HX, _, HZ = F.HUB; mast = Mesh()

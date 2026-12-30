@@ -26,7 +26,7 @@ import { boomParts } from './boom.ts';
 import { hookClip } from './hook.ts';
 import { rotorParts } from './rotors.ts';
 import { asset } from './assets.ts';
-import { BAY_PARTS, LIFT_PARTS, SHELF_PARTS, SHELF_STORES, SIDE_BAY_PARTS, SIDE_NOZZLES, TWIN_BAY_PARTS, nozzleAngle, nozzleExit, sideNozzleAngle } from './swivel.ts';
+import { BAY_PARTS, GUN_PARTS, LIFT_PARTS, SHELF_PARTS, SHELF_STORES, SIDE_BAY_PARTS, SIDE_NOZZLES, TWIN_BAY_PARTS, nozzleAngle, nozzleExit, sideNozzleAngle } from './swivel.ts';
 
 interface Shape {
   length: number; grey: [number, number, number]; accentGrey: [number, number, number];
@@ -347,7 +347,7 @@ const SURFACES: [string, (m: Motion) => number, /** The same sideways, for a bal
     [`Aileron_${at}_L`, (m) => clampTo(m.roll * 7 - m.pitch * 4, 24)], [`Aileron_${at}_R`, (m) => clampTo(-m.roll * 7 - m.pitch * 4, 24)],
   ]),
   ['WingTip_L', (m) => clampTo(m.roll * 5 - m.pitch * 5 - m.yaw * 30, 26)], ['WingTip_R', (m) => clampTo(-m.roll * 5 - m.pitch * 5 + m.yaw * 30, 26)],
-  ...BAY_PARTS, ...TWIN_BAY_PARTS, ...SHELF_PARTS, ...LIFT_PARTS, ...SIDE_NOZZLES,
+  ...BAY_PARTS, ...TWIN_BAY_PARTS, ...SHELF_PARTS, ...GUN_PARTS, ...LIFT_PARTS, ...SIDE_NOZZLES,
 ];
 
 /** The loader plays a file's first clip by default, which left the weapons bay half open on every F-22. */

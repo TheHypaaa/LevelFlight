@@ -173,7 +173,7 @@ export const JETS: Record<JetId, JetSpec> = {
     rollRate: 90, health: 160, flares: 6, stealth: 0.35,
   },
   comanche: {
-    id: 'comanche', name: 'RAH-66 Comanche', role: 'Stealth helicopter. The quickest and nimblest of the three, and radar only finds it up close. Its weapons ride inside, so it carries the fewest.', helicopter: true, respawn: 25, arms: [2, 0, 0, 4, 0, 2],
+    id: 'comanche', name: 'RAH-66 Comanche', role: 'Stealth helicopter. The quickest and nimblest of the three, and radar only finds it up close. Its weapons ride inside, so it carries the fewest, and its gun folds away when idle.', helicopter: true, respawn: 25, arms: [2, 0, 0, 4, 0, 2],
     stallSpeed: 0, maxG: 3.5, aoaMax: 10, dryThrust: 8, burnerThrust: 8, topSpeed: 90, inducedDrag: 0,
     rollRate: 100, health: 150, flares: 6, stealth: 0.72,
   },

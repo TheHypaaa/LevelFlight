@@ -577,7 +577,7 @@ export class World {
 
   private stepGun(j: Jet): void {
     if (j.jammed && j.gunHeat < GUN.resume) j.jammed = false;
-    j.firing = j.input.gun && !j.spec.noGun && !j.jammed && j.flight.mode === MODE.air;
+    j.firing = j.input.gun && !j.spec.noGun && !j.jammed && j.flight.mode === MODE.air && (j.rotor?.ready ?? true);
     if (!j.firing) { j.gunHeat = Math.max(0, j.gunHeat - GUN.cool * DT); return; }
     if ((this.tick + j.id) % (j.rotor ? HELI_GUN.interval : GUN.interval)) return;
     j.protectUntil = Math.min(j.protectUntil, this.time); j.loudUntil = this.time + SENSE.loudFor;
