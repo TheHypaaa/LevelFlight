@@ -11,7 +11,7 @@ import { LAUNCH_POINTS } from './deck.ts';
 import type { GameMode } from './escort.ts';
 import { DT, MODE } from './flight.ts';
 import { GROUND_BASES, GROUND_ID, isGround, type GroundTarget, blastSites, damageSite, groundHit } from './groundwar.ts';
-import { JETS, type PilotJet } from './jets.ts';
+import { type HeliId, JETS, type PilotJet } from './jets.ts';
 import { type Vec3, addScaled, clamp, dist, forward, len, lookRotation, norm, scale, sub, turnToward, v3 } from './math.ts';
 import { WINGMAN_SKILL } from './pilots.ts';
 import { SHIP_ID, shipHit } from './ships.ts';
@@ -40,7 +40,7 @@ export const CCA = {
   siege: { [HEAT]: 2, [RADAR]: 1, [AGM]: 2 } as Record<number, number>,
 };
 /** Which CCA flies with each jet. */
-const COMPANION: Record<PilotJet, 'fury' | 'hunter'> = { falcon: 'fury', eagle: 'fury', raptor: 'fury', lightning: 'fury', widow: 'fury', flanker: 'hunter', felon: 'hunter', shenyang: 'hunter', hornet: 'fury', harrier: 'fury', typhoon: 'fury', rafale: 'fury', rafalec: 'fury', gripen: 'fury' };
+const COMPANION: Record<PilotJet | HeliId, 'fury' | 'hunter'> = { falcon: 'fury', eagle: 'fury', raptor: 'fury', lightning: 'fury', widow: 'fury', flanker: 'hunter', felon: 'hunter', shenyang: 'hunter', hornet: 'fury', harrier: 'fury', typhoon: 'fury', rafale: 'fury', rafalec: 'fury', gripen: 'fury', apache: 'fury', alligator: 'hunter' };
 
 export const isCca = (j: Pick<Jet, 'type'>): boolean => JETS[j.type].uncrewed === 'cca';
 export const isAttackDrone = (j: Pick<Jet, 'type'>): boolean => JETS[j.type].uncrewed === 'drone';
@@ -55,12 +55,12 @@ export function callCcas(w: World, lead: Jet, n: number, random: () => number): 
 }
 /** Give a pilot one more CCA. */
 export function addCca(w: World, lead: Jet, random: () => number, slot = 0): Jet {
-  const mind = newBotMind(random); mind.lead = lead.id; mind.slot = slot; return w.addJet('CCA', COMPANION[lead.type as PilotJet], lead.team, mind, undefined, undefined, CCA_ID);
+  const mind = newBotMind(random); mind.lead = lead.id; mind.slot = slot; return w.addJet('CCA', COMPANION[lead.type as keyof typeof COMPANION], lead.team, mind, undefined, undefined, CCA_ID);
 }
 /** Before a CCA flies: the type that goes with its leader's jet, a name and a skill. */
 export function readyCca(w: World, j: Jet): void {
   const m = j.bot!, lead = w.jets.get(m.lead); m.skill = w.rules.skill ?? WINGMAN_SKILL; if (!lead) return;
-  const type = COMPANION[(lead.next?.type ?? lead.type) as PilotJet], name = `${JETS[type].name.split(' ').at(-1)} ${j.id - CCA_ID + 1}`;
+  const type = COMPANION[(lead.next?.type ?? lead.type) as keyof typeof COMPANION], name = `${JETS[type].name.split(' ').at(-1)} ${j.id - CCA_ID + 1}`;
   if (type !== j.type || name !== j.name) { j.name = name; j.next = { type, loadout: [], fit: j.fit }; w.rosterDirty = true; }
 }
 /** A place behind a pilot in the air, clear of the hills. */

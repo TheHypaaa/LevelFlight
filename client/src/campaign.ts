@@ -1,5 +1,5 @@
 /** The campaign's screens: the missions with their briefings, the orders during a flight, and what it brought at the end. */
-import { ACES, DIFFICULTIES, DIFFICULTY, JETS, JET_IDS, type JetId, MAPS, MISSIONS, MISSION_IDS, type MissionId, type MissionSnap, SKIES, STAR_POINTS, allStars, award, isOpen, missionJets, nextMission, starCount } from '@levelflight/shared';
+import { ACES, DIFFICULTIES, DIFFICULTY, JETS, JET_IDS, type JetId, MAPS, MISSIONS, MISSION_IDS, type MissionId, type MissionSnap, SKIES, STAR_POINTS, allStars, award, isOpen, missionJets, nextMission, winged, starCount } from '@levelflight/shared';
 import type { Settings } from './controls.ts';
 import { points } from './hangar.ts';
 import type { ProfileStore } from './profile.ts';
@@ -28,7 +28,7 @@ export class Campaign {
   get progress(): string { const n = allStars(this.store.data.stars); return n ? `${n} of ${MISSION_IDS.length * 3} stars` : `${MISSION_IDS.length} missions`; }
 
   enter(id: MissionId = nextMission(this.store.data.stars)): void {
-    this.id = id; this.body = el('div', { cls: 'missions' }); this.suits = el('small'); this.load = this.ui.loadoutRow(() => this.s.jet as JetId);
+    this.s.jet = winged(this.s.jet as JetId); this.id = id; this.body = el('div', { cls: 'missions' }); this.suits = el('small'); this.load = this.ui.loadoutRow(() => this.s.jet as JetId);
     const jet = el('select', {}, ...JET_IDS.map((j) => el('option', { value: j, selected: j === this.s.jet }, JETS[j].name))); jet.onchange = () => { this.s.jet = jet.value; this.act.changed(); this.load.show(); this.show(); };
     const level = el('select', {}, ...DIFFICULTIES.map((d) => el('option', { value: d, selected: d === this.s.difficulty }, DIFFICULTY[d].name))); level.onchange = () => { this.s.difficulty = level.value as Settings['difficulty']; this.act.changed(); };
     this.fly = el('button', { cls: 'primary', type: 'button' }, 'Fly this mission'); this.fly.dataset.key = 'fly'; this.fly.onclick = () => this.act.fly(this.id); const done = el('button', { cls: 'second', type: 'button' }, 'Back'); done.dataset.key = 'done'; done.onclick = () => this.leave();

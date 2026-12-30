@@ -49,7 +49,7 @@ export interface JetSpec {
   bomber?: boolean;
   /** Flown by the match itself on a long oval, to refuel jets, see `tanker.ts`. */
   tanker?: boolean;
-  /** Flown by the match itself on rotors, see `helicopters.ts`. */
+  /** Flies on rotors: by the match itself beside the pilots, see `helicopters.ts`, or by a pilot, see `rotorcraft.ts`. */
   helicopter?: boolean;
   /** Has nobody on board, see `drones.ts`: a jet that fights beside a pilot, or a slow one that blows up on its target. */
   uncrewed?: 'cca' | 'drone';
@@ -163,12 +163,12 @@ export const JETS: Record<JetId, JetSpec> = {
   },
   // How the helicopters fly and what their guns can reach is in `helicopters.ts`. The wing numbers here are unused.
   apache: {
-    id: 'apache', name: 'AH-64 Apache', role: 'Attack helicopter. Hides behind hills, and its gun looks wherever the gunner does.', helicopter: true, respawn: 25, arms: [2, 0, 0, 6, 0, 3],
+    id: 'apache', name: 'AH-64 Apache', role: 'Attack helicopter. Rolls and dips its nose quickly, and its gun swings furthest to the sides.', helicopter: true, respawn: 25, arms: [2, 0, 0, 6, 0, 3],
     stallSpeed: 0, maxG: 3, aoaMax: 10, dryThrust: 8, burnerThrust: 8, topSpeed: 82, inducedDrag: 0,
     rollRate: 90, health: 150, flares: 6, stealth: 0.35,
   },
   alligator: {
-    id: 'alligator', name: 'Ka-52 Alligator', role: 'Attack helicopter. Two rotors on one mast turn it on the spot to bring a heavy gun to bear.', helicopter: true, respawn: 25, arms: [2, 0, 0, 6, 0, 3],
+    id: 'alligator', name: 'Ka-52 Alligator', role: 'Attack helicopter. Two rotors on one mast spin it on the spot much faster, and its gun hits harder but swings less far.', helicopter: true, respawn: 25, arms: [2, 0, 0, 6, 0, 3],
     stallSpeed: 0, maxG: 3, aoaMax: 10, dryThrust: 8, burnerThrust: 8, topSpeed: 84, inducedDrag: 0,
     rollRate: 90, health: 160, flares: 6, stealth: 0.35,
   },
@@ -177,3 +177,15 @@ export const JETS: Record<JetId, JetSpec> = {
 export const JET_IDS = (Object.keys(JETS) as JetId[]).filter(isCrewed);
 /** Whether people can fly this and it takes one of a team's seats. */
 export function isCrewed(id: JetId): id is PilotJet { return !JETS[id].bomber && !JETS[id].helicopter && !JETS[id].tanker && !JETS[id].uncrewed; }
+/** The helicopters. Pilots can pick one in the modes that have them, and the match adds its own beside the pilots. */
+export const HELI_IDS = (Object.keys(JETS) as JetId[]).filter((id): id is HeliId => !!JETS[id].helicopter);
+/** Everything a pilot can pick, in one mode or another. */
+export const FLYABLE: JetId[] = [...JET_IDS, ...HELI_IDS];
+/** Whether a pilot can fly this in a mode. A race and an escort are over before a helicopter gets anywhere. */
+export const canFly = (id: JetId, mode: string): boolean => isCrewed(id) || (!!JETS[id].helicopter && (mode === 'dogfight' || mode === 'carriers' || mode === 'ground'));
+/** The same aircraft, or a jet where helicopters don't fit. */
+export const winged = (id: JetId): PilotJet => (isCrewed(id) ? id : 'raptor');
+/** Ids below this belong to the pilots, the computer's included. What a match adds beside them comes after. */
+export const SEAT_IDS = 40;
+/** Whether an aircraft in a match has one of its team's seats. */
+export const takesSeat = (r: { id: number; type: JetId }): boolean => isCrewed(r.type) || (!!JETS[r.type].helicopter && r.id < SEAT_IDS);

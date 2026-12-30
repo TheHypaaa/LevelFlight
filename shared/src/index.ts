@@ -7,6 +7,7 @@ export * from './flight.ts';
 export * from './vectoring.ts';
 export * from './pace.ts';
 export * from './vtol.ts';
+export * from './rotorcraft.ts';
 export * from './terrain.ts';
 export * from './shortcuts.ts';
 export * from './skyline.ts';

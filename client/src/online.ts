@@ -1,10 +1,10 @@
 /** The sheets for playing online: starting a match for friends, joining one, and the invite itself. */
-import { DIFFICULTY, JETS, JET_IDS, SKIES, type RosterEntry, type Sides, readCode } from '@levelflight/shared';
+import { DIFFICULTY, SKIES, canFly, type JetId, winged, type RosterEntry, type Sides, readCode } from '@levelflight/shared';
 import type { Settings } from './controls.ts';
 import { direct, exchange, inviteLink, linkIsLocal } from './net.ts';
 import { type Door, REASONS, Refused, wait } from './wire.ts';
 import type { Ticket } from './session.ts';
-import { MODES, type Ui, el, placeOf, setupOf } from './ui.ts';
+import { MODES, type Ui, el, placeOf, setupOf, flyOptions } from './ui.ts';
 
 const SIDES: Record<Sides, { name: string; about: string }> = {
   together: { name: 'On my team', about: 'Up to five of you against bots.' },
@@ -66,7 +66,7 @@ export class OnlineUi {
   /** Someone followed an invite link, or `lost` the match they were in and may go back. */
   invited(code: string, lost = '', early?: Promise<Door>): void {
     const s = this.settings, about = el('p', { role: 'status' }, 'Looking for the match'), status = el('p', { cls: 'status', role: 'status' });
-    const jet = el('select', {}, ...JET_IDS.map((id) => el('option', { value: id, selected: id === s.jet }, JETS[id].name))); jet.onchange = () => { s.jet = jet.value; this.act.changed(); };
+    const jet = el('select', {}, ...flyOptions(null, s.jet)); jet.onchange = () => { s.jet = jet.value; this.act.changed(); };
     let signal: AbortSignal; const join = button('primary', lost ? 'Go back in' : 'Join the match', () => { const door = this.door; if (door) void this.go({ door }, status).then(() => { if (!signal.aborted) this.invited(code, lost || status.textContent!); }); }); join.disabled = true;
     const again = button('second', 'Try again', () => this.invited(code, lost)); again.hidden = true;
     this.show(lost ? 'You are out of the match' : 'You are invited to a match', 'Go to the menu', ...(lost ? [el('p', {}, lost)] : []), about, this.callsign(), el('div', { cls: 'opts' }, el('label', {}, 'Jet', jet)), join, again, status);
@@ -78,7 +78,7 @@ export class OnlineUi {
       }
       if (signal.aborted) { door.close(); return; } this.door = door; const m = door.card;
       const who = m.pilots.length ? ` ${listed(m.pilots)} ${m.pilots.length > 1 ? 'are' : 'is'} flying.` : ''; if (!m.seats) throw new Refused(REASONS.seats);
-      about.textContent = `${MODES[m.mode].name} on ${placeOf(m)}${m.sides === 'together' && m.mode !== 'race' ? ', on the same team' : ''}.${who}`; join.disabled = false; join.focus();
+      if (!canFly(s.jet as JetId, m.mode)) { s.jet = winged(s.jet as JetId); this.act.changed(); } jet.replaceChildren(...flyOptions(m.mode, s.jet)); about.textContent = `${MODES[m.mode].name} on ${placeOf(m)}${m.sides === 'together' && m.mode !== 'race' ? ', on the same team' : ''}.${who}`; join.disabled = false; join.focus();
     })().catch(fail);
   }
 

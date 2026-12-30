@@ -14,6 +14,7 @@ import {
   type Quat, type Vec3, DEG, addScaled, clamp, dot, forward, len, norm, qAxis, qMul, qNorm, right, scale, smoothstep,
   unrotate, up, v3,
 } from './math.ts';
+import { stepRotor } from './rotorcraft.ts';
 import { HELD_LIFT, extraAoa, nozzleGrip } from './vectoring.ts';
 import { climbOrder, convert, poweredLift } from './vtol.ts';
 
@@ -130,6 +131,7 @@ export function askedAoa(spec: JetSpec, pitch: number, holdG: number, maxLiftG: 
 
 /** Advance one tick. Returns why the jet was wrecked if this tick was a touchdown it could not survive. */
 export function stepFlight(s: FlightState, input: FlightInput, spec: JetSpec, dt: number): Mishap | null {
+  if (spec.helicopter) return stepRotor(s, input, spec, dt);
   const throttle = clamp(input.throttle, 0, 1);
   if (s.mode === MODE.grid) { s.engine += clamp((input.burner ? 2 : throttle) - s.engine, -1.6 * dt, 1.3 * dt); s.rates = v3(); s.gear = s.vtol = 0; s.g = 1; s.aoa = 0; addScaled(s.pos, s.vel, dt); return null; }
   const lifted = spec.hovers ? convert(s, input, len(s.vel), dt) : 0, powered = lifted > 0 && s.mode === MODE.air ? poweredLift(s, input, spec, airDensity(s.pos.y)) : null;

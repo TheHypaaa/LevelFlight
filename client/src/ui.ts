@@ -1,6 +1,6 @@
 /** Menus and the scoreboard, as ordinary HTML. */
-import { type CourseId, COURSES, COURSE_IDS, type MapId, type MatchSetup, type RaceSnap, standings, DIFFICULTIES, DIFFICULTY, type GameMode, type Loadout, type StoreId, loadoutStats, JETS, JET_IDS, type JetId, isCrewed, MAPS, MAP_IDS, type RosterEntry, SKIES, SKY_IDS, TEAM_NAMES, type Team } from '@levelflight/shared';
-import { METHODS, type Method, keyRows } from './bindings.ts';
+import { type CourseId, COURSES, COURSE_IDS, type MapId, type MatchSetup, type RaceSnap, standings, DIFFICULTIES, DIFFICULTY, type GameMode, type Loadout, type StoreId, loadoutStats, JETS, JET_IDS, FLYABLE, canFly, takesSeat, winged, type JetId, MAPS, MAP_IDS, type RosterEntry, SKIES, SKY_IDS, TEAM_NAMES, type Team } from '@levelflight/shared';
+import { METHODS, type Method, keyRows, rotorRows } from './bindings.ts';
 import { lapTime } from './racehud.ts';
 import { bestOn, ghostOn } from './records.ts';
 import type { Settings } from './controls.ts';
@@ -27,7 +27,9 @@ const RACES = {
 /** Where a match takes place, in words. */
 export const placeOf = (s: { mode: GameMode; map: MapId; course: CourseId }): string => (s.mode === 'race' ? COURSES[s.course].name : MAPS[s.map].name);
 export const setupOf = (s: Settings): MatchSetup => ({ mode: s.mode, map: s.map, sky: s.sky, difficulty: s.difficulty, course: s.course });
-const keyList = (m: Method) => el('dl', { cls: 'keys' }, ...keyRows(m).flatMap(([k, v]) => [el('dt', {}, k), el('dd', {}, v)]));
+const keyTable = (rows: [string, string][]) => el('dl', { cls: 'keys' }, ...rows.flatMap(([k, v]) => [el('dt', {}, k), el('dd', {}, v)]));
+/** What a pilot can pick in a mode, for a drop-down list. */
+export const flyOptions = (mode: GameMode | null, now: string): HTMLOptionElement[] => FLYABLE.filter((id) => !mode || canFly(id, mode)).map((id) => el('option', { value: id, selected: id === now }, JETS[id].name));
 
 /** One lesson, as shown on the card at the top of the screen. */
 export interface Lesson { title: string; text: string; step: number; steps: number; progress: number; done: boolean; skip: string; tap: boolean }
@@ -49,7 +51,7 @@ export class Ui {
     const s = this.settings, box = el('div', { cls: 'methods' }), about = el('p', { role: 'status' }), keys = el('div'), row = el('div', { cls: 'pick', role: 'group', ariaLabel: 'Control method' });
     const show = () => {
       for (const b of row.children) b.setAttribute('aria-pressed', String((b as HTMLElement).dataset.id === s.method)); row.style.setProperty('--at', String(Object.keys(METHODS).indexOf(s.method))); const pad = this.act.padName();
-      about.textContent = `${METHODS[s.method].about}${s.method === 'gamepad' ? (pad ? ` Found: ${pad}.` : ' None found yet. Connect one and press any button on it. Until then the keyboard flies.') : ''}`; keys.replaceChildren(keyList(s.method));
+      about.textContent = `${METHODS[s.method].about}${s.method === 'gamepad' ? (pad ? ` Found: ${pad}.` : ' None found yet. Connect one and press any button on it. Until then the keyboard flies.') : ''}`; keys.replaceChildren(keyTable(keyRows(s.method)), el('h3', {}, 'In a helicopter'), keyTable(rotorRows(s.method)));
     };
     for (const m of Object.keys(METHODS) as Method[]) { const b = el('button', { type: 'button' }, METHODS[m].name); b.dataset.id = m; b.onclick = () => { s.method = m; show(); this.act.changed(); }; row.append(b); }
     const onPad = () => { if (box.isConnected) show(); else { removeEventListener('gamepadconnected', onPad); removeEventListener('gamepaddisconnected', onPad); } }; addEventListener('gamepadconnected', onPad); addEventListener('gamepaddisconnected', onPad);
@@ -68,7 +70,7 @@ export class Ui {
 
   /** A row that names what the jet carries and opens the loadout screen in place of the menu it is in. */
   loadoutRow(jet: () => JetId): { row: HTMLElement; show: () => void } {
-    const about = el('small'), row = el('button', { cls: 'openload', type: 'button' }, el('strong', {}, 'Loadout'), about, el('span', {}, 'Change')), show = () => { about.textContent = summary(jet(), this.act.loadout(jet())); }; show();
+    const about = el('small'), row = el('button', { cls: 'openload', type: 'button' }, el('strong', {}, 'Loadout'), about, el('span', {}, 'Change')), show = () => { const id = jet(); row.hidden = this.act.mode() === 'race' || !!JETS[id].helicopter; /* Its weapons are fixed */ if (!row.hidden) about.textContent = summary(id, this.act.loadout(id)); }; show();
     row.onclick = () => {
       const id = jet(), mode = this.act.mode(), under = this.layers.get('pause') ?? this.layers.get('campaign') ?? this.layers.get('menu'); if (!under) return; under.hidden = true;
       this.set('loadout', loadoutScreen({ jet: id, mode, modeName: MODES[mode].name.toLowerCase(), now: this.act.loadout(id), locked: this.act.locked, changed: (l) => { this.settings.loadouts[`${id}:${mode}`] = l; this.act.changed(); }, done: () => { this.closeLoadout(); this.act.jet(id); show(); row.focus(); } }));
@@ -91,17 +93,19 @@ export class Ui {
     this.closeLoadout(); if (!show) { this.set('menu', null); return; }
     const s = this.settings, name = el('input', { type: 'text', value: s.name, placeholder: 'Your name', maxLength: 16, autocomplete: 'off', spellcheck: false }); name.oninput = () => { s.name = name.value; this.act.changed(); };
     const jets = el('div', { cls: 'jets', role: 'group', ariaLabel: 'Jet' }), pick = (id: JetId) => { s.jet = id; for (const b of jets.children) b.setAttribute('aria-pressed', String((b as HTMLElement).dataset.id === id)); this.act.jet(id); this.act.changed(); load.show(); }, load = this.loadoutRow(() => s.jet as JetId), arms = new Map<JetId, HTMLElement>();
-    for (const id of JET_IDS) { const j = JETS[id], b = el('button', { type: 'button' }, el('strong', {}, j.name), (arms.set(id, el('span', {}, this.armament(id))), arms.get(id)!), el('small', {}, j.role)); b.dataset.id = id; b.setAttribute('aria-pressed', String(s.jet === id)); b.onclick = () => pick(id); jets.append(b); }
+    for (const id of FLYABLE) { const j = JETS[id], b = el('button', { type: 'button' }, el('strong', {}, j.name), (arms.set(id, el('span', {}, this.armament(id))), arms.get(id)!), el('small', {}, j.role)); b.dataset.id = id; b.setAttribute('aria-pressed', String(s.jet === id)); b.onclick = () => pick(id); jets.append(b); }
     const choice = <T extends string>(ids: T[], info: Record<T, { name: string; about: string }>, cls: string, ariaLabel: string, now: () => T, set: (id: T) => void): HTMLElement[] => {
       const about = el('p', { role: 'status' }), row = el('div', { cls: `pick ${cls}`, role: 'group', ariaLabel }), show = () => { about.textContent = info[now()].about; for (const b of row.children) b.setAttribute('aria-pressed', String((b as HTMLElement).dataset.id === now())); row.style.setProperty('--at', String(ids.indexOf(now()))); };
       for (const id of ids) { const b = el('button', { type: 'button' }, info[id].name); b.dataset.id = id; b.onclick = () => { set(id); show(); this.act.changed(); }; row.append(b); } show(); return [row, about];
     };
-    const modes = choice(Object.keys(MODES) as GameMode[], MODES, 'modes', 'Game mode', () => s.mode, (m) => { s.mode = m; suit(); load.show(); for (const [id, e] of arms) e.textContent = this.armament(id); }), told = el('p', { role: 'status' });
+    const modes = choice(Object.keys(MODES) as GameMode[], MODES, 'modes', 'Game mode', () => s.mode, (m) => { s.mode = m; suit(); for (const [id, e] of arms) e.textContent = this.armament(id); }), told = el('p', { role: 'status' });
     const list = <T extends string>(label: string, ids: readonly T[], info: Record<T, { name: string; about: string }>, now: T, set: (id: T) => void): HTMLElement => { const e = el('select', {}, ...ids.map((id) => el('option', { value: id, selected: id === now }, info[id].name))); e.onchange = () => { const id = e.value as T; set(id); told.textContent = info[id].about; this.act.changed(); }; return el('label', {}, label, e); };
     const kinds = el('div', { cls: 'methods' }, ...choice(['race', 'trial'], RACES, 'two', 'Kind of race', () => (s.trial ? 'trial' : 'race'), (k) => { s.trial = k === 'trial'; suit(); })), rivals = el('label'), solo = el('button', { cls: 'primary', type: 'button' }, 'Fly against bots');
     const field = el('label'), courseInfo = Object.fromEntries(COURSE_IDS.map((id) => { const lap = bestOn(id).lap, ghost = ghostOn(id); return [id, { name: COURSES[id].name, about: `${COURSES[id].about}${lap ? ` Your best lap: ${lapTime(lap, 2)}.` : ''}${ghost ? ` Your ghost flies the ${JETS[ghost.jet].name}${ghost.time - (lap ?? 0) > 0.005 ? ` in ${lapTime(ghost.time, 2)}` : ''}.` : ''}` }]; })) as Record<CourseId, { name: string; about: string }>;
     // A race is flown on a course instead of a map, and without weapons.
-    const suit = () => { const race = s.mode === 'race', now = race ? list('Course', COURSE_IDS, courseInfo, s.course, (c) => { s.course = c; }) : list('Map', MAP_IDS, MAPS, s.map, (m) => { s.map = m; }); field.replaceChildren(...now.childNodes); told.textContent = race ? courseInfo[s.course].about : ''; load.row.hidden = race; kinds.hidden = !race;
+    const suit = () => { const race = s.mode === 'race', now = race ? list('Course', COURSE_IDS, courseInfo, s.course, (c) => { s.course = c; }) : list('Map', MAP_IDS, MAPS, s.map, (m) => { s.map = m; }); field.replaceChildren(...now.childNodes); told.textContent = race ? courseInfo[s.course].about : ''; kinds.hidden = !race;
+      // Helicopters only fly where there is something for them to do.
+      for (const b of jets.children) (b as HTMLElement).hidden = !canFly((b as HTMLElement).dataset.id as JetId, s.mode); if (!canFly(s.jet as JetId, s.mode)) pick(winged(s.jet as JetId)); load.show();
       // Nobody else flies in a time trial, so the choice of bots makes room for the ghost.
       const alone = race && s.trial; rivals.replaceChildren(...(alone ? list('Ghost', ['shown', 'hidden'] as const, GHOSTS, s.ghost ? 'shown' : 'hidden', (g) => { s.ghost = g === 'shown'; }) : list('Bots', DIFFICULTIES, DIFFICULTY, s.difficulty, (d) => { s.difficulty = d; })).childNodes); solo.textContent = alone ? 'Start time trial' : 'Fly against bots';
     };
@@ -119,8 +123,7 @@ export class Ui {
     this.closeLoadout(); if (!show) { this.set('pause', null); return; }
     const go = el('button', { cls: 'primary', type: 'button' }, info?.fresh ? 'Start flying' : 'Resume'), quit = el('button', { cls: 'second', type: 'button' }, info?.training ? 'Leave lessons' : info?.mission ? 'Leave mission' : 'Leave match'); go.onclick = () => this.act.resume(); quit.onclick = () => this.act.quit(); const replays = el('button', { cls: 'second learn', type: 'button' }, 'Replays'); replays.onclick = () => this.act.replays();
     const task = info?.mission, again = el('button', { cls: 'second', type: 'button' }, 'Start again'); again.onclick = () => task?.again();
-    const sel = el('select', {}, ...JET_IDS.map((id) => el('option', { value: id, selected: id === info?.jet }, JETS[id].name))), load = this.loadoutRow(() => sel.value as JetId); sel.onchange = () => { this.settings.jet = sel.value; this.act.jet(sel.value as JetId); this.act.changed(); load.show(); };
-    load.row.hidden = this.act.mode() === 'race';
+    const sel = el('select', {}, ...(info?.training || task ? JET_IDS.map((id) => el('option', { value: id, selected: id === info?.jet }, JETS[id].name)) : flyOptions(this.act.mode(), info?.jet ?? ''))), load = this.loadoutRow(() => sel.value as JetId); sel.onchange = () => { this.settings.jet = sel.value; this.act.jet(sel.value as JetId); this.act.changed(); load.show(); };
     this.set('pause', el('div', { cls: 'sheet' }, el('div', { cls: 'glass' }, el('div', { cls: 'scroll' }, el('h2', {}, info?.fresh ? 'Your match is ready' : task ? task.name : 'Paused'), ...(info?.online ? [el('p', {}, info.fresh ? 'Send your friends the link. They can join at any time, also while you fly.' : 'The match keeps going while you are here.'), ...(info.hosting ? [el('p', {}, 'Your device runs this match. Keep the game open: the match stops when you leave, and stands still while a phone shows another app.')] : [])] : []), ...(info?.invite ? [info.invite] : []), ...(task ? [task.orders] : []), el('div', { cls: `go${task ? ' task' : ''}` }, go, ...(task ? [again] : []), quit, ...(info?.training || info?.fresh ? [] : [replays])), el('div', { cls: 'opts' }, el('label', {}, 'Next jet', sel)), ...(info?.training ? [] : [load.row]), this.controls(true), this.options())))); go.focus();
   }
 
@@ -180,7 +183,7 @@ export class Ui {
     const key = JSON.stringify([roster, score, title, earned]); if (key === this.boardKey) return; this.boardKey = key;
     const mine = roster.find((r) => r.id === myId)?.team ?? 0;
     const table = (t: Team) => el('table', { cls: t === mine ? 'blue' : 'red' }, el('caption', {}, `${TEAM_NAMES[t]}  ${score[t]}`), el('thead', {}, el('tr', {}, el('th', {}, 'Pilot'), ground ? el('th', {}, 'Targets') : '', el('th', {}, 'Kills'), el('th', {}, 'Deaths'))),
-      el('tbody', {}, ...roster.filter((r) => r.team === t && isCrewed(r.type)).sort((a, b) => b.razed - a.razed || b.kills - a.kills || a.deaths - b.deaths).map((r) => el('tr', { cls: r.id === myId ? 'you' : '' }, el('td', {}, `${r.name} `, el('span', { cls: 'jet' }, JETS[r.type].name + (r.ace ? ', ace' : r.wing === myId ? ', your wingman' : r.bot ? ', bot' : ''))), ground ? el('td', {}, String(r.razed)) : '', el('td', {}, String(r.kills)), el('td', {}, String(r.deaths))))));
+      el('tbody', {}, ...roster.filter((r) => r.team === t && takesSeat(r)).sort((a, b) => b.razed - a.razed || b.kills - a.kills || a.deaths - b.deaths).map((r) => el('tr', { cls: r.id === myId ? 'you' : '' }, el('td', {}, `${r.name} `, el('span', { cls: 'jet' }, JETS[r.type].name + (r.ace ? ', ace' : r.wing === myId ? ', your wingman' : r.bot ? ', bot' : ''))), ground ? el('td', {}, String(r.razed)) : '', el('td', {}, String(r.kills)), el('td', {}, String(r.deaths))))));
     this.set('board', el('div', { cls: 'board glass' }, el('h2', {}, title), el('div', { cls: 'teams' }, table(mine), table(mine ? 0 : 1)), ...(earned ? [el('p', { cls: 'earned' }, el('strong', {}, `${earned.total.toLocaleString('en-US')} points earned `), el('span', {}, earned.parts))] : [])));
   }
 }
