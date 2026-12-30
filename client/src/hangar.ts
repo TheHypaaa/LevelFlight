@@ -1,5 +1,5 @@
 /** The hangar: spend points on paint schemes and upgrades. The jet on deck shows what is picked, bought or not. */
-import { AGAIN_POINTS, AWARDS, GROUND_ATTACK, JETS, JET_IDS, type JetId, PAINTS, PAINT_IDS, type PaintId, UPGRADES, UPGRADE_IDS, UPGRADE_LEVELS, STAR_POINTS, STORES, WEAPON_PRICES, WEAPON_UNLOCKS, buyPaint, buyUpgrade, buyWeapon, canCarry, ownsWeapon, upgradePrice, winged } from '@levelflight/shared';
+import { AGAIN_POINTS, AWARDS, GROUND_ATTACK, HEAVY_IDS, JETS, JET_IDS, isCrewed, type JetId, PAINTS, PAINT_IDS, type PaintId, UPGRADES, UPGRADE_IDS, UPGRADE_LEVELS, STAR_POINTS, STORES, WEAPON_PRICES, WEAPON_UNLOCKS, buyPaint, buyUpgrade, buyWeapon, canCarry, ownsWeapon, upgradePrice, winged } from '@levelflight/shared';
 import type { Settings } from './controls.ts';
 import type { ProfileStore } from './profile.ts';
 import { type Ui, el } from './ui.ts';
@@ -26,8 +26,8 @@ export class Hangar {
   get paint(): PaintId { return (this.open && this.tried) || this.worn; }
 
   enter(): void {
-    this.s.jet = winged(this.s.jet as JetId); this.tried = null; this.purse = el('span', { role: 'status' }); this.body = el('div', { cls: 'stack' }); this.foot = el('div', { cls: 'go' });
-    const jet = el('select', {}, ...JET_IDS.map((id) => el('option', { value: id, selected: id === this.jet }, JETS[id].name))); jet.onchange = () => { this.s.jet = jet.value; this.tried = null; this.act.changed(); this.show(); };
+    if (!isCrewed(this.s.jet as JetId)) this.s.jet = winged(this.s.jet as JetId); this.tried = null; this.purse = el('span', { role: 'status' }); this.body = el('div', { cls: 'stack' }); this.foot = el('div', { cls: 'go' });
+    const jet = el('select', {}, ...[...JET_IDS, ...HEAVY_IDS].map((id) => el('option', { value: id, selected: id === this.jet }, JETS[id].name))); jet.onchange = () => { this.s.jet = jet.value; this.tried = null; this.act.changed(); this.show(); };
     const tabs = el('div', { cls: 'pick three', role: 'group', ariaLabel: 'What to change' });
     for (const id of Object.keys(TABS) as (keyof typeof TABS)[]) { const b = el('button', { type: 'button' }, TABS[id]); b.dataset.id = id; b.onclick = () => { this.tab = id; this.tried = null; this.show(); scroll.scrollTop = 0; }; tabs.append(b); }
     const scroll = el('div', { cls: 'scroll' }, el('header', {}, el('h2', {}, 'Hangar'), this.purse), el('div', { cls: 'opts' }, el('label', {}, 'Jet', jet)), tabs, this.body,

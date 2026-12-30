@@ -45,6 +45,8 @@ export const SEATS: Partial<Record<JetId, Seat>> = {
   rafalec: { file: 'rafalec_cockpit.glb', eye: v3(0, 0.905, 4.64), glass: { y0: -0.215, z0: 0.78, y1: 0.072, z1: 0.575, half: 0.165 }, bow: true },
   gripen: { file: 'gripen_cockpit.glb', eye: v3(0, 0.7, 3.85), glass: { y0: -0.215, z0: 0.78, y1: 0.072, z1: 0.575, half: 0.165 }, bow: true },
   felon: { file: 'su57_cockpit.glb', eye: v3(0, 1.15, 7.13), helmet: true },
+  // The left one of two seats
+  b21: { file: 'b21_cockpit.glb', eye: v3(-0.56, 0.92, 5.88), helmet: true },
   comanche: { file: 'comanche_cockpit.glb', eye: v3(0, 1.1, 2.41), helmet: true },
 };
 /**
@@ -104,7 +106,7 @@ export class Cockpit {
       on('ScreenLow', 512, 512, this.stores), on('ScreenData', 448, 200, this.data),
     ].filter((s) => s !== null);
     else this.screens = [
-      on('ScreenMain', 512, 512, this.situation), on('ScreenLeft', 512, 512, this.attack), this.type === 'raptor' || this.type === 'lightning' || this.type === 'widow' || this.type === 'shenyang' || this.type === 'hornet' || this.type === 'typhoon' || this.type === 'rafale' || this.type === 'rafalec' || this.type === 'gripen' || this.type === 'comanche' ? on('ScreenRight', 512, 512, this.defence) : on('ScreenRight', 512, 512, this.situation),
+      on('ScreenMain', 512, 512, this.situation), on('ScreenLeft', 512, 512, this.attack), this.type === 'raptor' || this.type === 'lightning' || this.type === 'widow' || this.type === 'shenyang' || this.type === 'hornet' || this.type === 'typhoon' || this.type === 'rafale' || this.type === 'rafalec' || this.type === 'gripen' || this.type === 'comanche' || this.type === 'b21' ? on('ScreenRight', 512, 512, this.defence) : on('ScreenRight', 512, 512, this.situation),
       on('ScreenLow', 512, 512, this.stores), on('ScreenUpLeft', 342, 256, this.engines), on('ScreenUpRight', 342, 256, this.standby),
       on('ScreenData', 448, 200, this.data), on('ScreenTop', 1024, 64, this.strip), on('ScreenLift', 1024, 80, this.lift), on('Dials', SHEET.w, SHEET.h, (c, f) => dials.draw(c, f)),
     ].filter((s) => s !== null);
@@ -215,6 +217,7 @@ export class Cockpit {
 
   /** Between the knees: the jet from above with what is left in each bay. */
   private stores = (c: Pen, f: Flight, w: number, h: number): void => {
+    if (this.type === 'b21') { this.bay(c, f, w, h); return; }
     this.clear(c, w, h, ''); const type = f.roster.get(f.me.id)?.type ?? 'raptor', cx = w / 2, own = type === 'lightning', s = own || type === 'harrier' || type === 'typhoon' || type === 'rafale' || type === 'rafalec' || type === 'gripen' ? 26.5 : 22.5, y = (z: number) => 44 + z * s;
     const half: [number, number][] = own ? [[0, 0], [0.9, 3.5], [1.45, 4.4], [1.7, 6.8], [5.33, 9.2], [5.33, 10.8], [1.7, 11.6], [1.4, 12.4], [3.33, 13.7], [3.33, 15.2], [1.9, 15.6], [1.4, 14.5], [0.5, 14.4], [0, 14.5]] : type === 'eagle' ? [[0, 0], [0.51, 2], [0.62, 4], [0.63, 5.5], [1.5, 5.5], [1.75, 7.7], [2.05, 9.4], [5.9, 13.1], [6.48, 13.9], [6.48, 14.1], [3.9, 14.95], [2.05, 14.95], [1.9, 16.2], [4.28, 18.4], [4.28, 18.75], [1.8, 18.9], [1.75, 17.4], [1.05, 17], [0.95, 17.8], [0, 17.8]] : type === 'falcon' ? [[0, 0], [0.39, 1], [0.56, 2], [0.84, 4], [1.06, 5], [1.44, 6.5], [4.7, 9.3], [4.7, 10.3], [1.44, 10.3], [1.1, 11.5], [2.9, 13.2], [2.9, 13.7], [1.1, 13.9], [0.5, 13.8], [0, 13.8]] : type === 'widow' ? [[0, 0], [0.62, 1.5], [0.8, 4], [1, 6], [2.05, 7.5], [2.4, 8.2], [6.65, 11.6], [6.65, 12.6], [2.5, 15.8], [4.3, 18.6], [4.3, 19.2], [2.6, 20.4], [2, 19], [1.4, 20], [0, 19.3]] : type === 'shenyang' ? [[0, 0], [1.05, 2.4], [2.15, 7.6], [2.35, 8.9], [8.28, 15.8], [9.3, 17.3], [9.3, 18.2], [8.3, 18.8], [4.72, 17.6], [2.95, 19.5], [1.65, 21], [1.35, 19], [0.6, 19], [0, 20.4]] : type === 'hornet' ? [[0, 0], [0.5, 1.6], [0.62, 3.8], [1.05, 5.4], [1.5, 7.2], [1.6, 8.2], [6.4, 11.2], [6.4, 13], [1.6, 13.5], [1.75, 14.6], [3.55, 16.6], [3.55, 17.8], [1.6, 17.5], [0.9, 17.2], [0, 17.2]] : type === 'rafale' || type === 'rafalec' ? [[0, 0], [0.45, 1.8], [0.85, 3.6], [1.25, 5.25], [2.68, 6.72], [2.68, 7.04], [1.4, 6.4], [1.74, 7.37], [5.27, 10.9], [5.27, 12.6], [1.36, 12.9], [1.1, 14.2], [0, 14.5]] : type === 'gripen' ? [[0, 0], [0.32, 1], [0.46, 2.4], [0.46, 3.9], [0.88, 4.1], [1, 4.8], [2.2, 6.6], [2.2, 7], [0.95, 6.3], [1.2, 6.9], [4.05, 9.6], [4.05, 11.3], [0.95, 11.8], [0.45, 13.7], [0.27, 14.4], [0, 14.4]] : type === 'typhoon' ? [[0, 0], [0.42, 1.6], [0.6, 3], [0.62, 4], [1.95, 5.2], [1.95, 5.7], [0.95, 5.3], [1.2, 6.2], [5.3, 11.6], [5.3, 12.9], [1.25, 13.5], [1, 14.9], [0, 14.8]] : type === 'harrier' ? [[0, 0], [0.45, 1.6], [0.6, 3], [1.15, 4], [1.2, 5.4], [4.3, 8.6], [4.62, 9.5], [4.5, 10], [1.1, 9.4], [0.55, 11.6], [2.1, 13.5], [2.1, 14], [0.3, 13.7], [0, 14.6]] : type === 'felon' ? [[0, 0], [0.7, 2.3], [1, 4.6], [1.05, 5.7], [2.08, 7.4], [2.45, 8.4], [7.05, 13.9], [7.05, 14.5], [2.6, 15.8], [5.1, 18.8], [5.1, 19.4], [2.6, 19.8], [2.1, 18.8], [0.6, 18.4], [0, 20.1]] : [[0, 0], [1, 2.6], [1.1, 4.6], [2.05, 7], [2.2, 8.3], [6.78, 13.4], [6.78, 14.4], [2.6, 14.9], [4.4, 17], [4.4, 17.6], [2.6, 18.9], [1.9, 18], [1.6, 17.6], [0, 17.8]];
     this.path(c, [...half.map(([a, b]): [number, number] => [cx + a * s, y(b)]), ...half.slice().reverse().map(([a, b]): [number, number] => [cx - a * s, y(b)])], '#7f969c', 3);
@@ -226,10 +229,21 @@ export class Cockpit {
     this.text(c, 'GUN', 12, 440, 34, f.self.jammed ? RED : GREEN); this.text(c, f.self.jammed ? 'HOT' : String(Math.round((1 - f.self.gunHeat) * 100)), 12, 482, 42, f.self.jammed ? RED : GREEN); this.text(c, 'FLR', w - 12, 440, 34, GREEN, 'right'); this.text(c, String(f.self.flares), w - 12, 482, 42, GREEN, 'right');
   };
 
+  /** B-21, between the pilots: the wing from above, and below it what is left on the two launchers in the bay. */
+  private bay = (c: Pen, f: Flight, w: number, h: number): void => {
+    this.clear(c, w, h, 'BAY'); const cx = w / 2, s = 9.6;
+    const edge: [number, number][] = [[0, 0], [23.1, 16.8], [22, 18.2], [12.4, 11.4], [5, 16.2], [2.4, 14.3], [0, 16.4]];
+    this.path(c, [...edge.map(([x, z]): [number, number] => [cx + x * s, 46 + z * s]), ...edge.slice().reverse().map(([x, z]): [number, number] => [cx - x * s, 46 + z * s])], '#7f969c', 3);
+    const r = f.roster.get(f.me.id), { caps } = loadoutStats(this.type, r?.loadout ?? preset(this.type, 'air')), carried = WEAPONS.filter((k) => caps[k] > 0), all = carried.flatMap((k) => Array.from({ length: caps[k] }, (_, i) => ({ k, full: i < f.self.ammo[k] })));
+    const gap = 44, x0 = cx - ((all.length - 1) * gap) / 2; all.forEach((o, i) => { const x = x0 + i * gap, col = o.full ? (f.weapon === o.k ? AMBER : GREEN) : '#24423a'; this.path(c, [[x, 238], [x + 9, 254], [x + 9, 306], [x + 15, 322], [x - 15, 322], [x - 9, 306], [x - 9, 254], [x, 238]], col, 3, o.full); if (!o.full) this.path(c, [[x - 12, 270], [x + 12, 294]], '#5a2a26', 4); });
+    carried.forEach((k, i) => { const right = i % 2, x = right ? w - 14 : 14, col = f.weapon === k ? AMBER : GREEN; this.text(c, `${MISSILES[k].code} ${f.self.ammo[k]}`, x, 368, 50, col, right ? 'right' : 'left'); });
+    this.text(c, 'HULL', 14, 440, 34, GREEN); this.text(c, String(Math.ceil(f.me.health * 100)), 14, 482, 42, f.me.health < 0.35 ? RED : GREEN); this.text(c, 'FLR', w - 14, 440, 34, GREEN, 'right'); this.text(c, String(f.self.flares), w - 14, 482, 42, GREEN, 'right');
+  };
+
   /** F-35B, along the top of its one wide display. */
   private strip = (c: Pen, f: Flight, w: number, h: number): void => {
     c.fillStyle = BACK; c.fillRect(0, 0, w, h); const me = f.me, e = me.engine, y = h / 2 + 2, box = (x: number, l: number, s: string, on: boolean, colour = GREEN) => { c.fillStyle = on ? colour : '#0c211c'; c.fillRect(x, 8, l, h - 16); this.text(c, s, x + l / 2, y, 34, on ? '#03140c' : DIM, 'center'); };
-    this.text(c, `ENG ${Math.round(62 + Math.min(1, e) * 37)}%`, 14, y, 40, e > 1.02 ? AMBER : GREEN); box(270, 130, 'BURN', e > 1.02, AMBER); box(412, 130, 'GEAR', me.gear >= 1, me.gear > 0 && me.gear < 1 ? AMBER : GREEN); if (JETS[this.type].hovers) box(554, 130, 'HOVER', me.vtol > 0, me.vtol < 1 ? AMBER : GREEN); else box(554, 130, 'HOOK', me.hook, GREEN);
+    this.text(c, `ENG ${Math.round(62 + Math.min(1, e) * 37)}%`, 14, y, 40, e > 1.02 ? AMBER : GREEN); if (this.type !== 'b21') box(270, 130, 'BURN', e > 1.02, AMBER); box(412, 130, 'GEAR', me.gear >= 1, me.gear > 0 && me.gear < 1 ? AMBER : GREEN); if (JETS[this.type].hovers) box(554, 130, 'HOVER', me.vtol > 0, me.vtol < 1 ? AMBER : GREEN); else if (this.type === 'b21') box(554, 130, 'BAY', f.self.ammo.some((n) => n > 0), GREEN); else box(554, 130, 'HOOK', me.hook, GREEN);
     this.text(c, `HULL ${Math.ceil(me.health * 100)}`, 700, y, 34, me.health < 0.35 ? RED : GREEN); this.text(c, `${me.g.toFixed(1)}G`, w - 14, y, 40, WHITE, 'right');
   };
   /** F-35B, along the bottom: speed, height, climb, and which way the nozzle points. */
@@ -263,7 +277,7 @@ export class Cockpit {
   private data = (c: Pen, f: Flight, w: number, h: number): void => {
     c.fillStyle = BACK; c.fillRect(0, 0, w, h); const line = (y: number, a: string, b: string, col = GREEN) => { this.text(c, a, 14, y, 46, col); this.text(c, b, w - 14, y, 46, col, 'right'); };
     const caps = loadoutStats(f.roster.get(f.me.id)?.type ?? this.type, f.roster.get(f.me.id)?.loadout ?? preset(this.type, 'air')).caps, arms = WEAPONS.filter((k) => caps[k] > 0), other = arms[(arms.indexOf(f.weapon) + 1) % Math.max(1, arms.length)];
-    line(38, arms.length ? `>${MISSILES[f.weapon].code} ${f.self.ammo[f.weapon]}` : ' EMPTY', arms.length > 1 ? `${MISSILES[other].code} ${f.self.ammo[other]}` : ''); line(100, ` GUN ${f.self.jammed ? 'HOT' : Math.round((1 - f.self.gunHeat) * 100)}`, `FLR ${f.self.flares}`, f.self.jammed ? RED : GREEN); line(162, ' HULL', `${Math.ceil(f.me.health * 100)}%`, f.me.health < 0.35 ? RED : GREEN);
+    line(38, arms.length ? `>${MISSILES[f.weapon].code} ${f.self.ammo[f.weapon]}` : ' EMPTY', arms.length > 1 ? `${MISSILES[other].code} ${f.self.ammo[other]}` : ''); line(100, this.type === 'b21' ? ` THR ${Math.round(f.throttle * 100)}` : ` GUN ${f.self.jammed ? 'HOT' : Math.round((1 - f.self.gunHeat) * 100)}`, `FLR ${f.self.flares}`, f.self.jammed && this.type !== 'b21' ? RED : GREEN); line(162, ' HULL', `${Math.ceil(f.me.health * 100)}%`, f.me.health < 0.35 ? RED : GREEN);
   };
 
   /** Where a direction seen from the eye crosses the combiner glass, in texture pixels. */

@@ -1,4 +1,4 @@
-"""Builds the cockpits used by the in-flight cockpit view: python cockpit.py f15|f16|su35|su57|f35b|yf23|j50|fa18f|av8b|typhoon|rafale|rafalec|gripen|comanche out.glb
+"""Builds the cockpits used by the in-flight cockpit view: python cockpit.py f15|f16|su35|su57|f35b|yf23|j50|fa18f|av8b|typhoon|rafale|rafalec|gripen|comanche|b21 out.glb
 
 Everything is placed around the pilot's eye, which is the model's origin, and fitted inside the canopy frame of the jet's
 own hull. The seat, consoles, pedals and displays come from the F-22's cockpit script. The game (client/src/view/cockpit.ts)
@@ -14,7 +14,8 @@ in the pilot's helmet. The F/A-18F follows published descriptions: a display on 
 that, small engine and standby displays at the bottom, and the second crew member's seat behind. The Harrier's follows published descriptions: a display on either side, keys and a data display under
 the sight, a few round dials, and the lever for its nozzles beside the throttle. The Eurofighter's follows published descriptions: three equal
 displays side by side under a wide sight, keys and small standby displays round them, and a stick in the middle. The Comanche's front seat follows published descriptions: two wide
-displays side by side, a stick on the right, the lift lever on the left and no sight, since its crew wear helmet displays; the second crew member sits behind. Labels are made up for the game."""
+displays side by side, a stick on the right, the lift lever on the left and no sight, since its crew wear helmet displays; the second crew member sits behind. Nobody has shown the B-21's cockpit: ours
+seats two side by side behind the real windows, each with one wide display, with shared displays between them; the pilot sits on the left. Labels are made up for the game."""
 import importlib
 import math
 import os
@@ -34,7 +35,7 @@ from PIL import Image, ImageDraw, ImageFont                             # noqa: 
 
 EX, _, EZ = EYE = J.EYE
 kit.B = lambda p: Vector((p[1], p[0] - EX, p[2] - EZ))
-WEST, NEW, WIDE, CHINA = JET in ('f15', 'f16', 'f35b', 'yf23', 'j50', 'fa18f', 'av8b', 'typhoon', 'rafale', 'gripen', 'comanche'), JET in ('su35', 'su57'), JET == 'f35b', JET == 'j50'
+WEST, NEW, WIDE, CHINA = JET in ('f15', 'f16', 'f35b', 'yf23', 'j50', 'fa18f', 'av8b', 'typhoon', 'rafale', 'gripen', 'comanche', 'b21'), JET in ('su35', 'su57'), JET == 'f35b', JET == 'j50'
 # Combiner glass from the eye: lower edge height and distance ahead, upper edge height and distance ahead, half width
 GLASS = (-.205, .86, .070, .665, .120) if JET == 'av8b' else (-.200, .78, .100, .56, .170) if WIDE else (-.200, .82, .062, .62, .150) if CHINA else (-.215, .90, .070, .72, .140) if JET == 'yf23' else (-.205, .70, .040, .50, .125) if JET == 'fa18f' else (-.205, .78, .078, .575, .155) if JET == 'typhoon' else (-.215, .78, .072, .575, .165) if JET in ('rafale', 'gripen') else (-.215, .98, .088, .765, .138) if WEST else (-.215, .86, .085, .66, .165)
 CN = dict(BRT='亮度', TEST='测试', RET='光环', NIGHT='夜', SYM='日', ARMAMENT='武器', MASTER='总开关', LASER='激光', GUN='航炮', JETT='投弃', OFF='关', KG='公斤', UP='收', DN='放', BRAKE='刹车') | {'LDG GEAR': '起落架'}
@@ -46,6 +47,8 @@ SPEED, HORIZON, HEIGHT, CLIMB, LOAD, COMPASS, RPM, RADAR, TEMP_L, TEMP_R, CLOCK,
 def paint():
     if JET == 'comanche':
         C.SWATCH.update(panel=((50, 54, 52), .66, 0), console=((50, 54, 52), .68, 0), wall=((66, 71, 67), .78, 0), edge=((24, 25, 26), .8, 0), rail=((40, 43, 42), .65, 0), seat=((56, 60, 54), .7, 0))
+    elif JET == 'b21':
+        C.SWATCH.update(panel=((56, 59, 62), .64, 0), console=((54, 57, 60), .68, 0), wall=((86, 90, 93), .78, 0), liner=((150, 155, 156), .9, 0), edge=((26, 27, 29), .8, 0), rail=((44, 47, 50), .62, 0), seat=((60, 64, 62), .65, 0)); C.names.append('liner')
     elif WIDE:
         C.SWATCH.update(panel=((60, 63, 66), .62, 0), console=((62, 65, 68), .66, 0), wall=((84, 88, 91), .75, 0), edge=((28, 29, 31), .8, 0), rail=((46, 49, 52), .6, 0), seat=((54, 58, 56), .6, 0))
     elif JET == 'yf23':
@@ -901,9 +904,107 @@ def gripen(m, t, k):
     return g
 
 
+def b21(m, t, k):
+    """Two seats side by side. Everything is laid out round the pilot on the left, so the middle of the aircraft is at y = -MID."""
+    MID = J.EYE[1]; top = lambda x, y: float(J.upper(x, abs(y + MID))[0]); floor = EZ - .90; OUT = 1.54; L, R = OUT - MID, -OUT - MID      # inside walls, left and right
+    # walls, floor, bulkhead behind the seats
+    for y, d in ((L, -1), (R, 1)):
+        rows = [[(x, y, max(floor, top(x, y) - .03)), (x, y, max(floor, min(.36, top(x, y) - .05))), (x, y, floor)] for x in ls(1.6, 4.75, 22)]
+        for i, mat in enumerate(('wall', 'wall')):
+            v, f = grid([[r[i] for r in rows], [r[i + 1] for r in rows]]); m.add(v, orient(v, f, lambda c, d=d: np.array([0, d, 0])), mat)
+        a, b = (L, .53) if d < 0 else (R, -.53 - 2 * MID); box(m, (3.80, (a + b) / 2, EZ - .60), (1.90, abs(a - b), .05), 'console', .01)       # shelf between wall and console
+        box(m, (3.80, b, EZ - .80), (1.90, .02, .40), 'black', .004)
+        for x in ls(3.0, 4.5, 6):
+            box(m, (x, y + d * .02, EZ - .47), (.035, .04, .22), 'rail', .006)
+        tube(m, [(x, y + d * .03, EZ - .40) for x in ls(2.95, 4.6, 6)], [.010] * 6, 'black', 8); tube(m, [(x, y + d * .03, EZ - .44) for x in ls(2.95, 4.6, 6)], [.007] * 6, 'steel', 8)
+        box(m, (3.35, y + d * .05, EZ - .53), (.22, .09, .09), 'black', .015); box(m, (4.15, y + d * .05, EZ - .53), (.30, .09, .09), 'panel', .015)
+    q = [(1.6, L, floor), (4.75, L, floor), (4.75, R, floor), (1.6, R, floor)]; m.add(q, orient(q, [(0, 1, 2, 3)], lambda c: np.array([0, 0, 1])), 'floor')
+    ys = ls(R, L, 30); rows = [[(4.72, y, top(4.72, y) - .03) for y in ys], [(4.72, y, floor) for y in ys]]; v, f = grid(rows); m.add(v, orient(v, f, lambda c: np.array([-1, 0, 0])), 'wall')
+    for y in (L - .50, -MID, R + .50):
+        box(m, (4.69, y, EZ - .35), (.05, .36, .70), 'panel', .02)
+    box(m, (4.68, -MID, EZ - .05), (.03, .52, .06), 'rail', .008)
+    # glare shield across the whole width. It ducks under the skin toward the sides and the nose.
+    xs, ys = ls(1.55, EX - .77, 12), ls(R + .02, L - .02, 45); Z = EZ - .215
+    ridge = lambda x, y: min(Z - .10 * ((EX - .77 - x) / 1.3) ** 2, top(x, y) - .03); rows = [[(x, y, ridge(x, y)) for y in ys] for x in xs]
+    v, f = grid(rows); m.add(v, orient(v, f, lambda c: np.array([0, 0, 1])), 'hood')
+    lip = rows[-1]; under = [(x - .02, y, z - .035) for x, y, z in lip]; back = [(x - .10, y, z - .045) for x, y, z in lip]
+    v, f = grid([lip, under]); m.add(v, orient(v, f, lambda c: np.array([1, 0, 0])), 'edge'); v, f = grid([under, back]); m.add(v, orient(v, f, lambda c: np.array([0, 0, -1])), 'black')
+    # panel from wall to wall
+    tilt = math.radians(14); P = Plane((EX - .80, 0, EZ - .52), (0, -1, 0), (-math.sin(tilt), 0, math.cos(tilt)))
+    rs = ls(-L + .03, -R - .03, 40); high = [min(.285, (top(EX - .84, -r) - .07 - (EZ - .52)) / math.cos(tilt)) for r in rs]; low = [-.21 if abs(r - MID) > .20 else -.34 for r in rs]
+    a, b = [tuple(P.at(r, h)) for r, h in zip(rs, high)], [tuple(P.at(r, h)) for r, h in zip(rs, low)]
+    v, f = grid([a, b]); m.add(v, orient(v, f, lambda c: np.array(P.n)), 'panel'); v, f = grid([b, [tuple(P.at(r, h, -.06)) for r, h in zip(rs, low)]]); m.add(v, orient(v, f, lambda c: np.array([0, 0, -1])), 'black')
+    # each pilot: one wide sheet of glass with three pictures under a strip of figures, small displays and switches below it
+    for r0 in (0, 2 * MID):
+        A = Plane(tuple(P.at(r0, .072, 0)), P.r, P.h); q, strip = .188, .036; wide = 3 * q
+        A.box(m, 0, 0, 0, wide + .030, q + strip + .030, .022, 'bezel', .006); A.box(m, 0, 0, .021, wide + .008, q + strip + .008, .004, 'black', .0015)
+        for i, name in enumerate(('ScreenLeft', 'ScreenMain', 'ScreenRight')):
+            A.face(m, (i - 1) * q, -strip / 2, .0254, q - .003, q - .003, None, name)
+        A.face(m, 0, q / 2, .0254, wide - .003, strip - .003, None, 'ScreenTop')
+        for sg, name in ((-1, 'ScreenUpLeft'), (1, 'ScreenUpRight')):
+            P.box(m, r0 + sg * .070, -.122, 0, .118, .092, .014, 'bezel', .005); P.face(m, r0 + sg * .070, -.122, .0144, .100, .075, None, name)
+            for i in range(4):
+                toggle(P, m, r0 + sg * (.160 + i * .028), -.092, 1 if (i + sg) % 2 else -1, i == 3)
+            for i in range(3):
+                knob(P, m, r0 + sg * (.165 + i * .038), -.142, .010)
+        for i in range(8):                                              # keys along the upper edge
+            P.box(m, r0 + (i - 3.5) * .040, .208, 0, .030, .018, .007, 'button', .002)
+        P.box(m, r0 - .40 if not r0 else r0 + .40, -.02, 0, .070, .200, .012, 'bezel', .004); P.face(m, r0 - .40 if not r0 else r0 + .40, .020, .0125, .062, .040, 'lamps')
+        for i in range(2):
+            for j in range(3):
+                P.box(m, (r0 - .40 if not r0 else r0 + .40) + (i - .5) * .028, -.035 - j * .026, .012, .021, .018, .005, 'button', .002)
+    # shared between them: weapons, data, landing gear, arming panel
+    display(P, m, MID, .110, .172, .172, 'ScreenLow', .016, (5, 5)); P.box(m, MID, -.022, 0, .196, .056, .012, 'bezel', .004); P.face(m, MID, -.022, .0125, .108, .046, None, 'ScreenData')
+    for s in (-1, 1):
+        for j in range(2):
+            P.box(m, MID + s * .074, -.012 - j * .022, .012, .026, .016, .005, 'button', .002)
+    P.box(m, MID, -.140, 0, .190, .126, .010, 'bezel', .004); P.face(m, MID, -.140, .0105, .180, .116, 'arms'); B_ = Plane(tuple(P.at(MID, -.140, .0105)), P.r, P.h)
+    for i in range(4):
+        toggle(B_, m, -.0675 + i * .045, .0045, -1 if i in (1, 3) else 1, i == 3)
+    gear_panel(P, m, MID, -.262, .060)
+    # pedestal between the seats, with trim wheels, radio panels and a cup's worth of switches
+    box(m, (3.52, -MID, EZ - .82), (1.36, .20, .52), 'console', .02); D = Plane((3.52, -MID, EZ - .558), (0, -1, 0), (-1, 0, 0))
+    for h, w in ((.44, .16), (.24, .16), (.04, .16)):
+        D.box(m, 0, h, 0, .172, w, .008, 'bezel', .004)
+        for i in range(4):
+            for j in range(3):
+                D.box(m, (i - 1.5) * .036, h + (j - 1) * .040, .008, .028, .024, .005, 'button', .002) if h > .4 else (toggle(D, m, (i - 1.5) * .036, h + (j - 1) * .044, 1 if (i + j) % 3 else -1, j == 2 and i == 1) if h > .1 else (knob(D, m, (i - 1.5) * .038, h + (j - 1) * .046, .011)))
+    for s in (-1, 1):
+        lathe(m, (3.80, -MID + s * .055, EZ - .575), (0, 1, 0), [(-.012, .055), (.012, .055), (.012, 0)], 'rubber', 24); box(m, (4.05, -MID + s * .05, EZ - .55), (.16, .07, .03), 'black', .008)
+    # switches overhead, between the pilots
+    zt = top(3.36, -MID) - .085; O = Plane((3.36, -MID, zt), (0, 1, 0), (-1, 0, -.40))
+    O.box(m, 0, 0, 0, .30, .30, .016, 'panel', .006); U = Plane(tuple(O.at(0, 0, .016)), O.r, O.h)
+    for i in range(6):
+        for j in range(4):
+            toggle(U, m, (i - 2.5) * .044, (j - 1.5) * .064, 1 if (i * j) % 3 else -1, j == 3 and i % 2 == 0) if j != 1 else O.box(m, (i - 2.5) * .044, (j - 1.5) * .064, .016, .034, .030, .005, 'button', .002)
+    # padded headliner under the skin, with the windows left open
+    liner = importlib.import_module('parts').Wound(); liner.sheet([[(x, y, float(J.upper(x, y)[0]) - .080) for y in ls(0, min(1.56, x * .72), 24)] for x in ls(1.6, 4.72, 28)], 'top')
+    for q in J.PANES:
+        c = np.mean(q, axis=0); liner.cut([tuple(c + (np.array(p) - c) * 1.03) for p in q], 'xy')
+    r = liner.rest()
+    for s in (1, -1):
+        v = [(p[0], s * p[1] - MID, p[2]) for p in r.v]; m.add(v, orient(v, r.f, lambda c: np.array([0, 0, -1])), 'liner')
+    # black frames round the windows
+    for q in J.PANES:
+        c = np.mean(q, axis=0); pts = [tuple(c + (np.array(p) - c) * 1.035) for p in q]; pts = [tuple(np.array(a) + (np.array(b) - np.array(a)) * u / 6) for a, b in zip(pts, pts[1:] + pts[:1]) for u in range(6)]
+        for s in (1, -1):
+            loop = [(x, s * y - MID, float(J.upper(x, y)[0]) - .055) for x, y in pts]; tube(m, loop + [loop[0]], [.018] * (len(loop) + 1), 'black', 8)
+    # seats, consoles, pedals and sticks for both, and the second crew member
+    e = Mesh(); C.consoles(e); C.pedals(e); C.seat(e); e = shift(e); m.extend(e); aside = lambda p: (p[0], p[1] - 2 * MID, p[2]); other = e.moved(aside)
+    other.uv = [(lambda x, y, z, u=u: u(x, y + 2 * MID, z)) if callable(u) else u for u in e.uv]; m.extend(other)
+    figure = importlib.import_module('parts').crew((EX, 0, EZ), hud=False)[1]; V, look = np.array(figure.v), dict(Helmet='white', Visor='black', Suit='green', Vest='cushion', Rubber='rubber')
+    for q, mat in zip(figure.f, figure.m):
+        if V[list(q)].mean(0)[0] > EX - .62:
+            m.add([aside(V[i]) for i in q], [tuple(range(len(q)))], look[mat])
+    hands(t, k)                                                         # throttle on the left, stick on the right console
+    for part in (t, k):
+        m.extend(part.moved(aside))
+    cover(m, EX - .93, EZ - .205); trackers(m, EX - .90, EZ - .205)
+
+
 def make():
     bpy.ops.wm.read_factory_settings(use_empty=True); node('CockpitView', None, EYE)
-    m, t, k = Mesh(), Mesh(), Mesh(); g = dict(f15=f15, f16=f16, su35=su57, su57=su57, f35b=f35b, yf23=yf23, j50=j50, fa18f=fa18f, av8b=av8b, typhoon=typhoon, rafale=rafale, gripen=gripen, comanche=comanche)[JET](m, t, k)
+    m, t, k = Mesh(), Mesh(), Mesh(); g = dict(f15=f15, f16=f16, su35=su57, su57=su57, f35b=f35b, yf23=yf23, j50=j50, fa18f=fa18f, av8b=av8b, typhoon=typhoon, rafale=rafale, gripen=gripen, comanche=comanche, b21=b21)[JET](m, t, k)
     m.uv = [((lambda *p: (0, 0)) if u is None else u) for u in m.uv]
     return [build('CockpitBody', m, 'CockpitView', 35), build('ThrottleGrip', t, 'Throttle', 40), build('StickGrip', k, 'Stick', 40)] + ([build('Hud', g, 'CockpitView')] if g else [])  # jets whose pilots see the sight's symbols in their helmets have none
 

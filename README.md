@@ -119,6 +119,12 @@ Their nozzles differ. The F-22's are flat and only turn up and down, which swing
 
 A stealth jet that radar cannot find is missing from your map, your markers and your missile locks until it comes close. Firing, lowering the wheels or hanging weapons outside gives it away. Cloud and darkness hide any jet from eyes and heat seekers, but never from radar. Each pilot sees only what their own jet finds, except in the J-50. Its datalink shows it every enemy that anyone on its team sees. Enemies it knows only from teammates are drawn hollow, and its radar missiles still need its own radar to reach them. A line on the screen says whether enemies see you.
 
+### The B-21
+
+You can fly the B-21 Raider yourself, on either team, in a dogfight, ground attack or a carrier battle. It starts on the runway, since it is too big for the carrier, and lands there too. Hold the weapon button to let its eight guided bombs go one after another. The two halves of its bay can also carry ground-attack, anti-ship or radar missiles.
+
+It is slow, turns wide and has no gun and no afterburner. In return it takes about twice the damage a fighter does and is the hardest aircraft to find on radar, as long as its wheels are up and nothing has just been dropped. The computer never picks it for its own pilots.
+
 ### Helicopters
 
 Attack helicopters fly in three modes beside the jets: the AH-64 Apache for Blue and the Ka-52 Alligator for Red. The computer flies these, and they take nobody's seat. You can also pick either one yourself, or the RAH-66 Comanche, on either team, in a dogfight, ground attack or a carrier battle.
@@ -156,7 +162,7 @@ After the last one the count starts again. The panel at the bottom left shows th
 
 **Kamikaze drones** fly low around the hills in carrier battle and ground attack and blow up on a ship or a base. In a dogfight and in bomber escort they chase enemy jets for 40 seconds. They are slower than a jet at full speed, so outrun them or shoot them down. Guns are enough.
 
-The **B-21** is flown by the computer. It comes in high, drops eight heavy bombs on the enemy base or ship you picked, and leaves. In a dogfight it bombs the enemy air base for 3 points. It shows up for everyone, and shooting it down on the way saves the target.
+The **B-21** of a strike is flown by the computer. It comes in high, drops eight heavy bombs on the enemy base or ship you picked, and leaves. In a dogfight it bombs the enemy air base for 3 points. It shows up for everyone, and shooting it down on the way saves the target.
 
 ### Orders and radio
 
@@ -338,6 +344,7 @@ The browser sends only stick and trigger input. It flies its own jet ahead with 
 - To give a panel the Liquid Glass look, add the class `glass` to its element. `client/src/view/glass.ts` draws the material as the last step of the 3D picture. Keep panel backgrounds see-through and don't put glass on glass.
 - Runways, decks, catapults, wires and glide paths are in `shared/src/deck.ts`. The rolling, launch and arrest physics are in `shared/src/flight.ts`. Hovering is in `shared/src/vtol.ts`, and any jet with `hovers` set can do it.
 - Bomber routes, speed, bombs and points are in `shared/src/escort.ts`. The bomber's health and flares are in `shared/src/jets.ts` with the other jets.
+- The B-21 is two entries in `shared/src/jets.ts` that share one model: `raider`, flown by the computer in bomber escort and strikes, and `b21`, the one pilots pick. `heavy` keeps a jet to the runway and to the modes in `canFly`, and out of the bots' choice; `stance` is how it stands on its wheels.
 - A helicopter with a pilot flies by `shared/src/rotorcraft.ts`: lift, drag, landing and, in `HANDLING`, what differs from one helicopter to the next. A new one needs a row there, one in `HELI_KIT` and one in `JETS`; `retracts` gives it wheels that fold and must be down to land. Its keys are the `ROTOR` table in `client/src/bindings.ts`.
 - The computer's helicopters are in `shared/src/helicopters.ts`: how they lean and climb, how the turret aims, how many each mode has and what their crews do. Health, weapon counts and the wait for the next one are in `jets.ts`. `client/src/view/rotors.ts` turns the rotors and the gun. Set `noHelicopters` in the match rules, or pass `--no-helicopters` to `npm run balance`, to leave them out. Their models and how to rebuild them are in `assets/models/helicopters`.
 - Maps are in `shared/src/terrain.ts` (land and air bases; Harbour City in `city.ts` and Frozen Fjords in `fjords.ts`) and `shared/src/map.ts` (names and carriers), with bomber routes in `escort.ts`. `useMap` picks the one that lists such as `CARRIERS` and `STRUCTURES` describe, so read those when you need them and don't keep a copy.

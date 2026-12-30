@@ -32,6 +32,7 @@ Original procedural models, built like the F-22 and sharing its toolkit (`../f22
 | `comanche.glb`, `comanche_lod1.glb`, `comanche_lod2.glb` | RAH-66 Comanche, 13.08 m long without the gun, 11.9 m rotor | 99,000 / 21,700 / 4,100 | 4.2 / 1.2 / 0.47 MB |
 | `comanche_cockpit.glb` | Its front cockpit, with two displays and no fixed sight | 17,000 | 1.9 MB |
 | `b21.glb`, `b21_lod1.glb`, `b21_lod2.glb` | B-21 Raider, 46.3 m span, 19.6 m from the nose to the wingtips' rear corners | 164,000 / 37,000 / 2,950 | 5.3 / 1.3 / 0.21 MB |
+| `b21_cockpit.glb` | Its cockpit, seen from the left seat: two wide displays side by side, one between them, switches overhead and the second crew member on the right | 44,200 | 3.7 MB |
 | `f16_cockpit.glb` | F-16C cockpit seen from the pilot's eye | 20,700 | 2.3 MB |
 
 Sizes and proportions follow published figures; cross-sections, panel lines and the cockpit layouts are judged by eye from
@@ -59,7 +60,7 @@ Units are metres, Y up, nose toward +Z, left wing +X, origin near the centre of 
 - The Gripen has the Eurofighter's moving parts under the same names, with one engine and one `Rudder`. Each main leg folds forwards about one slanting pin, helped by a brace, and lays its wheel beside the intake duct. The outer door
   (`GearDoor_MainOuter_*`) swings wide to let the wheel past and then settles, and the inner ones shut again. The nose leg slides into itself (`Gear_Nose_Strut`) as it folds, since it is longer than its bay. The canopy opens to the left.
 - The B-21 has the J-50's `Elevon_*` and `Aileron_*`. `WeaponDoor_L` and `WeaponDoor_R` open its one large bomb bay, with eight bombs on two rotary launchers (`Missiles`). `IntakeDoor_*` on its back are extra intakes that stand open while the wheels are down.
-  Phones never load the full model, so its middle version keeps the bay, its doors and simpler bombs. It has no cockpit model of its own, since nobody flies it; two crew sit behind the windows. Its wheels stand 2.74 m (main) and 3.0 m (nose) below the origin.
+  Phones never load the full model, so its middle version keeps the bay, its doors and simpler bombs. Two crew sit behind the windows. Its wheels stand 2.74 m (main) and 3.0 m (nose) below the origin.
 - `VTOL` is the F-35B's clip from wing flight to hover: the doors `FanDoor*`, `AuxDoor_*`, `SwivelDoor_*` and `RollDoor_*` open and `Swivel_A`, `Swivel_B` and `Swivel_C` turn together to point the nozzle down. `LiftFan` spins about its own axle. The turn angles are in `source/f35b.py` and, for the game, in `client/src/view/swivel.ts`; both must match. The file holds `Swivel_A` already turned by 90 degrees, so code that turns it itself has to subtract that; playing the clip needs no correction.
 - `VTOL` on the AV-8B turns its four nozzles, `JetNozzle_Front_*` and `JetNozzle_Rear_*`, from straight back to 98 degrees down, the hardest stop of the real ones. The game turns them itself, up to 90 degrees (`SIDE_NOZZLES` in `client/src/view/swivel.ts`), and reads their hinges from the file to place flame and dust. The front pair blows cold air, so no flame shows there.
 - The AV-8B stands on a nose wheel, a twin main wheel in the middle (`Gear_Main`) and a small wheel under each wing (`Gear_Outrigger_*`) that folds back into a channel. Its canopy slides back instead of tipping up. It has no tail hook.
@@ -71,7 +72,7 @@ Units are metres, Y up, nose toward +Z, left wing +X, origin near the centre of 
   The game takes the Hellfires away as they are fired. The main legs get shorter as they fold (`Gear_Main_*_Lower` slides), and the small tail wheel goes by the name of `Gear_Nose`.
 - `Gear` is a clip from gear up to gear down. `Exhaust*` marks each nozzle.
 - In the cockpits the game draws on the materials `Screen*`, `Dials` and `HudGlass`, and turns `Throttle` and `Stick`.
-  The F-22, F-35B, Su-57, YF-23 and J-50 have no `HudGlass`: their pilots wear a helmet display, which the game draws
+  The F-22, F-35B, Su-57, YF-23, J-50 and B-21 have no `HudGlass`: their pilots wear a helmet display, which the game draws
   (`client/src/helmet.ts`), and two small cameras on the dashboard follow the helmet.
   The position of the sight's glass in the older jets is written in both `source/cockpit.py` and `client/src/view/cockpit.ts` and must match.
   `Dials` is one sheet of 4 by 3 round instruments, drawn by `client/src/view/dials.ts`.
@@ -189,7 +190,7 @@ The camera of each photograph was worked out from points that show in several of
     python .../source/check_gear.py out/f16.blend
     python .../source/cockpit.py f16 f16_cockpit.glb
 
-The B-21 has a painter of its own: run `b21paint.py` instead of `paint.py b21`, after `b21.py`.
+The B-21 has a painter of its own: run `b21paint.py` instead of `paint.py b21`, after `b21.py`, and `b21paint.py wear` for `b21_wear.webp`.
 
 The same with `f15`, `fa18f`, `typhoon`, `rafale`, `rafalec`, `gripen`, `su35`, `su57`, `f35b`, `av8b`, `yf23`, `j50` and `comanche`. Run `check_gear.py` after any change to the gear, doors or bays: it fails if a leg, wheel or brace
 touches a door or the hull at any point of the movement. `look.py` renders previews.

@@ -1,7 +1,10 @@
-"""Paints the B-21's sheets: colour, roughness, metal, normal, markings and cockpit screens. Usage: python b21paint.py
+"""Paints the B-21's sheets: colour, roughness, metal, normal, markings and cockpit screens. Usage: python b21paint.py [wear]
+
+With "wear" it only writes b21_wear.webp, for the paint schemes in client/src/view/paint.ts: panel lines and dirt on plain grey, without the white marks and the brown exhaust.
 
 It has a painter of its own because its wings lie on the sheet in strips slid back along their sweep. All markings are invented for the game."""
 import math
+import sys
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 import b21 as J
@@ -219,7 +222,11 @@ tile = np.maximum(np.abs(((X + S * Y) * 1.25) % 1 - .5) > .485, np.abs(((X - S *
 rgb += (rgb * C(.70, .66, .62) - rgb) * (soot * .28)[..., None]; near = 1 - soft((X - rm) / 2.1)                          # 1 at the slot, 0 two metres behind it
 heat = rgb * (1 - near[..., None] * C(.50, .54, .58)) * (1 - .10 * value(X * .25, Y, 22, .12))[..., None] * (1 - .10 * tile)[..., None]; rgb += (heat - rgb) * deck[..., None]
 hot = np.maximum(deck, dark * (bot & (D2 < .8)))
-if __name__ == '__main__':
+if __name__ == '__main__' and sys.argv[1:] == ['wear']:
+    grey = .50 * (1 + .085 * blot + .055 * streak + .030 * fine) * (1 - .34 * halo); grey += (np.minimum(grey * 1.10 + .015, 1) - grey) * seal * .55
+    grey *= (1 - .55 * g) * (1 - .45 * dots) * (1 - .72 * dark) * (1 - .45 * deck * near) * (1 - .28 * soot)
+    sheet = np.stack([grey, 0 * grey, 0 * grey], -1); Image.fromarray((np.clip(sheet, 0, 1) * 255).astype(np.uint8)).resize((2048, 2048), Image.LANCZOS).save('b21_wear.webp', quality=62, method=6)
+elif __name__ == '__main__':
     save = lambda a, n: Image.fromarray((np.clip(a, 0, 1) * 255).astype(np.uint8)).save(f'b21_tex_{n}.png')
     save(rgb, 'base'); save(np.clip(.50 + .06 * blot + .05 * fine + .16 * g - .05 * seal + .22 * hot, .2, 1), 'rough'); save(.10 * (1 - hot) + .25 * hot, 'metal')
     h = -1.0 * g + .20 * seal + .10 * pale - .45 * dots + .06 * fine - .5 * tile * deck; h = np.asarray(Image.fromarray(np.clip((h + 2) * 60, 0, 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(.7)), np.float32) / 60 + .25 * blot

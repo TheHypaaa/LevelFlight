@@ -45,6 +45,14 @@ interface Shape {
 export interface Exhaust { x: number; y: number; z: number; r: number; hinge?: number; /** Blows air from the fan, which never glows or burns. */ cold?: boolean }
 const both = <T extends { x: number; cant?: number }>(o: T): T[] => [o, { ...o, x: -o.x, ...(o.cant !== undefined ? { cant: -o.cant } : {}) }];
 
+/** The B-21's, for the one that pilots fly and the ones that fly by themselves. */
+const WING: Shape = {
+  length: 19.6, grey: [0.56, 0.565, 0.56], accentGrey: [0.3, 0.3, 0.3],
+  body: [[9.4, 0.1, 0.05, 0, 2], [7, 1.7, 0.6, 0.2, 2], [3.5, 3.6, 1.35, 0.3, 2], [-1, 4.6, 1.3, 0.2, 2], [-5, 2.4, 0.55, 0.1, 2], [-8.6, 0.2, 0.06, 0, 2]],
+  canopy: { z: 5.6, y: 1.25, l: 2.4, w: 2, h: 0.7 },
+  wing: { root: [9.1, -6.5], tip: [-7.3, -8.9], span: 23.1, y: 0, x: 0.5 }, tail: { root: [-1, -2], tip: [-1, -2], span: 1, y: 0, x: 0.5 }, fins: [],
+  intakes: [], engines: both({ x: 3.02, y: 0.34, z: -4.5, r: 0.5 }),
+};
 export const SHAPES: Record<JetId, Shape> = {
   falcon: {
     length: 15, grey: [0.3, 0.33, 0.36], accentGrey: [0.19, 0.21, 0.24],
@@ -158,13 +166,7 @@ export const SHAPES: Record<JetId, Shape> = {
     tail: { root: [3.0, 1.4], tip: [1.0, 0.6], span: 2.2, y: 0.12, x: 0.95 }, fins: [{ x: 0, root: [-2.6, -5.3], tip: [-4.9, -5.6], h: 2, cant: 0, y: 0.45 }],
     intakes: both({ x: 0.72, y: -0.17, z: [3.4, 0.5] as [number, number], w: 0.35, h: 0.6 }), engines: [{ x: 0, y: -0.265, z: -6.79, r: 0.3 }],
   },
-  raider: {
-    length: 19.6, grey: [0.56, 0.565, 0.56], accentGrey: [0.3, 0.3, 0.3],
-    body: [[9.4, 0.1, 0.05, 0, 2], [7, 1.7, 0.6, 0.2, 2], [3.5, 3.6, 1.35, 0.3, 2], [-1, 4.6, 1.3, 0.2, 2], [-5, 2.4, 0.55, 0.1, 2], [-8.6, 0.2, 0.06, 0, 2]],
-    canopy: { z: 5.6, y: 1.25, l: 2.4, w: 2, h: 0.7 },
-    wing: { root: [9.1, -6.5], tip: [-7.3, -8.9], span: 23.1, y: 0, x: 0.5 }, tail: { root: [-1, -2], tip: [-1, -2], span: 1, y: 0, x: 0.5 }, fins: [],
-    intakes: [], engines: both({ x: 3.02, y: 0.34, z: -4.5, r: 0.5 }),
-  },
+  b21: WING, raider: WING,
   fury: {
     length: 6.4, grey: [0.5, 0.52, 0.54], accentGrey: [0.2, 0.21, 0.22],
     body: [[3.3, 0.03, 0.03, 0, 2], [2.4, 0.3, 0.26, 0, 2], [1, 0.42, 0.42, 0, 2.4], [-1.4, 0.42, 0.42, 0, 2.4], [-2.9, 0.26, 0.26, 0, 2]],
@@ -285,6 +287,10 @@ export const MODEL_FILES: Partial<Record<JetId, ModelFile>> = {
     file: 'gripen.glb', credit: 'Saab JAS 39E Gripen, made for LevelFlight', licence: 'original work', source: 'assets/models/fighters', exact: true, hide: ['Missiles'],
     wear: 'gripen_wear.webp', far: [{ file: 'gripen_lod1.glb', beyond: 66 }, { file: 'gripen_lod2.glb', beyond: 285 }],
   },
+  b21: {
+    file: 'b21.glb', credit: 'B-21 Raider, made for LevelFlight', licence: 'original work', source: 'assets/models/fighters', exact: true, hide: ['Missiles'],
+    wear: 'b21_wear.webp', far: [{ file: 'b21_lod1.glb', beyond: 130 }, { file: 'b21_lod2.glb', beyond: 700 }],
+  },
   raider: {
     file: 'b21.glb', credit: 'B-21 Raider, made for LevelFlight', licence: 'original work', source: 'assets/models/fighters', exact: true,
     far: [{ file: 'b21_lod1.glb', beyond: 130 }, { file: 'b21_lod2.glb', beyond: 700 }],
@@ -356,6 +362,8 @@ const SURFACES: [string, (m: Motion) => number, /** The same sideways, for a bal
 /** The loader plays a file's first clip by default, which left the weapons bay half open on every F-22. */
 const REST = { pluginOptions: { gltf: { animationStartMode: GLTFLoaderAnimationStartMode.NONE } } };
 
+const filesOf = (id: JetId): string[] => { const f = MODEL_FILES[id]; return f ? [f.file, ...(f.far ?? []).map((x) => x.file)] : []; };
+
 export class JetLibrary {
   private masters = new Map<string, Mesh[]>();
   private loaded = new Map<string, AssetContainer>();
@@ -364,27 +372,26 @@ export class JetLibrary {
   private scene: Scene; private kit: GearKit;
   constructor(scene: Scene) { this.scene = scene; this.kit = new GearKit(scene); }
 
-  /** How many files of a jet have arrived. A model made from fewer is out of date. */
-  private arrived = new Map<JetId, number>(); private coming = new Map<string, Promise<void>>();
-  detail(id: JetId): number { return this.arrived.get(id) ?? 0; }
+  private coming = new Map<string, Promise<void>>();
+  /** How many files of a jet have arrived. A model made from fewer is out of date. Two aircraft can share theirs. */
+  detail(id: JetId): number { return filesOf(id).filter((f) => this.loaded.has(f)).length; }
   /** Whether the full model is here, or never will be. */
   private settled = new Set<string>(); near(id: JetId): boolean { const f = MODEL_FILES[id]?.file; return !f || this.settled.has(f); }
   /** The version for the furthest distance, which is small enough to wait for. Only for aircraft that have one. */
-  async loadFar(): Promise<void> { await Promise.all((Object.keys(MODEL_FILES) as JetId[]).map((id) => { const f = MODEL_FILES[id]!.far?.at(-1); return f && this.fetch(id, f.file); })); }
-  loadNear(id: JetId): Promise<void> { const f = MODEL_FILES[id]; return f ? this.fetch(id, f.file) : Promise.resolve(); }
+  async loadFar(): Promise<void> { await Promise.all((Object.keys(MODEL_FILES) as JetId[]).map((id) => { const f = MODEL_FILES[id]!.far?.at(-1); return f && this.fetch(f.file); })); }
+  loadNear(id: JetId): Promise<void> { const f = MODEL_FILES[id]; return f ? this.fetch(f.file) : Promise.resolve(); }
   /** What is still missing, most useful first. `near` adds the full models of the jets that pilots fly. */
   missing(near: boolean): (() => Promise<void>)[] {
-    const all = Object.entries(MODEL_FILES) as [JetId, ModelFile][], small = all.filter(([, f]) => !f.far), far = all.filter(([, f]) => f.far);
-    return [...small.map(([id, f]) => [id, f.file] as const), ...far.flatMap(([id, f]) => f.far!.map((x) => [id, x.file] as const)), ...(near ? far.map(([id, f]) => [id, f.file] as const) : [])]
-      .filter(([, file]) => !this.coming.has(file)).map(([id, file]) => () => this.fetch(id, file));
+    const all = Object.values(MODEL_FILES), small = all.filter((f) => !f.far), far = all.filter((f) => f.far);
+    return [...new Set([...small.map((f) => f.file), ...far.flatMap((f) => f.far!.map((x) => x.file)), ...(near ? far.map((f) => f.file) : [])])].filter((file) => !this.coming.has(file)).map((file) => () => this.fetch(file));
   }
-  private fetch(id: JetId, file: string): Promise<void> {
+  private fetch(file: string): Promise<void> {
     let p = this.coming.get(file); if (p) return p;
     p = (async () => {
       try {
         const box = await LoadAssetContainerAsync(asset(`models/${file}`), this.scene, REST); if (this.scene.isDisposed) { box.dispose(); return; }
-        await this.compile(box.meshes.filter((m) => m.getTotalVertices() > 0), true); warm(box.materials); this.loaded.set(file, box); this.arrived.set(id, this.detail(id) + 1);
-        const paint = this.wanted.get(id); if (paint) { this.readying.delete(id); await this.readyPaint(id, paint); }
+        await this.compile(box.meshes.filter((m) => m.getTotalVertices() > 0), true); warm(box.materials); this.loaded.set(file, box);
+        for (const [one, paint] of [...this.wanted]) if (filesOf(one).includes(file)) { this.readying.delete(one); await this.readyPaint(one, paint); }
       } catch (e) { if (!this.scene.isDisposed) console.warn(`Could not load ${file}, using a simpler shape`, e); }
       finally { this.settled.add(file); }
     })(); this.coming.set(file, p); return p;

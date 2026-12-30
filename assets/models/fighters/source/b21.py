@@ -49,6 +49,9 @@ BAY = [(6.02, -.02)] + teeth((6.02, 0), (6.02, BAY_W), 2, .20) + teeth((12.92, B
 in_bomb_bay = lambda p: abs(p[0]) < BAY_W + .02 and 5.7 < p[1] < 13.2      # in the hull's own axes, for the far versions
 AUX = [(8.45, 1.17), (9.00, 2.13), (11.00, 2.13), (10.62, 1.17)]                                                      # doors on the sides of the hump that let in more air on the ground
 G = .008
+EYE = (3.62, .56, .92)                                                                                               # of the pilot in the left seat
+SILL = [(1.0, .5), (5.0, .5)]                                                                                        # both for the cockpit script, whose other jets have a canopy
+field = lambda x: lambda y, z: np.maximum(z - upper(x, y), lower(x, y) - z)
 FLAPS = [('Elevon_Inner', 4.98, 8.46, .95), ('Elevon_Outer', 9.10, 12.18, 1.05), ('Aileron_Inner', 12.20, 15.36, 1.05), ('Aileron_Outer', 15.38, 18.62, 1.05)]
 hinge = lambda y, c: float(te(y)) - c
 
@@ -214,7 +217,7 @@ def main():
             loop.append(rim_[loop[-1]])
         pts = [tuple(np.array(q.v[i]) + np.array(q.n[i]) * .001) for i in loop + [a]]; tube(pane, pts, [.013] * len(pts), 'Rubber', 5)
     build('CanopyGlass', pane.both(), 'Airframe', 180)
-    ck, pl = Mesh(), Mesh(); EYE = (3.62, .56, .92)
+    ck, pl = Mesh(), Mesh()
     for s in (1, -1):
         a, b = crew((EYE[0], 0, EYE[2]), hud=False); mv = lambda p, s=s: (p[0], p[1] * .94 + s * EYE[1], p[2]); ck.extend(a.moved(mv)); pl.extend(b.moved(mv))
     for m in (ck, pl):                                                                                               # nothing may poke through the skin

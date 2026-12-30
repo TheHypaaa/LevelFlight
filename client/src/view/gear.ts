@@ -25,6 +25,7 @@ const LAYOUT: Record<JetId, Layout> = {
   felon: { nose: 5.3, main: [1.9, -1], top: -0.6, hook: [-0.2, -6.3] },
   apache: { nose: 3, main: [1, 1], top: -1, hook: [-0.5, -4] }, alligator: { nose: 3, main: [1.2, -1], top: -1, hook: [-0.5, -4] },
   comanche: { nose: -5.6, main: [1, 1.5], top: -0.5, hook: [-0.5, -4] },
+  b21: { nose: 7.2, main: [4.62, -0.74], top: -0.5, hook: [-0.5, -4] }, // It has no hook
   raider: { nose: 7.2, main: [4.62, -0.74], top: -0.5, hook: [-0.5, -4] },
   // These never land
   pegasus: { nose: 17, main: [4.6, -2], top: -2.4, hook: [0, -10] },

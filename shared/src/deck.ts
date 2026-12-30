@@ -3,11 +3,14 @@
  * paths that lead to them. Pure lookups, so the flight model can use them on both sides of the wire.
  */
 import { type Quat, type Vec3, DEG, addScaled, clamp, forward, len, qAxis, rotate, unrotate, v3 } from './math.ts';
+import type { JetSpec } from './jets.ts';
 import { CARRIERS, type Carrier, DECK_HEIGHT, type Team } from './map.ts';
 import { AIRFIELDS, RUNWAY_LENGTH, groundHeight, perMap } from './terrain.ts';
 
 /** From the jet's origin down to the bottom of its wheels. */
 export const GEAR_HEIGHT = 1.98;
+/** The same for one type of jet. */
+export const standsAt = (spec: Pick<JetSpec, 'stance'>): number => spec.stance?.height ?? GEAR_HEIGHT;
 export const RUNWAY_WIDTH = 62;
 
 /** Deck edge at stations along the ship: z, port (left), starboard. Measured from an overhead photo of USS Gerald R. Ford. */
@@ -115,11 +118,11 @@ export function guide(a: Approach, p: Vec3): Guide {
 export function glidePoint(a: Approach, left: number): Vec3 {
   const p = addScaled({ ...a.aim }, forward(yaw(a.heading)), -left); p.y += GEAR_HEIGHT + left * Math.tan(GLIDE_SLOPE); return p;
 }
-/** The approach this jet is best placed to fly, or null when none of its team's is ahead and near. */
-export function pickApproach(team: Team, p: Vec3, vel: Vec3): { approach: Approach; guide: Guide } | null {
+/** The approach this jet is best placed to fly, or null when none of its team's is ahead and near. A big one leaves the carrier out. */
+export function pickApproach(team: Team, p: Vec3, vel: Vec3, big = false): { approach: Approach; guide: Guide } | null {
   let best = Infinity, out: { approach: Approach; guide: Guide } | null = null; const speed = Math.max(1, len(vel));
   for (const approach of APPROACHES) {
-    if (approach.team !== team) continue;
+    if (approach.team !== team || (big && approach.kind === 'carrier')) continue;
     const g = guide(approach, p), f = forward(yaw(approach.heading)), along = (vel.x * f.x + vel.z * f.z) / speed;
     if (along < 0.75 || g.left < -120 || g.left > 6500 || Math.abs(g.across) > 250 + g.left * 0.6 || g.high > 200 + g.left * 0.3) continue;
     const cost = Math.max(0, g.left) + Math.abs(g.across) * 3 + (1 - along) * 3000;
@@ -140,3 +143,12 @@ perMap(() => {
   }
   return out;
 }, (v) => { LAUNCH_POINTS = v; });
+/** Where the big ones start: in the middle of the runway, ahead of the fighters. Heights are for a fighter's wheels. */
+export let WIDE_POINTS: [LaunchPoint[], LaunchPoint[]];
+perMap(() => {
+  const out: [LaunchPoint[], LaunchPoint[]] = [[], []];
+  for (const a of AIRFIELDS) for (const z of [70, 140, 210, 280]) {
+    const r = rotate(yaw(a.heading), v3(0, 0, z - RUNWAY_LENGTH / 2 + 200)); out[a.team].push({ pos: v3(a.x + r.x, a.elevation + 0.35 + GEAR_HEIGHT, a.z + r.z), heading: a.heading, from: 'airfield' });
+  }
+  return out;
+}, (v) => { WIDE_POINTS = v; });

@@ -5,7 +5,7 @@ import '@fontsource/big-shoulders-stencil/700.css';
 import '@fontsource/big-shoulders-stencil/800.css';
 import './style.css';
 import {
-  handling, FUEL, NO_LIMIT, BATTERY_ID, nextRung, type RaceSnap, type MissionSnap, COURSES, COURSE_IDS, AWARDS, type Award, weaponLock, Tally, allowedLoadout, CARRIERS, CATAPULTS, ACES, DIFFICULTIES, GAME_MODES, MAPS, MAP_IDS, type GameMode, type MapId, SKIES, SKY_IDS, type SkyId, SHIP_ID, SHIPS, useMap, GEAR_HEIGHT, MODE, type Mishap, MISSILES, cleanLoadout, preset, type GameEvent, JETS, FLYABLE, winged, type PilotJet, type JetId, NO_TARGET, type RosterEntry, TEAM_NAMES, type Team, Terrain, type Vec3, GhostRun, add, addScaled, dist, dot, footing, len, lerp3, lookRotation, norm, qAxis, qMul, right, scale, sub, v3, groundIn, BASE_NAMES, GROUND_ATTACK, GROUND_BASES, GROUND_ID, GROUND_SITES, isGround, MISSIONS, type MissionId,
+  handling, FUEL, NO_LIMIT, BATTERY_ID, nextRung, type RaceSnap, type MissionSnap, COURSES, COURSE_IDS, AWARDS, type Award, weaponLock, Tally, allowedLoadout, CARRIERS, CATAPULTS, ACES, DIFFICULTIES, GAME_MODES, MAPS, MAP_IDS, type GameMode, type MapId, SKIES, SKY_IDS, type SkyId, SHIP_ID, SHIPS, useMap, GEAR_HEIGHT, WIDE_POINTS, standsAt, BOMB, MODE, type Mishap, MISSILES, cleanLoadout, preset, type GameEvent, JETS, FLYABLE, winged, type PilotJet, type JetId, NO_TARGET, type RosterEntry, TEAM_NAMES, type Team, Terrain, type Vec3, GhostRun, add, addScaled, dist, dot, footing, len, lerp3, lookRotation, norm, qAxis, qMul, right, scale, sub, v3, groundIn, BASE_NAMES, GROUND_ATTACK, GROUND_BASES, GROUND_ID, GROUND_SITES, isGround, MISSIONS, type MissionId,
 } from '@levelflight/shared';
 import { label, say as sayKey } from './bindings.ts';
 import { Campaign, orders } from './campaign.ts';
@@ -159,6 +159,8 @@ let warned = false; controls.onRefused = () => { if (!warned && controls.method 
 const about = (s: Session, f: Frame) => ({ me: s.myId, ammo: f.self.ammo, roster: s.roster, map: s.map, sky: s.sky, mode: s.mode });
 
 const WEAPON: Record<string, string> = { gun: 'gun', heat: 'heat seeker', radar: 'radar missile', antiship: 'anti-ship missile', agm: 'ground-attack missile', bomb: 'guided bomb', rockets: 'rockets', drone: 'kamikaze drone', strike: 'B-21 bombs', ground: 'forced down', bounds: 'chased out' };
+/** Whether the pilot has been told how a bomber drops its load. */
+let bombed = false;
 const MISHAP: Record<Mishap, string> = { gear: 'The landing gear was not down', sink: 'You came down too fast', attitude: 'The wings or nose were not level' };
 /** Points that arrive in crumbs, so they are only shown at the end. */
 const CRUMBS = ['Ship damage', 'Ground damage'];
@@ -220,7 +222,7 @@ function onEvent(e: GameEvent, s: Session, f: Frame): void {
       if (e.id === s.myId && f.snap.race) { if (f.snap.race.trial) { if (briefedAt < 0) { briefedAt = clock; hud.say(`${COURSES[f.snap.race.course].name}, time trial`, hud.ghost?.ghost ? `Beat your ghost: ${lapTime(hud.ghost.ghost.time, 2)}` : 'Your best lap inside the limits becomes a ghost to race against', clock + 5, YELLOW); } break; }
         if (!(f.snap.race.clock >= 0) && briefedAt < 0) { briefedAt = clock; const c = COURSES[f.snap.race.course]; hud.say(`${c.name}, ${c.laps} laps`, 'Stay low and follow the arrows. Too high or too wide, and missile batteries fire', clock + 6, YELLOW); } break; }
       if (e.id === s.myId && task) { if (briefedAt < 0) { briefedAt = clock; hud.say(task.goal, task.hint, clock + 5, YELLOW); } else hud.say(task.jets === 1 ? 'This is your last jet' : `${task.jets} jets left`, task.goal, clock + 3); break; }
-      if (e.id === s.myId && !lessons) { if ((f.snap.ships || f.snap.ground) && briefedAt < 0) { briefedAt = clock; if (f.snap.ground) groundOrders(); else battleOrders(); } else if (clock - briefedAt > 6) hud.say(controls.rotor ? 'In the air' : e.from === 'carrier' ? 'On the catapult' : 'On the runway', JETS[who(e.id)?.type ?? 'falcon'].name, clock + 2.2); } break;
+      if (e.id === s.myId && !lessons) { if ((f.snap.ships || f.snap.ground) && briefedAt < 0) { briefedAt = clock; if (f.snap.ground) groundOrders(); else battleOrders(); } else if (clock - briefedAt > 6) hud.say(controls.rotor ? 'In the air' : e.from === 'carrier' ? 'On the catapult' : 'On the runway', JETS[who(e.id)?.type ?? 'falcon'].name, clock + 2.2); if (JETS[who(e.id)?.type ?? 'falcon'].heavy && !bombed && controls.caps[BOMB]) { bombed = true; hud.say(JETS[who(e.id)!.type].name, 'Hold the weapon button to drop bombs one after another', clock + 6, YELLOW); } } break;
     case 'match': met.clear(); if (f.snap.race || s.mode === 'race') { if (e.phase === 'live') briefedAt = -99; break; } if (e.phase === 'live' && f.snap.ground) groundOrders(); else if (e.phase === 'live' && f.snap.ships) battleOrders(); else if (e.phase === 'live' && !f.snap.escort) hud.say('New match', 'First team to 25 kills wins', clock + 3); break;
     case 'round': {
       const ours = e.team === myTeam, n = `Round ${e.round + 1} of 2: `; bomberBy = -1;
@@ -273,14 +275,14 @@ const groundOrders = () => {
   hud.say('Destroy the enemy bases', 'Take out the radar and their launchers lose half their reach', clock + 6, YELLOW);
 };
 
-/** Slow orbit around the chosen jet, waiting on deck. */
+/** Slow orbit around the chosen jet, waiting on deck, or on the runway if it is too big for that. */
 function menuShot(dt = 0): void {
   if (!building) stage.hasCockpit(settings.jet as JetId); // So that the cockpit is there by the time the flight starts
-  const show = hangar.open, tall = innerHeight > innerWidth, wide = innerWidth / innerHeight, c = CARRIERS[0], a = 0.8 + Math.sin(clock * (show ? 0.16 : 0.09)) * (show ? 0.95 : 0.45), heli = !!JETS[settings.jet as JetId].helicopter, p = Structures.onDeck(0, CATAPULTS[1].x, heli ? handling(settings.jet as JetId).stand : GEAR_HEIGHT, CATAPULTS[1].z), pos = v3(p.x, p.y, p.z), gear = heli ? 0 : 0.012;
-  stage.placeJet(0, settings.jet as JetId, 0, pos, qMul(qAxis(v3(0, 1, 0), c.heading + CATAPULTS[1].turn), qAxis(v3(1, 0, 0), -gear)), true, 0, 1, 0, false, 0, hangar.paint); stage.arm(0, settings.jet as JetId, loadout(), 0);
+  const show = hangar.open, tall = innerHeight > innerWidth, wide = innerWidth / innerHeight, c = CARRIERS[0], a = 0.8 + Math.sin(clock * (show ? 0.16 : 0.09)) * (show ? 0.95 : 0.45), heli = !!JETS[settings.jet as JetId].helicopter, heavy = !!JETS[settings.jet as JetId].heavy, deck = Structures.onDeck(0, CATAPULTS[1].x, heli ? handling(settings.jet as JetId).stand : GEAR_HEIGHT, CATAPULTS[1].z), strip = WIDE_POINTS[0][0], stands = standsAt(JETS[settings.jet as JetId]), pos = heavy ? v3(strip.pos.x, strip.pos.y - GEAR_HEIGHT + stands, strip.pos.z) : v3(deck.x, deck.y, deck.z), gear = heli ? 0 : heavy ? (JETS[settings.jet as JetId].stance!.pitch * Math.PI) / 180 : 0.012, face = heavy ? strip.heading : c.heading + CATAPULTS[1].turn;
+  stage.placeJet(0, settings.jet as JetId, 0, pos, qMul(qAxis(v3(0, 1, 0), face), qAxis(v3(1, 0, 0), -gear)), true, 0, 1, 0, false, 0, hangar.paint); stage.arm(0, settings.jet as JetId, loadout(), 0);
   closeUp += ((ui.has('loadout') ? 1 : 0) - closeUp) * (1 - Math.exp(-dt * 5)); // Low and near for the loadout, to see what hangs under the wings
   // In the hangar the jet is seen from higher up, and from far enough away to fit beside or above the panel.
-  const r = show ? (tall ? 35 / Math.min(1, wide * 1.35) : 33) : 27 + closeUp * (tall ? 12 : -9), h = c.heading + a, from = v3(pos.x + Math.sin(h) * r, pos.y + (show ? r * 0.36 : 4.4 - closeUp * 4.6) + Math.sin(clock * 0.13) * (1.1 - closeUp * 0.9), pos.z + Math.cos(h) * r), q = lookRotation(sub(v3(pos.x, pos.y + 0.6, pos.z), from));
+  const r = (heavy ? 1.75 : 1) * (show ? (tall ? 35 / Math.min(1, wide * 1.35) : 33) : 27 + closeUp * (tall ? 12 : -9)), h = face + a, from = v3(pos.x + Math.sin(h) * r, pos.y + (show ? r * 0.36 : 4.4 - closeUp * 4.6) + Math.sin(clock * 0.13) * (1.1 - closeUp * 0.9), pos.z + Math.cos(h) * r), q = lookRotation(sub(v3(pos.x, pos.y + 0.6, pos.z), from));
   // Shift the view so the jet sits right of the menu, or above the hangar or the loadout on a phone held upright.
   const half = Math.tan(0.4), mix = (from: number, to: number) => from + (to - from) * closeUp, beside = tall ? 0 : Math.atan((innerHeight > 500 ? 416 : 476) / innerWidth * wide * half);
   const side = mix(show && !tall ? Math.atan(Math.min(0.5, 390 / innerWidth) * wide * half) : innerWidth > 900 ? 0.12 : 0, beside), lift = mix(show && tall ? Math.atan(0.58 * half) : 0, tall ? 0.27 : 0), q2 = qMul(qMul(q, qAxis(v3(0, 1, 0), -side)), qAxis(v3(1, 0, 0), lift)); stage.camera.position.set(from.x, from.y, from.z); stage.camera.rotationQuaternion!.set(q2.x, q2.y, q2.z, q2.w); stage.camera.fov = 0.8; stage.render(1 / 60, pos);
