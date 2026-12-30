@@ -159,11 +159,11 @@ export const SHAPES: Record<JetId, Shape> = {
     intakes: both({ x: 0.72, y: -0.17, z: [3.4, 0.5] as [number, number], w: 0.35, h: 0.6 }), engines: [{ x: 0, y: -0.265, z: -6.79, r: 0.3 }],
   },
   raider: {
-    length: 17.8, grey: [0.4, 0.42, 0.44], accentGrey: [0.3, 0.32, 0.34],
-    body: [[9.3, 0.1, 0.05, 0, 2], [6, 1.9, 0.8, 0.2, 2], [3, 3.4, 1.4, 0.3, 2], [-1, 4.4, 1.3, 0.3, 2], [-5, 2, 0.6, 0.1, 2], [-7.2, 0.3, 0.1, 0, 2]],
-    canopy: { z: 5, y: 1.3, l: 2.6, w: 1.9, h: 0.9 },
-    wing: { root: [9, -7], tip: [-5.7, -8.6], span: 22, y: 0, x: 0.5 }, tail: { root: [-1, -2], tip: [-1, -2], span: 1, y: 0, x: 0.5 }, fins: [],
-    intakes: [], engines: both({ x: 3.75, y: 0.4, z: -4.5, r: 0.5 }),
+    length: 19.4, grey: [0.56, 0.565, 0.56], accentGrey: [0.3, 0.3, 0.3],
+    body: [[9.4, 0.1, 0.05, 0, 2], [7, 1.7, 0.6, 0.2, 2], [3.5, 3.6, 1.35, 0.3, 2], [-1, 4.6, 1.3, 0.2, 2], [-5, 2.4, 0.55, 0.1, 2], [-8.6, 0.2, 0.06, 0, 2]],
+    canopy: { z: 5.6, y: 1.25, l: 2.4, w: 2, h: 0.7 },
+    wing: { root: [9.1, -6.5], tip: [-7.3, -8.9], span: 23.1, y: 0, x: 0.5 }, tail: { root: [-1, -2], tip: [-1, -2], span: 1, y: 0, x: 0.5 }, fins: [],
+    intakes: [], engines: both({ x: 3.02, y: 0.34, z: -4.5, r: 0.5 }),
   },
   fury: {
     length: 6.4, grey: [0.5, 0.52, 0.54], accentGrey: [0.2, 0.21, 0.22],
@@ -285,7 +285,10 @@ export const MODEL_FILES: Partial<Record<JetId, ModelFile>> = {
     file: 'gripen.glb', credit: 'Saab JAS 39E Gripen, made for LevelFlight', licence: 'original work', source: 'assets/models/fighters', exact: true, hide: ['Missiles'],
     wear: 'gripen_wear.webp', far: [{ file: 'gripen_lod1.glb', beyond: 66 }, { file: 'gripen_lod2.glb', beyond: 285 }],
   },
-  raider: { file: 'b21.glb', credit: 'B-21 Raider, made for LevelFlight', licence: 'original work', source: 'assets/models/b21', exact: true },
+  raider: {
+    file: 'b21.glb', credit: 'B-21 Raider, made for LevelFlight', licence: 'original work', source: 'assets/models/fighters', exact: true,
+    far: [{ file: 'b21_lod1.glb', beyond: 130 }, { file: 'b21_lod2.glb', beyond: 700 }],
+  },
   pegasus: { file: 'kc46.glb', credit: 'KC-46 Pegasus, made for LevelFlight', licence: 'original work', source: 'assets/models/tanker', exact: true },
   fury: { file: 'fury.glb', credit: 'YFQ-44A Fury, made for LevelFlight', licence: 'original work', source: 'assets/models/drones', exact: true },
   hunter: { file: 'okhotnik.glb', credit: 'S-70 Okhotnik, made for LevelFlight', licence: 'original work', source: 'assets/models/drones', exact: true },
@@ -341,7 +344,7 @@ const SURFACES: [string, (m: Motion) => number, /** The same sideways, for a bal
   ['Ruddervator_L', (m) => clampTo(-m.pitch * 14 + m.roll * 2 - m.yaw * 26, 24)], ['Ruddervator_R', (m) => clampTo(-m.pitch * 14 - m.roll * 2 + m.yaw * 26, 24)],
   // The Eurofighter's foreplanes raise the nose together with the elevons behind them
   ['Canard_L', (m) => clampTo(m.pitch * 14 - m.roll * 2, 24)], ['Canard_R', (m) => clampTo(m.pitch * 14 + m.roll * 2, 24)],
-  // The J-50 has no tail: the inner pair on each wing raises the nose, the outer pair rolls, and the wing's ends turn as one piece and stand in for rudders
+  // The J-50 and the B-21 have no tail: the inner pair on each wing raises the nose, the outer pair rolls, and the ends of the J-50's wings turn as one piece and stand in for rudders
   ...(['Inner', 'Outer'] as const).flatMap((at): [string, (m: Motion) => number][] => [
     [`Elevon_${at}_L`, (m) => clampTo(-m.pitch * 14 + m.roll * 2 + m.gear * 6, 24)], [`Elevon_${at}_R`, (m) => clampTo(-m.pitch * 14 - m.roll * 2 + m.gear * 6, 24)],
     [`Aileron_${at}_L`, (m) => clampTo(m.roll * 7 - m.pitch * 4, 24)], [`Aileron_${at}_R`, (m) => clampTo(-m.roll * 7 - m.pitch * 4, 24)],
@@ -372,7 +375,7 @@ export class JetLibrary {
   /** What is still missing, most useful first. `near` adds the full models of the jets that pilots fly. */
   missing(near: boolean): (() => Promise<void>)[] {
     const all = Object.entries(MODEL_FILES) as [JetId, ModelFile][], small = all.filter(([, f]) => !f.far), far = all.filter(([, f]) => f.far);
-    return [...small.sort(([a]) => (a === 'raider' ? 1 : -1)).map(([id, f]) => [id, f.file] as const), ...far.flatMap(([id, f]) => f.far!.map((x) => [id, x.file] as const)), ...(near ? far.map(([id, f]) => [id, f.file] as const) : [])]
+    return [...small.map(([id, f]) => [id, f.file] as const), ...far.flatMap(([id, f]) => f.far!.map((x) => [id, x.file] as const)), ...(near ? far.map(([id, f]) => [id, f.file] as const) : [])]
       .filter(([, file]) => !this.coming.has(file)).map(([id, file]) => () => this.fetch(id, file));
   }
   private fetch(id: JetId, file: string): Promise<void> {
@@ -466,7 +469,6 @@ export class JetLibrary {
     const ball = levels[0].nodes.has('Nozzle_L'), vectoring = ball || levels[0].nodes.has('Nozzle_Upper_L'), swivel = levels[0].nodes.has('Swivel_A'), side = levels[0].nodes.has('JetNozzle_Rear_L'), fan = levels[0].nodes.get('LiftFan'), fanRest = fan?.rotationQuaternion?.clone() ?? Quaternion.Identity(); let spin = 0;
     const legs = [...levels[0].nodes].flatMap(([n, o]) => (/^(Gear|Wheel)_/.test(n) ? [o] : []));
     const shelf = id === 'comanche' ? SHELF_STORES.flatMap(([n, least]) => { const o = levels[0].nodes.get(n); return o ? [{ o, least }] : []; }) : []; let shutFor = 99;
-    const doors = [levels[0].nodes.get('BayDoor_L'), levels[0].nodes.get('BayDoor_R')]; let open = -1;
     return {
       root, meshes: [...levels.flatMap((l) => l.holder.getChildMeshes()), ...(under?.meshes ?? [])], thrustAngle: [{ down: 0, side: 0 }, { down: 0, side: 0 }], exhaust: null,
       update(distance, m) {
@@ -486,7 +488,6 @@ export class JetLibrary {
         }
         if (propeller) { spin += 1.9; propeller.rotationQuaternion ??= new Quaternion(); propeller.rotationQuaternion.set(0, 0, Math.sin(spin / 2), Math.cos(spin / 2)); }
         under?.update(m.gear, m.hook && !l.hook); levels[0].hook?.(m.hook); l.rotor?.(m.clock ?? 0, m.turret ?? AHEAD); l.boom?.(m.boom ?? null);
-        if (doors[0] && (m.bay ?? 0) !== open) { open = m.bay ?? 0; const a = open * 0.84; doors.forEach((d, k) => (d!.rotationQuaternion ??= new Quaternion()).set(0, 0, Math.sin(k ? -a : a), Math.cos(a))); }
         if (shelf.length) { shutFor = m.bay ? 0 : shutFor + 1; for (const { o, least } of shelf) { const there = shutFor < 40 && (m.ammo?.[AGM] ?? 9) >= least; if (o.isEnabled(false) !== there) o.setEnabled(there); } } // Nothing to see behind shut doors
         // Hold the clip wherever the simulation says the gear is.
         if (clip && m.gear !== gear) { if (gear < 0) { clip.start(false, 1, clip.from, clip.to); clip.pause(); } if ((gear > 0) !== (m.gear > 0) || gear < 0) for (const n of legs) n.setEnabled(m.gear > 0); /* Nobody sees them behind closed doors */ gear = m.gear; clip.goToFrame(clip.from + (clip.to - clip.from) * gear); }
