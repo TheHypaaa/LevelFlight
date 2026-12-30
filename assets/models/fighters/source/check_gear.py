@@ -1,4 +1,4 @@
-"""Fails if any gear part touches a door or the airframe during the Gear clip: python check_gear.py file.blend. Works for the F-15, F-16, Su-35, Su-57, F-35B, YF-23, J-50, F/A-18F, Harrier, Typhoon, Rafale and Gripen"""
+"""Fails if any gear part touches a door or the airframe during the Gear clip: python check_gear.py file.blend. Works for the F-15, F-16, Su-35, Su-57, F-35B, YF-23, J-50, F/A-18F, Harrier, Typhoon, Rafale, Gripen and Comanche"""
 import math
 import sys
 import bpy
@@ -27,7 +27,7 @@ MOVING = {'main leg L': ['Gear_Main_L', 'Wheel_Main_L'], 'other wheel': ['Wheel_
 MOVING = {k: [n for n in v if n in bpy.data.objects] for k, v in MOVING.items()}
 if 'Gear_Main' in bpy.data.objects:                 # the Harrier: one main leg in the middle, an outrigger under each wing
     MOVING['main leg'] = ['Gear_Main', 'Wheel_Main']; MOVING['outrigger L'] = ['Gear_Outrigger_L', 'Wheel_Outrigger_L']
-DOORS = [n for n in ('GearDoor_NoseFront_L', 'GearDoor_NoseFront_R', 'GearDoor_NoseSlot_L', 'GearDoor_NoseSlot_R', 'GearDoor_MainRear_L', 'GearDoor_MainRear_R', 'GearDoor_MainSlot_L', 'GearDoor_MainSlot_R', 'GearDoor_Airbrake', 'GearDoor_Main_L', 'GearDoor_MainFront_L', 'GearDoor_Nose_L', 'GearDoor_Nose_R', 'GearDoor_NoseSide_L', 'GearDoor_NoseSide_R', 'GearDoor_NoseAft', 'GearDoor_Nose', 'GearDoor_NoseSide', 'GearDoor_MainInner_L', 'GearDoor_MainRear_L', 'GearDoor_MainOuter_L') if n in bpy.data.objects]
+DOORS = [n for n in ('GearDoor_NoseFront_L', 'GearDoor_NoseFront_R', 'GearDoor_NoseSlot_L', 'GearDoor_NoseSlot_R', 'GearDoor_MainRear_L', 'GearDoor_MainRear_R', 'GearDoor_MainSlot_L', 'GearDoor_MainSlot_R', 'GearDoor_Airbrake', 'GearDoor_Main_L', 'GearDoor_MainFront_L', 'GearDoor_Nose_L', 'GearDoor_Nose_R', 'GearDoor_NoseSide_L', 'GearDoor_NoseSide_R', 'GearDoor_NoseAft', 'GearDoor_Nose', 'GearDoor_NoseSide', 'GearDoor_MainInner_L', 'GearDoor_MainRear_L', 'GearDoor_MainOuter_L', 'GearDoor_MainInner_R') if n in bpy.data.objects]
 if 'Gear_Nose_Arm' in bpy.data.objects:
     MOVING['nose leg'].append('Gear_Nose_Arm')
 if 'Gear_Nose_Strut' in bpy.data.objects:
@@ -41,7 +41,7 @@ if 'Gear_Main_L_Lower' in bpy.data.objects:
 if 'Gear_Main_L_Axle' in bpy.data.objects:
     MOVING['main leg L'].append('Gear_Main_L_Axle')
     MOVING['main shock strut L'] = ['Gear_Main_L_ShockUpper', 'Gear_Main_L_ShockLower']
-FIXED = [n for n in ('Hull', 'Wing_L', 'WeaponDoor_Front_L', 'WeaponDoor_Rear_L', 'WeaponDoor_Side_L', 'WeaponDoor_Inner_L', 'WeaponDoor_Outer_L', 'Engine', 'Engine_L', 'LiftFanCase', 'Cockpit', 'Pilot', 'Missiles', 'Ventral_L', 'Flap_L', 'GunPod_L', 'Fittings') if n in bpy.data.objects]
+FIXED = [n for n in ('Hull', 'Wing_L', 'WeaponDoor_Front_L', 'WeaponDoor_Rear_L', 'WeaponDoor_Side_L', 'WeaponDoor_Inner_L', 'WeaponDoor_Outer_L', 'Engine', 'Engine_L', 'LiftFanCase', 'Cockpit', 'Pilot', 'Missiles', 'Ventral_L', 'Flap_L', 'GunPod_L', 'Fittings', 'WeaponDoor_L', 'HullTurret', 'Store_L1', 'Store_L2', 'Store_L3') if n in bpy.data.objects]
 bad = 0
 for f in range(0, end + 1, 2):
     sc.frame_set(f)

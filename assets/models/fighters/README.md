@@ -1,4 +1,4 @@
-# F-15C, F-16C, F/A-18F, Eurofighter, Rafale, Gripen, Su-35, Su-57, F-35B, AV-8B, YF-23 and J-50 models
+# F-15C, F-16C, F/A-18F, Eurofighter, Rafale, Gripen, Su-35, Su-57, F-35B, AV-8B, YF-23, J-50 and RAH-66 models
 
 Original procedural models, built like the F-22 and sharing its toolkit (`../f22/source/kit.py`). No third-party model is used.
 
@@ -29,6 +29,8 @@ Original procedural models, built like the F-22 and sharing its toolkit (`../f22
 | `rafalec_cockpit.glb` | The same cockpit without the rear seat | 16,200 | 1.9 MB |
 | `gripen.glb`, `gripen_lod1.glb`, `gripen_lod2.glb` | JAS 39E Gripen, 15.2 m long, 8.9 m span over the wingtip rails | 145,300 / 34,000 / 3,000 | 5.2 / 1.4 / 0.36 MB |
 | `gripen_cockpit.glb` | Its cockpit, with one display as wide as the panel showing three pictures side by side, two small ones and a wide sight | 15,600 | 1.9 MB |
+| `comanche.glb`, `comanche_lod1.glb`, `comanche_lod2.glb` | RAH-66 Comanche, 12.95 m long without the gun, 11.9 m rotor | 96,700 / 20,900 / 4,100 | 4.1 / 1.1 / 0.47 MB |
+| `comanche_cockpit.glb` | Its front cockpit, with two displays and no fixed sight | 17,000 | 1.9 MB |
 | `f16_cockpit.glb` | F-16C cockpit seen from the pilot's eye | 20,700 | 2.3 MB |
 
 Sizes and proportions follow published figures; cross-sections, panel lines and the cockpit layouts are judged by eye from
@@ -61,6 +63,9 @@ Units are metres, Y up, nose toward +Z, left wing +X, origin near the centre of 
 - `WeaponBay` opens the Su-57's four belly doors and the two doors of its side bays (`WeaponDoor_Side_*`), long fairings under the wing roots with a short missile each. The missiles inside are named `Store_*`; the game hides them, since the doors stay shut in flight.
   The F-35B has the clip too, for `WeaponDoor_Inner_*` and `WeaponDoor_Outer_*`. Its doors open in the game for a moment when it fires a weapon carried inside. The bays are empty in the file; the game hangs the chosen weapons.
   So does the YF-23, for `WeaponDoor_Front_*` and `WeaponDoor_Rear_*`, and the J-50, for the doors of its two main bays (`WeaponDoor_Inner_*`, `WeaponDoor_Outer_*`) and of the missile bays on the sides of its intakes (`WeaponDoor_Side_*`).
+- The RAH-66 has `Rotor_Main`, `Rotor_Tail`, `GunTurret`, `GunMount` and `Muzzle` like the Apache in `../helicopters`, and faint discs for the turning blades. It stands 1.40 m above its wheels (`stand` in `shared/src/rotorcraft.ts`), and
+  `HELI_KIT` in `shared/src/helicopters.ts` repeats the place of its gun. `WeaponDoor_L` and `WeaponDoor_R` swing up through 96 degrees and carry `Store_*` out on their inner sides: two Hellfires and a launcher with four tubes each.
+  The game takes the Hellfires away as they are fired. The main legs get shorter as they fold (`Gear_Main_*_Lower` slides), and the small tail wheel goes by the name of `Gear_Nose`.
 - `Gear` is a clip from gear up to gear down. `Exhaust*` marks each nozzle.
 - In the cockpits the game draws on the materials `Screen*`, `Dials` and `HudGlass`, and turns `Throttle` and `Stick`.
   The F-22, F-35B, Su-57, YF-23 and J-50 have no `HudGlass`: their pilots wear a helmet display, which the game draws
@@ -104,6 +109,12 @@ The numbers in `source/f35shape.py` are curves fitted to measurements. No mesh, 
   The weapon bays start 0.4 m further back than in that model, to stay clear of the intake ducts.
 - Nose gear with one arm and a single wheel (the F-35C has two wheels): photos of a US Marine Corps F-35B on Wikimedia Commons, `U.S. Marine Corps F-35B Lightning II(169164) of VMFA-121 nose landing gear ...`.
 - What sets the F-35B apart from the F-35C: the hump and doors of the lift fan behind a shorter canopy, the smaller wing and tail, the roll posts under the wing, the swivelling nozzle, and no tail hook.
+
+## What the Comanche was measured from
+
+Seven pictures that are not in the repository: photographs of the two prototypes, a cutaway and a rendering. The place of each camera was worked out from points that several pictures share and from the published length and rotor
+diameter, so points seen twice gave positions in space (`source/comancheshape.py`). The nose with its window and sensor head follows the rendering, since the prototypes flew without them. The radar on the mast is left out on purpose.
+Hidden parts are guesses: the insides of the bays, how the legs fold, and the cockpit. Paint and markings are made up for the game.
 
 ## What the YF-23 was measured from
 
@@ -165,5 +176,5 @@ that show in several of them. No photograph is in the model or its textures.
     python .../source/check_gear.py out/f16.blend
     python .../source/cockpit.py f16 f16_cockpit.glb
 
-The same with `f15`, `fa18f`, `typhoon`, `rafale`, `rafalec`, `gripen`, `su35`, `su57`, `f35b`, `av8b`, `yf23` and `j50`. Run `check_gear.py` after any change to the gear, doors or bays: it fails if a leg, wheel or brace
+The same with `f15`, `fa18f`, `typhoon`, `rafale`, `rafalec`, `gripen`, `su35`, `su57`, `f35b`, `av8b`, `yf23`, `j50` and `comanche`. Run `check_gear.py` after any change to the gear, doors or bays: it fails if a leg, wheel or brace
 touches a door or the hull at any point of the movement. `look.py` renders previews.

@@ -22,6 +22,8 @@ export const HANDLING: Record<HeliId, Handling> = {
   apache: { pitch: 1.25, roll: 1.95, yaw: 1.25, stand: 1.84 },
   // Two rotors turning against each other need no tail rotor, so it spins on the spot much faster.
   alligator: { pitch: 1.1, roll: 1.7, yaw: 1.85, stand: 1.47 },
+  // Its fan sits inside the tail and turns it quicker than an open tail rotor.
+  comanche: { pitch: 1.3, roll: 2.1, yaw: 1.5, stand: 1.4, retracts: true },
 };
 export const handling = (id: JetId): Handling => HANDLING[id as HeliId];
 

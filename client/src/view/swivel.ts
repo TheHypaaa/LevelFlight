@@ -35,5 +35,9 @@ export const BAY_PARTS: [string, (m: Motion) => number][] = [
 ];
 /** The J-50's missile bays on the sides of its intakes. The Su-57 has doors of the same name, which stay shut. */
 export const SIDE_BAY_PARTS: [string, (m: Motion) => number][] = [['WeaponDoor_Side_L', (m) => (m.bay ?? 0) * -78], ['WeaponDoor_Side_R', (m) => (m.bay ?? 0) * 78]];
+/** The Comanche's two bays: each door swings up into a shelf and carries the weapons out on its inner side. */
+export const SHELF_PARTS: [string, (m: Motion) => number][] = [['WeaponDoor_L', (m) => (m.bay ?? 0) * -96], ['WeaponDoor_R', (m) => (m.bay ?? 0) * 96]];
+/** Its Hellfires by how many must be left for each to be in place, in the order in which the match fires them. */
+export const SHELF_STORES: [string, number][] = [['Store_R1', 4], ['Store_L1', 3], ['Store_R2', 2], ['Store_L2', 1], ['Store_L3', 0], ['Store_R3', 0]];
 /** The YF-23's front and main weapon bay, with two doors each that part in the middle. */
 export const TWIN_BAY_PARTS: [string, (m: Motion) => number][] = ['Front', 'Rear'].flatMap((bay) => (['L', 'R'] as const).map((side): [string, (m: Motion) => number] => [`WeaponDoor_${bay}_${side}`, (m) => (m.bay ?? 0) * (side === 'L' ? -95 : 95)]));

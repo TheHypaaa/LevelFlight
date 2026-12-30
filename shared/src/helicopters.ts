@@ -68,6 +68,7 @@ export const HELI_GUN = {
 export const HELI_KIT: Record<HeliId, { turn: number; yaw: number; up: number; down: number; mount: Vec3; pivot: Vec3; barrel: number; /** Damage of a round, compared with a jet's. */ punch: number }> = {
   apache: { turn: 1.05, yaw: 1.9, up: 0.25, down: 1, mount: v3(0, -0.92, 3.4), pivot: v3(0, -0.33, 0.02), barrel: 1.63, punch: 1 },
   alligator: { turn: 1.8, yaw: 1.3, up: 0.35, down: 0.65, mount: v3(1.02, -0.42, 1), pivot: v3(0.04, -0.08, 0.2), barrel: 2.45, punch: 1.7 },
+  comanche: { turn: 1.3, yaw: 1.9, up: 0.25, down: 0.8, mount: v3(0, -0.47, 3.41), pivot: v3(0, -0.115, 0.24), barrel: 1.13, punch: 1.05 },
 };
 const kit = (t: JetId) => HELI_KIT[t as HeliId];
 export const gunPunch = (t: JetId): number => kit(t).punch;

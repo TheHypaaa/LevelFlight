@@ -15,7 +15,7 @@ import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Scene } from '@babylonjs/core/scene';
-import { type JetId, NOZZLE_TURN, isCrewed, type Team, type Turret, type Vec3 } from '@levelflight/shared';
+import { AGM, type JetId, NOZZLE_TURN, isCrewed, type Team, type Turret, type Vec3 } from '@levelflight/shared';
 import { type P3, loft, panel, ring } from './geometry.ts';
 import { GearKit } from './gear.ts';
 import { warm } from './heat.ts';
@@ -26,7 +26,7 @@ import { boomParts } from './boom.ts';
 import { hookClip } from './hook.ts';
 import { rotorParts } from './rotors.ts';
 import { asset } from './assets.ts';
-import { BAY_PARTS, LIFT_PARTS, SIDE_BAY_PARTS, SIDE_NOZZLES, TWIN_BAY_PARTS, nozzleAngle, nozzleExit, sideNozzleAngle } from './swivel.ts';
+import { BAY_PARTS, LIFT_PARTS, SHELF_PARTS, SHELF_STORES, SIDE_BAY_PARTS, SIDE_NOZZLES, TWIN_BAY_PARTS, nozzleAngle, nozzleExit, sideNozzleAngle } from './swivel.ts';
 
 interface Shape {
   length: number; grey: [number, number, number]; accentGrey: [number, number, number];
@@ -205,6 +205,12 @@ export const SHAPES: Record<JetId, Shape> = {
     canopy: { z: 2.9, y: 0.6, l: 3, w: 1.4, h: 1.3 }, wing: { root: [0.6, -0.8], tip: [0.3, -0.8], span: 3.6, y: 0, x: 0.9 }, tail: { root: [-6.4, -7.4], tip: [-6.6, -7.4], span: 2.1, y: 0.2, x: 0.2 },
     fins: [{ x: 0, root: [-5.6, -8], tip: [-7.4, -8.6], h: 2.6, cant: 0, y: 0.3 }], intakes: [], engines: [],
   },
+  comanche: {
+    length: 12.95, grey: [0.13, 0.145, 0.115], accentGrey: [0.09, 0.1, 0.08],
+    body: [[4.4, 0.25, 0.3, 0, 2], [3, 0.75, 0.6, 0, 2.2], [1, 1.05, 1.1, 0.3, 2.2], [-1, 0.95, 1.1, 0.4, 2.2], [-3.5, 0.6, 0.6, 0.2, 2], [-6, 0.3, 0.4, 0.1, 2]],
+    canopy: { z: 2, y: 0.9, l: 3.2, w: 1.1, h: 1.1 }, wing: { root: [0.4, -0.4], tip: [0.3, -0.3], span: 1.3, y: 0, x: 0.8 }, tail: { root: [-7.2, -8.2], tip: [-7.4, -8.2], span: 1.9, y: 2, x: 0.1 },
+    fins: [{ x: 0, root: [-6, -7.8], tip: [-7.2, -8.2], h: 1.9, cant: 0, y: 0.2 }], intakes: [], engines: [],
+  },
 };
 
 export interface ModelFile {
@@ -292,12 +298,16 @@ export const MODEL_FILES: Partial<Record<JetId, ModelFile>> = {
     file: 'alligator.glb', credit: 'Ka-52 Alligator, made for LevelFlight', licence: 'original work', source: 'assets/models/helicopters', exact: true,
     far: [{ file: 'alligator_lod1.glb', beyond: 65 }, { file: 'alligator_lod2.glb', beyond: 280 }],
   },
+  comanche: {
+    file: 'comanche.glb', credit: 'RAH-66 Comanche, made for LevelFlight', licence: 'original work', source: 'assets/models/fighters', exact: true,
+    wear: 'comanche_wear.webp', far: [{ file: 'comanche_lod1.glb', beyond: 65 }, { file: 'comanche_lod2.glb', beyond: 280 }],
+  },
 };
 
 /** How far a nozzle is turned from straight back: exhaust down and to the right. */
 export interface Turn { down: number; side: number }
 /** What the moving parts follow. Rates are in rad/s: nose up, right wing down, nose right. */
-export interface Motion { pitch: number; roll: number; yaw: number; engine: number; /** Angle of attack and how far the nose points right of the path, in radians, for jets with turning nozzles. */ aoa?: number; slip?: number; /** 0 up to 1 down. */ gear: number; hook: boolean; /** Lift doors and nozzle, 0 closed to 1 pointing down. */ vtol: number; /** Weapon bay, 0 shut to 1 open. */ bay?: number; /** Where a tanker's boom should point, see boom.ts. */ boom?: Vec3 | null; /** Seconds it has been in sight, and where the gun points, for a helicopter. */ clock?: number; turret?: Turret }
+export interface Motion { pitch: number; roll: number; yaw: number; engine: number; /** Angle of attack and how far the nose points right of the path, in radians, for jets with turning nozzles. */ aoa?: number; slip?: number; /** 0 up to 1 down. */ gear: number; hook: boolean; /** Lift doors and nozzle, 0 closed to 1 pointing down. */ vtol: number; /** Weapon bay, 0 shut to 1 open. */ bay?: number; /** How many of each weapon are left, where that is known. */ ammo?: number[]; /** Where a tanker's boom should point, see boom.ts. */ boom?: Vec3 | null; /** Seconds it has been in sight, and where the gun points, for a helicopter. */ clock?: number; turret?: Turret }
 export interface JetModel {
   root: TransformNode; meshes: AbstractMesh[];
   /** How far the left and right engine nozzles are turned, in radians. */
@@ -337,7 +347,7 @@ const SURFACES: [string, (m: Motion) => number, /** The same sideways, for a bal
     [`Aileron_${at}_L`, (m) => clampTo(m.roll * 7 - m.pitch * 4, 24)], [`Aileron_${at}_R`, (m) => clampTo(-m.roll * 7 - m.pitch * 4, 24)],
   ]),
   ['WingTip_L', (m) => clampTo(m.roll * 5 - m.pitch * 5 - m.yaw * 30, 26)], ['WingTip_R', (m) => clampTo(-m.roll * 5 - m.pitch * 5 + m.yaw * 30, 26)],
-  ...BAY_PARTS, ...TWIN_BAY_PARTS, ...LIFT_PARTS, ...SIDE_NOZZLES,
+  ...BAY_PARTS, ...TWIN_BAY_PARTS, ...SHELF_PARTS, ...LIFT_PARTS, ...SIDE_NOZZLES,
 ];
 
 /** The loader plays a file's first clip by default, which left the weapons bay half open on every F-22. */
@@ -455,6 +465,7 @@ export class JetLibrary {
     const show = (i: number) => { if (i !== shown) { shown = i; levels.forEach((l, k) => l.holder.setEnabled(k === i)); } }; show(0);
     const ball = levels[0].nodes.has('Nozzle_L'), vectoring = ball || levels[0].nodes.has('Nozzle_Upper_L'), swivel = levels[0].nodes.has('Swivel_A'), side = levels[0].nodes.has('JetNozzle_Rear_L'), fan = levels[0].nodes.get('LiftFan'), fanRest = fan?.rotationQuaternion?.clone() ?? Quaternion.Identity(); let spin = 0;
     const legs = [...levels[0].nodes].flatMap(([n, o]) => (/^(Gear|Wheel)_/.test(n) ? [o] : []));
+    const shelf = id === 'comanche' ? SHELF_STORES.flatMap(([n, least]) => { const o = levels[0].nodes.get(n); return o ? [{ o, least }] : []; }) : []; let shutFor = 99;
     const doors = [levels[0].nodes.get('BayDoor_L'), levels[0].nodes.get('BayDoor_R')]; let open = -1;
     return {
       root, meshes: [...levels.flatMap((l) => l.holder.getChildMeshes()), ...(under?.meshes ?? [])], thrustAngle: [{ down: 0, side: 0 }, { down: 0, side: 0 }], exhaust: null,
@@ -476,6 +487,7 @@ export class JetLibrary {
         if (propeller) { spin += 1.9; propeller.rotationQuaternion ??= new Quaternion(); propeller.rotationQuaternion.set(0, 0, Math.sin(spin / 2), Math.cos(spin / 2)); }
         under?.update(m.gear, m.hook && !l.hook); levels[0].hook?.(m.hook); l.rotor?.(m.clock ?? 0, m.turret ?? AHEAD); l.boom?.(m.boom ?? null);
         if (doors[0] && (m.bay ?? 0) !== open) { open = m.bay ?? 0; const a = open * 0.84; doors.forEach((d, k) => (d!.rotationQuaternion ??= new Quaternion()).set(0, 0, Math.sin(k ? -a : a), Math.cos(a))); }
+        if (shelf.length) { shutFor = m.bay ? 0 : shutFor + 1; for (const { o, least } of shelf) { const there = shutFor < 40 && (m.ammo?.[AGM] ?? 9) >= least; if (o.isEnabled(false) !== there) o.setEnabled(there); } } // Nothing to see behind shut doors
         // Hold the clip wherever the simulation says the gear is.
         if (clip && m.gear !== gear) { if (gear < 0) { clip.start(false, 1, clip.from, clip.to); clip.pause(); } if ((gear > 0) !== (m.gear > 0) || gear < 0) for (const n of legs) n.setEnabled(m.gear > 0); /* Nobody sees them behind closed doors */ gear = m.gear; clip.goToFrame(clip.from + (clip.to - clip.from) * gear); }
       },

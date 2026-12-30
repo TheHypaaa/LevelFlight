@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AIRFIELDS, DECK_HEIGHT, CARRIERS, DT, type GameMode, HANDLING, HELI_IDS, JETS, MODE, NO_LIMIT, Predictor, ROCKETS, HEAT, Terrain, World, angleBetween, bankOf, canFly, dist, forward, fromShip, len, neutralInput, neutralPlayerInput, newFlightState, noseOf, qAxis, steadyRotor, stepFlight, takesSeat, up, useMap, v3, decodeSnapshot, encodeSnapshot, type FlightInput, type Jet } from '../src/index.ts';
+import { AIRFIELDS, DECK_HEIGHT, CARRIERS, DT, GEAR_TIME, type GameMode, HANDLING, HELI_IDS, JETS, MODE, NO_LIMIT, Predictor, ROCKETS, HEAT, Terrain, World, angleBetween, bankOf, canFly, dist, forward, fromShip, len, neutralInput, neutralPlayerInput, newFlightState, noseOf, qAxis, steadyRotor, stepFlight, takesSeat, up, useMap, v3, decodeSnapshot, encodeSnapshot, type FlightInput, type Jet } from '../src/index.ts';
 
 const terrain = new Terrain();
 const hover = (y = 600) => { const s = newFlightState(); s.pos = v3(0, y, 0); s.vel = v3(); return s; };
@@ -28,9 +28,17 @@ describe.each(HELI_IDS)('the %s in a pilot\'s hands', (id) => {
       run(s, 3, { throttle: 1, gear: true }, id); expect(s.mode).toBe(MODE.air); expect(s.pos.y).toBeGreaterThan(ground + 10);
     }
   });
+  it('lands on wheels that fold only once they are all the way down', () => {
+    useMap('isles'); const a = AIRFIELDS[0], at = (gear: number) => { const s = hover(a.elevation + 12); s.pos.x = a.x; s.pos.z = a.z; s.gear = gear; return s; }, folds = !!HANDLING[id].retracts;
+    expect(run(at(0), 20, { throttle: 0.2 }, id)).toBe(folds ? 'gear' : null);
+    const s = at(0); expect(run(s, GEAR_TIME / 2, { gear: true }, id)).toBe(null); if (folds) { expect(s.gear).toBeGreaterThan(0.4); expect(s.gear).toBeLessThan(0.6); } run(s, GEAR_TIME, { gear: true }, id); expect(s.gear).toBe(folds ? 1 : 0);
+    expect(run(s, 20, { throttle: 0.2, gear: true }, id)).toBe(null); expect(s.mode).toBe(MODE.roll);
+    run(s, 2, { throttle: 0.2 }, id); expect(s.gear).toBe(folds ? 1 : 0); // Folding them on the ground does nothing
+    run(s, 3, { throttle: 1 }, id); run(s, GEAR_TIME + 0.5, {}, id); expect(s.mode).toBe(MODE.air); expect(s.gear).toBe(0);
+  });
   it('does not survive a fast or crooked landing', () => {
     useMap('isles'); const a = AIRFIELDS[0], at = (s: ReturnType<typeof hover>) => { s.pos = v3(a.x, a.elevation + 6, a.z); s.gear = 1; return s; };
-    const fast = at(hover()); fast.vel = v3(0, -8, 40); expect(run(fast, 5, { throttle: 0 }, id)).toBe('sink'); const crooked = at(hover()); crooked.rot = qAxis(v3(0, 0, 1), 0.7); expect(run(crooked, 5, { throttle: 0.3, roll: -0.1 }, id)).not.toBe(null);
+    const fast = at(hover()); fast.vel = v3(0, -8, 40); expect(run(fast, 5, { throttle: 0, gear: true }, id)).toBe('sink'); const crooked = at(hover()); crooked.rot = qAxis(v3(0, 0, 1), 0.7); expect(run(crooked, 5, { throttle: 0.3, roll: -0.1, gear: true }, id)).toBe('attitude');
   });
 });
 
