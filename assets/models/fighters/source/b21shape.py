@@ -35,9 +35,9 @@ def te(y):
 
 
 # ---------------------------------------------------------------- plain wing: rounded front edge, thin wedge at the back
-UP_H = curve([0, 5, 7, 9, 14, 19.4, 23.15], [.46, .46, .42, .36, .29, .22, .16])
+UP_H = curve([0, 5, 7, 9, 14, 19.4, 23.15], [.33, .46, .42, .36, .29, .22, .16])
 LO_H = curve([0, 5, 7, 9, 14, 19.4, 23.15], [.24, .24, .24, .22, .19, .15, .11])
-RISE = curve([0, 1.2, 3.5, 9, 23.15], [4.2, 3.4, 2.5, 2.1, 1.8]); BLUNT = curve([0, 1.2, 3.0, 23.15], [1.0, .85, .66, .60])
+RISE = curve([0, 1.2, 3.5, 9, 23.15], [4.2, 3.4, 2.5, 2.1, 1.8]); BLUNT = curve([0, 1.2, 3.0, 23.15], [.42, .46, .54, .60])
 
 
 def foil(x, y, high, blunt):
@@ -49,14 +49,18 @@ def foil(x, y, high, blunt):
 deck = lambda x, y: foil(x, y, UP_H(y), BLUNT(y))
 
 # ---------------------------------------------------------------- hump with the cockpit in front, running out into the tail
-SPINE = curve([0, .63, 1.23, 1.82, 2.5, 3.28, 4.1, 5, 6, 7.4, 8.86, 10.2, 11.5, 12.75, 13.4, 14.5, 15.55, 16.6, 17.5, 18.2], [0, .13, .28, .62, 1.13, 1.52, 1.74, 1.85, 1.88, 1.85, 1.73, 1.55, 1.30, 1.00, .84, .57, .33, .16, .05, 0])
-WIDE = curve([0, 1.0, 1.72, 2.65, 3.8, 5, 6.5, 8.5, 11, 13, 15, 17, 18.2], [.75, .85, .98, 1.08, 1.45, 1.80, 2.06, 2.16, 2.02, 1.80, 1.58, 1.40, 1.30])
-POWER = curve([0, 1.7, 2.65, 3.8, 5, 6.5, 8.5, 18.2], [2.4, 3.0, 3.2, 3.0, 2.6, 2.2, 2.0, 2.3])
+SPINE = curve([0, .21, .46, .71, .96, 1.18, 1.46, 1.70, 1.95, 2.19, 2.6, 3.0, 3.41, 3.81, 4.21, 4.61, 5.2, 6, 7.4, 8.86, 10.2, 11.5, 12.75, 13.4, 14.5, 15.55, 16.6, 17.5, 18.2],
+              [0, .10, .15, .185, .21, .235, .335, .46, .59, .72, .94, 1.13, 1.30, 1.45, 1.57, 1.66, 1.76, 1.83, 1.81, 1.70, 1.53, 1.29, 1.00, .84, .57, .33, .16, .05, 0])
+WIDE = curve([0, 1.7, 2.65, 3.2, 3.9, 5, 6.5, 8.5, 11, 13, 15, 17, 18.2], [.75, .90, 1.01, 1.15, 1.32, 1.58, 1.72, 1.96, 1.98, 1.80, 1.58, 1.40, 1.30])
+POWER = curve([0, 1.7, 2.65, 3.9, 5.5, 8.5, 18.2], [2.4, 3.0, 3.3, 2.45, 2.1, 2.0, 2.3])
+
+HALF_W = curve([0, 1.7, 2.65, 3.2, 3.9, 5, 6.5, 8.5], [.70, .73, .88, 1.0, 1.13, 1.38, 1.42, 1.5]); FALL = curve([0, 2.65, 3.9, 5.5, 8.5], [3.2, 4.0, 3.5, 3.0, 2.8])
 
 
 def hump(x, y):
     run = lambda b: 1 - (1 - np.clip((te(b) - x) / 2.4, 0, 1)) ** 2
-    amp = np.maximum(SPINE(x) - deck(x, 0. * x), 0) / np.maximum(run(0. * x), 1e-3); return amp * run(y) * np.exp(-(np.abs(y) / WIDE(x)) ** POWER(x)) * soft((x - le(y)) / .9)
+    amp = np.maximum(SPINE(x) - deck(x, 0. * x), 0) / np.maximum(run(0. * x), 1e-3); k = soft((x - 5) / 3); y = np.abs(y)                 # the cockpit's sides run out gently into the wing
+    side = (1 - k) / (1 + (y / HALF_W(x)) ** FALL(x)) + k * np.exp(-(y / WIDE(x)) ** POWER(x)); return amp * run(y) * side * soft((x - le(y)) / 1.3)
 
 
 # ---------------------------------------------------------------- engine housings between the intakes and the exhausts
@@ -81,8 +85,8 @@ HOUSE = curve([0, 4.6, 6, 8, 10, 11.8, 13.6, 14.4], [.05, .05, .07, .14, .26, .3
 house = lambda x, y: HOUSE(x) * np.exp(-(np.abs(np.abs(y) - np.interp(x, [5, 12], [2.98, 3.0])) / 1.12) ** 2.6)
 full = lambda x, y: deck(x, y) + hump(x, y) + house(x, y)
 
-SCOOP = curve([0, 1.15, 1.6, 2.08, 2.5, 3.0, 3.5, 4.0, 4.5], [0, 0, .12, .47, .68, .55, .33, .10, 0])                      # hollow in the skin ahead of the intakes
-front = lambda x, y: deck(x, y) + hump(x, y) - SCOOP(np.abs(y)) * soft((x - lip(y) + 2.1) / 2.1)
+SCOOP = curve([0, 1.15, 1.6, 2.08, 2.5, 3.0, 3.5, 4.0, 4.5], [0, 0, .16, .57, .81, .68, .44, .16, 0])                      # hollow in the skin ahead of the intakes
+front = lambda x, y: deck(x, y) + hump(x, y) - SCOOP(np.abs(y)) * soft((x - lip(y) + 2.1) / 2.1) * soft((x - le(y)) / 1.5)
 
 
 def rear(x, y):
@@ -99,7 +103,7 @@ def _ends(y, a, b, za, zb, inside):
 def lip_top(y):
     """Upper edge of the intake: round at the inner end, a straight line down to a point at the outer one."""
     y = np.abs(np.asarray(y, float)); here = front(lip(y), y); a, b = float(front(lip(IN0), IN0)), float(front(lip(IN1), IN1)); t = np.clip((y - IN0) / (PEAK - IN0), 0, 1); top = .70
-    return np.where((y <= IN0) | (y >= IN1), here, np.where(y <= PEAK, a + (top - a) * (1 - (1 - t) ** 2.4) ** .55, top + (b - top) * (y - PEAK) / (IN1 - PEAK)))
+    return np.where((y <= IN0) | (y >= IN1), here, np.where(y <= PEAK, a + (top - a) * (1 - (1 - t) ** 2.0) ** .62, top + (b - top) * (y - PEAK) / (IN1 - PEAK)))
 
 
 def rim_top(y):

@@ -31,7 +31,7 @@ Original procedural models, built like the F-22 and sharing its toolkit (`../f22
 | `gripen_cockpit.glb` | Its cockpit, with one display as wide as the panel showing three pictures side by side, two small ones and a wide sight | 15,600 | 1.9 MB |
 | `comanche.glb`, `comanche_lod1.glb`, `comanche_lod2.glb` | RAH-66 Comanche, 13.08 m long without the gun, 11.9 m rotor | 99,000 / 21,700 / 4,100 | 4.2 / 1.2 / 0.47 MB |
 | `comanche_cockpit.glb` | Its front cockpit, with two displays and no fixed sight | 17,000 | 1.9 MB |
-| `b21.glb`, `b21_lod1.glb`, `b21_lod2.glb` | B-21 Raider, 46.3 m span, 19.6 m from the nose to the wingtips' rear corners | 164,000 / 36,900 / 2,900 | 5.3 / 1.3 / 0.21 MB |
+| `b21.glb`, `b21_lod1.glb`, `b21_lod2.glb` | B-21 Raider, 46.3 m span, 19.6 m from the nose to the wingtips' rear corners | 164,000 / 37,000 / 2,950 | 5.3 / 1.3 / 0.21 MB |
 | `f16_cockpit.glb` | F-16C cockpit seen from the pilot's eye | 20,700 | 2.3 MB |
 
 Sizes and proportions follow published figures; cross-sections, panel lines and the cockpit layouts are judged by eye from

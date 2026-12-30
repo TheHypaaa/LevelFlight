@@ -116,8 +116,8 @@ def upper_lines():
     for x, w in ((4.98, 1.30), (7.75, 1.35), (11.15, 1.25), (13.2, 1.10), (15.0, .95)):
         seam('t', [(x + .16, 0), (x, w * .33), (x + .16, w * .66), (x, w)], 120)
     seam('t', [(5.0, 1.42), (8.3, 1.62)], 90); seam('t', [(11.2, 1.45), (15.6, 1.05)], 90)
-    q = [(3.35, .16), (3.42, .62), (3.72, .94), (4.62, .86), (4.72, .16)]; dashes('t', q + q[:1], w=.022)            # escape hatch over each seat
-    line('t', [(4.95, .98), (5.25, 1.10), (5.25, .86)], 'groove', .014, 220, True); line('t', [(9.6, 0), (9.6, .46), (9.95, .46), (9.95, 0)], 'groove', .012, 190)
+    q = [(3.68, .15), (3.58, .80), (3.96, .81), (4.36, .52), (4.44, .14)]; dashes('t', q + q[:1], w=.022)            # escape hatch over each seat
+    line('t', [(4.99, .66), (4.85, .89), (4.71, .68)], 'groove', .014, 220, True); line('t', [(9.6, 0), (9.6, .46), (9.95, .46), (9.95, 0)], 'groove', .012, 190)
     for y in (.0, .115):                                                                                             # guide stripes for the tanker's boom
         pass
     poly('t', 'white', [(4.95, 0), (4.95, .20), (6.10, .56), (6.10, 0)]); poly('t', 'white', [(6.10, 0), (6.10, .60), (6.95, .60), (6.95, 0)])
@@ -128,7 +128,7 @@ def upper_lines():
     # windows and air data sensors
     for p in J.PANES:
         c = np.mean(p, 0); line('t', [tuple(c + (np.array(q) - c) * 1.05) for q in p], 'seal', .075, 255, True)
-    poly('t', 'dark', J.STRIP, 200); line('t', J.STRIP, 'groove', .014, 255, True); seam('t', [(1.55, 0), (1.55, .30), (1.25, .46), (1.15, .80)], 110); seam('t', [(1.80, 0), (2.60, .0)], 120)
+    poly('t', 'dark', J.STRIP, 235); line('t', J.STRIP, 'groove', .014, 255, True); seam('t', [(1.55, 0), (1.55, .30), (1.25, .46), (1.15, .80)], 110); seam('t', [(1.80, 0), (2.60, .0)], 120)
     door('t', J.AUX, True)
     for t in (.33, .66):
         line('t', [(J.AUX[0][0] + (J.AUX[3][0] - J.AUX[0][0]) * t, 1.2), (J.AUX[1][0] + (J.AUX[2][0] - J.AUX[1][0]) * t, 2.1)], 'groove', .010, 220)

@@ -31,9 +31,9 @@ up1 = lambda x, y: float(upper(x, y)[0])
 lo1 = lambda x, y: float(lower(x, y)[0])
 
 # ================================================================= outlines of what is cut from the skin
-PANES = [[(2.69, .47), (2.54, .12), (1.78, .11), (1.85, .30), (2.50, 1.07)],                                          # windscreen
-         [(3.72, 1.09), (3.80, 1.41), (3.05, 1.38), (2.79, 1.09)]]                                                   # side window
-STRIP = [(1.36, .44), (1.50, .42), (2.22, 1.04), (2.13, 1.12)]                                                       # air data sensors under the windscreen
+PANES = [[(2.98, .48), (2.72, .12), (2.02, .12), (1.88, .30), (1.99, .46), (2.11, .61), (2.29, .83), (2.55, 1.10)],            # windscreen
+         [(4.02, 1.09), (3.81, 1.39), (3.10, 1.38), (2.92, 1.08)]]                                                   # side window
+STRIP = [(1.47, .46), (1.58, .66), (1.72, .88), (1.90, 1.12), (2.02, 1.03), (1.86, .81), (1.73, .61), (1.61, .46)]    # air data sensors under the windscreen
 NOSE_BAY = [(1.86, -.02), (1.86, 0), (2.28, .46), (5.10, .46), (5.36, 0), (5.36, -.02)]
 MAIN_BAY = [(7.92, 4.55), (8.22, 3.84), (10.95, 3.84), (11.38, 4.60), (10.88, 5.56), (8.25, 5.56)]
 BAY_W = 1.42
@@ -214,7 +214,7 @@ def main():
             loop.append(rim_[loop[-1]])
         pts = [tuple(np.array(q.v[i]) + np.array(q.n[i]) * .001) for i in loop + [a]]; tube(pane, pts, [.013] * len(pts), 'Rubber', 5)
     build('CanopyGlass', pane.both(), 'Airframe', 180)
-    ck, pl = Mesh(), Mesh(); EYE = (3.50, .56, 1.04)
+    ck, pl = Mesh(), Mesh(); EYE = (3.62, .56, .92)
     for s in (1, -1):
         a, b = crew((EYE[0], 0, EYE[2]), hud=False); mv = lambda p, s=s: (p[0], p[1] * .94 + s * EYE[1], p[2]); ck.extend(a.moved(mv)); pl.extend(b.moved(mv))
     for m in (ck, pl):                                                                                               # nothing may poke through the skin
@@ -288,8 +288,8 @@ def main():
     for s in (1, -1):
         d = 1 if s > 0 else -1
         D.put(lambda u, v: (lambda x, y: (x, s * y, up1(x, y)))(11.75 + d * u, 1.30 - v * .8), -.92, .92, -.23, .23, NUM, (0, s, 1), 14, 6)
-        for k, x0 in enumerate((5.55, 6.25, 6.95)):
-            D.put(lambda u, v: (lambda x, y: (x, s * y, up1(x, y)))(x0 + d * u, 1.24 - v * .75), -.27, .27, -.27, .27, BADGE, (0, s, 1), 8, 8)
+        for k, x0 in enumerate((5.30, 5.92, 6.55)):
+            D.put(lambda u, v: (lambda x, y: (x, s * y, up1(x, y)))(x0 + d * u, 1.27 - v * .75), -.27, .27, -.27, .27, BADGE, (0, s, 1), 8, 8)
         D.put(along(s, 5.35, 4.95, up1, -d), -.42, .42, -.10, .10, RESCUE, (0, 0, 1), 6, 3); D.put(along(s, 3.95, 4.55, up1, -d), -.20, .20, -.20, .20, DANGER, (0, 0, 1), 5, 5)
         for y in (7.2, 10.6, 13.8, 17.0):
             D.put(along(s, hinge(y, .95) - .32, y, up1, -d if y > YC else d), -.34, .34, -.07, .07, NOSTEP, (0, 0, 1), 5, 2) if y > YC else D.put(lambda u, v: (lambda yy: (float(te(yy)) - 1.25 - v, s * yy, up1(float(te(yy)) - 1.25 - v, yy)))(y + u * -d), -.34, .34, -.07, .07, NOSTEP, (0, 0, 1), 5, 2)
