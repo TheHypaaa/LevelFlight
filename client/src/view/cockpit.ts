@@ -76,7 +76,7 @@ interface Screen { pen: Pen; texture: DynamicTexture; w: number; h: number; draw
 type Pane = [draw: Screen['draw'], w: number, h: number];
 
 export class Cockpit {
-  readonly root: TransformNode; private scene: Scene; private map: HTMLCanvasElement;
+  private root: TransformNode; private scene: Scene; private map: HTMLCanvasElement;
   private screens: Screen[] = []; private hud: Screen | null = null; private turn = 0;
   private throttle: TransformNode | null = null; private stick: TransformNode | null = null; private rest = { throttle: Quaternion.Identity(), stick: Quaternion.Identity() };
   /** The jet's own nose, wings and tail, as seen from inside. */

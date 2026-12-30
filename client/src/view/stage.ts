@@ -264,7 +264,7 @@ export class Stage {
     HEAT.w = this.engine.getRenderWidth(); HEAT.h = this.engine.getRenderHeight(); HEAT.dim = 1.7 / AIR.exposure; SUN.x = AIR.dir.x; SUN.y = AIR.dir.y; SUN.z = AIR.dir.z; SUN.power = 0.075 * AIR.sunPower; SUN.density = AIR.density;
     HEAT.gain = 0.36 / (AIR.horizon[0] * 0.3 + AIR.horizon[1] * 0.59 + AIR.horizon[2] * 0.11); // Like a real tube, it turns itself down in the light
     const on = HEAT.on > 0 && !!own; this.environment.heat = on && HEAT.mode === MODES.thermal; this.through.update(on ? own.parts : null, own && HEAT.blend ? own.meshes : undefined); // Sunlit wings would hide what is behind them
-    this.projection?.show(on && HEAT.blend ? this.through.picture : null, own?.root ?? null, dt);
+    this.projection?.show(on && HEAT.blend ? this.through.picture : null, dt);
   }
   private focus = v3();
   /** `focus` is where shadows are sharpest, normally the player's jet. */

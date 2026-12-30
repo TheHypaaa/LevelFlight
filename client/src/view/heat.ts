@@ -4,7 +4,7 @@
  * the cockpit turns into a faint outline, so the pilot looks down through the floor. Around it the view stays as it is.
  *
  * The B-21's helmet has two more pictures, see `MODES`: the plain world through the walls, and night vision.
- * All three are thrown over its cockpit as light, with the flaws of real cameras, by projection.ts.
+ * All three are thrown over its cockpit as light, as a layer that is not fitted to it, by projection.ts.
  *
  * No second picture of the world is drawn: every material works out its warmth at the end of its own shader and uses
  * it inside the visor. Our own shaders call `seen`; Babylon's get the same from a plugin. Only the cockpit is drawn
@@ -52,9 +52,15 @@ float visorHere() {
 float heatHere() { return heatMode() < 0.5 ? visorHere() : 0.0; }
 /** White is hot, black is cold. */
 vec3 heatColour(float v) { v = max(v, 0.0); return vec3(0.42 * v * (0.35 + v) + 0.9 * max(v - 0.7, 0.0)) * ${heat}.w; }
-vec3 seen(vec3 c, float v) { float m = visorHere(), k = heatMode(); return m <= 0.0 || k > 0.5 ? c : mix(c, heatColour(v), m); }
+/** Thrown over the cockpit, the thermal picture needs the real one beside it: brightness in red, warmth in green, and blue as it is. See HEAT_UNPACK. */
+vec3 seen(vec3 c, float v) {
+  float m = visorHere(), k = heatMode(); if (heatBlend() && k < 0.5) return vec3(dot(c, vec3(0.32, 0.56, 0.12)), heatColour(v).r, c.b);
+  return m <= 0.0 || k > 0.5 ? c : mix(c, heatColour(v), m);
+}
 /** Warmth from \`dist\` metres away through air this thick. Infrared goes through haze better than light, but not through cloud. */
 float heatFar(float v, float dist, float density) { float k = dist * density * 0.45; return mix(0.17, v, exp(-k * k)); }`;
+/** Colour out of what `seen` left. How much redder than green something is, is guessed from its blue, which suits sky, sea, rock and grass. */
+export const HEAT_UNPACK = `vec3 realFrom(vec3 p) { float g = (p.r + 0.136 * p.b) / 1.136; return vec3(max(1.8 * g - 0.8 * p.b, 0.0), g, p.b); }`;
 export const HEAT_GLSL = glsl('aHeat');
 
 /** How warm things are by themselves: the ground and what stands on it, the skin of a jet, and its engines. */
