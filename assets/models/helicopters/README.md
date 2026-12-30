@@ -1,5 +1,7 @@
 # AH-64D Apache and Ka-52 Alligator models
 
+The RAH-66 Comanche is built with the fighters' tools and described in [`../fighters`](../fighters/README.md).
+
 Original procedural models, built in Blender's Python module with textures painted by script. In `client/public/models`:
 
 | File | Triangles | Size |

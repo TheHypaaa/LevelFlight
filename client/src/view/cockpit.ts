@@ -45,6 +45,7 @@ export const SEATS: Partial<Record<JetId, Seat>> = {
   rafalec: { file: 'rafalec_cockpit.glb', eye: v3(0, 0.905, 4.64), glass: { y0: -0.215, z0: 0.78, y1: 0.072, z1: 0.575, half: 0.165 }, bow: true },
   gripen: { file: 'gripen_cockpit.glb', eye: v3(0, 0.7, 3.85), glass: { y0: -0.215, z0: 0.78, y1: 0.072, z1: 0.575, half: 0.165 }, bow: true },
   felon: { file: 'su57_cockpit.glb', eye: v3(0, 1.15, 7.13), helmet: true },
+  comanche: { file: 'comanche_cockpit.glb', eye: v3(0, 1.1, 2.41), helmet: true },
 };
 /**
  * The camera clips everything closer than 2 m, to keep the far coastline steady. In the cockpit view the jet is drawn this
@@ -103,7 +104,7 @@ export class Cockpit {
       on('ScreenLow', 512, 512, this.stores), on('ScreenData', 448, 200, this.data),
     ].filter((s) => s !== null);
     else this.screens = [
-      on('ScreenMain', 512, 512, this.situation), on('ScreenLeft', 512, 512, this.attack), this.type === 'raptor' || this.type === 'lightning' || this.type === 'widow' || this.type === 'shenyang' || this.type === 'hornet' || this.type === 'typhoon' || this.type === 'rafale' || this.type === 'rafalec' || this.type === 'gripen' ? on('ScreenRight', 512, 512, this.defence) : on('ScreenRight', 512, 512, this.situation),
+      on('ScreenMain', 512, 512, this.situation), on('ScreenLeft', 512, 512, this.attack), this.type === 'raptor' || this.type === 'lightning' || this.type === 'widow' || this.type === 'shenyang' || this.type === 'hornet' || this.type === 'typhoon' || this.type === 'rafale' || this.type === 'rafalec' || this.type === 'gripen' || this.type === 'comanche' ? on('ScreenRight', 512, 512, this.defence) : on('ScreenRight', 512, 512, this.situation),
       on('ScreenLow', 512, 512, this.stores), on('ScreenUpLeft', 342, 256, this.engines), on('ScreenUpRight', 342, 256, this.standby),
       on('ScreenData', 448, 200, this.data), on('ScreenTop', 1024, 64, this.strip), on('ScreenLift', 1024, 80, this.lift), on('Dials', SHEET.w, SHEET.h, (c, f) => dials.draw(c, f)),
     ].filter((s) => s !== null);

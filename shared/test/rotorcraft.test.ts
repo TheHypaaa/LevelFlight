@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AIRFIELDS, DECK_HEIGHT, CARRIERS, DT, type GameMode, HANDLING, HELI_IDS, JETS, MODE, NO_LIMIT, Predictor, ROCKETS, HEAT, Terrain, World, angleBetween, bankOf, canFly, dist, forward, fromShip, len, neutralInput, neutralPlayerInput, newFlightState, noseOf, qAxis, steadyRotor, stepFlight, takesSeat, up, useMap, v3, decodeSnapshot, encodeSnapshot, type FlightInput, type Jet } from '../src/index.ts';
+import { AIRFIELDS, DECK_HEIGHT, CARRIERS, DT, GEAR_TIME, type GameMode, HANDLING, HELI_IDS, HELI_KIT, JETS, MODE, NO_LIMIT, Predictor, ROCKETS, HEAT, Terrain, World, angleBetween, bankOf, canFly, dist, forward, fromShip, len, neutralInput, neutralPlayerInput, newFlightState, noseOf, qAxis, steadyRotor, stepFlight, takesSeat, up, useMap, v3, decodeSnapshot, encodeSnapshot, type FlightInput, type Jet } from '../src/index.ts';
 
 const terrain = new Terrain();
 const hover = (y = 600) => { const s = newFlightState(); s.pos = v3(0, y, 0); s.vel = v3(); return s; };
@@ -28,9 +28,17 @@ describe.each(HELI_IDS)('the %s in a pilot\'s hands', (id) => {
       run(s, 3, { throttle: 1, gear: true }, id); expect(s.mode).toBe(MODE.air); expect(s.pos.y).toBeGreaterThan(ground + 10);
     }
   });
+  it('lands on wheels that fold only once they are all the way down', () => {
+    useMap('isles'); const a = AIRFIELDS[0], at = (gear: number) => { const s = hover(a.elevation + 12); s.pos.x = a.x; s.pos.z = a.z; s.gear = gear; return s; }, folds = !!HANDLING[id].retracts;
+    expect(run(at(0), 20, { throttle: 0.2 }, id)).toBe(folds ? 'gear' : null);
+    const s = at(0); expect(run(s, GEAR_TIME / 2, { gear: true }, id)).toBe(null); if (folds) { expect(s.gear).toBeGreaterThan(0.4); expect(s.gear).toBeLessThan(0.6); } run(s, GEAR_TIME, { gear: true }, id); expect(s.gear).toBe(folds ? 1 : 0);
+    expect(run(s, 20, { throttle: 0.2, gear: true }, id)).toBe(null); expect(s.mode).toBe(MODE.roll);
+    run(s, 2, { throttle: 0.2 }, id); expect(s.gear).toBe(folds ? 1 : 0); // Folding them on the ground does nothing
+    run(s, 3, { throttle: 1 }, id); run(s, GEAR_TIME + 0.5, {}, id); expect(s.mode).toBe(MODE.air); expect(s.gear).toBe(0);
+  });
   it('does not survive a fast or crooked landing', () => {
     useMap('isles'); const a = AIRFIELDS[0], at = (s: ReturnType<typeof hover>) => { s.pos = v3(a.x, a.elevation + 6, a.z); s.gear = 1; return s; };
-    const fast = at(hover()); fast.vel = v3(0, -8, 40); expect(run(fast, 5, { throttle: 0 }, id)).toBe('sink'); const crooked = at(hover()); crooked.rot = qAxis(v3(0, 0, 1), 0.7); expect(run(crooked, 5, { throttle: 0.3, roll: -0.1 }, id)).not.toBe(null);
+    const fast = at(hover()); fast.vel = v3(0, -8, 40); expect(run(fast, 5, { throttle: 0, gear: true }, id)).toBe('sink'); const crooked = at(hover()); crooked.rot = qAxis(v3(0, 0, 1), 0.7); expect(run(crooked, 5, { throttle: 0.3, roll: -0.1, gear: true }, id)).toBe('attitude');
   });
 });
 
@@ -52,6 +60,12 @@ describe('a pilot\'s helicopter in a match', () => {
     const { w, me } = match('dogfight'); for (const j of [...w.jets.values()]) if (j !== me) w.removeJet(j.id); const foe = w.addDrone(v3(me.flight.pos.x + 300, me.flight.pos.y + 20, me.flight.pos.z + 300), v3(9000, 900, 9000), 0.1, 999);
     for (let i = 0; i < 90; i++) { foe.flight.pos = v3(me.flight.pos.x + 300, me.flight.pos.y + 20, me.flight.pos.z + 300); foe.flight.vel = v3(); me.flight.rot = qAxis(v3(0, 1, 0), 0); me.input = { ...neutralPlayerInput(), throttle: 0.5, target: foe.id, weapon: ROCKETS, missile: i === 80, gun: i > 60 }; w.step(); }
     expect(me.rotor!.turret.yaw).toBeGreaterThan(0.6); expect(me.rotor!.turret.yaw).toBeLessThan(1); expect(me.ammo[ROCKETS]).toBe(2); const m = w.missiles.find((o) => o.owner === me.id)!; expect(angleBetween(m.dir, forward(me.flight.rot))).toBeLessThan(0.08); expect(me.ammo[HEAT]).toBe(2); expect(w.takeEvents().some((e) => e.t === 'hit' && e.victim === foe.id)).toBe(true);
+  });
+  it('folds the Comanche\'s gun into its fairing when idle, and swings it out before the first round', () => {
+    const { w, me } = match('dogfight', 'comanche'), t = me.rotor!.turret; for (const j of [...w.jets.values()]) if (j !== me) w.removeJet(j.id); const step = (gun: boolean) => { me.input = { ...neutralPlayerInput(), throttle: 0.5, gun }; w.step(); };
+    for (let i = 0; i < 60 * 3; i++) step(false); expect(Math.abs(t.yaw)).toBeLessThan(0.01); for (let i = 0; i < 60 * 4; i++) { step(false); if (t.yaw < -HELI_KIT.comanche.yaw - 0.05) expect(Math.abs(t.pitch)).toBeLessThan(0.05); } expect(t.yaw).toBeCloseTo(-Math.PI, 3);
+    let ticks = 0; while (!me.firing && ticks < 300) { step(true); ticks++; expect(w.bullets.length === 0 || me.firing).toBe(true); } expect(ticks).toBeLessThan(75); expect(Math.abs(t.yaw)).toBeLessThan(0.2); let rounds = 0; for (let i = 0; i < 30; i++) { const heat = me.gunHeat; step(true); expect(me.firing).toBe(true); if (me.gunHeat > heat) rounds++; } expect(rounds).toBe(5);
+    const k = decodeSnapshot(encodeSnapshot(w.snapshot(), w.selfState(me, 0))); expect(k.snap.jets.find((o) => o.id === me.id)!.turret!.yaw).toBeCloseTo(t.yaw, 1);
   });
   it('calls in CCAs that fly with it, and its wingmen stay in the air above it', () => {
     const { w, me } = match('dogfight'); w.callCcas(me, 2); const wing = [...w.jets.values()].filter((j) => j.bot?.lead === me.id); expect(wing.length).toBeGreaterThan(2); let crashed = 0;
