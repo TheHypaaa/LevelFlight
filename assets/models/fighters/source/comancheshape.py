@@ -6,7 +6,7 @@ The body is described by lines that run from nose to tail. A cross-section joins
 import math
 import numpy as np
 
-LENGTH = 12.95
+LENGTH = 13.08
 HUB = (4.53, 0, 2.13)                                   # middle of the main rotor
 FAN, CANT = (10.97, 0, .12), math.radians(17)           # middle of the tail rotor, and how far its duct leans to the left at the top
 R_MAIN, R_FAN = 5.95, .685
@@ -31,9 +31,9 @@ def smooth(*pts):
 
 # Lines from nose to tail as (width, height). Ahead of BLEND each has its own starting station, because the nose is cut at an angle.
 BLEND = 1.0
-TOP = (lambda x: 0 * x, smooth((0, .455), (.25, .515), (.75, .545), (.95, .66), (1.10, .80), (1.38, 1.02), (1.62, 1.20), (1.90, 1.375), (2.4, 1.475), (3.0, 1.52), (3.65, 1.53), (4.5, 1.52), (5.5, 1.50), (5.95, 1.45), (6.2, 1.37), (7.1, 1.08), (8.0, .74), (9.0, .55), (BODY_END, .44)))
+TOP = (lambda x: 0 * x, smooth((0, .39), (.25, .44), (.75, .53), (.95, .66), (1.10, .80), (1.38, 1.02), (1.62, 1.20), (1.90, 1.375), (2.4, 1.475), (3.0, 1.52), (3.65, 1.53), (4.5, 1.52), (5.5, 1.50), (5.95, 1.45), (6.2, 1.37), (7.1, 1.08), (8.0, .74), (9.0, .55), (BODY_END, .44)))
 ROOF = (line((0, .17), (.75, .20), (1.0, .235), (1.38, .28), (1.91, .26), (2.64, .31), (3.67, .32), (3.95, .52), (4.5, .60), (5.5, .58), (6.2, .46), (7.1, .30), (8.0, .20), (BODY_END, .12)),
-        smooth((0, .455), (.25, .505), (.75, .53), (1.0, .60), (1.38, .75), (1.62, 1.03), (1.91, 1.335), (2.64, 1.40), (3.67, 1.46), (3.95, 1.45), (4.5, 1.40), (5.5, 1.27), (6.2, 1.12), (7.1, .88), (8.0, .62), (9.0, .47), (BODY_END, .38)))
+        smooth((0, .39), (.25, .435), (.75, .518), (1.0, .60), (1.38, .75), (1.62, 1.03), (1.91, 1.335), (2.64, 1.40), (3.67, 1.46), (3.95, 1.45), (4.5, 1.40), (5.5, 1.27), (6.2, 1.12), (7.1, .88), (8.0, .62), (9.0, .47), (BODY_END, .38)))
 SIDE = (line((0, .235), (.51, .36), (1.38, .50), (2.24, .672), (3.59, .72), (4.6, .86), (6.26, .92), (7.09, .70), (8.0, .47), (BODY_END, .20)), line((0, .25), (.51, .26), (1.38, .40), (2.24, .45), (3.59, .70), (4.6, .57), (6.26, .36), (7.09, .42), (8.0, .33), (BODY_END, .15)))
 CHINE = (line((0, .30), (.51, .53), (3.54, 1.06), (5.9, 1.06), (10.37, .26), (BODY_END, .25)), line((0, 0), (.51, -.03), (3.54, .24), (5.9, .13), (10.37, -.07)))
 UNDER = (line((0, .298), (.51, .525), (3.54, 1.05), (5.9, 1.045), (6.10, .955), (6.60, .775), (7.16, .49), (8.7, .28), (9.6, .22), (BODY_END, .22)), line((0, -.02), (.51, -.055), (3.54, .20), (5.9, .09), (6.10, -.0), (6.60, -.06), (7.16, -.13), (8.7, -.28), (9.6, -.26), (BODY_END, -.16)))
@@ -75,17 +75,20 @@ STATIONS = sorted(set(round(float(v), 4) for a, b in zip(KNOTS, KNOTS[1:]) for v
 
 
 NOSE = .75                                              # ahead of this station the front is a rounded cap
-FRONT = [(.215, .465), (.165, .425), (.128, .32), (.062, .155), (0, 0), (.044, -.10), (.088, -.195), (.138, -.268), (.215, -.322), (.35, -.372)]      # its middle, from the edge of the deck down to the belly (x, z)
+FRONT = [(.35, .457), (.275, .430), (.20, .372), (.035, .200), (-.13, .030), (-.098, -.070), (-.045, -.175), (.025, -.250), (.13, -.308), (.35, -.372)]      # its middle, from the edge of the deck down to the belly (x, z)
+
+
+TIP = 4                                                 # which of these is the point
 
 
 def nose(n=16):
     """Rows that close the front: from its middle, every line sweeps round to the flank in one curve, so no corner is left beside the sensor window."""
     E, G = np.array(row(NOSE)), np.array(row(NOSE + .12)); T, R, C, D = (int(np.argmin([math.dist(p, (station(k, NOSE), float(LINES[k][0](NOSE)), float(LINES[k][1](NOSE)))) for p in E])) for k in (0, 1, 3, 5))
-    tip = FRONT.index((0, 0)); prof = np.array(FRONT)
+    tip = TIP; prof = np.array(FRONT)
 
     def along(pts, k):                                  # evenly along a stretch of the middle line
         d = np.r_[0, np.cumsum(np.hypot(*np.diff(pts, axis=0).T))]; q = np.linspace(0, d[-1], k); return np.c_[np.interp(q, d, pts[:, 0]), np.interp(q, d, pts[:, 1])]
-    deck, belly = np.array([(NOSE - .10, float(TOP[1](NOSE - .1))), (.45, float(TOP[1](.45))), (.27, float(TOP[1](.27)) - .004), FRONT[0]]), np.array([FRONT[-1], (NOSE - .10, float(KEEL[1](NOSE - .1)))])
+    deck, belly = np.array([(NOSE - .10, float(TOP[1](NOSE - .1))), (.50, float(TOP[1](.50))), FRONT[0]]), np.array([FRONT[-1], (NOSE - .10, float(KEEL[1](NOSE - .1)))])
     F = np.vstack([along(deck, R - T + 1), along(prof[:tip + 1], C - R + 1)[1:], along(prof[tip:], D - C + 1)[1:], along(belly, len(E) - D)[1:]])
     rows = []
     for t in np.linspace(0, 1, n):
@@ -96,7 +99,7 @@ def nose(n=16):
                 w = 1.0 if j <= C + 2 else max(.0, 1 - (j - C - 2) / (D - C - 2)) * .6 + .4; c = e + d * (e[0] - f[0]) * w; c[2] = f[2] + (c[2] - f[2]) * .55
             else:
                 c = np.array([f[0], e[1] * .80, f[2] * .6 + e[2] * .4])
-            a, b = f + (c - f) * .72, c + (e - c) * .30; a[0], a[2] = f[0], f[2]                         # level in the middle, so both halves meet without a ridge
+            a, b = f + (c - f) * .66, c + (e - c) * .36; a[0], a[2] = f[0], f[2]                         # level in the middle, so both halves meet without a ridge
             r.append((1 - t) ** 3 * f + 3 * t * (1 - t) ** 2 * a + 3 * t * t * (1 - t) * b + t ** 3 * e)
         r[0][1] = r[-1][1] = 0; rows.append([tuple(float(v) for v in q) for q in r])
     return rows

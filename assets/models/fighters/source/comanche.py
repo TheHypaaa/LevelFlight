@@ -90,15 +90,15 @@ def main():
     from mathutils import Vector
     from mathutils.bvhtree import BVHTree
     cap = F.nose(); cv, cf = grid(cap); tree = BVHTree.FromPolygons([Vector(p) for p in cv], cf); hull = Mesh()
-    k_ = min(range(len(cap[0])), key=lambda j: math.hypot(cap[0][j][0], cap[0][j][2])); edge = np.array([r[k_] for r in cap]); fall = lambda y: float(np.interp(y, edge[:, 1], edge[:, 2]))      # how the nose's edge drops toward the sides
+    k_ = min(range(len(cap[0])), key=lambda j: math.dist(cap[0][j][::2], F.FRONT[F.TIP])); edge = np.array([r[k_] for r in cap]); fall = lambda y: float(np.interp(y, edge[:, 1], edge[:, 2]))      # how the nose's edge drops toward the sides
 
     def on_front(y, z, d):
         z += fall(y) * max(0, 1 - abs(z) / .15); return tree.ray_cast(Vector((-1, max(y, 1e-4), z)), Vector((1, 0, 0)))[0].x - d, y, z
     pane = lambda z: lin(z, [-.205, -.115, 0, .125, .195], [.080, .150, .152, .132, .088])
-    for off, g, mat in ((.0025, .013, 'Rubber'), (.0055, 0, 'GoldGlass')):
+    for off, g, mat in ((.0045, .013, 'Rubber'), (.0085, 0, 'GoldGlass')):
         for z0, z1 in ((-.205, -.0005), (.0005, .195)):  # the two halves meet in the edge that runs round the nose
             lo, hi = (z0 - g if z0 < -.1 else z0), (z1 + g if z1 > .1 else z1)
-            v, f = grid([[on_front((pane(z) + g) * t, z, off) for t in ls(0, 1, 9)] for z in sorted({lo, hi, *(q for q in (-.115, -.06, .06, .125) if lo < q < hi)})]); hull.add(v, orient(v, f, vec(-1, 0, 0)), mat)
+            v, f = grid([[on_front((pane(z) + g) * t, z, off) for t in ls(0, 1, 13)] for z in sorted({lo, hi, *(q for q in (-.115, .125) if lo < q < hi), *ls(lo, hi, 12)})]); hull.add(v, orient(v, f, vec(-1, 0, 0)), mat)
     # glass
     out = lambda c, n: n.y > .25; above = lambda c, n: n.z > .2 and c.x < 3.7
     panes = {k: skin.cut(rounded(w, .012, .055), 'xz', out) for k, w in WINDOWS.items()}
@@ -476,15 +476,16 @@ def main():
     # ---------------------------------------------------------------- fittings
     ft = Mesh()
     # sensor head on top of the nose, with its glass to the front, as in the first picture
-    sh = [(.18, .155), (.30, .20), (.52, .205), (.66, .13)]; zb = .515
+    sh = [(.18, .155), (.30, .20), (.52, .205), (.66, .13)]; zb = .455
     loft(ft, [[(x + (.03 if i < 2 else -.02) * k_, y * (1 - .10 * k_ ** 2), z) for i, (x, y) in enumerate(sh)] + [(x + (.03 if i > 1 else -.02) * k_, -y * (1 - .10 * k_ ** 2), z) for i, (x, y) in enumerate(sh[::-1])] for k_, z in ((0, zb + .035), (0, zb + .115), (1, zb + .155))], 'Skin2')
     foot = []                                           # a foot that spreads out onto the nose
-    for h, rx, ry, dx in ((zb + .037, .185, .150, 0), (zb + .012, .190, .155, .002), (zb - .008, .215, .180, .010), (None, .265, .235, .022)):
+    for h, rx, ry, dx in ((zb + .037, .165, .140, 0), (zb + .018, .150, .125, .002), (None, .20, .175, .015)):
         ring = [(.42 + dx - rx * math.cos(a), ry * math.sin(a)) for a in ls(0, 2 * math.pi, 33)]; foot.append([(x, y, h or tree.ray_cast(Vector((x, max(abs(y), 1e-4), 2)), Vector((0, 0, -1)))[0].z - .008) for x, y in ring])
     v, f = grid(foot); ft.add(v, orient(v, f, lambda c: np.array([c[0] - .42, c[1], .1])), 'Skin', 'side')
     for s in (1, -1):
         q = [(.176, s * .015, zb + .045), (.176, s * .145, zb + .045), (.176, s * .145, zb + .108), (.176, s * .015, zb + .108)]; ft.add(q, orient(q, [(0, 1, 2, 3)], vec(-1, 0, 0)), 'Visor')
         q = [(.193, s * .168, zb + .045), (.286, s * .203, zb + .045), (.286, s * .203, zb + .108), (.193, s * .168, zb + .108)]; ft.add(q, orient(q, [(0, 1, 2, 3)], vec(-1, s * .5, 0)), 'Visor')
+    ft.v = [(.40 + (x - .42) * .80, y * .80, .455 + (z - .455) * .85) if z > .455 + .03 else (x, y, z) for x, y, z in ft.v]            # the head itself is a little smaller
     build('HullSensor', ft, 'Airframe'); ft = Mesh()
     for s in (1, -1):
         # small camera beside the windscreen, air data probe, light on the flank

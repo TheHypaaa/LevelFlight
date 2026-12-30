@@ -29,7 +29,7 @@ Original procedural models, built like the F-22 and sharing its toolkit (`../f22
 | `rafalec_cockpit.glb` | The same cockpit without the rear seat | 16,200 | 1.9 MB |
 | `gripen.glb`, `gripen_lod1.glb`, `gripen_lod2.glb` | JAS 39E Gripen, 15.2 m long, 8.9 m span over the wingtip rails | 145,300 / 34,000 / 3,000 | 5.2 / 1.4 / 0.36 MB |
 | `gripen_cockpit.glb` | Its cockpit, with one display as wide as the panel showing three pictures side by side, two small ones and a wide sight | 15,600 | 1.9 MB |
-| `comanche.glb`, `comanche_lod1.glb`, `comanche_lod2.glb` | RAH-66 Comanche, 12.95 m long without the gun, 11.9 m rotor | 96,700 / 20,900 / 4,100 | 4.1 / 1.1 / 0.47 MB |
+| `comanche.glb`, `comanche_lod1.glb`, `comanche_lod2.glb` | RAH-66 Comanche, 13.08 m long without the gun, 11.9 m rotor | 98,500 / 21,500 / 4,100 | 4.2 / 1.2 / 0.47 MB |
 | `comanche_cockpit.glb` | Its front cockpit, with two displays and no fixed sight | 17,000 | 1.9 MB |
 | `f16_cockpit.glb` | F-16C cockpit seen from the pilot's eye | 20,700 | 2.3 MB |
 
