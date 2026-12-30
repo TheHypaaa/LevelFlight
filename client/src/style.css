@@ -216,3 +216,4 @@ body:has(.board) .touch :is(.fire, .small, .slider) { display: none; }
 @media (max-width: 560px) { .replay header { flex-wrap: wrap; } .replay header strong { flex: 1; } .replay header small { order: 3; flex: 1 0 100%; } .replay .line:last-child { flex-wrap: wrap; } .replay .pick { flex: 1 0 100%; } .replay .line select { flex: 1; max-width: none; } }
 @media (max-height: 500px) { .replay { padding: 8px 14px; gap: 4px; bottom: 8px; border-radius: 28px; } .replay header strong { font-size: 15px; } .killcam { bottom: 10px; padding: 8px 20px; } .encore { bottom: 2px; min-height: 40px; padding: 6px 22px; } }
 @media (max-width: 640px) and (orientation: portrait) { .encore { bottom: max(8px, env(safe-area-inset-bottom)); } }
+.methods h3 { margin: 12px 0 6px; font-size: 14px; font-weight: 650; }

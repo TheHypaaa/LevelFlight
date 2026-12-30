@@ -1,5 +1,6 @@
 /**
- * Attack helicopters. The computer flies them, beside the jets and without taking a seat from anybody.
+ * Attack helicopters. The computer flies some of them, beside the jets and without taking a seat from anybody. A pilot can
+ * also pick one: it then has that pilot's seat and flies as in `rotorcraft.ts`, but shares the gun turret and weapons here.
  *
  * They fly nothing like a jet: they tilt to move, stop in the air, follow the ground a few rotor spans up, and hide
  * behind hills until they rise to shoot. The gun sits in a turret that aims on its own while the nose looks elsewhere.
@@ -7,7 +8,7 @@
 import { AGM, GUN, HEAT, MISSILES, ROCKETS } from './combat.ts';
 import { DT, type FlightState, MODE, leadPoint, newFlightState } from './flight.ts';
 import { GROUND_BASES, type GroundTarget, TARGET_SIZE } from './groundwar.ts';
-import { type HeliId, JETS, type JetId } from './jets.ts';
+import { type HeliId, JETS, type JetId, takesSeat } from './jets.ts';
 import { CARRIERS, STRUCTURES, type Team } from './map.ts';
 import { type Vec3, add, addScaled, angleBetween, clamp, cross, dist, dot, forward, len, norm, qAxis, qMul, rotate, scale, sub, turnToward, unrotate, v3 } from './math.ts';
 import { levelOf } from './pilots.ts';
@@ -81,7 +82,8 @@ export function muzzle(type: JetId, s: Pick<FlightState, 'pos' | 'rot'>, t: Turr
 /** Rocket pods tip up and down a little to help the pilot aim. */
 export function rocketAim(w: World, j: Jet): Vec3 {
   const f = forward(j.flight.rot), t = w.mark(j.input.target, j.flight.pos); if (!t) return f;
-  return turnToward(f, norm(sub(leadPoint(j.flight.pos, v3(), t.pos, t.vel, 560), j.flight.pos)), 0.22);
+  // Pilots aim for themselves, with next to no help.
+  return turnToward(f, norm(sub(leadPoint(j.flight.pos, v3(), t.pos, t.vel, 560), j.flight.pos)), j.bot ? 0.22 : 0.035);
 }
 
 // --- Joining the match ------------------------------------------------------
@@ -91,8 +93,8 @@ export function addHelicopters(w: World, random: () => number): void {
     const type = HELI_TYPES[t]; w.addJet(`${JETS[type].name.split(' ')[1]}${i ? ` ${i + 1}` : ''}`, type, t, newBotMind(random), undefined, undefined, HELI_ID);
   }
 }
-/** The first or second of its team. */
-const place = (w: World, j: Jet): number => [...w.jets.values()].filter((o) => o.rotor && o.team === j.team && o.id < j.id).length;
+/** The first or second of its team. Those with a pilot's seat are counted apart. */
+const place = (w: World, j: Jet): number => [...w.jets.values()].filter((o) => o.rotor && o.team === j.team && o.id < j.id && takesSeat(o) === takesSeat(j)).length;
 /** In a carrier battle the first stays with the carrier and the second hunts destroyers. */
 const guards = (w: World, j: Jet): boolean => w.mode === 'carriers' && place(w, j) === 0;
 
@@ -101,9 +103,12 @@ const local = (o: { x: number; z: number; heading: number }, y: number, x: numbe
 export function startHelicopter(w: World, j: Jet, r: Rotor): void {
   const n = place(w, j), afloat = w.mode === 'carriers' && w.carrier(j.team).sunkAt === null, c = CARRIERS[j.team], bases = GROUND_BASES.filter((b) => b.team === j.team), b = bases[n % Math.max(1, bases.length)], a = AIRFIELDS[j.team], f = newFlightState();
   f.pos = afloat ? local(c, 48, n ? 130 : -140, n ? 40 : -60) : b ? local({ x: b.pos.x, z: b.pos.z, heading: b.heading }, b.pos.y + 30, 0, 125) : local(a, a.elevation + 14, -120, -560 - n * 70);
+  if (takesSeat(j)) { // Beside where the computer's start, and clear of whatever stands there
+    const out = rotate(qAxis(v3(0, 1, 0), afloat ? c.heading : (b ?? a).heading), v3(afloat ? (n % 2 ? 50 : -50) : 45 + n * 40, 0, afloat ? 70 + n * 45 : 0)); f.pos.x += out.x; f.pos.z += out.z; f.pos.y = Math.max(f.pos.y, topAt(w, f.pos.x, f.pos.z) + (afloat ? 25 : 60));
+  }
   const heading = afloat ? c.heading : (b ?? a).heading; f.rot = qAxis(v3(0, 1, 0), heading); f.vel = v3(); f.mode = MODE.air; f.gear = 0; f.engine = 0.6; j.flight = f;
   Object.assign(r, { target: NO_TARGET, rethink: 0.5, post: { ...f.pos }, steer: heading, rise: 0, duck: 0, burst: -1, flareIn: -1, repairing: false, turret: { yaw: 0, pitch: 0 }, floor: f.pos.y, pace: 30 });
-  const s = levelOf(w, j.team).skill; j.bot!.skill = w.rules.skill ?? (s[0] + s[1]) / 2;
+  if (!j.bot) return; const s = levelOf(w, j.team).skill; j.bot.skill = w.rules.skill ?? (s[0] + s[1]) / 2;
 }
 
 // --- The ground below -------------------------------------------------------
@@ -209,7 +214,7 @@ export function stepHelicopter(w: World, j: Jet, r: Rotor, random: () => number)
   fly(s, want, clamp((height - pos.y) * 0.8, -HELI.sink, HELI.climb), face, k.turn);
 
   // Trigger.
-  aimGun(w, j, r, t && flying && d < HELI_GUN.range * 1.7 ? add(leadPoint(muzzle(j.type, s, r.turret), s.vel, t.pos, t.vel, GUN.speed), prey ? scale(r.aimError, clamp(d / 700, 0.4, 1.6)) : v3()) : null);
+  aimGun(j, r, t && flying && d < HELI_GUN.range * 1.7 ? add(leadPoint(muzzle(j.type, s, r.turret), s.vel, t.pos, t.vel, GUN.speed), prey ? scale(r.aimError, clamp(d / 700, 0.4, 1.6)) : v3()) : null);
   if (flying && t && sees) {
     const spec = MISSILES[best], off = angleBetween(forward(s.rot), rel);
     if (spec.class === 'rocket') { if (d < 1500 && off < 0.2 && j.ammo[ROCKETS] > 0 && r.wait <= 0) { inp.missile = true; r.wait = 3.5 + random() * 2; } }
@@ -225,10 +230,17 @@ export function stepHelicopter(w: World, j: Jet, r: Rotor, random: () => number)
   return undefined;
 }
 
-/** Swings the turret toward a point in the world, or back to straight ahead. */
-function aimGun(w: World, j: Jet, r: Rotor, at: Vec3 | null): void {
-  const k = kit(j.type), s = j.flight; let yaw = 0, pitch = -0.06;
-  if (at) { const l = unrotate(s.rot, sub(at, muzzle(j.type, s, r.turret))); yaw = Math.atan2(l.x, l.z); pitch = Math.atan2(l.y, Math.hypot(l.x, l.z)); if (Math.abs(yaw) > k.yaw + 0.5) { yaw = 0; pitch = -0.06; } }
+/** The gunner of a helicopter with a person at the stick: keeps the gun on the pilot's target, or straight ahead. The pilot decides when to fire. */
+export function stepGunner(w: World, j: Jet, r: Rotor, random: () => number): void {
+  const s = j.flight, t = w.mark(j.input.target, s.pos), foe = t && t.team !== j.team ? t : null, d = foe ? dist(foe.pos, s.pos) : Infinity; r.target = foe ? j.input.target : NO_TARGET;
+  if ((r.rethink -= DT) <= 0) { r.rethink = 0.5 + random() * 0.5; r.aimError = v3((random() - 0.5) * 13, (random() - 0.5) * 8, (random() - 0.5) * 13); }
+  aimGun(j, r, foe && d < HELI_GUN.range * 1.3 ? add(leadPoint(muzzle(j.type, s, r.turret), s.vel, foe.pos, foe.vel, GUN.speed), foe.jet ? scale(r.aimError, clamp(d / 700, 0.4, 1.6)) : v3()) : null, 0);
+}
+
+/** Swings the turret toward a point in the world, or back to straight ahead and `rest` above the nose. */
+function aimGun(j: Jet, r: Rotor, at: Vec3 | null, rest = -0.06): void {
+  const k = kit(j.type), s = j.flight; let yaw = 0, pitch = rest;
+  if (at) { const l = unrotate(s.rot, sub(at, muzzle(j.type, s, r.turret))); yaw = Math.atan2(l.x, l.z); pitch = Math.atan2(l.y, Math.hypot(l.x, l.z)); if (Math.abs(yaw) > k.yaw + 0.5) { yaw = 0; pitch = rest; } }
   const go = HELI_GUN.slew * DT, to = (from: number, goal: number) => from + clamp(goal - from, -go, go);
   r.turret.yaw = to(r.turret.yaw, clamp(yaw, -k.yaw, k.yaw)); r.turret.pitch = to(r.turret.pitch, clamp(pitch, -k.down, k.up));
 }

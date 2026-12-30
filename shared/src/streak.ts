@@ -7,7 +7,7 @@
 import { SWARM, isAttackDrone, isCca, launchSwarm } from './drones.ts';
 import type { GameMode } from './escort.ts';
 import { GROUND_ATTACK, GROUND_SITES, isGround } from './groundwar.ts';
-import { JETS, isCrewed } from './jets.ts';
+import { JETS, takesSeat } from './jets.ts';
 import { ASSIST_DAMAGE, AWARDS } from './progress.ts';
 import { SHIPS, SHIP_ID } from './ships.ts';
 import { launchStrike } from './strike.ts';
@@ -46,7 +46,7 @@ export function stepStreaks(w: World, events: GameEvent[], hurt: Map<number, Map
   for (const j of w.jets.values()) { const c = j.input.call || (!!j.bot && !j.away && j.calls.length > 0); if (c && !j.prev.call && j.alive && j.flown) call(w, j, random); j.prev.call = j.input.call; }
 }
 function earn(w: World, id: number, points: number, from?: Jet['team']): void {
-  const j = w.jets.get(id); if (!j?.alive || !isCrewed(j.type) || j.team === from || w.rules.streaks === false) return;
+  const j = w.jets.get(id); if (!j?.alive || !takesSeat(j) || j.team === from || w.rules.streaks === false) return;
   const rungs = ladder(w.mode), was = j.streak, top = rungs.at(-1)?.at ?? Infinity; j.streak += points;
   for (const r of rungs) if (was < r.at && j.streak >= r.at) grant(w, j, r.what); if (j.streak >= top) j.streak = Math.min(j.streak - top, rungs[0].at - 1);
 }

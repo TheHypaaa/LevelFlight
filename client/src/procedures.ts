@@ -1,8 +1,8 @@
 /** Takeoff and landing help drawn over the view: the next step, lever positions, and the way in to land. */
 import {
-  APPROACHES, type Approach, type Guide, JETS, type JetId, type JetSnap, MODE, type SelfState, type Team, type Terrain, type Vec3, add, approachSpeed, clamp, footing, glidePoint, len, norm, pickApproach, qAxis, rotate, rotateSpeed, scale, v3,
+  APPROACHES, type Approach, type Guide, JETS, handling, inServiceZone, type JetId, type JetSnap, MODE, type SelfState, type Team, type Terrain, type Vec3, add, approachSpeed, clamp, footing, glidePoint, len, norm, pickApproach, qAxis, rotate, rotateSpeed, scale, v3,
 } from '@levelflight/shared';
-import { type Action, say } from './bindings.ts';
+import { type Action, ROTOR_KEYS, say } from './bindings.ts';
 import type { Controls } from './controls.ts';
 import { DIM, FONT, GREEN, INK, NUM, RED, YELLOW } from './look.ts';
 import { BAR, barAt, besideBar } from './gauges.ts';
@@ -32,6 +32,20 @@ export class Procedures {
     if (down && len(me.vel) < 2) this.arriving = false;
     this.wasDown = down;
   }
+  /** Frames flown in this helicopter, for the line about its keys at the start. */
+  private aloft = 0;
+  private rotorStep(me: JetSnap, self: SelfState, ctl: Controls, team: Team, high: number): { text: string; sub?: string; colour?: string; /** Which way to go. */ to?: Vec3 } | null {
+    const hold = (a: 'faster' | 'slower') => (ctl.method === 'touch' ? `Slide ${a === 'faster' ? 'up' : 'down'}` : `Hold ${say(a, ctl.method)}`), empty = ctl.carried.every((w) => self.ammo[w] < ctl.caps[w] / 2), worn = me.health < 0.6 || empty, moving = Math.hypot(me.vel.x, me.vel.z), folds = !!handling(ctl.jet).retracts;
+    if (me.mode !== MODE.air) return self.repairing && (me.health < 1 || ctl.carried.some((w) => self.ammo[w] < ctl.caps[w])) ? { text: 'Repairing and rearming', sub: `${hold('faster')} to take off`, colour: GREEN } : { text: `${hold('faster')} to take off` };
+    if (folds && ctl.gear && high > 80) return { text: `Raise the gear with ${say('gear', ctl.method)}` };
+    if (folds && !ctl.gear && worn && inServiceZone(team, me.pos) && high < 60) return { text: `Lower the gear with ${say('gear', ctl.method)}`, colour: YELLOW };
+    if (worn && inServiceZone(team, me.pos)) return high < 40 && moving > 11 ? { text: 'Slow down to land', sub: 'Tilt back' } : { text: 'Land to repair and rearm quickly', sub: `Level out, then ${ctl.method === 'touch' ? 'slide down' : `hold ${say('slower', ctl.method)}`}` };
+    if (worn && this.aloft > 700) { // Far from where it can be repaired: show the way
+      let best = Infinity, to: Vec3 | undefined; for (const a of APPROACHES) { const d = a.team === team ? Math.hypot(a.aim.x - me.pos.x, a.aim.z - me.pos.z) : Infinity; if (d < best) { best = d; to = a.aim; } }
+      if (to) return { text: 'Land at your base to repair and rearm', sub: `${(best / 1000).toFixed(1)} km`, to };
+    }
+    return this.aloft++ < 700 ? { text: `Flying the ${JETS[ctl.jet].name}`, sub: ROTOR_KEYS[ctl.method] } : null;
+  }
   /** The next thing to do, or null while there is nothing special. */
   private step(me: JetSnap, self: SelfState, type: JetId, way: { approach: Approach; guide: Guide } | null, ctl: Controls): { text: string; sub?: string; colour?: string } | null {
     const spec = JETS[type], speed = len(me.vel), name = (a: Action) => say(a, ctl.method), K = { gear: name('gear'), hook: name('hook'), launch: name('launch'), throttleUp: name('faster'), throttleDown: name('slower') }, full = me.engine >= 0.95;
@@ -58,6 +72,13 @@ export class Procedures {
   }
 
   draw(hud: Hud, me: JetSnap, self: SelfState, type: JetId, team: Team, stage: Stage, ctl: Controls, terrain: Terrain, u: number, W: number, H: number, busy: boolean): void {
+    if (ctl.rotor) {
+      const floor = Math.max(0, footing(me.pos)?.height ?? terrain.surface(me.pos.x, me.pos.z)), high = me.pos.y - handling(type).stand - floor, s = busy || hud.telling ? null : this.rotorStep(me, self, ctl, team, high); this.way = null; this.arriving = false; this.departing = this.wasDown = true;
+      if (s) { const top = H * (W < H ? 0.3 : 0.27); hud.text(s.text, W / 2, top, 22 * u, s.colour ?? INK, 'center', FONT, 700); (s.sub?.split('. ') ?? []).forEach((line, i) => hud.text(line, W / 2, top + (25 + i * 20) * u, 15 * u, INK, 'center')); }
+      if (s?.to) hud.arrow(stage, me.pos, s.to, W, H, Math.min(W, H) * 0.3, GREEN, 12 * u);
+      if (handling(type).retracts) hud.text(me.gear > 0 && me.gear < 1 ? 'Gear moving' : me.gear ? 'Gear down' : 'Gear up', barAt(W, u) - 14 * u, H * 0.5 + (BAR + 15) * u, 13 * u, me.gear > 0 && me.gear < 1 ? YELLOW : me.gear ? GREEN : DIM, 'right');
+      return;
+    }
     this.follow(me); const flying = me.mode === MODE.air, way = flying ? pickApproach(team, me.pos, me.vel) : null, landing = flying && me.gear > 0 && !this.departing;
     this.way = landing ? way : null;
     const s = busy ? null : this.step(me, self, type, way, ctl);

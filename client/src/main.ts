@@ -5,7 +5,7 @@ import '@fontsource/big-shoulders-stencil/700.css';
 import '@fontsource/big-shoulders-stencil/800.css';
 import './style.css';
 import {
-  FUEL, NO_LIMIT, BATTERY_ID, nextRung, type RaceSnap, type MissionSnap, COURSES, COURSE_IDS, AWARDS, type Award, weaponLock, Tally, allowedLoadout, CARRIERS, CATAPULTS, ACES, DIFFICULTIES, GAME_MODES, MAPS, MAP_IDS, type GameMode, type MapId, SKIES, SKY_IDS, type SkyId, SHIP_ID, SHIPS, useMap, GEAR_HEIGHT, MODE, type Mishap, MISSILES, cleanLoadout, preset, type GameEvent, JETS, JET_IDS, type PilotJet, type JetId, NO_TARGET, type RosterEntry, TEAM_NAMES, type Team, Terrain, type Vec3, GhostRun, add, addScaled, dist, dot, footing, len, lerp3, lookRotation, norm, qAxis, qMul, right, scale, sub, v3, groundIn, BASE_NAMES, GROUND_ATTACK, GROUND_BASES, GROUND_ID, GROUND_SITES, isGround, MISSIONS, type MissionId,
+  handling, FUEL, NO_LIMIT, BATTERY_ID, nextRung, type RaceSnap, type MissionSnap, COURSES, COURSE_IDS, AWARDS, type Award, weaponLock, Tally, allowedLoadout, CARRIERS, CATAPULTS, ACES, DIFFICULTIES, GAME_MODES, MAPS, MAP_IDS, type GameMode, type MapId, SKIES, SKY_IDS, type SkyId, SHIP_ID, SHIPS, useMap, GEAR_HEIGHT, MODE, type Mishap, MISSILES, cleanLoadout, preset, type GameEvent, JETS, FLYABLE, winged, type PilotJet, type JetId, NO_TARGET, type RosterEntry, TEAM_NAMES, type Team, Terrain, type Vec3, GhostRun, add, addScaled, dist, dot, footing, len, lerp3, lookRotation, norm, qAxis, qMul, right, scale, sub, v3, groundIn, BASE_NAMES, GROUND_ATTACK, GROUND_BASES, GROUND_ID, GROUND_SITES, isGround, MISSIONS, type MissionId,
 } from '@levelflight/shared';
 import { label, say as sayKey } from './bindings.ts';
 import { Campaign, orders } from './campaign.ts';
@@ -51,7 +51,7 @@ const loadout = (mode: GameMode = modeNow(), id = settings.jet as JetId) => allo
 /** The setting before there was an automatic one. Medium was what everybody started with, so it says nothing. */
 const was = (saved as { quality?: string }).quality;
 const query = new URLSearchParams(location.search);
-const settings: Settings = { sensitivity: 1, invert: false, volume: 0.6, radio: 0.8, name: '', server: '', method: matchMedia('(pointer: coarse)').matches ? 'touch' : 'mouse', autoLevel: true, aimHelp: true, trained: false, takeoff: 'manual', killCam: true, loadouts: {}, ...saved, graphics: ['auto', ...LEVELS].includes(saved.graphics!) ? saved.graphics! : was === 'low' || was === 'high' ? was : 'auto', sides: saved.sides === 'against' ? 'against' : 'together', difficulty: DIFFICULTIES.includes(saved.difficulty!) ? saved.difficulty! : 'normal', mode: GAME_MODES.includes(saved.mode!) ? saved.mode! : 'dogfight', map: MAP_IDS.includes(saved.map!) ? saved.map! : 'isles', course: COURSE_IDS.includes(saved.course!) ? saved.course! : 'grand', trial: saved.trial === true, ghost: saved.ghost !== false, sky: SKY_IDS.includes(saved.sky!) ? saved.sky! : 'day', jet: JET_IDS.includes(saved.jet as PilotJet) ? saved.jet! : 'raptor' };
+const settings: Settings = { sensitivity: 1, invert: false, volume: 0.6, radio: 0.8, name: '', server: '', method: matchMedia('(pointer: coarse)').matches ? 'touch' : 'mouse', autoLevel: true, aimHelp: true, trained: false, takeoff: 'manual', killCam: true, loadouts: {}, ...saved, graphics: ['auto', ...LEVELS].includes(saved.graphics!) ? saved.graphics! : was === 'low' || was === 'high' ? was : 'auto', sides: saved.sides === 'against' ? 'against' : 'together', difficulty: DIFFICULTIES.includes(saved.difficulty!) ? saved.difficulty! : 'normal', mode: GAME_MODES.includes(saved.mode!) ? saved.mode! : 'dogfight', map: MAP_IDS.includes(saved.map!) ? saved.map! : 'isles', course: COURSE_IDS.includes(saved.course!) ? saved.course! : 'grand', trial: saved.trial === true, ghost: saved.ghost !== false, sky: SKY_IDS.includes(saved.sky!) ? saved.sky! : 'day', jet: FLYABLE.includes(saved.jet as JetId) ? saved.jet! : 'raptor' };
 const save = () => { try { localStorage.setItem('levelflight', JSON.stringify(settings)); } catch { /* private browsing */ } };
 
 const device = thisDevice(), SLOW = 'levelflight-slow', asked = LEVELS.find((l) => l === query.get('quality'));
@@ -70,12 +70,12 @@ let session: Session | null = null, stage: Stage, hud: Hud, terrain: Terrain, su
 let closeUp = 0, paused = false, wasAlive = false, clock = 0, streak = 0, bomberBy = -1, briefedAt = -99, deathCam: { pos: Vec3; vel: Vec3; look: Vec3; away: Vec3; killer: number } | null = null, frame: Frame | null = null;
 
 const ui = new Ui(settings, {
-  learn: () => { sound.start(); controls.capture(); void travel('isles', 'day').then(() => { const s = new LocalSession(terrain, settings.name.trim() || 'You', settings.jet as JetId, 0, true, 'dogfight', 'day', undefined, profile.fit(settings.jet as JetId)); begin(s); lessons = new Tutorial(s.world, s.myId, controls, terrain); hud.training = controls.lessons = true; }).catch(stuck); },
+  learn: () => { sound.start(); controls.capture(); void travel('isles', 'day').then(() => { const jet = winged(settings.jet as JetId), s = new LocalSession(terrain, settings.name.trim() || 'You', jet, 0, true, 'dogfight', 'day', undefined, profile.fit(jet)); begin(s); lessons = new Tutorial(s.world, s.myId, controls, terrain); hud.training = controls.lessons = true; }).catch(stuck); },
   skip: () => controls.pressed.add('skip'), padName: () => controls.padName,
   solo: () => { sound.start(); controls.capture(); void travel(mapPicked(), settings.sky).then(() => begin(new LocalSession(terrain, settings.name.trim() || 'You', settings.jet as JetId, alone() ? 0 : 5, false, settings.mode, settings.sky, loadout(), profile.fit(settings.jet as JetId), { difficulty: settings.difficulty, course: settings.course, trial: alone() }))).catch(stuck); },
   online: () => { sound.start(); online.open(); },
   mode: modeNow, loadout: (id) => loadout(modeNow(), id), locked: (id, store, mode) => weaponLock(profile.data, id, store, mode),
-  jet: (id) => { if (!session) return; if (lessons) { session.setJet(id, preset(id, 'air'), profile.fit(id)); return; } const waiting = !frame?.me?.alive || frame.me.mode !== MODE.air; session.setJet(id, loadout(), profile.fit(id)); if (!waiting) ui.toast(`Next flight: ${JETS[id].name}, with your loadout for it.`); },
+  jet: (id) => { if (!session) return; if (lessons) { session.setJet(id, preset(id, 'air'), profile.fit(id)); return; } const waiting = !frame?.me?.alive || frame.me.mode !== MODE.air; session.setJet(id, loadout(), profile.fit(id)); if (!waiting) ui.toast(`Next flight: ${JETS[id].name}${JETS[id].helicopter ? '' : ', with your loadout for it'}.`); },
   changed: () => { sound.setVolume(settings.volume); sound.setRadio(settings.radio); save(); },
   automatic: automaticNow,
   graphics: () => { if (level() === stage.level) return; if (session) ui.toast('The new graphics start with your next match.'); else void travel(stage.map, stage.sky).catch(stuck); },
@@ -86,7 +86,7 @@ const ui = new Ui(settings, {
 const hangar = new Hangar(ui, settings, profile, { changed: save, closed: () => ui.menu(true) });
 const campaign = new Campaign(ui, settings, profile, { changed: save, closed: () => ui.menu(true), fly: flyMission });
 function flyMission(id: MissionId): void {
-  const m = MISSIONS[id], jet = settings.jet as JetId; sound.start(); sound.story(); controls.capture();
+  const m = MISSIONS[id], jet = winged(settings.jet as JetId); sound.start(); sound.story(); controls.capture();
   void travel(m.map, m.sky).then(() => { campaign.close(); ui.set('debrief', null); ui.pause(false); begin(new LocalSession(terrain, settings.name.trim() || 'You', jet, 0, false, m.mode, m.sky, loadout(m.mode, jet), profile.fit(jet), { mission: id, difficulty: settings.difficulty })); }).catch(stuck);
 }
 /** The flight is over: what it brought, and where to go from here. */
@@ -220,7 +220,7 @@ function onEvent(e: GameEvent, s: Session, f: Frame): void {
       if (e.id === s.myId && f.snap.race) { if (f.snap.race.trial) { if (briefedAt < 0) { briefedAt = clock; hud.say(`${COURSES[f.snap.race.course].name}, time trial`, hud.ghost?.ghost ? `Beat your ghost: ${lapTime(hud.ghost.ghost.time, 2)}` : 'Your best lap inside the limits becomes a ghost to race against', clock + 5, YELLOW); } break; }
         if (!(f.snap.race.clock >= 0) && briefedAt < 0) { briefedAt = clock; const c = COURSES[f.snap.race.course]; hud.say(`${c.name}, ${c.laps} laps`, 'Stay low and follow the arrows. Too high or too wide, and missile batteries fire', clock + 6, YELLOW); } break; }
       if (e.id === s.myId && task) { if (briefedAt < 0) { briefedAt = clock; hud.say(task.goal, task.hint, clock + 5, YELLOW); } else hud.say(task.jets === 1 ? 'This is your last jet' : `${task.jets} jets left`, task.goal, clock + 3); break; }
-      if (e.id === s.myId && !lessons) { if ((f.snap.ships || f.snap.ground) && briefedAt < 0) { briefedAt = clock; if (f.snap.ground) groundOrders(); else battleOrders(); } else if (clock - briefedAt > 6) hud.say(e.from === 'carrier' ? 'On the catapult' : 'On the runway', JETS[who(e.id)?.type ?? 'falcon'].name, clock + 2.2); } break;
+      if (e.id === s.myId && !lessons) { if ((f.snap.ships || f.snap.ground) && briefedAt < 0) { briefedAt = clock; if (f.snap.ground) groundOrders(); else battleOrders(); } else if (clock - briefedAt > 6) hud.say(controls.rotor ? 'In the air' : e.from === 'carrier' ? 'On the catapult' : 'On the runway', JETS[who(e.id)?.type ?? 'falcon'].name, clock + 2.2); } break;
     case 'match': met.clear(); if (f.snap.race || s.mode === 'race') { if (e.phase === 'live') briefedAt = -99; break; } if (e.phase === 'live' && f.snap.ground) groundOrders(); else if (e.phase === 'live' && f.snap.ships) battleOrders(); else if (e.phase === 'live' && !f.snap.escort) hud.say('New match', 'First team to 25 kills wins', clock + 3); break;
     case 'round': {
       const ours = e.team === myTeam, n = `Round ${e.round + 1} of 2: `; bomberBy = -1;
@@ -276,7 +276,7 @@ const groundOrders = () => {
 /** Slow orbit around the chosen jet, waiting on deck. */
 function menuShot(dt = 0): void {
   if (!building) stage.hasCockpit(settings.jet as JetId); // So that the cockpit is there by the time the flight starts
-  const show = hangar.open, tall = innerHeight > innerWidth, wide = innerWidth / innerHeight, c = CARRIERS[0], a = 0.8 + Math.sin(clock * (show ? 0.16 : 0.09)) * (show ? 0.95 : 0.45), p = Structures.onDeck(0, CATAPULTS[1].x, GEAR_HEIGHT, CATAPULTS[1].z), pos = v3(p.x, p.y, p.z), gear = 0.012;
+  const show = hangar.open, tall = innerHeight > innerWidth, wide = innerWidth / innerHeight, c = CARRIERS[0], a = 0.8 + Math.sin(clock * (show ? 0.16 : 0.09)) * (show ? 0.95 : 0.45), heli = !!JETS[settings.jet as JetId].helicopter, p = Structures.onDeck(0, CATAPULTS[1].x, heli ? handling(settings.jet as JetId).stand : GEAR_HEIGHT, CATAPULTS[1].z), pos = v3(p.x, p.y, p.z), gear = heli ? 0 : 0.012;
   stage.placeJet(0, settings.jet as JetId, 0, pos, qMul(qAxis(v3(0, 1, 0), c.heading + CATAPULTS[1].turn), qAxis(v3(1, 0, 0), -gear)), true, 0, 1, 0, false, 0, hangar.paint); stage.arm(0, settings.jet as JetId, loadout(), 0);
   closeUp += ((ui.has('loadout') ? 1 : 0) - closeUp) * (1 - Math.exp(-dt * 5)); // Low and near for the loadout, to see what hangs under the wings
   // In the hangar the jet is seen from higher up, and from far enough away to fit beside or above the panel.
@@ -297,7 +297,7 @@ function teach(t: Tutorial, s: Session, f: Frame, dt: number): void {
 function heard(f: Pick<Frame, 'snap' | 'me'>, mine: number): Surroundings {
   const e = stage.camera.position, q = stage.camera.rotationQuaternion!, side = right(q), own = f.me?.vel ?? v3(), at = (pos: Vec3, vel: Vec3): Heard => { const r = sub(pos, e), d = Math.max(1, len(r)); return { d, pan: dot(r, side) / d, closing: -dot(sub(vel, own), r) / d }; };
   const near = (l: Heard[]) => l.reduce<Heard | null>((a, b) => (!a || b.d < a.d ? b : a), null), jets = f.snap.jets.filter((j) => j.alive && j.id !== mine);
-  return { gun: !!f.me?.alive && f.me.firing, guns: near([...jets.filter((j) => j.firing).map((j) => at(j.pos, j.vel)), ...[...stage.ships.firing(), ...stage.bases.firing()].map((p) => at(p, v3()))]), jet: near(jets.filter((j) => j.engine > 0.3 && !j.turret).map((j) => at(j.pos, j.vel))), rotor: near(jets.filter((j) => j.turret).map((j) => at(j.pos, j.vel))), missile: near(f.snap.missiles.map((m) => at(m.pos, scale(m.dir, 700)))) };
+  return { gun: !!f.me?.alive && f.me.firing, guns: near([...jets.filter((j) => j.firing).map((j) => at(j.pos, j.vel)), ...[...stage.ships.firing(), ...stage.bases.firing()].map((p) => at(p, v3()))]), jet: near(jets.filter((j) => j.engine > 0.3 && !j.turret).map((j) => at(j.pos, j.vel))), rotor: f.me?.alive && f.me.turret ? { d: 110, pan: 0, closing: 0 } : near(jets.filter((j) => j.turret).map((j) => at(j.pos, j.vel))), missile: near(f.snap.missiles.map((m) => at(m.pos, scale(m.dir, 700)))) };
 }
 
 /** The same for a film, where every jet is somebody else's. */
@@ -329,7 +329,7 @@ function play(s: Session, dt: number): void {
   if (controls.ordered) { sound.click(); radio.answer(f, s.roster, s.myId, controls.wingOrder, clock); }
   if (me?.alive && controls.pressed.has('thermal')) { sound.click(); if (!controls.helmet) hud.say('No thermal view here', SEATS[controls.jet]?.helmet ? `It is in the pilot's helmet. Switch to the cockpit with ${sayKey('view', controls.method)}` : `The ${JETS[controls.jet].name} has no helmet display`, clock + 3); }
   if (me?.alive && controls.helmet && !visored) { visored = true; if (!lessons) hud.say('Helmet display', `Thermal view on or off with ${sayKey('thermal', controls.method)}`, clock + 4); }
-  if (me?.alive && !controls.racing && controls.pressed.has('gear')) { if (me.mode === MODE.air) sound.gear(); else sound.denied(); } if (me?.alive && controls.pressed.has('vtol') && JETS[controls.jet].hovers && !controls.racing) sound.gear();
+  if (me?.alive && !controls.racing && controls.pressed.has('gear') && (!controls.rotor || handling(controls.jet).retracts)) { if (me.mode === MODE.air) sound.gear(); else sound.denied(); } if (me?.alive && controls.pressed.has('vtol') && JETS[controls.jet].hovers && !controls.racing) sound.gear();
   if (me?.alive && controls.active && !controls.racing && controls.triedMissile && ((f.self.lock < 1 && MISSILES[controls.weapon].class === 'missile') || f.self.ammo[controls.weapon] === 0) && !killCam.on) sound.denied(); if (controls.pressed.has('replays') && !lessons) { controls.pressed.clear(); setPaused(true); void theatre.enter(); }
   if (killCam.on && (controls.pressed.has('missile') || (me?.alive && (controls.pressed.has('faster') || controls.pressed.has('launch'))) || KillCam.busy(!!me?.alive, me?.mode ?? MODE.air) || f.snap.phase === 'ended' || theatre.open)) killCam.stop(stage); if (lessons) teach(lessons, s, f, paused ? 0 : dt); if (controls.trial && controls.active && controls.pressed.has('again') && s instanceof LocalSession) { s.again(); sound.click(); } controls.pressed.clear(); if (session !== s) return;
 
@@ -376,7 +376,7 @@ function play(s: Session, dt: number): void {
   const lockOn = f.self.lockTarget !== NO_TARGET && f.self.ammo[controls.weapon] > 0 && !done ? f.self.lock : 0;
   if (film) { hearFilm(); return; }
   sound.around(live ? heard(f, s.myId) : null); sound.rain(live && st.sky === 'storm' && cam.position.y < SKIES.storm.deck![0]);
-  sound.fly(me?.alive && live ? { engine: me.engine, speed: len(me.vel), g: me.g, lift: me.vtol } : null, me?.alive && live ? lockOn : 0, live ? nearestThreat(f) : null);
+  sound.fly(me?.alive && live ? { rotor: controls.rotor, engine: me.engine, speed: len(me.vel), g: me.g, lift: me.vtol } : null, me?.alive && live ? lockOn : 0, live ? nearestThreat(f) : null);
 }
 
 async function boot(): Promise<void> {
