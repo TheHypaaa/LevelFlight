@@ -31,6 +31,8 @@ export const POINTS: Record<PilotJet, (Point | null)[]> = {
   rafale: [{ at: [5.46, -0.69, -2.9], tip: true }, { at: [4.375, -0.64, -2.55] }, { at: [3.315, -0.66, -2] }, { at: [2.2, -0.535, -1.22] }, { at: [1.46, -0.645, -2.7] }, { at: [0, -0.835, 0.3] }],
   rafalec: [{ at: [5.46, -0.69, -2.9], tip: true }, { at: [4.375, -0.64, -2.55] }, { at: [3.315, -0.66, -2] }, { at: [2.2, -0.535, -1.22] }, { at: [1.46, -0.645, -2.7] }, { at: [0, -0.835, 0.3] }],
   gripen: [{ at: [4.395, -0.41, -2.9], tip: true }, { at: [2.955, -0.655, -1.95] }, { at: [2, -0.645, -1.13] }, { at: [0.46, -1.055, -0.75] }, { at: [0, -1.085, -0.65] }],
+  // Two launchers one behind the other in the bay, each with two weapons on either side
+  b21: [{ at: [0.62, 0.05, 1.7], inside: true }, { at: [0.62, 0.05, -1.6], inside: true }],
   harrier: [{ at: [3.96, -0.96, -1.4], pylon: 0.34 }, { at: [3.2, -0.82, -1], pylon: 0.38 }, { at: [1.9, -0.6, -0.4], pylon: 0.42 }],
 };
 

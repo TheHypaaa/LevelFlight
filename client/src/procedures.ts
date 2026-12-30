@@ -56,7 +56,7 @@ export class Procedures {
       case MODE.tow: return { text: 'The crew is moving you to the catapult' };
       case MODE.trap: return speed > 1 ? { text: `Caught wire ${me.wire}`, colour: GREEN } : { text: `Press ${K.launch} to go back to the catapult`, sub: self.repairing ? 'Repairing and rearming' : '' };
       case MODE.roll: {
-        const deck = footing(me.pos)?.kind === 'deck';
+        const deck = footing(me.pos)?.kind === 'deck' && !spec.heavy;
         if (deck) return speed > 15 ? { text: 'Missed the wires. Full throttle and climb', sub: `Hold ${K.throttleUp}`, colour: RED } : { text: `Press ${K.launch} to go to the catapult`, sub: self.repairing ? 'Repairing and rearming' : '' };
         if (this.arriving) return { text: 'Brake', sub: `Hold ${K.throttleDown}` };
         if (speed < 8 && !full) return { text: 'Full throttle for takeoff', sub: spec.hovers ? straight : self.repairing && me.health < 1 ? `Repairing first, or hold ${K.throttleUp} to go now` : `Hold ${K.throttleUp}` };
@@ -66,7 +66,7 @@ export class Procedures {
     if (this.departing) return me.gear === 1 && me.vel.y > 1 ? { text: `Raise the gear with ${K.gear}` } : null;
     if (me.gear > 0 && speed > 165) return { text: 'Slowing down for the gear', sub: `Raise it again with ${K.gear}`, colour: YELLOW };
     if (spec.hovers && me.gear > 0 && way?.approach.kind === 'carrier' && way.guide.left < 1500) return { text: `Press ${name('vtol')} to hover, then set down on the deck`, colour: YELLOW };
-    if (!spec.hovers && me.gear > 0 && way?.approach.kind === 'carrier' && !me.hook && way.guide.left > 0) return { text: `Lower the hook with ${K.hook}`, colour: YELLOW };
+    if (!spec.hovers && !spec.heavy && me.gear > 0 && way?.approach.kind === 'carrier' && !me.hook && way.guide.left > 0) return { text: `Lower the hook with ${K.hook}`, colour: YELLOW };
     if (me.gear === 0 && way && way.guide.left > 600 && way.guide.left < 5500 && way.guide.high < 500 && (me.health < 0.5 || self.ammo.every((n) => n === 0))) return { text: `Land to repair and rearm. Lower the gear with ${K.gear}` };
     return null;
   }
@@ -79,7 +79,7 @@ export class Procedures {
       if (handling(type).retracts) hud.text(me.gear > 0 && me.gear < 1 ? 'Gear moving' : me.gear ? 'Gear down' : 'Gear up', barAt(W, u) - 14 * u, H * 0.5 + (BAR + 15) * u, 13 * u, me.gear > 0 && me.gear < 1 ? YELLOW : me.gear ? GREEN : DIM, 'right');
       return;
     }
-    this.follow(me); const flying = me.mode === MODE.air, way = flying ? pickApproach(team, me.pos, me.vel) : null, landing = flying && me.gear > 0 && !this.departing;
+    this.follow(me); const flying = me.mode === MODE.air, way = flying ? pickApproach(team, me.pos, me.vel, JETS[type].heavy) : null, landing = flying && me.gear > 0 && !this.departing;
     this.way = landing ? way : null;
     const s = busy ? null : this.step(me, self, type, way, ctl);
     const top = ctl.helmet && W > H ? tapeAt(H, u, false) + 34 * u : ctl.view === 'cockpit' ? H * 0.1 : H * 0.34; // In the cockpit, above the head-up display instead of over it, or under the compass on the visor

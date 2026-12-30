@@ -147,7 +147,7 @@ export class Hud {
         const vy0 = me.vel.y, doing = heli ? (!flying ? 'On the ground' : Math.abs(vy0) < 0.7 ? 'Level' : `${vy0 > 0 ? 'Up' : 'Down'} ${Math.abs(vy0).toFixed(0)} m/s`) : ctl.hovering ? (Math.abs(ctl.throttle - 0.5) < 0.07 ? 'Holding height' : ctl.throttle > 0.5 ? 'Climbing' : 'Sinking') : !flying || ctl.hover ? (me.engine > 1.02 ? 'Afterburner' : `Throttle ${Math.round(ctl.throttle * 100)}%`) : ctl.formation.off ? 'With the tanker' : ctl.base < spec.stallSpeed * 1.3 ? 'Landing speed' : '';
         if (doing) this.text(doing, lx, cy - (BAR + 15) * u, 13 * u, LINE, 'center', FONT, 600);
       }
-      if (!race) heatBar(this, self.gunHeat, self.jammed, W / 2, cy + (BAR + 26) * u, u);
+      if (!race && !spec.noGun) heatBar(this, self.gunHeat, self.jammed, W / 2, cy + (BAR + 26) * u, u);
       if (spec.stealth && flying && !this.training && !race) this.text(this.spotted ? 'Enemies see you' : 'Hidden', upright ? 14 : W / 2, H - (touch ? 38 : 62 * u), 13 * u, this.spotted ? YELLOW : FRIEND, upright ? 'left' : 'center', FONT, 650);
       this.weapons(f, spec.health, ctl, u, W, H); this.wingmen(f, me, roster, ctl, u, W, H); if (!inside || (ctl.helmet && ctl.thermal)) this.radar(f, me, roster, team, ctl, u, W, H); this.threats(f, me, stage, u, W, H, now, label('flare', ctl.method), team, roster);
 
@@ -290,7 +290,7 @@ export class Hud {
   private target(f: Frame, me: JetSnap, stage: Stage, roster: Map<number, RosterEntry>, ctl: Controls, u: number, W: number, H: number): void {
     const jet = f.snap.jets.find((j) => j.id === ctl.target && j.alive), r = jet && roster.get(ctl.target), ship = ctl.target >= SHIP_ID ? shipsIn(f.snap).find((s) => s.id === ctl.target && s.sunkFor < 0) : undefined;
     const site = isGround(ctl.target) ? groundIn(f.snap).find((s) => s.id === ctl.target && s.health > 0) : undefined;
-    const t = site ? { pos: siteCentre(site), vel: v3(), health: site.health } : ship ? { pos: aimPoint(ship, me.pos), vel: v3(), health: ship.health } : jet; if (!t || (!r && !ship && !site)) return; const big = !!r && !!(JETS[r.type].bomber || JETS[r.type].tanker), name = site ? GROUND_ATTACK.targets[site.kind].name : ship ? (ship.kind === 'carrier' ? `Carrier ${ship.name}` : 'Destroyer') : big || JETS[r!.type].helicopter || JETS[r!.type].uncrewed === 'drone' ? JETS[r!.type].name : `${r!.ace ? 'Ace ' : ''}${r!.name}`, type = r && !big && !JETS[r.type].helicopter && JETS[r.type].uncrewed !== 'drone' ? JETS[r.type].name : ''; const d = dist(t.pos, me.pos), p = stage.project(t.pos);
+    const t = site ? { pos: siteCentre(site), vel: v3(), health: site.health } : ship ? { pos: aimPoint(ship, me.pos), vel: v3(), health: ship.health } : jet; if (!t || (!r && !ship && !site)) return; const big = !!r && !!(JETS[r.type].bomber || JETS[r.type].heavy || JETS[r.type].tanker), name = site ? GROUND_ATTACK.targets[site.kind].name : ship ? (ship.kind === 'carrier' ? `Carrier ${ship.name}` : 'Destroyer') : (big && !JETS[r!.type].heavy) || JETS[r!.type].helicopter || JETS[r!.type].uncrewed === 'drone' ? JETS[r!.type].name : `${r!.ace ? 'Ace ' : ''}${r!.name}`, type = r && (!big || JETS[r.type].heavy) && !JETS[r.type].helicopter && JETS[r.type].uncrewed !== 'drone' ? JETS[r.type].name : ''; const d = dist(t.pos, me.pos), p = stage.project(t.pos);
     if (!this.on(p, W, H, 10)) { this.arrow(stage, me.pos, t.pos, W, H, Math.min(W, H) * 0.36, RED, 13 * u); return; }
     const b = this.box(ship ? d * (ship.kind === 'carrier' ? 0.12 : 0.24) : big ? d * 0.45 : d, u, H), k = b * 0.45; for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) this.line([[p.x + x * b, p.y + y * (b - k)], [p.x + x * b, p.y + y * b], [p.x + x * (b - k), p.y + y * b]], RED, 2.2);
     const on = !!ctl.lead && angleBetween(forward(me.rot), ctl.lead) < (GUN.radius * 0.9) / Math.max(120, d);
@@ -305,7 +305,7 @@ export class Hud {
     if (state) { const size = (locked ? 15 : 12) * u, weight = locked ? 700 : 500, below = this.aside(p.x, p.y + b + 6 * u, p.y + b + 24 * u, this.width(state, size, weight), u); this.text(state, p.x + below.x, p.y + b + 15 * u + below.y, size, locked ? RED : DIM, 'center', FONT, weight); }
     // Where to put the nose to hit with the gun, or with a helicopter's rockets. Its gun has a gunner
     if (ctl.rotor) { if (ctl.lead && ctl.weapon === ROCKETS) { const q = stage.project(add(me.pos, scale(ctl.lead, 1400))), near = angleBetween(forward(me.rot), ctl.lead) < 12 / Math.max(150, d); if (q.front) { this.line([[p.x, p.y], [q.x, q.y]], 'rgba(255,208,46,0.4)', 1); this.circle(q.x, q.y, (near ? 11 : 9) * u, YELLOW, near ? 4 : 2.2); if (!near) this.circle(q.x, q.y, 1.5 * u, YELLOW, 2); } } return; }
-    if (d < 1450 && (MISSILES[ctl.weapon].class !== 'bomb' || jet)) { const l = leadPoint(me.pos, me.vel, t.pos, t.vel, GUN.speed), q = stage.project(add(me.pos, scale(norm(sub(l, me.pos)), 1400))); if (q.front) { this.line([[p.x, p.y], [q.x, q.y]], 'rgba(255,208,46,0.4)', 1); this.circle(q.x, q.y, (on ? 11 : 9) * u, YELLOW, on ? 4 : 2.2); if (!on) this.circle(q.x, q.y, 1.5 * u, YELLOW, 2); } }
+    if (d < 1450 && !ctl.spec.noGun && (MISSILES[ctl.weapon].class !== 'bomb' || jet)) { const l = leadPoint(me.pos, me.vel, t.pos, t.vel, GUN.speed), q = stage.project(add(me.pos, scale(norm(sub(l, me.pos)), 1400))); if (q.front) { this.line([[p.x, p.y], [q.x, q.y]], 'rgba(255,208,46,0.4)', 1); this.circle(q.x, q.y, (on ? 11 : 9) * u, YELLOW, on ? 4 : 2.2); if (!on) this.circle(q.x, q.y, 1.5 * u, YELLOW, 2); } }
   }
 
   /** Why the chosen weapon cannot lock on to a target, if there is a plain reason. */
@@ -314,7 +314,7 @@ export class Hud {
     if (!ctl.suits(kind)) return `${spec.name}s do not lock on to ${{ air: 'jets', ship: 'ships', ground: 'ground targets' }[kind]}`; if (d > (spec.key === 'radar' ? radarLockReach(spec.lockRange, stealth, ctl.spec.radarPower) : spec.lockRange)) return 'Out of range';
     return spec.glide && far > bombReach(vel, from.y - at.y) ? 'Too far for a bomb. Get closer' : '';
   }
-  private dropKey = (ctl: Controls): string => (ctl.method === 'touch' ? 'Drop now' : `Drop with ${label('missile', ctl.method)}`);
+  private dropKey = (ctl: Controls): string => (ctl.method === 'touch' ? (ctl.spec.heavy ? 'Hold to drop' : 'Drop now') : `${ctl.spec.heavy ? 'Hold' : 'Drop with'} ${label('missile', ctl.method)}${ctl.spec.heavy ? ' to drop' : ''}`);
   /** Where a bomb let go now would land: a ring on the ground, yellow with a target in it. Bombs on the way down are marked too. */
   private bombsight(f: Frame, me: JetSnap, stage: Stage, team: Team, ctl: Controls, u: number, W: number, H: number): void {
     for (const m of f.snap.missiles) if (m.owner === me.id && MISSILES[m.type].class === 'bomb') { const p = stage.project(m.pos), s = 7 * u; if (this.on(p, W, H, 0)) { this.line([[p.x, p.y - s], [p.x + s, p.y], [p.x, p.y + s], [p.x - s, p.y]], YELLOW, 2, true); this.text('Bomb', p.x, p.y - 16 * u, 12 * u, YELLOW, 'center'); } }
@@ -383,7 +383,7 @@ export class Hud {
     }
     for (const j of f.snap.jets) {
       const r = roster.get(j.id); if (!r || !j.alive || j.id === me.id) continue; let px = (j.pos.x - me.pos.x) * k, py = -(j.pos.z - me.pos.z) * k; const l = Math.hypot(px, py), far = l > R - 7 * u; if (far) { px *= (R - 7 * u) / l; py *= (R - 7 * u) / l; }
-      const f2 = forward(j.rot), kind = JETS[r.type].uncrewed, big = JETS[r.type].bomber || JETS[r.type].tanker ? 1.9 : kind === 'drone' ? 0.6 : kind ? 0.75 : 1; c.save(); c.translate(px, py); c.rotate(Math.atan2(f2.x, f2.z)); c.scale(big, big * (big > 1 ? 0.8 : 1)); c.globalAlpha = far ? 0.55 : 1; c.fillStyle = f.snap.race ? INK : r.team === team ? FRIEND : RED; c.beginPath();
+      const f2 = forward(j.rot), kind = JETS[r.type].uncrewed, big = JETS[r.type].bomber || JETS[r.type].heavy || JETS[r.type].tanker ? 1.9 : kind === 'drone' ? 0.6 : kind ? 0.75 : 1; c.save(); c.translate(px, py); c.rotate(Math.atan2(f2.x, f2.z)); c.scale(big, big * (big > 1 ? 0.8 : 1)); c.globalAlpha = far ? 0.55 : 1; c.fillStyle = f.snap.race ? INK : r.team === team ? FRIEND : RED; c.beginPath();
       if (j.turret) { // A helicopter: crossed blades over a body with a tail
         c.rect(-1.5 * u, -3.2 * u, 3 * u, 6 * u); c.rect(-0.6 * u, 2.8 * u, 1.2 * u, 4.4 * u); for (const a of [0.785, 2.356]) { const x = Math.cos(a) * 5.6 * u, y = Math.sin(a) * 5.6 * u, n = 0.75 * u; c.moveTo(x - n, y); c.lineTo(-x - n, -y); c.lineTo(-x + n, -y); c.lineTo(x + n, y); c.closePath(); }
       } else { c.moveTo(0, -6 * u); c.lineTo(4.4 * u, 5 * u); c.lineTo(0, 2.6 * u); c.lineTo(-4.4 * u, 5 * u); c.closePath(); }

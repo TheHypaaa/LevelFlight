@@ -104,7 +104,7 @@ export class Ui {
     const field = el('label'), courseInfo = Object.fromEntries(COURSE_IDS.map((id) => { const lap = bestOn(id).lap, ghost = ghostOn(id); return [id, { name: COURSES[id].name, about: `${COURSES[id].about}${lap ? ` Your best lap: ${lapTime(lap, 2)}.` : ''}${ghost ? ` Your ghost flies the ${JETS[ghost.jet].name}${ghost.time - (lap ?? 0) > 0.005 ? ` in ${lapTime(ghost.time, 2)}` : ''}.` : ''}` }]; })) as Record<CourseId, { name: string; about: string }>;
     // A race is flown on a course instead of a map, and without weapons.
     const suit = () => { const race = s.mode === 'race', now = race ? list('Course', COURSE_IDS, courseInfo, s.course, (c) => { s.course = c; }) : list('Map', MAP_IDS, MAPS, s.map, (m) => { s.map = m; }); field.replaceChildren(...now.childNodes); told.textContent = race ? courseInfo[s.course].about : ''; kinds.hidden = !race;
-      // Helicopters only fly where there is something for them to do.
+      // Helicopters and the bomber only fly where there is something for them to do.
       for (const b of jets.children) (b as HTMLElement).hidden = !canFly((b as HTMLElement).dataset.id as JetId, s.mode); if (!canFly(s.jet as JetId, s.mode)) pick(winged(s.jet as JetId)); load.show();
       // Nobody else flies in a time trial, so the choice of bots makes room for the ghost.
       const alone = race && s.trial; rivals.replaceChildren(...(alone ? list('Ghost', ['shown', 'hidden'] as const, GHOSTS, s.ghost ? 'shown' : 'hidden', (g) => { s.ghost = g === 'shown'; }) : list('Bots', DIFFICULTIES, DIFFICULTY, s.difficulty, (d) => { s.difficulty = d; })).childNodes); solo.textContent = alone ? 'Start time trial' : 'Fly against bots';

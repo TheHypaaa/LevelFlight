@@ -35,7 +35,7 @@ export const BAY_PARTS: [string, (m: Motion) => number][] = [
 ];
 /** The J-50's missile bays on the sides of its intakes. The Su-57 has doors of the same name, which stay shut. */
 export const SIDE_BAY_PARTS: [string, (m: Motion) => number][] = [['WeaponDoor_Side_L', (m) => (m.bay ?? 0) * -78], ['WeaponDoor_Side_R', (m) => (m.bay ?? 0) * 78]];
-/** The Comanche's two bays: each door swings up into a shelf and carries the weapons out on its inner side. */
+/** The Comanche's two bays: each door swings up into a shelf and carries the weapons out on its inner side. The B-21's single bay has doors of the same name that swing down. */
 export const SHELF_PARTS: [string, (m: Motion) => number][] = [['WeaponDoor_L', (m) => (m.bay ?? 0) * -96], ['WeaponDoor_R', (m) => (m.bay ?? 0) * 96]];
 /** How far open the door in the Comanche's gun fairing is, from where the gun points: open only while the barrels pass through on their way in or out. */
 export const gunDoor = (yaw: number): number => Math.min(share(-yaw, 1.45, 1.85), 1 - share(-yaw, 2.97, 3.12));

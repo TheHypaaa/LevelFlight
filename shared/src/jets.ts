@@ -1,9 +1,9 @@
 /** Per-jet tuning. Every number a designer would want to change lives here. */
-export type JetId = 'falcon' | 'eagle' | 'flanker' | 'raptor' | 'felon' | 'lightning' | 'widow' | 'shenyang' | 'hornet' | 'harrier' | 'typhoon' | 'rafale' | 'rafalec' | 'gripen' | SupportId;
+export type JetId = 'falcon' | 'eagle' | 'flanker' | 'raptor' | 'felon' | 'lightning' | 'widow' | 'shenyang' | 'hornet' | 'harrier' | 'typhoon' | 'rafale' | 'rafalec' | 'gripen' | 'b21' | SupportId;
 /** Aircraft that a match adds beside the pilots. They take no seat, and nobody can pick one. */
 export type SupportId = 'raider' | 'fury' | 'hunter' | 'shahed' | 'pegasus' | HeliId;
 export type HeliId = 'apache' | 'alligator' | 'comanche';
-/** The jets a pilot can fly. */
+/** The jets a pilot can fly, the big bomber included. */
 export type PilotJet = Exclude<JetId, SupportId>;
 
 export interface JetSpec {
@@ -45,6 +45,10 @@ export interface JetSpec {
   hovers?: boolean;
   /** Hovers on four nozzles on its sides that turn down, without a lift fan or doors that have to open first. */
   sideNozzles?: boolean;
+  /** A large aircraft for pilots: no afterburner, no tail hook, starts and lands on runways only, and lets bombs go one after another while the button is held. */
+  heavy?: boolean;
+  /** How it stands on its wheels, if not like a fighter: from its middle down to the bottom of the main wheels in metres, and how far its nose points up, in degrees. */
+  stance?: { height: number; pitch: number };
   /** Flown by the match itself along a fixed path, never by a pilot. */
   bomber?: boolean;
   /** Flown by the match itself on a long oval, to refuel jets, see `tanker.ts`. */
@@ -64,6 +68,9 @@ export interface JetSpec {
   /** Middles of the 8 m balls that gunfire can hit, in metres from the centre: x right, z forward. Without it there is one, at the centre. */
   hitPoints?: [number, number][];
 }
+
+/** Along the B-21's wing. */
+const WING: [number, number][] = [[0, 1], [7, 0], [-7, 0], [14, -3], [-14, -3], [19, -6], [-19, -6]];
 
 export const JETS: Record<JetId, JetSpec> = {
   falcon: {
@@ -136,8 +143,13 @@ export const JETS: Record<JetId, JetSpec> = {
     stallSpeed: 61.5, maxG: 9.3, aoaMax: 32, dryThrust: 14.2, burnerThrust: 24.8, topSpeed: 420, inducedDrag: 108,
     turning: 1.03, rollRate: 275, health: 102, flares: 7, stealth: 0,
   },
+  b21: {
+    id: 'b21', name: 'B-21 Raider', role: 'Stealth bomber. The hardest to find and carries eight bombs, which fall one after another while you hold the button. Slow, turns wide, has no gun and needs a runway.', heavy: true, noGun: true, hitPoints: WING, stance: { height: 2.74, pitch: 1.9 },
+    stallSpeed: 62, maxG: 4, aoaMax: 14, dryThrust: 10, burnerThrust: 10, topSpeed: 300, inducedDrag: 90,
+    turning: 0.85, rollRate: 80, health: 240, flares: 8, stealth: 0.87,
+  },
   raider: {
-    id: 'raider', name: 'B-21 Raider', role: 'Stealth bomber. Flies itself, and needs an escort.', bomber: true, hitPoints: [[0, 1], [7, 0], [-7, 0], [14, -3], [-14, -3], [19, -6], [-19, -6]],
+    id: 'raider', name: 'B-21 Raider', role: 'Stealth bomber. Flies itself, and needs an escort.', bomber: true, hitPoints: WING,
     stallSpeed: 60, maxG: 2, aoaMax: 12, dryThrust: 8, burnerThrust: 8, topSpeed: 280, inducedDrag: 100,
     rollRate: 30, health: 420, flares: 5, stealth: 0.45,
   },
@@ -178,18 +190,22 @@ export const JETS: Record<JetId, JetSpec> = {
     rollRate: 100, health: 150, flares: 6, stealth: 0.72,
   },
 };
-/** The jets a pilot can fly. */
-export const JET_IDS = (Object.keys(JETS) as JetId[]).filter(isCrewed);
+/** The fighters: what the computer's pilots fly, and what fits every mode. */
+export const JET_IDS = (Object.keys(JETS) as JetId[]).filter(isFighter);
+/** The large aircraft a pilot can fly. The computer never picks one. */
+export const HEAVY_IDS = (Object.keys(JETS) as JetId[]).filter((id): id is PilotJet => isCrewed(id) && !!JETS[id].heavy);
 /** Whether people can fly this and it takes one of a team's seats. */
 export function isCrewed(id: JetId): id is PilotJet { return !JETS[id].bomber && !JETS[id].helicopter && !JETS[id].tanker && !JETS[id].uncrewed; }
+/** Whether this is a fighter, which fits every mode. */
+export function isFighter(id: JetId): id is PilotJet { return isCrewed(id) && !JETS[id].heavy; }
 /** The helicopters. Pilots can pick one in the modes that have them, and the match adds its own beside the pilots. */
 export const HELI_IDS = (Object.keys(JETS) as JetId[]).filter((id): id is HeliId => !!JETS[id].helicopter);
 /** Everything a pilot can pick, in one mode or another. */
-export const FLYABLE: JetId[] = [...JET_IDS, ...HELI_IDS];
-/** Whether a pilot can fly this in a mode. A race and an escort are over before a helicopter gets anywhere. */
-export const canFly = (id: JetId, mode: string): boolean => isCrewed(id) || (!!JETS[id].helicopter && (mode === 'dogfight' || mode === 'carriers' || mode === 'ground'));
-/** The same aircraft, or a jet where helicopters don't fit. */
-export const winged = (id: JetId): PilotJet => (isCrewed(id) ? id : 'raptor');
+export const FLYABLE: JetId[] = [...JET_IDS, ...HEAVY_IDS, ...HELI_IDS];
+/** Whether a pilot can fly this in a mode. A race and an escort are over before a helicopter gets anywhere, and are no place for a bomber either. */
+export const canFly = (id: JetId, mode: string): boolean => isFighter(id) || ((!!JETS[id].helicopter || !!JETS[id].heavy) && (mode === 'dogfight' || mode === 'carriers' || mode === 'ground'));
+/** The same aircraft, or a fighter where helicopters and bombers don't fit. */
+export const winged = (id: JetId): PilotJet => (isFighter(id) ? id : 'raptor');
 /** Ids below this belong to the pilots, the computer's included. What a match adds beside them comes after. */
 export const SEAT_IDS = 40;
 /** Whether an aircraft in a match has one of its team's seats. */

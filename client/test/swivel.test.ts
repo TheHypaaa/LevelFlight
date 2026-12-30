@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { type Quat, type Vec3, add, qAxis, qMul, rotate, v3 } from '@levelflight/shared';
 import type { Motion } from '../src/view/jets.ts';
-import { BAY_PARTS, LIFT_PARTS, SIDE_BAY_PARTS, SIDE_NOZZLES, TWIN_BAY_PARTS, nozzleAngle, nozzleExit, sideNozzleAngle } from '../src/view/swivel.ts';
+import { BAY_PARTS, LIFT_PARTS, SHELF_PARTS, SIDE_BAY_PARTS, SIDE_NOZZLES, TWIN_BAY_PARTS, nozzleAngle, nozzleExit, sideNozzleAngle } from '../src/view/swivel.ts';
 
 interface Node { name: string; children?: number[]; rotation?: number[]; translation?: number[] }
 const nodesOf = (file: string): Node[] => { const d = readFileSync(new URL(`../public/models/${file}`, import.meta.url)); return JSON.parse(d.toString('utf8', 20, 20 + d.readUInt32LE(12))).nodes; };
@@ -58,4 +58,15 @@ describe("the YF-23's weapon bay doors", () => {
   it.each(TWIN_BAY_PARTS.map(([name, by]) => [name, by({ bay: 1 } as Motion)] as const))('%s is in the model and opens to its own side', (name, turn) => {
     expect(nodes.some((n) => n.name === name)).toBe(true); expect(Math.abs(turn)).toBeGreaterThan(90); expect(Math.sign(turn)).toBe(name.endsWith('L') ? -1 : 1);
   });
+});
+
+describe.each(['b21.glb', 'b21_lod1.glb'])('the bomb bay in %s', (file) => {
+  const nodes = nodesOf(file);
+  it.each(SHELF_PARTS.map(([name, by]) => [name, by({ bay: 1 } as Motion)] as const))('%s is hinged on its own side and hangs below the hull when open', (name, turn) => {
+    const hinge = place(nodes, `${name}_hinge`, 0), left = name.endsWith('L') ? 1 : -1; expect(nodes.some((n) => n.name === name)).toBe(true); expect(Math.sign(hinge.pos.x)).toBe(left);
+    // A point on the door, a metre in from its hinge
+    const inward = rotate({ x: -hinge.rot.x, y: -hinge.rot.y, z: -hinge.rot.z, w: hinge.rot.w }, v3(-left, 0, 0)), at = rotate(qMul(hinge.rot, qAxis(v3(1, 0, 0), (turn * Math.PI) / 180)), inward);
+    expect(at.y).toBeLessThan(-0.9);
+  });
+  it('has its bombs in it', () => { expect(nodes.some((n) => n.name === 'Missiles')).toBe(true); });
 });

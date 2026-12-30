@@ -12,7 +12,7 @@ export interface LoadoutScreen {
 const PLURAL = ['heat seekers', 'radar missiles', 'anti-ship missiles', 'ground-attack missiles', 'guided bombs', 'rocket salvos'];
 /** "2 heat seekers, 1 guided bomb", or what to say when there is nothing. */
 export function summary(jet: JetId, l: Loadout): string {
-  const { caps } = loadoutStats(jet, l), parts = WEAPONS.filter((w) => caps[w]).map((w) => `${caps[w]} ${caps[w] === 1 ? PLURAL[w].slice(0, -1) : PLURAL[w]}`); return parts.length ? parts.join(', ') : 'Gun only';
+  const { caps } = loadoutStats(jet, l), parts = WEAPONS.filter((w) => caps[w]).map((w) => `${caps[w]} ${caps[w] === 1 ? PLURAL[w].slice(0, -1) : PLURAL[w]}`); return parts.length ? parts.join(', ') : JETS[jet].noGun ? 'Nothing' : 'Gun only';
 }
 
 export function loadoutScreen(o: LoadoutScreen): HTMLElement {

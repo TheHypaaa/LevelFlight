@@ -74,7 +74,7 @@ export class Effects {
     }
     // Wingtip vapour in hard turns.
     for (const k of [1, -1]) {
-      const key = `${j.id}${k}`, tip = add(j.pos, rotate(j.rot, v3(span * k, 0.1, -3.2)));
+      const key = `${j.id}${k}`, tip = add(j.pos, rotate(j.rot, v3(span * k, 0.1, span > 12 ? -8.3 : -3.2)));
       if (j.g > VAPOUR.from && j.mode === MODE.air) {
         // Long puffs, laid down only every few metres. A short one that lasts a single frame joins the newest to the wing.
         const last = this.lastTip.get(key), c = { r: 0.95, g: 0.97, b: 1, a: clamp((j.g - VAPOUR.from) * 0.3, 0.12, 0.8) }, d = last ? len(v3(tip.x - last.x, tip.y - last.y, tip.z - last.z)) : 0;

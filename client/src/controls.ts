@@ -206,7 +206,7 @@ export class Controls {
     this.join(dt, me); this.trail(dt, me);
     if (this.racing) { this.target = NO_TARGET; return; }
     if (p.has('gear')) this.pace = null; if (p.has('gear') && (!this.rotor || handling(this.jet).retracts)) this.gear = me.mode !== MODE.air || !this.gear; // Weight on the wheels locks the lever.
-    if (this.rotor) { /* No hook, no nozzles */ } else if (!JETS[this.jet].hovers) { if (p.has('hook')) this.hook = !this.hook; }
+    if (this.rotor) { /* No hook, no nozzles */ } else if (!JETS[this.jet].hovers) { if (p.has('hook') && !this.spec.heavy) this.hook = !this.hook; }
     else if (p.has('vtol')) this.setHover(!this.hover, me.mode === MODE.air); else if (this.hover && p.has('launch') && me.mode !== MODE.air) this.setHover(false, false);
     if (me.mode === MODE.tow || me.mode === MODE.catapult) { this.hook = false; if (this.automatic) this.autopilot = true; }
     const run = snap.escort, enemies = snap.jets.filter((j) => j.alive && this.teamOf(j.id) !== team && !(j.id === run?.bomber && run.state !== 'flying'));
@@ -221,7 +221,7 @@ export class Controls {
       for (const j of all) { const c = dist(j.pos, me.pos) * (1 + angleBetween(this.aim, sub(j.pos, me.pos))) * (j.id === run?.bomber ? 0.3 : j.id >= TANKER_ID && j.id < SHIP_ID ? 1.6 : j.id >= STRIKE_ID && j.id < SHIP_ID ? 0.8 : j.id >= DRONE_ID && j.id < SHIP_ID ? 2.2 : j.id >= CCA_ID && j.id < SHIP_ID ? 1.25 : j.id >= SHIP_ID && this.weapon < 2 ? 1.4 : 1) * (this.suits(j.kind) ? 1 : 100); if (c < best) { best = c; this.target = j.id; } }
     }
     this.command(dt, me, all.some((j) => j.id === this.orderTarget));
-    this.lead = this.findLead(me, snap);
+    this.lead = this.spec.noGun ? null : this.findLead(me, snap);
     // Thumbs are less exact than a mouse, so near the mark the circle is drawn onto it. A full push always wins.
     if (this.lead && this.settings.aimHelp && this.active && this.method === 'touch' && me.gear === 0 && !this.hover && !this.rotor) {
       const push = Math.min(1, Math.hypot(this.touch.x, this.touch.y)), gun = this.held('gun');
@@ -417,9 +417,9 @@ export class Controls {
       const l = this.look, flat = Math.hypot(l.x, l.z), side = right(me.rot), lean = Math.atan2(-side.y, up(me.rot).y), ahead = flat < 0.05 ? l : norm(v3(l.x, l.y * 0.75, l.z)), q = qMul(lookRotation(this.lookBack ? scale(ahead, -1) : ahead), qAxis(v3(0, 0, 1), -clamp(lean, -1.2, 1.2) * 0.35 * (this.lookBack ? -1 : 1))), way = turned(q);
       const lag = this.drift ? scale(sub(this.drift, me.vel), TRAIL * 2) : v3(), far = 20 + clamp(speed / 80, 0, 1) * 3; return { pos: add(add(add(me.pos, scale(lag, Math.min(1, SLACK / Math.max(0.01, len(lag))))), scale(forward(way), -far)), v3(0, 5.6, 0)), rot: way };
     }
-    const q = turned(lookRotation(this.lookBack ? scale(this.look, -1) : this.look, this.camUp)), far = 25 + clamp((speed - 150) / 300, 0, 1) * 7 + this.above * 5;
+    const q = turned(lookRotation(this.lookBack ? scale(this.look, -1) : this.look, this.camUp)), big = this.spec.heavy ? 1.95 : 1, far = 25 * big + clamp((speed - 150) / 300, 0, 1) * 7 + this.above * 5;
     const behind = this.drift ? scale(sub(this.drift, me.vel), TRAIL) : v3(), most = len(behind) > SLACK ? SLACK / len(behind) : 1;
-    return { pos: add(add(add(me.pos, scale(behind, most)), scale(forward(q), -far)), scale(up(q), 6.2 + this.above * 2)), rot: q };
+    return { pos: add(add(add(me.pos, scale(behind, most)), scale(forward(q), -far)), scale(up(q), 6.2 * big + this.above * 2)), rot: q };
   }
 }
 /** Standing on something. The run-up to a race counts as flying. */

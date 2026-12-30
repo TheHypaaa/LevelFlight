@@ -8,10 +8,10 @@ import { BOMBING, bombReach, fall, fallPoint } from './bombs.ts';
 import { DT, type FlightInput, type FlightState, neutralInput, type Mishap, MODE, type Mode, newFlightState, stepFlight, leadPoint, approachSpeed } from './flight.ts';
 import { type Order, CCA, addCca, callCcas, ccaArms, ccaStart, isAttackDrone, isCca, linked, readyCca, stepDrone } from './drones.ts';
 import { ESCORT, type EscortState, type GameMode, ROUTE_COUNT, bombPoints, bomberPath } from './escort.ts';
-import { JETS, JET_IDS, type JetId, type JetSpec, canFly, isCrewed, takesSeat, winged } from './jets.ts';
+import { JETS, JET_IDS, type JetId, type JetSpec, canFly, isCrewed, isFighter, takesSeat, winged } from './jets.ts';
 import { RACE, BATTERY_ID, Race, type RaceSnap, flownSpec } from './race.ts';
 import { type Loadout, cleanLoadout, defaultLoadout, loadoutStats } from './loadouts.ts';
-import { type Approach, LAUNCH_POINTS, footing, glidePoint, overDeck, toShip } from './deck.ts';
+import { type Approach, GEAR_HEIGHT, LAUNCH_POINTS, WIDE_POINTS, standsAt, footing, glidePoint, overDeck, toShip } from './deck.ts';
 import { CARRIERS, DECK_HEIGHT, STRUCTURES, type Team, inServiceZone, insideStructure } from './map.ts';
 import {
   DEG, type Vec3, add, addScaled, clamp, dist, dot, forward, len, norm, qAxis, right, rng, scale, segmentDistance, rotate, sub, turnToward, up, v3,
@@ -193,6 +193,8 @@ export interface RosterEntry { id: number; name: string; team: Team; type: JetId
 
 const BOT_NAMES = ['Viper', 'Ghost', 'Mako', 'Sable', 'Rook', 'Tango', 'Juno', 'Brick', 'Kestrel', 'Nomad', 'Echo', 'Lynx', 'Dusty', 'Halo', 'Onyx', 'Piper'];
 const HISTORY = 40;
+/** Seconds between bombs from a big aircraft while the button is held. At its usual speed they land some 60 m apart. */
+const STICK = 0.35;
 /** Over open water beside the blue carrier, facing up the west coast. */
 const TRAINING_START = v3(-5200, 900, -6200);
 
@@ -282,11 +284,11 @@ export class World {
   /** Change a pilot's jet and what it carries, bots included. A jet that has not left the ground changes at once, any other on its next flight. */
   setJet(id: number, type: JetId, loadout: Loadout = defaultLoadout(type, this.mode), fit?: Fit): void {
     const j = this.jets.get(id); if (!j) return; type = this.suited(type); if (j.bot) j.bot.assigned = true; j.next = { type, loadout: cleanLoadout(type, loadout, this.mode), fit: fit ?? j.fit };
-    if (j.alive && !j.flown && JETS[type].helicopter) this.spawn(j); // It starts in the air, not on the runway
+    if (j.alive && !j.flown && (JETS[type].helicopter || JETS[type].heavy)) this.spawn(j); // One starts in the air, the other in the middle of the runway
     else if (!j.alive || !j.flown) { this.outfit(j); if (j.alive) this.refill(j); }
   }
-  /** What a pilot asked for, or a jet where helicopters don't fly. */
-  private suited(type: JetId): JetId { return canFly(type, this.mode) && !(JETS[type].helicopter && (this.training || this.mission)) ? type : winged(type); }
+  /** What a pilot asked for, or a fighter where helicopters and bombers don't fly. */
+  private suited(type: JetId): JetId { return canFly(type, this.mode) && !(!isFighter(type) && (this.training || this.mission)) ? type : winged(type); }
   /** Get a jet ready for its next flight: which jet, what it carries and how that makes it fly. */
   private outfit(j: Jet): void {
     if (j.next) { j.type = j.next.type; j.loadout = j.next.loadout; j.fit = j.next.fit; j.next = null; this.rosterDirty = true; }
@@ -322,7 +324,7 @@ export class World {
   spawn(j: Jet): void {
     if (isCca(j)) readyCca(this, j);
     if (j.bot) { castBot(this, j, this.random); Object.assign(j.bot, { homing: false, breaking: 0, tail: NO_TARGET, told: NO_TARGET }); }
-    useMap(this.terrain.map); const afloat = this.carrier(j.team).sunkAt === null, points = LAUNCH_POINTS[j.team].filter((p) => afloat || p.from !== 'carrier');
+    useMap(this.terrain.map); const afloat = this.carrier(j.team).sunkAt === null, big = !!JETS[j.next?.type ?? j.type].heavy, points = big ? WIDE_POINTS[j.team] : LAUNCH_POINTS[j.team].filter((p) => afloat || p.from !== 'carrier');
     // Take a launch point nobody is sitting on.
     const start = Math.floor(this.random() * points.length);
     let p = points[start];
@@ -332,8 +334,8 @@ export class World {
     }
     this.outfit(j); const spec = j.spec;
     const f = newFlightState();
-    f.pos = { ...p.pos }; f.rot = qAxis(v3(0, 1, 0), p.heading); f.vel = v3(); f.engine = 0; f.gear = 1; f.mode = p.from === 'carrier' ? MODE.catapult : MODE.roll;
-    f.fuel = this.fuelled && !j.bot && isCrewed(j.type) ? 1 : NO_LIMIT; f.boost = this.boosted && isCrewed(j.type) ? 1 : NO_LIMIT; j.boom = j.taken = 0; j.flight = f; j.alive = true; j.health = spec.health; j.gunHeat = 0; j.jammed = false; j.firing = false;
+    f.pos = add(p.pos, v3(0, standsAt(spec) - GEAR_HEIGHT, 0)); f.rot = qAxis(v3(0, 1, 0), p.heading); f.vel = v3(); f.engine = 0; f.gear = 1; f.mode = p.from === 'carrier' ? MODE.catapult : MODE.roll;
+    f.fuel = this.fuelled && !j.bot && isCrewed(j.type) ? 1 : NO_LIMIT; f.boost = this.boosted && isFighter(j.type) ? 1 : NO_LIMIT; j.boom = j.taken = 0; j.flight = f; j.alive = true; j.health = spec.health; j.gunHeat = 0; j.jammed = false; j.firing = false;
     j.ammo = [...j.caps]; j.reload = WEAPONS.map(() => 0); j.missileCooldown = 0; j.salvo = 0;
     j.flares = spec.flares; j.flareReload = 0; j.flareCooldown = 0; j.flareUntil = -1;
     j.lock = 0; j.lockTarget = NO_TARGET; j.outFor = 0; j.flown = false; j.lastHitBy = NO_TARGET; j.loudUntil = -1; j.history = [];
@@ -527,7 +529,7 @@ export class World {
     if (mishap) { this.crash(j, false, mishap); return; }
     const ground = this.terrain.height(s.pos.x, s.pos.z);
     if (s.mode === MODE.air && s.pos.y < Math.max(0, ground) + (j.rotor ? handling(j.type).stand - 0.6 : 1.6)) { this.crash(j, ground < 0, footing(s.pos) && s.gear < 1 && !j.rotor ? 'gear' : undefined); return; }
-    if (this.terrain.skyline?.hits(s.pos, 3) || this.terrain.inRock(s.pos, 2)) { this.crash(j, false); return; }
+    if (this.terrain.skyline?.hits(s.pos, 3) || this.terrain.inRock(s.pos, 2) || (spec.heavy && this.wingHits(j))) { this.crash(j, false); return; }
     if (s.mode === MODE.air && s.pos.y < DECK_HEIGHT + 1) for (const c of CARRIERS) {
       if (Math.abs(s.pos.x - c.x) > 200 || Math.abs(s.pos.z - c.z) > 200) continue;
       const l = toShip(c, s.pos); if (overDeck(l, 2)) { this.crash(j, false, s.gear < 1 && l.y > -2 && !j.rotor ? 'gear' : undefined); return; }
@@ -563,10 +565,15 @@ export class World {
       this.events.push({ t: 'flare', id: j.id });
     }
     if (this.race) { j.prev.flare = inp.flare; return; } // Nothing to shoot with
-    if (inp.missile && !j.prev.missile) this.fireMissile(j);
+    if (inp.missile && (!j.prev.missile || (spec.heavy && MISSILES[inp.weapon].class === 'bomb'))) this.fireMissile(j);
     if (j.salvo > 0 && (j.salvoWait -= DT) <= 0) this.fireRocket(j);
     j.prev.missile = inp.missile; j.prev.flare = inp.flare;
     this.stepGun(j);
+  }
+
+  /** Whether a wing of a big aircraft is in a building or a cliff. */
+  private wingHits(j: Jet): boolean {
+    return !!j.spec.hitPoints?.some(([x, z]) => { const p = add(j.flight.pos, rotate(j.flight.rot, v3(x, 0, z))); return this.terrain.skyline?.hits(p, 1) || this.terrain.inRock(p, 1); });
   }
 
   /** Repairs and ammunition: slowly for flying past home, quickly for stopping there. */
@@ -615,9 +622,9 @@ export class World {
     const w = j.input.weapon, spec = MISSILES[w];
     if (spec.class === 'rocket') { if (j.ammo[w] > 0 && j.salvo <= 0 && j.flight.mode === MODE.air) { j.ammo[w]--; j.salvo = spec.salvo ?? 1; j.salvoWait = 0; j.protectUntil = Math.min(j.protectUntil, this.time); this.events.push({ t: 'launch', id: j.id, weapon: w, target: NO_TARGET }); } return; }
     const bomb = spec.class === 'bomb'; if ((j.lock < 1 && !bomb) || j.ammo[w] <= 0 || j.missileCooldown > 0 || j.flight.mode !== MODE.air) return;
-    j.ammo[w]--; j.missileCooldown = 0.7; j.protectUntil = Math.min(j.protectUntil, this.time); j.loudUntil = this.time + SENSE.loudFor;
+    j.ammo[w]--; j.missileCooldown = bomb && j.spec.heavy ? STICK : 0.7; j.protectUntil = Math.min(j.protectUntil, this.time); j.loudUntil = this.time + SENSE.loudFor;
     const s = j.flight, side = j.ammo[w] % 2 ? 1 : -1, pos = { ...s.pos };
-    addScaled(pos, right(s.rot), side * (j.rotor ? 2.3 : 4)); addScaled(pos, up(s.rot), j.rotor ? -0.7 : -1.6);
+    addScaled(pos, right(s.rot), side * (j.rotor ? 2.3 : j.spec.heavy ? 0.6 : 4)); addScaled(pos, up(s.rot), j.rotor ? -0.7 : j.spec.heavy ? -2.4 : -1.6); // A bomber's come out of its belly
     const target = j.lock >= 1 ? j.lockTarget : this.underFall(j), at = this.jets.get(target); // A bomb falls with or without a lock
     this.missiles.push({
       id: this.nextMissile, type: w, owner: j.id, team: j.team, target, pos, dir: bomb ? norm(s.vel) : forward(s.rot), speed: len(s.vel) + (bomb ? 0 : 20),

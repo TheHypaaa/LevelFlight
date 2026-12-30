@@ -1,5 +1,5 @@
 /** Points: what earns them and what they buy. Points are only ever earned by flying. */
-import { JETS, JET_IDS, type JetId } from './jets.ts';
+import { HEAVY_IDS, JETS, JET_IDS, type JetId } from './jets.ts';
 import { type Loadout, type StoreId, defaultLoadout, stationsOf } from './loadouts.ts';
 import { type Stars, cleanStars } from './campaign.ts';
 import type { Team } from './map.ts';
@@ -142,7 +142,7 @@ export function cleanProfile(v: unknown): Profile {
   if (Array.isArray(o.paints)) p.paints = PAINT_IDS.filter((id) => id === 'factory' || (o.paints as unknown[]).includes(id));
   // Unknown weapons stay, in case an older copy of the game reads a newer save.
   if (Array.isArray(o.weapons)) p.weapons = [...new Set((o.weapons as unknown[]).filter((w): w is string => typeof w === 'string'))];
-  for (const jet of JET_IDS) {
+  for (const jet of [...JET_IDS, ...HEAVY_IDS]) {
     const worn = table(o.worn)[jet] as PaintId; if (p.paints.includes(worn) && worn !== 'factory') p.worn[jet] = worn;
     const had = table(table(o.upgrades)[jet]), u: Upgrades = {}; for (const id of UPGRADE_IDS) { const n = Math.min(UPGRADE_LEVELS, whole(had[id])); if (n) u[id] = n; } if (Object.keys(u).length) p.upgrades[jet] = u;
   }
