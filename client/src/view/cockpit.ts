@@ -84,6 +84,8 @@ export class Cockpit {
   meshes: AbstractMesh[] = [];
 
   constructor(scene: Scene, map: HTMLCanvasElement, type: JetId) { this.type = type; this.seat = SEATS[type]!; this.scene = scene; this.map = map; this.root = new TransformNode('cockpit', scene); this.root.rotationQuaternion = Quaternion.Identity(); this.root.scaling.setAll(SCALE); this.root.setEnabled(false); }
+  /** Several pictures in the helmet: they fill the view, with the cockpit half see-through over them. */
+  get blends(): boolean { return sightsOf(this.type).length > 1; }
   get ready(): boolean { return this.meshes.length > 0; }
 
   async load(): Promise<void> {

@@ -7,6 +7,7 @@ import { type Action, label } from './bindings.ts';
 import { type Box, placeTag } from './tags.ts';
 import type { Controls } from './controls.ts';
 import { BAR, aimMark, banner, barAt, fuelAt, fuelBar, heatBar, jetPip, noseMark, readings, speedBar, storeIcon } from './gauges.ts';
+import { sightsOf } from './view/cockpit.ts';
 import { helmet, helmetPlaces, tapeAt } from './helmet.ts';
 import { DIM, FONT, FRIEND, INK, LINE, NUM, ORANGE, RED, YELLOW } from './look.ts';
 import { Procedures } from './procedures.ts';
@@ -149,7 +150,7 @@ export class Hud {
       }
       if (!race && !spec.noGun) heatBar(this, self.gunHeat, self.jammed, W / 2, cy + (BAR + 26) * u, u);
       if (spec.stealth && flying && !this.training && !race) this.text(this.spotted ? 'Enemies see you' : 'Hidden', upright ? 14 : W / 2, H - (touch ? 38 : 62 * u), 13 * u, this.spotted ? YELLOW : FRIEND, upright ? 'left' : 'center', FONT, 650);
-      this.weapons(f, spec.health, ctl, u, W, H); this.wingmen(f, me, roster, ctl, u, W, H); if (!inside || (ctl.helmet && ctl.sight)) this.radar(f, me, roster, team, ctl, u, W, H); this.threats(f, me, stage, u, W, H, now, label('flare', ctl.method), team, roster);
+      this.weapons(f, spec.health, ctl, u, W, H); this.wingmen(f, me, roster, ctl, u, W, H); if (!inside || (ctl.helmet && ctl.sight && sightsOf(ctl.jet).length === 1)) this.radar(f, me, roster, team, ctl, u, W, H); this.threats(f, me, stage, u, W, H, now, label('flare', ctl.method), team, roster);
 
       // Warnings, most urgent first
       const vy = me.vel.y, look = race ? 1.1 : 2.4, room = alt - Math.max(ground, this.terrain.surface(me.pos.x + me.vel.x * look, me.pos.z + me.vel.z * look)) + vy * look; // Canyon walls are close, and the turn is part of the course
