@@ -76,7 +76,7 @@ interface Screen { pen: Pen; texture: DynamicTexture; w: number; h: number; draw
 type Pane = [draw: Screen['draw'], w: number, h: number];
 
 export class Cockpit {
-  private root: TransformNode; private scene: Scene; private map: HTMLCanvasElement;
+  readonly root: TransformNode; private scene: Scene; private map: HTMLCanvasElement;
   private screens: Screen[] = []; private hud: Screen | null = null; private turn = 0;
   private throttle: TransformNode | null = null; private stick: TransformNode | null = null; private rest = { throttle: Quaternion.Identity(), stick: Quaternion.Identity() };
   /** The jet's own nose, wings and tail, as seen from inside. */
@@ -84,7 +84,7 @@ export class Cockpit {
   meshes: AbstractMesh[] = [];
 
   constructor(scene: Scene, map: HTMLCanvasElement, type: JetId) { this.type = type; this.seat = SEATS[type]!; this.scene = scene; this.map = map; this.root = new TransformNode('cockpit', scene); this.root.rotationQuaternion = Quaternion.Identity(); this.root.scaling.setAll(SCALE); this.root.setEnabled(false); }
-  /** Several pictures in the helmet: they fill the view, with the cockpit half see-through over them. */
+  /** Several pictures in the helmet: they are thrown as light over the whole cockpit, see projection.ts. */
   get blends(): boolean { return sightsOf(this.type).length > 1; }
   get ready(): boolean { return this.meshes.length > 0; }
 

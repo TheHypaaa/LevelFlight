@@ -275,7 +275,7 @@ The camera button goes from behind the jet to the cockpit to the nose. Inside th
 
 The pilots of the F-22, F-35B, Su-57, YF-23, J-50 and B-21 have no fixed head-up display. Speed, height and heading are on the visor of their helmet and stay in view wherever they look. They can also switch on a thermal view: jets, engines and fires glow through haze and darkness, and you look down through the floor of the cockpit.
 
-The B-21's pilot has the same helmet with three pictures, one press apart. They fill the whole view, and the cockpit stays in them half see-through, with its displays still readable. The first shows the world through the walls, floor and wings as the eye would see it. The second is night vision, which turns what little light there is into a bright green picture and turns itself down by day. The third is the thermal view. Which pictures a helmet has is `sights` in `client/src/view/cockpit.ts`.
+The B-21's pilot has the same helmet with three pictures, one press apart. They are camera pictures, thrown as light over the cockpit, which stays visible beneath them. Like real ones they are soft and grainy, fade toward the edges and never line up exactly with the view through the windows (`client/src/view/projection.ts`). The first shows the world through the walls, floor and wings in ordinary colours. The second is night vision, which turns what little light there is into a bright green picture and turns itself down by day. The third is the thermal view. Which pictures a helmet has is `sights` in `client/src/view/cockpit.ts`.
 
 Looking around works in every jet and every view. The jet keeps flying where it was going, and the view looks ahead again when you let go.
 

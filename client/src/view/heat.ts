@@ -4,7 +4,7 @@
  * the cockpit turns into a faint outline, so the pilot looks down through the floor. Around it the view stays as it is.
  *
  * The B-21's helmet has two more pictures, see `MODES`: the plain world through the walls, and night vision.
- * They are blended with the cockpit over the whole view instead of an oval, see `blend`.
+ * All three are thrown over its cockpit as light, with the flaws of real cameras, by projection.ts.
  *
  * No second picture of the world is drawn: every material works out its warmth at the end of its own shader and uses
  * it inside the visor. Our own shaders call `seen`; Babylon's get the same from a plugin. Only the cockpit is drawn
@@ -32,7 +32,7 @@ export function visor(W: number, H: number): { x: number; y: number; rx: number;
 /** Pictures the visor can show. `clear` leaves the world as it is and only fades the cockpit. */
 export const MODES = { thermal: 0, night: 1, clear: 2 } as const;
 /** The picture in the visor right now. `on` runs from 0 to 1. One game shows one picture, so there is one of these. */
-export const HEAT = { on: 0, w: 1, h: 1, /** Undoes the brightness of the picture under this sky. For night vision, how far it brightens. */ dim: 1, mode: 0 as number, /** The picture fills the whole view and the cockpit stays in it, half see-through, instead of an oval without the cockpit. */ blend: false };
+export const HEAT = { on: 0, w: 1, h: 1, /** Undoes the brightness of the picture under this sky. */ dim: 1, /** How far night vision brightens. */ gain: 1, mode: 0 as number, /** The picture is thrown over the whole cockpit, see projection.ts, instead of an oval without the cockpit. */ blend: false };
 const now = { x: 0, y: 1, z: 1, w: 1 };
 /** `on` and the mode in one number: 0 to 1 for the first mode, 2 to 3 for the next, and 6 more when blended. Nothing at all while it is off. */
 const packed = () => (HEAT.on > 0 ? HEAT.on + (HEAT.mode + (HEAT.blend ? 3 : 0)) * 2 : 0);
@@ -52,9 +52,7 @@ float visorHere() {
 float heatHere() { return heatMode() < 0.5 ? visorHere() : 0.0; }
 /** White is hot, black is cold. */
 vec3 heatColour(float v) { v = max(v, 0.0); return vec3(0.42 * v * (0.35 + v) + 0.9 * max(v - 0.7, 0.0)) * ${heat}.w; }
-/** What light there is, made much brighter, on a green screen. */
-vec3 nightColour(vec3 c) { float l = max(dot(c, vec3(0.32, 0.56, 0.12)), 0.0) * ${heat}.w; l = pow(l, 0.85); l = 1.25 * l / (0.55 + l); return vec3(0.10 * l + 0.35 * l * l * l, l, 0.20 * l + 0.25 * l * l * l); }
-vec3 seen(vec3 c, float v) { float m = visorHere(), k = heatMode(); return m <= 0.0 || k > 1.5 ? c : mix(c, k > 0.5 ? nightColour(c) : heatColour(v), m); }
+vec3 seen(vec3 c, float v) { float m = visorHere(), k = heatMode(); return m <= 0.0 || k > 0.5 ? c : mix(c, heatColour(v), m); }
 /** Warmth from \`dist\` metres away through air this thick. Infrared goes through haze better than light, but not through cloud. */
 float heatFar(float v, float dist, float density) { float k = dist * density * 0.45; return mix(0.17, v, exp(-k * k)); }`;
 export const HEAT_GLSL = glsl('aHeat');
@@ -98,18 +96,8 @@ export function teachHeat(): void { RegisterMaterialPlugin('Heat', (m) => (m.get
 ShaderStore.ShadersStore.visorVertexShader = 'precision highp float; attribute vec3 position; void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }';
 ShaderStore.ShadersStore.visorFragmentShader = `
 precision highp float; uniform vec4 aHeat; uniform sampler2D cockpit; ${HEAT_GLSL}
-#define LIT 1.7
-/** Brightness and cover in steps the eye would see as equal. */
-float tone(vec2 at) { vec4 c = texture2D(cockpit, at); return log2(0.02 + dot(c.rgb, vec3(0.3, 0.59, 0.11))) * 0.25 + c.a; }
 void main() {
   vec4 c = texture2D(cockpit, gl_FragCoord.xy / aHeat.yz);
-  if (heatBlend()) {
-    // Walls and floor turn to smoked glass, what is lit stays solid, and thin lines along the edges keep its shape readable.
-    vec2 px = max(1.0, aHeat.z / 900.0) / aHeat.yz, at = gl_FragCoord.xy / aHeat.yz; float k = visorHere();
-    float e = length(vec2(tone(at + vec2(px.x, 0.0)) - tone(at - vec2(px.x, 0.0)), tone(at + vec2(0.0, px.y)) - tone(at - vec2(0.0, px.y))));
-    float a = min(c.a, 1.0), solid = mix(0.50, 0.94, smoothstep(0.10, 0.42, dot(c.rgb, vec3(0.3, 0.59, 0.11)) * LIT)), line = smoothstep(0.08, 0.50, e) * 0.36;
-    float s = mix(1.0, max(solid, line), k); gl_FragColor = vec4(c.rgb * s * (1.0 + 0.9 * k * (1.0 - smoothstep(0.0, 0.2, c.g))) + vec3(0.30, 0.36, 0.40) / LIT * line * k, a * s); return;
-  }
   float m = visorHere(), l = dot(c.rgb, vec3(0.3, 0.59, 0.11));
   // Inside the visor the cockpit keeps a little shade and the glow of its displays.
   gl_FragColor = vec4(mix(c.rgb, vec3(l * 0.08), m), min(c.a, 1.0) * mix(1.0, 0.26, m));
@@ -124,10 +112,12 @@ export class SeeThrough {
     m.material = mat; m.renderingGroupId = 2; m.alwaysSelectAsActiveMesh = true; m.isPickable = false; m.applyFog = false; m.setEnabled(false); void this.ready;
   }
   /** Whether its shader is compiled, which the first question starts. Babylon leaves out what isn't, and the cockpit would blink. */
+  /** The cockpit as last drawn, for whoever lays it over the world instead of the sheet. */
+  get picture(): RenderTargetTexture | null { return this.target; }
   get ready(): boolean { return this.mat.isReady(this.sheet); }
   /** The meshes of the cockpit to look through this frame, or null to draw it as usual. `drawn` are those of them that stay as a shade. */
   update(meshes: AbstractMesh[] | null, drawn = meshes): void {
-    for (const m of this.hidden) m.layerMask = 0x0fffffff; this.hidden = meshes ?? []; const list = this.scene.customRenderTargets, at = this.target ? list.indexOf(this.target) : -1; this.sheet.setEnabled(!!meshes);
+    for (const m of this.hidden) m.layerMask = 0x0fffffff; this.hidden = meshes ?? []; const list = this.scene.customRenderTargets, at = this.target ? list.indexOf(this.target) : -1; this.sheet.setEnabled(!!meshes && !HEAT.blend);
     if (!meshes) { if (at >= 0) list.splice(at, 1); return; }
     const w = HEAT.w, h = HEAT.h, size = this.target?.getSize();
     if (!this.target || size!.width !== w || size!.height !== h) {

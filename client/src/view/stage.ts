@@ -26,6 +26,7 @@ import { Environment, type Quality } from './environment.ts';
 import { JetLibrary, type JetModel, MODEL_FILES, type Motion, SHAPES } from './jets.ts';
 import { FlightDeck } from './flightdeck.ts';
 import { Glass } from './glass.ts';
+import { Projection } from './projection.ts';
 import { HEAT, MODES, SUN, SeeThrough, teachHeat } from './heat.ts';
 import { ShipFates } from './shipfate.ts';
 import { Ships } from './ships.ts';
@@ -69,7 +70,7 @@ export class Stage {
   private bombs: { mesh: InstancedMesh; drop: BombDrop; age: number; fall: number }[] = []; private terrain: Terrain; private bay = 0; private droppedAt = -99;
   time = 0;
   /** What to show inside the visor instead of the cockpit's walls. Only while looking out of a cockpit with a helmet display. */
-  sight: Sight | null = null; private seated: Cockpit | null = null; private through: SeeThrough;
+  sight: Sight | null = null; private seated: Cockpit | null = null; private through: SeeThrough; private projection: Projection | null = null;
   /** Catching up unseen, before a cut in a replay. */
   hushed = false;
 
@@ -258,10 +259,12 @@ export class Stage {
 
   /** Everything the shaders need to know about the picture in the visor, before any of them is handed its values. */
   private feel(dt: number): void {
-    const own = this.seated, want = this.sight && own && this.through.ready ? 1 : 0; HEAT.on = own ? Math.max(0, Math.min(1, HEAT.on + Math.sign(want - HEAT.on) * Math.min(Math.abs(want - HEAT.on), dt / THERMAL_FADE))) : 0;
+    const own = this.seated; if (this.sight) { HEAT.mode = MODES[this.sight]; HEAT.blend = !!own?.blends; } if (this.sight && HEAT.blend) this.projection ??= new Projection(this.camera, this.q.msaa);
+    const want = this.sight && own && (HEAT.blend ? this.projection!.ready : this.through.ready) ? 1 : 0; HEAT.on = own ? Math.max(0, Math.min(1, HEAT.on + Math.sign(want - HEAT.on) * Math.min(Math.abs(want - HEAT.on), dt / THERMAL_FADE))) : 0;
     HEAT.w = this.engine.getRenderWidth(); HEAT.h = this.engine.getRenderHeight(); HEAT.dim = 1.7 / AIR.exposure; SUN.x = AIR.dir.x; SUN.y = AIR.dir.y; SUN.z = AIR.dir.z; SUN.power = 0.075 * AIR.sunPower; SUN.density = AIR.density;
-    if (this.sight) { HEAT.mode = MODES[this.sight]; HEAT.blend = own ? own.blends : false; } if (HEAT.mode === MODES.night) HEAT.dim *= 0.36 / (AIR.horizon[0] * 0.3 + AIR.horizon[1] * 0.59 + AIR.horizon[2] * 0.11); // Like a real tube, it turns itself down in the light
-    this.environment.heat = HEAT.on > 0 && HEAT.mode !== MODES.clear; this.through.update(HEAT.on > 0 && own ? own.parts : null, own && HEAT.blend ? own.meshes : undefined); // Blended, the sunlit wings and the panes would hide what is behind them
+    HEAT.gain = 0.36 / (AIR.horizon[0] * 0.3 + AIR.horizon[1] * 0.59 + AIR.horizon[2] * 0.11); // Like a real tube, it turns itself down in the light
+    const on = HEAT.on > 0 && !!own; this.environment.heat = on && HEAT.mode === MODES.thermal; this.through.update(on ? own.parts : null, own && HEAT.blend ? own.meshes : undefined); // Sunlit wings would hide what is behind them
+    this.projection?.show(on && HEAT.blend ? this.through.picture : null, own?.root ?? null, dt);
   }
   private focus = v3();
   /** `focus` is where shadows are sharpest, normally the player's jet. */
