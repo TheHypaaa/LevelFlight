@@ -18,12 +18,20 @@ import {
   clamp, dist, forward, len, qAxis, qMul, right, rotate, scale, sub, unrotate, up, v3,
 } from '@levelflight/shared';
 
+/** What the helmet shows of the world behind the walls: as the eye sees it, brightened, or by its warmth. */
+export type Sight = 'clear' | 'night' | 'thermal';
+export const SIGHT_NAMES: Record<Sight, string> = { clear: 'See-through', night: 'Night vision', thermal: 'Thermal' };
+const THERMAL_ONLY: readonly Sight[] = ['thermal'];
+export const sightsOf = (id: JetId): readonly Sight[] => (SEATS[id]?.helmet ? SEATS[id]!.sights ?? THERMAL_ONLY : []);
+
 interface Seat {
   file: string;
   /** Where the pilot's eyes are, in metres from the jet's centre. The cockpit model is built around this point. */
   eye: Vec3;
   /** The pilot has a helmet display and a thermal view instead of a fixed sight. */
   helmet?: true;
+  /** The pictures the helmet can lay over the inside of the plane, in the order the button goes through them. Thermal only where this is left out. */
+  sights?: readonly Sight[];
   /** The pilot looks past the bow between windscreen and canopy, as in the real jet. */
   bow?: true;
   /** The combiner glass of the others, from the eye: middle of its lower edge, middle of its upper edge, half its width. Matches the script that built the model. */
@@ -46,7 +54,7 @@ export const SEATS: Partial<Record<JetId, Seat>> = {
   gripen: { file: 'gripen_cockpit.glb', eye: v3(0, 0.7, 3.85), glass: { y0: -0.215, z0: 0.78, y1: 0.072, z1: 0.575, half: 0.165 }, bow: true },
   felon: { file: 'su57_cockpit.glb', eye: v3(0, 1.15, 7.13), helmet: true },
   // The left one of two seats
-  b21: { file: 'b21_cockpit.glb', eye: v3(-0.56, 0.92, 5.88), helmet: true },
+  b21: { file: 'b21_cockpit.glb', eye: v3(-0.56, 0.92, 5.88), helmet: true, sights: ['clear', 'night', 'thermal'] },
   comanche: { file: 'comanche_cockpit.glb', eye: v3(0, 1.1, 2.41), helmet: true },
 };
 /**

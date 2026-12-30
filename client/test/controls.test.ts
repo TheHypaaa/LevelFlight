@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { APPROACHES, MODE, baseSpeed, approachSpeed, climbingAway, glidePoint, guide, norm, clamp, JETS, DT, type JetId, NO_TARGET, Terrain, World, angleBetween, forward, len, sub, up, right, neutralInput, newFlightState, stepFlight } from '@levelflight/shared';
 import { Controls, type Settings } from '../src/controls.ts';
+import { sightsOf } from '../src/view/cockpit.ts';
 import { chase } from '../src/steer.ts';
 import type { Method } from '../src/bindings.ts';
 import { Tutorial } from '../src/tutorial.ts';
@@ -55,6 +56,10 @@ describe('other methods', () => {
     const tap = (r: ReturnType<typeof rig>) => { r.hold('KeyI', true); r.run(0.05); r.hold('KeyI', false); }, r = rig('mouse'); r.c.cockpit = true; r.c.view = 'chase'; tap(r); expect(r.c.thermal).toBe(false);
     r.c.view = 'cockpit'; expect(r.c.helmet).toBe(true); tap(r); expect(r.c.thermal).toBe(true); tap(r); expect(r.c.thermal).toBe(false);
     const old = rig('mouse', true, 'falcon'); old.c.cockpit = true; old.c.view = 'cockpit'; expect(old.c.helmet).toBe(false); tap(old); expect(old.c.thermal).toBe(false);
+  });
+  it('the B-21\'s helmet goes from see-through to night vision to thermal and off, and other jets keep thermal alone', () => {
+    const r = rig('mouse', true, 'b21'), tap = () => { r.hold('KeyI', true); r.run(0.05); r.hold('KeyI', false); return r.c.sight; }; r.c.cockpit = true; r.c.view = 'cockpit';
+    expect([tap(), tap(), tap(), tap(), tap()]).toEqual(['clear', 'night', 'thermal', null, 'clear']); expect(sightsOf('lightning')).toEqual(['thermal']); expect(sightsOf('falcon')).toEqual([]);
   });
   it('gamepad: the camera button switches the thermal view while looking back is held, and the camera without it', () => {
     const r = rig('gamepad'), buttons = Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })), press = (i: number, on: boolean) => { buttons[i] = { pressed: on, value: on ? 1 : 0 }; r.run(0.05); };

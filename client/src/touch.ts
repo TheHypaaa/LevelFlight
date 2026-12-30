@@ -3,11 +3,14 @@ import { MISSILES, handling, MODE, ORDER, LADDER, footing, type SelfState, clamp
 import { type Action, label } from './bindings.ts';
 import { type Controls, SLIDER } from './controls.ts';
 import { el } from './ui.ts';
+import { type Sight, sightsOf } from './view/cockpit.ts';
 
 /** How far the thumb moves for full deflection, in CSS pixels. */
 const REACH = 62;
 /** How close to the middle the slider catches on the base speed. */
 const CATCH = 0.08;
+
+const SHORT: Record<Sight, string> = { clear: 'Clear', night: 'Night', thermal: 'Heat' };
 
 export class TouchPad {
   private root = el('div', { cls: 'touch' }); private ctl: Controls; private counts = new Map<Action, HTMLElement>(); private buttons = new Map<Action, HTMLElement>();
@@ -38,7 +41,7 @@ export class TouchPad {
     this.when('order', c.wingmen > 0 && m === MODE.air && !c.racing); this.put('order', ['Cover', 'Attack', 'Free', 'Regroup'][c.wingOrder]); this.buttons.get('order')!.classList.toggle('ready', c.wingOrder === ORDER.attack);
     this.when('regroup', c.wingmen > 0 && m === MODE.air && !c.racing && !c.lessons); this.buttons.get('regroup')!.classList.toggle('ready', c.wingOrder === ORDER.regroup);
     const next = self.calls.at(-1); this.when('call', !!next && m === MODE.air && !c.racing); if (next) this.put('call', LADDER.find((r) => r.what === next)!.name); this.buttons.get('call')!.classList.add('ready');
-    this.when('thermal', c.helmet); this.buttons.get('thermal')!.classList.toggle('ready', c.thermal);
+    this.when('thermal', c.helmet); this.buttons.get('thermal')!.classList.toggle('ready', !!c.sight); const many = sightsOf(c.jet).length > 1, name = this.buttons.get('thermal')!.firstChild!, text = many ? 'Visor' : label('thermal', 'touch'); this.put('thermal', many ? (c.sight ? SHORT[c.sight] : 'Off') : ''); if (name.nodeValue !== text) name.nodeValue = text;
     const at = c.touch.throttle, flying = m === MODE.air || m === MODE.grid; this.fill.style.height = `${at * 100}%`; this.fill.className = !c.hovering && !c.rotor && at > SLIDER.burner ? 'hot' : ''; this.slider.classList.toggle('hover', c.hovering || c.rotor); this.slider.classList.toggle('mid', flying && !c.hovering && !c.rotor);
   }
   private put(a: Action, text: string): void { const e = this.counts.get(a)!; if (e.textContent !== text) e.textContent = text; }

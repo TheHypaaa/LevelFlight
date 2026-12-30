@@ -20,13 +20,13 @@ import { boomGoal } from './boom.ts';
 import { type CourseId, COURSES, COURSE_IDS, courseOn, MODE, WEAPONS, type Loadout, preset, fromBay, footing, type BombDrop, type MapId, type SkyId, SHIPS, useMap, groundIn, shipsIn, lerp3, lookRotation, qInv, qMul, v3, type JetId, JETS, unrotate, isCrewed, type JetSnap, barrel, muzzle, type Turret, type MissileSnap, type Quat, type Snapshot, type Team, type Terrain, type Vec3, type Pose } from '@levelflight/shared';
 import { Bases } from './bases.ts';
 import { CourseView } from './course.ts';
-import { Cockpit, type Flight, SEATS } from './cockpit.ts';
+import { Cockpit, type Flight, SEATS, type Sight } from './cockpit.ts';
 import { Effects } from './effects.ts';
 import { Environment, type Quality } from './environment.ts';
 import { JetLibrary, type JetModel, MODEL_FILES, type Motion, SHAPES } from './jets.ts';
 import { FlightDeck } from './flightdeck.ts';
 import { Glass } from './glass.ts';
-import { HEAT, SUN, SeeThrough, teachHeat } from './heat.ts';
+import { HEAT, MODES, SUN, SeeThrough, teachHeat } from './heat.ts';
 import { ShipFates } from './shipfate.ts';
 import { Ships } from './ships.ts';
 import { Armoury, type Rack } from './stores.ts';
@@ -49,7 +49,7 @@ export const pictureFor = (level: Level, phone: boolean): Picture => { const q =
 
 /** Seconds a weapon bay stays open after a shot. */
 const BAY_OPEN = 1.6;
-/** Seconds in which the thermal view fades in or out. */
+/** Seconds in which the picture in the visor fades in or out. */
 const THERMAL_FADE = 0.22;
 teachHeat();
 interface JetView { /** How many of the jet's files it was made from. */ detail: number; type: JetId; team: Team; paint: string; model: JetModel; last: Quat | null; motion: Motion; /** As last seen flying. */ seen: JetSnap | null; /** Shot down, and about to be a wreck. */ doomed: boolean; /** What hangs under it, and the loadout that is. */ rack: Rack | null; hung: string; /** Until when its weapon bay stays open. */ bayUntil?: number }
@@ -68,8 +68,8 @@ export class Stage {
   readonly phantom: Phantom;
   private bombs: { mesh: InstancedMesh; drop: BombDrop; age: number; fall: number }[] = []; private terrain: Terrain; private bay = 0; private droppedAt = -99;
   time = 0;
-  /** Show the thermal view inside the visor. Only while looking out of a cockpit with a helmet display. */
-  thermal = false; private seated: Cockpit | null = null; private through: SeeThrough;
+  /** What to show inside the visor instead of the cockpit's walls. Only while looking out of a cockpit with a helmet display. */
+  sight: Sight | null = null; private seated: Cockpit | null = null; private through: SeeThrough;
   /** Catching up unseen, before a cut in a replay. */
   hushed = false;
 
@@ -256,11 +256,12 @@ export class Stage {
     this.bases.wreckAll(true, this.effects); await this.prepared(at, limit); this.clearJets(); this.bases.wreckAll(false, this.effects); this.effects.shake = 0;
   }
 
-  /** Everything the shaders need to know about the thermal view, before any of them is handed its values. */
+  /** Everything the shaders need to know about the picture in the visor, before any of them is handed its values. */
   private feel(dt: number): void {
-    const own = this.seated, want = this.thermal && own && this.through.ready ? 1 : 0; HEAT.on = own ? Math.max(0, Math.min(1, HEAT.on + Math.sign(want - HEAT.on) * Math.min(Math.abs(want - HEAT.on), dt / THERMAL_FADE))) : 0;
+    const own = this.seated, want = this.sight && own && this.through.ready ? 1 : 0; HEAT.on = own ? Math.max(0, Math.min(1, HEAT.on + Math.sign(want - HEAT.on) * Math.min(Math.abs(want - HEAT.on), dt / THERMAL_FADE))) : 0;
     HEAT.w = this.engine.getRenderWidth(); HEAT.h = this.engine.getRenderHeight(); HEAT.dim = 1.7 / AIR.exposure; SUN.x = AIR.dir.x; SUN.y = AIR.dir.y; SUN.z = AIR.dir.z; SUN.power = 0.075 * AIR.sunPower; SUN.density = AIR.density;
-    this.environment.heat = HEAT.on > 0; this.through.update(HEAT.on > 0 && own ? own.parts : null);
+    if (this.sight) HEAT.mode = MODES[this.sight]; if (HEAT.mode === MODES.night) HEAT.dim *= 0.36 / (AIR.horizon[0] * 0.3 + AIR.horizon[1] * 0.59 + AIR.horizon[2] * 0.11); // Like a real tube, it turns itself down in the light
+    this.environment.heat = HEAT.on > 0 && HEAT.mode !== MODES.clear; this.through.update(HEAT.on > 0 && own ? own.parts : null);
   }
   private focus = v3();
   /** `focus` is where shadows are sharpest, normally the player's jet. */
