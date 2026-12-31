@@ -94,7 +94,7 @@ def main():
     lining = Mesh(); glass = Mesh()                      # inner side of the cockpit's shell, since the game draws only the front of a face
     for f, n in zip(rest.f, rest.n):
         c = np.mean([rest.v[i] for i in f], axis=0)
-        if .85 < c[0] < 3.2 and c[2] > -.75 or 3.2 < c[0] < 15.0 and c[2] > -1.3:
+        if .22 < c[0] < 3.2 and c[2] > -.75 or 3.2 < c[0] < 15.0 and c[2] > -1.3:
             lining.add([tuple(np.array(rest.v[i]) - (.028 if c[0] < 3.2 else .045) * np.array(m)) for i, m in zip(f, n)], [tuple(range(len(f)))[::-1]], 'CockpitDark' if c[0] < 3.2 else 'Bay')
     for name, p in [*panes.items(), ('c0', cw[0]), ('c1', cw[1])]:
         centre = False
