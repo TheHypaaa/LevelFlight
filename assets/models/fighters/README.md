@@ -29,8 +29,8 @@ Original procedural models, built like the F-22 and sharing its toolkit (`../f22
 | `rafalec_cockpit.glb` | The same cockpit without the rear seat | 16,200 | 1.9 MB |
 | `gripen.glb`, `gripen_lod1.glb`, `gripen_lod2.glb` | JAS 39E Gripen, 15.2 m long, 8.9 m span over the wingtip rails | 145,300 / 34,000 / 3,000 | 5.2 / 1.4 / 0.36 MB |
 | `gripen_cockpit.glb` | Its cockpit, with one display as wide as the panel showing three pictures side by side, two small ones and a wide sight | 15,600 | 1.9 MB |
-| `v22.glb`, `v22_lod1.glb`, `v22_lod2.glb` | V-22 Osprey, 17.5 m long, 25.8 m across the turning rotors | 150,100 / 32,300 / 4,900 | 7.0 / 1.8 / 0.57 MB |
-| `v22_cockpit.glb` | Its cockpit, from the right seat, with four square displays, a middle block and the second crew member | 72,100 | 6.2 MB |
+| `v22.glb`, `v22_lod1.glb`, `v22_lod2.glb` | V-22 Osprey, 17.5 m long, 25.8 m across the turning rotors | 150,600 / 32,400 / 4,900 | 7.0 / 1.8 / 0.57 MB |
+| `v22_cockpit.glb` | Its cockpit, from the right seat, with four square displays, a middle block and the second crew member | 72,900 | 6.2 MB |
 | `comanche.glb`, `comanche_lod1.glb`, `comanche_lod2.glb` | RAH-66 Comanche, 13.08 m long without the gun, 11.9 m rotor | 99,000 / 21,700 / 4,100 | 4.2 / 1.2 / 0.47 MB |
 | `comanche_cockpit.glb` | Its front cockpit, with two displays and no fixed sight | 17,000 | 1.9 MB |
 | `b21.glb`, `b21_lod1.glb`, `b21_lod2.glb` | B-21 Raider, 46.3 m span, 19.6 m from the nose to the wingtips' rear corners | 164,000 / 37,000 / 2,950 | 5.3 / 1.3 / 0.21 MB |
@@ -126,6 +126,8 @@ Hidden parts are guesses: the insides of the bays, how the legs fold, and the co
 
 Thirteen pictures that are not in the repository: a three-view drawing, a blueprint with the instrument panel, the maker's dimensions, and photographs in hover and in flight. `source/v22shape.py` holds the curves. Where they disagree, the maker's dimensions and the photographs win: the three-view shows the main
 wheels about a metre too far forward. The gun under the belly is a real option for some of them, but its shape and the way it is fitted, the inside of the cabin and the wheel bays, the braces of the legs and most of the cockpit are guesses. The refuelling probe is shown drawn in. Paint and markings are made up for the game.
+
+The nose and the cockpit's windows come from seven photographs at once: the same corners, wheels and tips were marked in each, and the places that fit all of them were worked out together. Fitting one photograph alone had left the nose too tall and too long.
 
 ## What the YF-23 was measured from
 

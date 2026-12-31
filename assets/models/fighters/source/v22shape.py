@@ -2,6 +2,7 @@
 
 The numbers come from thirteen pictures that are not in the repository: a three-view with a scale bar (body lines, wing, nacelles, fins),
 the maker's dimension drawing (length, rotor diameter, distance between the rotors, heights) and photographs (windows, doors, intakes, blades).
+The nose and the cockpit windows were worked out from seven of the photographs together.
 The three-view shows the main wheels a metre too far forward; the maker's drawing and the photographs agree on the place used here.
 A cross-section of the body is a polygon whose corners are rounded, so its lines run unbroken from nose to tail."""
 import math
@@ -15,15 +16,16 @@ R_ROTOR, ROTOR_AT, SPINNER = 5.805, 2.64, 3.20          # blade radius, rotor an
 CLEAR = lambda *p: np.array(p, float)
 
 # ---------------------------------------------------------------- body: lines from nose to tail
-TOP = smooth((0, -.75), (.03, -.62), (.10, -.545), (.25, -.45), (.45, -.345), (.80, -.165), (1.06, -.02), (1.14, .045), (1.30, .245), (1.60, .60), (1.80, .815), (1.90, .90), (2.05, .985), (2.23, 1.035), (2.6, 1.05), (3.6, 1.05), (4.35, 1.065), (4.62, 1.14), (4.90, 1.30),
+NOSE_X = .15                                            # the nose's tip; the elevators' rear edge is 17.5 m behind it, as in the maker's drawing
+TOP = smooth((NOSE_X, -.97), (.170, -.865), (.22, -.765), (.31, -.67), (.43, -.585), (.60, -.465), (.80, -.33), (1.00, -.195), (1.14, -.125), (1.23, -.085), (1.27, -.05), (1.50, .225), (1.70, .455), (1.84, .60), (1.95, .685), (2.10, .765), (2.35, .84), (2.7, .87), (3.4, .88), (4.1, .915), (4.35, .965), (4.62, 1.08), (4.90, 1.27),
              (5.13, 1.43), (5.5, 1.60), (5.95, 1.76), (6.4, 1.845), (7.0, 1.865), (7.6, 1.80), (8.3, 1.62), (9.0, 1.42), (9.54, 1.28), (10.1, 1.175), (10.7, 1.09), (11.5, 1.00), (12.3, .94), (13.4, .90), (14.4, 1.00), (15.0, 1.13), (15.4, 1.17), (15.8, 1.14), (16.6, 1.03), (17.3, .915), (LENGTH, .86))
-KEEL = smooth((0, -.75), (.03, -.90), (.10, -1.01), (.33, -1.195), (1.0, -1.37), (1.9, -1.48), (2.6, -1.51), (10.55, -1.51), (10.9, -1.46), (11.4, -1.27), (12.67, -.70), (15.0, .49), (15.4, .61), (15.9, .67), (16.6, .735), (LENGTH, .835))
-HALF = smooth((0, 0), (.03, .17), (.10, .285), (.33, .49), (.5, .62), (1.06, .925), (1.73, 1.14), (2.3, 1.215), (2.85, 1.24), (9.3, 1.24), (12.7, 1.20), (15.0, 1.10), (LENGTH, 1.01))
+KEEL = smooth((NOSE_X, -.97), (.170, -1.04), (.22, -1.115), (.31, -1.20), (.45, -1.295), (.62, -1.35), (1.0, -1.41), (1.9, -1.49), (2.6, -1.51), (10.55, -1.51), (10.9, -1.46), (11.4, -1.27), (12.67, -.70), (15.0, .49), (15.4, .61), (15.9, .67), (16.6, .735), (LENGTH, .835))
+HALF = smooth((NOSE_X, 0), (.170, .13), (.22, .24), (.31, .36), (.45, .50), (.70, .69), (1.0, .85), (1.25, .95), (1.60, 1.045), (2.0, 1.11), (2.7, 1.19), (3.5, 1.23), (4.35, 1.24), (9.3, 1.24), (12.7, 1.20), (15.0, 1.10), (LENGTH, 1.01))
 SPONSON = smooth((4.45, 1.24), (4.62, 1.30), (5.1, 1.56), (5.7, 1.87), (6.6, 2.12), (7.6, 2.25), (8.5, 2.27), (9.3, 2.23), (10.4, 2.03), (11.3, 1.76), (12.0, 1.52), (12.45, 1.33), (12.80, 1.20))
 JOIN = smooth((4.4, -.27), (8.5, -.24), (9.0, -.13), (9.4, -.01), (10.2, .13), (11.6, .16), (12.4, .10), (12.8, -.12))       # where the side meets the sponson
 # rounding of the corners: how far it reaches along the edges to either side
-ROOF_Y = line((0, .5), (1.06, .80), (1.35, .86), (1.75, .58), (2.1, .46), (4.3, .46), (5.2, .62), (6.2, .55), (9.5, .52), (13.0, .48), (15.0, .30), (LENGTH, .12))
-ROOF_Z = line((0, .5), (1.06, .42), (1.35, .46), (1.75, .50), (2.1, .46), (4.3, .46), (5.2, .62), (9.5, .5), (13.0, .42), (15.0, .22), (LENGTH, .02))
+ROOF_Y = line((0, .5), (.6, .42), (1.0, .30), (1.25, .20), (1.80, .22), (2.0, .40), (2.4, .72), (4.3, .72), (5.2, .62), (6.2, .55), (9.5, .52), (13.0, .48), (15.0, .30), (LENGTH, .12))
+ROOF_Z = line((0, .5), (.6, .30), (1.0, .24), (1.25, .20), (1.80, .24), (2.0, .34), (2.4, .46), (4.3, .46), (5.2, .62), (9.5, .5), (13.0, .42), (15.0, .22), (LENGTH, .02))
 LOW = line((0, .6), (1.0, .55), (2.2, .42), (4.4, .36), (5.7, .48), (9.0, .50), (12.0, .32), (15.0, .18), (LENGTH, .02))
 
 
@@ -31,7 +33,7 @@ def corners(x):
     """The polygon of one half: top middle, roof corner, where the sponson begins, its shoulder, its lower corner, keel."""
     t, k, w = float(TOP(x)), float(KEEL(x)), float(HALF(x)); s = max(w, float(SPONSON(x))) if x > 4.45 else w; m = float(np.interp(x, [3.4, 4.45, 12.3, 12.9], [0, 1, 1, 0]))
     out = min(1, (s - w) / .8); j = k + (t - k) * .52; j += (float(JOIN(x)) - j) * m; h = j - .30 - .26 * out if x > 3 else k + (t - k) * .40
-    h = max(h, k + (j - k) * .35); lean = float(np.interp(x, [1.2, 1.8, 3.4, 5], [.96, .955, .965, .985]))
+    h = max(h, k + (j - k) * .35); lean = float(np.interp(x, [.6, 1.2, 1.9, 2.8, 4.2, 5], [.95, .92, .87, .87, .92, .985]))
     return [(0, t), (w * lean, t - .015 * min(1, w)), (w, j), (s * .985, h), (s, k), (0, k)]
 
 
@@ -40,7 +42,7 @@ COUNT = (6, 11, 9, 5, 4, 7, 5, 10, 7)                    # points on straight st
 
 def row(x):
     """Points of one half of the cross-section, from the middle of the back to the middle of the belly."""
-    P = [np.array(p, float) for p in corners(x)]; soft = float(np.interp(x, [0, .5, 2.0], [.97, .90, .62])); L = [np.linalg.norm(b - a) for a, b in zip(P, P[1:])]
+    P = [np.array(p, float) for p in corners(x)]; soft = float(np.interp(x, [NOSE_X, .45, 1.2, 2.0], [.97, .92, .70, .62])); L = [np.linalg.norm(b - a) for a, b in zip(P, P[1:])]
     reach = [(float(ROOF_Y(x)), float(ROOF_Z(x))), (.16, .16), (.30, .30), (float(LOW(x)), float(LOW(x)))]
     ends, prev = [], P[0]
     out = [P[0]]
@@ -52,6 +54,12 @@ def row(x):
             w = (1 - t) ** 2, 1.414 * t * (1 - t), t * t; out.append((p * w[0] + c * w[1] + q * w[2]) / sum(w))
         prev = q
     out += [prev + (P[5] - prev) * t for t in np.linspace(0, 1, COUNT[8] + 1)[1:]]
+    k = float(np.interp(x, [NOSE_X, .30, .85], [1, .75, 0]))              # towards the tip the section turns into an oval, so that the nose ends round
+    if k > 0:
+        t, b, w = P[0][1], P[5][1], float(HALF(x)); m = b + (t - b) * .46; oval = []
+        for p in out:
+            h = t - m if p[1] > m else m - b; r = ((max(p[0], 0) / w) ** 2.3 + (abs(p[1] - m) / h) ** 2.3) ** (1 / 2.3); oval.append(np.array([p[0] / r, m + (p[1] - m) / r]))
+        out = [p + (q - p) * k for p, q in zip(out, oval)]
     return [(float(x), max(0., float(p[0])), float(p[1])) for p in out]
 
 
@@ -59,7 +67,7 @@ def spread(knots, step):
     return sorted(set(round(float(v), 4) for a, b in zip(knots, knots[1:]) for v in np.linspace(a, b, max(1, int(math.ceil((b - a) / step))) + 1)))
 
 
-STATIONS = [.004, .015, .03, .06, .10, .16, .24, .33] + spread([.40, 1.06], .10)[0:] + spread([1.10, 1.14, 1.30, 1.9, 2.3], .075) + spread([2.42, 4.35], .16) + spread([4.45, 5.2, 6.2], .10) + spread([6.35, 9.3], .16) + spread([9.44, 12.2], .14) + spread([12.3, 13.0], .08) + spread([13.2, 15.0, 15.4, LENGTH - .02], .17)
+STATIONS = [NOSE_X + d for d in (.003, .010, .022, .042, .07, .11, .16, .22)] + spread([.40, 1.14], .09) + spread([1.19, 1.23, 1.27, 1.84, 1.95, 2.35], .075) + spread([2.42, 4.35], .16) + spread([4.45, 5.2, 6.2], .10) + spread([6.35, 9.3], .16) + spread([9.44, 12.2], .14) + spread([12.3, 13.0], .08) + spread([13.2, 15.0, 15.4, LENGTH - .02], .17)
 
 
 def half(x, z):

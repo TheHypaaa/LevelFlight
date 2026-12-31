@@ -1111,7 +1111,7 @@ def v22_lines():
     # frames round the windows and doors
     for w, r_ in ((J.SIDE_W, .05), (J.QUARTER, .045), (J.CHIN_W, .03)):
         rivets('side', J.rounded(w, -.035, r_ + .03), .055, .0, .0055, True)
-    line('side', [(1.02, -.03), (1.25, -.10), (1.86, -.20), (2.62, -.42), (2.90, .72)], 'groove', .009, 230); line('top', [(1.10, 0), (1.12, .35), (1.22, .75), (1.36, .98)], 'seal', .05, 200)
+    line('side', [(1.25, -.235), (1.90, -.30), (2.66, -.36), (2.91, .56)], 'groove', .009, 230); line('top', [(1.255, 0), (1.255, .88)], 'seal', .03, 200)
     for q in (J.SHIELD, J.ROOF_W):
         rivets('top', J.rounded(q, -.035, .06), .055, .0, .0055, True)
     for x, z in J.CABIN_W:
@@ -1351,9 +1351,10 @@ elif JET == 'v22':
     v22_lines()
     BASE, DARKC, RADC, TAPEC = C(.470, .492, .508), C(.372, .402, .428), C(.42, .44, .455), C(.510, .532, .548)      # pale grey, a darker one on the upper sides
     NAC = (is_top | is_bot) & (XX > 12.3) & (np.abs(SY) > 2.94); wob = (value(XX, HY, 401, 1.3) - .5) * .22; patch = value(XX, np.where(is_side, SZ + 3, HY), 409, .8)
+    aft = np.where((np.abs(SY) < 1.4) | is_side | is_bot, smooth((XX - 1.5 + wob * 2) / 1.1), 1.)      # both darker paints begin behind the windscreen, so the nose is one colour
     SOOT, along = C(.30, .297, .294), XX - 12.75 - 2.3                       # behind the middle of a nacelle the exhaust has browned it
-    TINT = ((DARKC, np.where(NAC, .25, np.where(is_top, .9, np.where(FIN, .45, np.where(is_side, smooth((SZ - .72 + wob) / .45) * .9, 0))))), (C(.53, .548, .560), smooth((patch - .60) / .12) * .35),
-            (C(.43, .415, .39), np.where(is_bot & ~NAC & ~FIN, .45, np.where(is_side, smooth((-.95 - SZ + wob) / .5) * .45, 0))), (SOOT, np.where(NAC, smooth((along - 1.0) / 2.2) * .45, 0)))
+    TINT = ((DARKC, np.where(NAC, .25, np.where(is_top, .9 * aft, np.where(FIN, .45, np.where(is_side, smooth((SZ - .72 + wob) / .45) * .9 * aft, 0))))), (C(.53, .548, .560), smooth((patch - .60) / .12) * .35),
+            (C(.43, .415, .39), np.where(is_bot & ~NAC & ~FIN, .45 * aft, np.where(is_side, smooth((-.95 - SZ + wob) / .5) * .45 * aft, 0))), (SOOT, np.where(NAC, smooth((along - 1.0) / 2.2) * .45, 0)))
     METALC = C(.34, .33, .32)
 elif RAF:
     rafale_lines()

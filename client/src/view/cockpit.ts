@@ -48,7 +48,7 @@ export const SEATS: Partial<Record<JetId, Seat>> = {
   // The left one of two seats
   b21: { file: 'b21_cockpit.glb', eye: v3(-0.56, 0.92, 5.88), helmet: true },
   // The right one of two seats, where the commander of an Osprey sits
-  osprey: { file: 'v22_cockpit.glb', eye: v3(0.56, 0.4, 4.58), helmet: true },
+  osprey: { file: 'v22_cockpit.glb', eye: v3(0.56, 0.22, 4.58), helmet: true },
   comanche: { file: 'comanche_cockpit.glb', eye: v3(0, 1.1, 2.41), helmet: true },
 };
 /**

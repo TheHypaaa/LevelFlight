@@ -1017,29 +1017,29 @@ def v22(m, t, k):
     PANES = []
     for q, plane in WIN:
         c = np.mean(q, axis=0); PANES.append(shell.cut([tuple(c + (np.array(p) - c) * 1.02) for p in q], plane, out if plane == 'xz' else above))
-    r = shell.rest(); keep = [f for f in r.f if np.mean([r.v[i][2] for i in f]) > floor - .03 and not (r.v[f[0]][0] < 1.5 and np.mean([r.v[i][2] for i in f]) < -.72)]
+    r = shell.rest(); keep = [f for f in r.f if np.mean([r.v[i][2] for i in f]) > floor - .03 and not (r.v[f[0]][0] < 1.5 and np.mean([r.v[i][2] for i in f]) < -.95)]
     for s in (1, -1):
         v = [(p[0], s * p[1] - MID, p[2]) for p in r.v]; m.add(v, orient(v, keep, lambda c: np.array([1.9 - c[0], (-MID - c[1]) * 1.5, .1 - c[2]])), 'liner')
-    q = [(.96, y - MID, z) for y, z in ((.86, -.72), (.86, -.33), (.6, -.12), (-.6, -.12), (-.86, -.33), (-.86, -.72))]; m.add(q, orient(q, [tuple(range(6))], lambda c: np.array([1, 0, 0])), 'black')
+    q = [(.98, y - MID, z) for y, z in ((.80, -.86), (.80, -.42), (.55, -.26), (-.55, -.26), (-.80, -.42), (-.80, -.86))]; m.add(q, orient(q, [tuple(range(6))], lambda c: np.array([1, 0, 0])), 'black')
     for p in PANES:                                                     # dark frames along the edges of the openings
         for a, b in p.rim(False):
             for s in (1, -1):
                 tube(m, [(p.v[i][0], s * p.v[i][1] - MID, p.v[i][2]) for i in (a, b)], [.016] * 2, 'black', 5)
     for s in (1, -1):                                                   # posts: beside the windscreen, between quarter and side window, and the sliding pane's bars and grip
         w_ = lambda x, z, d=0.: (x, s * (wide(x, z) - d) - MID, z)
-        tube(m, [w_(1.862, z, .008) for z in ls(-.20, .70, 8)], [.020] * 8, 'rail', 8)
-        tube(m, [w_(x, .235, -.02) for x in ls(1.90, 2.72, 6)], [.013] * 6, 'black', 8); tube(m, [w_(2.30, z, -.02) for z in ls(-.24, .235, 6)], [.013] * 6, 'black', 8)
-        tube(m, [w_(2.36, z, .035) for z in ls(-.12, .06, 5)], [.010] * 5, 'steel', 8)
-        for x in (1.862, 2.92):                                          # grab handles and lamps on the wall
-            tube(m, [w_(x, z, .06 if .1 < z < .5 else .01) for z in ls(.02, .58, 9)], [.012] * 9, 'black', 8)
-        box(m, (2.74, s * (wide(2.74, -.42) - .03) - MID, -.44), (.34, .07, .16), 'panel', .015); box(m, (2.30, s * (wide(2.3, -.42) - .03) - MID, -.46), (.30, .07, .12), 'black', .015)
+        tube(m, [w_(1.932, z, .008) for z in ls(-.27, .50, 8)], [.020] * 8, 'rail', 8)
+        tube(m, [w_(x, .115, -.02) for x in ls(1.97, 2.77, 6)], [.013] * 6, 'black', 8); tube(m, [w_(2.40, z, -.02) for z in ls(-.29, .115, 6)], [.013] * 6, 'black', 8)
+        tube(m, [w_(2.36, z, .035) for z in ls(-.18, .0, 5)], [.010] * 5, 'steel', 8)
+        for x in (1.932, 2.92):                                          # grab handles and lamps on the wall
+            tube(m, [w_(x, z, .06 if -.03 < z < .37 else .01) for z in ls(-.11, .45, 9)], [.012] * 9, 'black', 8)
+        box(m, (2.74, s * (wide(2.74, -.47) - .03) - MID, -.47), (.34, .07, .16), 'panel', .015); box(m, (2.30, s * (wide(2.3, -.47) - .03) - MID, -.49), (.30, .07, .12), 'black', .015)
         for x in ls(1.75, 2.9, 5):
             box(m, (x, s * (wide(x, -.55) - .01) - MID, -.58), (.035, .03, .24), 'rail', .006)
     L, R = 1.16 - MID, -1.16 - MID; q = [(.96, L, floor), (3.0, L, floor), (3.0, R, floor), (.96, R, floor)]; m.add(q, orient(q, [(0, 1, 2, 3)], lambda c: np.array([0, 0, 1])), 'floor')
     # sloped boards ahead of the pedals and a step over the nose wheel's bay, which stand proud of the floor and hide what is under it
-    rows = [[(x, y * a - MID, z) for y in ls(-1, 1, 9)] for x, a, z in ((.965, .72, -.50), (1.25, .80, -.575), (1.56, .86, floor - .01))]; v, f = grid(rows); m.add(v, orient(v, f, lambda c: np.array([.3, 0, 1])), 'black')
+    rows = [[(x, y * a - MID, z) for y in ls(-1, 1, 9)] for x, a, z in ((1.0, .72, -.62), (1.25, .80, -.68), (1.56, .86, floor - .01))]; v, f = grid(rows); m.add(v, orient(v, f, lambda c: np.array([.3, 0, 1])), 'black')
     x0, x1 = 1.0, J.NOSE[1] + .06; box(m, ((x0 + x1) / 2, -MID, floor + .01), (x1 - x0, .84, .24), 'floor', .02)
-    ys = ls(-1.17, 1.17, 25); rows = [[(2.98, y - MID, min(high(2.98, abs(y)), 1.0) if abs(y) < 1.0 else .84) for y in ys], [(2.98, y - MID, floor) for y in ys]]; v, f = grid(rows); m.add(v, orient(v, f, lambda c: np.array([-1, 0, 0])), 'wall')
+    ys = ls(-1.17, 1.17, 25); rows = [[(2.98, y - MID, min(high(2.98, abs(y)), 1.0) if abs(y) < 1.0 else .60) for y in ys], [(2.98, y - MID, floor) for y in ys]]; v, f = grid(rows); m.add(v, orient(v, f, lambda c: np.array([-1, 0, 0])), 'wall')
     box(m, (2.96, -MID, EZ - .30), (.05, .52, 1.40), 'black', .02)      # doorway to the cabin
     for s in (-1, 1):
         box(m, (2.95, s * .52 - MID, EZ - .20), (.05, .34, .60), 'panel', .02)
