@@ -1,10 +1,10 @@
-/** The helicopters' moving parts: rotors that spin and the gun turret. The parts turn about their own x axis in the model file. */
+/** The moving parts of the helicopters and the tiltrotor: rotors that spin and the gun turret. The parts turn about their own x axis in the model file. */
 import { Quaternion } from '@babylonjs/core/Maths/math.vector';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Turret } from '@levelflight/shared';
 
 /** Radians per second. Positive is anticlockwise from above, or from the side the tail rotor sits on. */
-const SPIN: Record<string, number> = { Rotor_Main: 30, Rotor_Tail: 67, Rotor_Lower: 29, Rotor_Upper: -29 };
+const SPIN: Record<string, number> = { Rotor_Main: 30, Rotor_Tail: 67, Rotor_Lower: 29, Rotor_Upper: -29, Rotor_R: 25, Rotor_L: -25 };
 /** The Ka-52's gun hangs on its right side, so the hull stops it from being drawn any further to the left, in radians. */
 const HULL = -0.12;
 

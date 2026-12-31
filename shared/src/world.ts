@@ -8,10 +8,10 @@ import { BOMBING, bombReach, fall, fallPoint } from './bombs.ts';
 import { DT, type FlightInput, type FlightState, neutralInput, type Mishap, MODE, type Mode, newFlightState, stepFlight, leadPoint, approachSpeed } from './flight.ts';
 import { type Order, CCA, addCca, callCcas, ccaArms, ccaStart, isAttackDrone, isCca, linked, readyCca, stepDrone } from './drones.ts';
 import { ESCORT, type EscortState, type GameMode, ROUTE_COUNT, bombPoints, bomberPath } from './escort.ts';
-import { JETS, JET_IDS, type JetId, type JetSpec, canFly, isCrewed, isFighter, takesSeat, winged } from './jets.ts';
+import { JETS, JET_IDS, type JetId, type JetSpec, canFly, isCrewed, isFighter, isLarge, takesSeat, winged } from './jets.ts';
 import { RACE, BATTERY_ID, Race, type RaceSnap, flownSpec } from './race.ts';
-import { type Loadout, cleanLoadout, defaultLoadout, loadoutStats } from './loadouts.ts';
-import { type Approach, GEAR_HEIGHT, LAUNCH_POINTS, WIDE_POINTS, standsAt, footing, glidePoint, overDeck, toShip } from './deck.ts';
+import { type Loadout, cleanLoadout, defaultLoadout, fromBay, loadoutStats } from './loadouts.ts';
+import { type Approach, GEAR_HEIGHT, LAUNCH_POINTS, TILT_POINTS, WIDE_POINTS, standsAt, footing, glidePoint, overDeck, toShip } from './deck.ts';
 import { CARRIERS, DECK_HEIGHT, STRUCTURES, type Team, inServiceZone, insideStructure } from './map.ts';
 import {
   DEG, type Vec3, add, addScaled, clamp, dist, dot, forward, len, norm, qAxis, right, rng, scale, segmentDistance, rotate, sub, turnToward, up, v3,
@@ -85,6 +85,8 @@ export interface Jet {
   history: Vec3[];
   /** Only for a helicopter: its gun turret, and what its crew is up to. */
   rotor?: Rotor;
+  /** The same turret on an aircraft with wings, the tiltrotor. */
+  belly?: Rotor;
 }
 export interface Missile {
   id: number; type: MissileType; owner: number; team: Team; target: number;
@@ -284,7 +286,7 @@ export class World {
   /** Change a pilot's jet and what it carries, bots included. A jet that has not left the ground changes at once, any other on its next flight. */
   setJet(id: number, type: JetId, loadout: Loadout = defaultLoadout(type, this.mode), fit?: Fit): void {
     const j = this.jets.get(id); if (!j) return; type = this.suited(type); if (j.bot) j.bot.assigned = true; j.next = { type, loadout: cleanLoadout(type, loadout, this.mode), fit: fit ?? j.fit };
-    if (j.alive && !j.flown && (JETS[type].helicopter || JETS[type].heavy)) this.spawn(j); // One starts in the air, the other in the middle of the runway
+    if (j.alive && !j.flown && (JETS[type].helicopter || isLarge(JETS[type]) || JETS[j.type].tiltrotor)) this.spawn(j); // They start in the air, in the middle of the runway or with their rotors up
     else if (!j.alive || !j.flown) { this.outfit(j); if (j.alive) this.refill(j); }
   }
   /** What a pilot asked for, or a fighter where helicopters and bombers don't fly. */
@@ -292,7 +294,7 @@ export class World {
   /** Get a jet ready for its next flight: which jet, what it carries and how that makes it fly. */
   private outfit(j: Jet): void {
     if (j.next) { j.type = j.next.type; j.loadout = j.next.loadout; j.fit = j.next.fit; j.next = null; this.rosterDirty = true; }
-    if (!JETS[j.type].helicopter) delete j.rotor; else j.rotor ??= newRotor(this.random);
+    if (!JETS[j.type].helicopter) delete j.rotor; else j.rotor ??= newRotor(this.random); if (!JETS[j.type].tiltrotor) delete j.belly; else j.belly ??= newRotor(() => 0.5);
     j.spec = flownSpec(this.mode, j.type, j.loadout, j.fit.upgrades); j.tune = tuning(j.fit.upgrades); j.caps = isCca(j) ? ccaArms(j.type, this.mode) : loadoutStats(j.type, j.loadout).caps;
   }
   /** The pilots of a team. Bombers and support aircraft are not among them. */
@@ -324,7 +326,7 @@ export class World {
   spawn(j: Jet): void {
     if (isCca(j)) readyCca(this, j);
     if (j.bot) { castBot(this, j, this.random); Object.assign(j.bot, { homing: false, breaking: 0, tail: NO_TARGET, told: NO_TARGET }); }
-    useMap(this.terrain.map); const afloat = this.carrier(j.team).sunkAt === null, big = !!JETS[j.next?.type ?? j.type].heavy, points = big ? WIDE_POINTS[j.team] : LAUNCH_POINTS[j.team].filter((p) => afloat || p.from !== 'carrier');
+    useMap(this.terrain.map); const afloat = this.carrier(j.team).sunkAt === null, next = JETS[j.next?.type ?? j.type], points = next.heavy ? WIDE_POINTS[j.team] : (next.tiltrotor ? TILT_POINTS : LAUNCH_POINTS)[j.team].filter((p) => afloat || p.from !== 'carrier');
     // Take a launch point nobody is sitting on.
     const start = Math.floor(this.random() * points.length);
     let p = points[start];
@@ -334,7 +336,7 @@ export class World {
     }
     this.outfit(j); const spec = j.spec;
     const f = newFlightState();
-    f.pos = add(p.pos, v3(0, standsAt(spec) - GEAR_HEIGHT, 0)); f.rot = qAxis(v3(0, 1, 0), p.heading); f.vel = v3(); f.engine = 0; f.gear = 1; f.mode = p.from === 'carrier' ? MODE.catapult : MODE.roll;
+    f.pos = add(p.pos, v3(0, standsAt(spec) - GEAR_HEIGHT, 0)); f.rot = qAxis(v3(0, 1, 0), p.heading); f.vel = v3(); f.engine = 0; f.gear = 1; f.mode = p.from === 'carrier' && !spec.tiltrotor ? MODE.catapult : MODE.roll; if (spec.tiltrotor) f.vtol = 1;
     f.fuel = this.fuelled && !j.bot && isCrewed(j.type) ? 1 : NO_LIMIT; f.boost = this.boosted && isFighter(j.type) ? 1 : NO_LIMIT; j.boom = j.taken = 0; j.flight = f; j.alive = true; j.health = spec.health; j.gunHeat = 0; j.jammed = false; j.firing = false;
     j.ammo = [...j.caps]; j.reload = WEAPONS.map(() => 0); j.missileCooldown = 0; j.salvo = 0;
     j.flares = spec.flares; j.flareReload = 0; j.flareCooldown = 0; j.flareUntil = -1;
@@ -517,7 +519,7 @@ export class World {
   private stepJet(j: Jet): void {
     const spec = j.spec, s = j.flight, inp = j.input;
     const fuel = s.fuel, was = s.mode, sink = -s.vel.y, mishap = j.rotor && j.bot ? stepHelicopter(this, j, j.rotor, this.random) : stepFlight(s, inp, spec, DT);
-    if (j.rotor && !j.bot) stepGunner(this, j, j.rotor, this.random);
+    const crewed = j.belly ?? (j.bot ? null : j.rotor); if (crewed) stepGunner(this, j, crewed, this.random);
     if (j.bot) s.fuel = fuel; // Standing in for somebody who is away
     if (s.mode === MODE.air) j.flown = true; else if (!j.flown) j.protectUntil = this.time + MATCH.protect;
     if (was === MODE.air && s.mode !== MODE.air) this.events.push({ t: 'touch', id: j.id, sink, deck: footing(s.pos)?.kind === 'deck' });
@@ -529,7 +531,7 @@ export class World {
     if (mishap) { this.crash(j, false, mishap); return; }
     const ground = this.terrain.height(s.pos.x, s.pos.z);
     if (s.mode === MODE.air && s.pos.y < Math.max(0, ground) + (j.rotor ? handling(j.type).stand - 0.6 : 1.6)) { this.crash(j, ground < 0, footing(s.pos) && s.gear < 1 && !j.rotor ? 'gear' : undefined); return; }
-    if (this.terrain.skyline?.hits(s.pos, 3) || this.terrain.inRock(s.pos, 2) || (spec.heavy && this.wingHits(j))) { this.crash(j, false); return; }
+    if (this.terrain.skyline?.hits(s.pos, 3) || this.terrain.inRock(s.pos, 2) || (isLarge(spec) && this.wingHits(j))) { this.crash(j, false); return; }
     if (s.mode === MODE.air && s.pos.y < DECK_HEIGHT + 1) for (const c of CARRIERS) {
       if (Math.abs(s.pos.x - c.x) > 200 || Math.abs(s.pos.z - c.z) > 200) continue;
       const l = toShip(c, s.pos); if (overDeck(l, 2)) { this.crash(j, false, s.gear < 1 && l.y > -2 && !j.rotor ? 'gear' : undefined); return; }
@@ -586,14 +588,14 @@ export class World {
     if (j.jammed && j.gunHeat < GUN.resume) j.jammed = false;
     j.firing = j.input.gun && !j.spec.noGun && !j.jammed && j.flight.mode === MODE.air && (j.rotor?.ready ?? true);
     if (!j.firing) { j.gunHeat = Math.max(0, j.gunHeat - GUN.cool * DT); return; }
-    if ((this.tick + j.id) % (j.rotor ? HELI_GUN.interval : GUN.interval)) return;
+    const r = j.rotor ?? j.belly; if ((this.tick + j.id) % (r ? HELI_GUN.interval : GUN.interval)) return;
     j.protectUntil = Math.min(j.protectUntil, this.time); j.loudUntil = this.time + SENSE.loudFor;
     j.gunHeat += GUN.heatPerShot * j.tune.gunHeat; if (j.gunHeat >= 1) { j.gunHeat = 1; j.jammed = true; }
-    const s = j.flight, f = j.rotor ? barrel(s, j.rotor.turret) : forward(s.rot), spread = j.rotor ? HELI_GUN.spread : GUN.spread;
+    const s = j.flight, f = r ? barrel(s, r.turret) : forward(s.rot), spread = r ? HELI_GUN.spread : GUN.spread;
     const d = { ...f };
     addScaled(d, right(s.rot), (this.random() - 0.5) * 2 * spread); addScaled(d, up(s.rot), (this.random() - 0.5) * 2 * spread);
     const vel = add(scale(norm(d), GUN.speed), s.vel);
-    this.bullets.push({ owner: j.id, team: j.team, pos: j.rotor ? muzzle(j.type, s, j.rotor.turret) : addScaled({ ...s.pos }, f, 8), vel, age: 0, rewind: clamp(Math.round(j.viewDelay), 0, HISTORY - 2), damage: GUN.damage * (j.rotor ? gunPunch(j.type) : 1) });
+    this.bullets.push({ owner: j.id, team: j.team, pos: r ? muzzle(j.type, s, r.turret) : addScaled({ ...s.pos }, f, 8), vel, age: 0, rewind: clamp(Math.round(j.viewDelay), 0, HISTORY - 2), damage: GUN.damage * (r ? gunPunch(j.type) : 1) });
   }
 
   private stepLock(j: Jet): void {
@@ -624,7 +626,8 @@ export class World {
     const bomb = spec.class === 'bomb'; if ((j.lock < 1 && !bomb) || j.ammo[w] <= 0 || j.missileCooldown > 0 || j.flight.mode !== MODE.air) return;
     j.ammo[w]--; j.missileCooldown = bomb && j.spec.heavy ? STICK : 0.7; j.protectUntil = Math.min(j.protectUntil, this.time); j.loudUntil = this.time + SENSE.loudFor;
     const s = j.flight, side = j.ammo[w] % 2 ? 1 : -1, pos = { ...s.pos };
-    addScaled(pos, right(s.rot), side * (j.rotor ? 2.3 : j.spec.heavy ? 0.6 : 4)); addScaled(pos, up(s.rot), j.rotor ? -0.7 : j.spec.heavy ? -2.4 : -1.6); // A bomber's come out of its belly
+    if (fromBay(j.type, j.loadout, w) && j.spec.tiltrotor) { addScaled(pos, forward(s.rot), -7); addScaled(pos, up(s.rot), -1.6); } // Out over the ramp
+    else { addScaled(pos, right(s.rot), side * (j.rotor || j.spec.tiltrotor ? 2.3 : j.spec.heavy ? 0.6 : 4)); addScaled(pos, up(s.rot), j.rotor || j.spec.tiltrotor ? -0.7 : j.spec.heavy ? -2.4 : -1.6); } // A bomber's come out of its belly
     const target = j.lock >= 1 ? j.lockTarget : this.underFall(j), at = this.jets.get(target); // A bomb falls with or without a lock
     this.missiles.push({
       id: this.nextMissile, type: w, owner: j.id, team: j.team, target, pos, dir: bomb ? norm(s.vel) : forward(s.rot), speed: len(s.vel) + (bomb ? 0 : 20),
@@ -642,7 +645,7 @@ export class World {
 
   private fireRocket(j: Jet): void {
     const w: MissileType = 5, spec = MISSILES[w], s = j.flight, side = j.salvo % 2 ? 1 : -1, pos = { ...s.pos }; j.salvo--; j.salvoWait += spec.interval ?? 0.1;
-    addScaled(pos, right(s.rot), side * (j.rotor ? 2 : 3)); addScaled(pos, up(s.rot), j.rotor ? -0.7 : -1); const dir = j.rotor ? rocketAim(this, j) : forward(s.rot); addScaled(dir, right(s.rot), (this.random() - 0.5) * 0.012 - side * 0.002); addScaled(dir, up(s.rot), (this.random() - 0.5) * 0.012);
+    addScaled(pos, right(s.rot), side * (j.rotor || j.spec.tiltrotor ? 2 : 3)); addScaled(pos, up(s.rot), j.rotor ? -0.7 : -1); const dir = j.rotor ? rocketAim(this, j) : forward(s.rot); addScaled(dir, right(s.rot), (this.random() - 0.5) * 0.012 - side * 0.002); addScaled(dir, up(s.rot), (this.random() - 0.5) * 0.012);
     this.missiles.push({ id: this.nextMissile, type: w, owner: j.id, team: j.team, target: NO_TARGET, pos, dir: norm(dir), speed: len(s.vel) + 40, age: 0, decoy: null, lastSalvo: 0, lost: true, blind: 0 });
     this.nextMissile = (this.nextMissile % 65000) + 1;
   }
@@ -811,7 +814,7 @@ export class World {
       jets: [...this.jets.values()].map((j) => ({
         id: j.id, alive: j.alive, pos: { ...j.flight.pos }, vel: { ...j.flight.vel }, rot: { ...j.flight.rot }, engine: j.flight.engine, g: j.flight.g,
         health: clamp(j.health / j.spec.health, 0, 1), firing: j.firing, protected: this.time < j.protectUntil,
-        mode: j.flight.mode, gear: j.flight.gear, hook: j.flight.hook, wire: j.flight.wire, vtol: j.flight.vtol, stealth: this.stealthOf(j), ...(j.rotor ? { turret: { ...j.rotor.turret } } : {}), ...(j.boom > 0 ? { fuelling: true } : {}),
+        mode: j.flight.mode, gear: j.flight.gear, hook: j.flight.hook, wire: j.flight.wire, vtol: j.flight.vtol, stealth: this.stealthOf(j), ...(j.rotor || j.belly ? { turret: { ...(j.rotor ?? j.belly)!.turret } } : {}), ...(j.boom > 0 ? { fuelling: true } : {}),
       })),
       missiles: this.missiles.map((m) => ({ id: m.id, type: m.type, owner: m.owner, target: m.decoy || m.lost ? NO_TARGET : m.target, pos: { ...m.pos }, dir: { ...m.dir } })),
     };

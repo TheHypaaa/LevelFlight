@@ -26,7 +26,7 @@ import { boomParts } from './boom.ts';
 import { hookClip } from './hook.ts';
 import { rotorParts } from './rotors.ts';
 import { asset } from './assets.ts';
-import { BAY_PARTS, GUN_PARTS, LIFT_PARTS, SHELF_PARTS, SHELF_STORES, SIDE_BAY_PARTS, SIDE_NOZZLES, TWIN_BAY_PARTS, nozzleAngle, nozzleExit, sideNozzleAngle } from './swivel.ts';
+import { BAY_PARTS, GUN_PARTS, LIFT_PARTS, SHELF_PARTS, SHELF_STORES, SIDE_BAY_PARTS, SIDE_NOZZLES, TILT_PARTS, TWIN_BAY_PARTS, nozzleAngle, nozzleExit, sideNozzleAngle } from './swivel.ts';
 
 interface Shape {
   length: number; grey: [number, number, number]; accentGrey: [number, number, number];
@@ -167,6 +167,14 @@ export const SHAPES: Record<JetId, Shape> = {
     intakes: both({ x: 0.72, y: -0.17, z: [3.4, 0.5] as [number, number], w: 0.35, h: 0.6 }), engines: [{ x: 0, y: -0.265, z: -6.79, r: 0.3 }],
   },
   b21: WING, raider: WING,
+  osprey: {
+    length: 17.6, grey: [0.4, 0.42, 0.43], accentGrey: [0.3, 0.31, 0.32],
+    body: [[6.9, 0.3, 0.3, -0.7, 2], [5.6, 1.0, 0.8, -0.6, 2.4], [4.2, 1.23, 1.28, -0.2, 3], [-3.6, 1.24, 1.28, -0.2, 3], [-7.4, 0.9, 0.5, 0.5, 2.6], [-10.2, 0.5, 0.25, 0.8, 2.4]],
+    canopy: { z: 4.8, y: 0.45, l: 2.2, w: 2.2, h: 1.1 },
+    wing: { root: [0.9, -1.6], tip: [0.5, -2], span: 7.2, y: 1.45, x: 1.2 }, tail: { root: [-8.4, -10], tip: [-8.4, -10], span: 2.8, y: 0.9, x: 0.3 },
+    fins: both({ x: 2.76, root: [-8.2, -10.4] as [number, number], tip: [-9.2, -10.6] as [number, number], h: 2.6, cant: 0, y: 0 }),
+    intakes: [], engines: both({ x: 7.1, y: 1.1, z: -2, r: 0.3 }),
+  },
   fury: {
     length: 6.4, grey: [0.5, 0.52, 0.54], accentGrey: [0.2, 0.21, 0.22],
     body: [[3.3, 0.03, 0.03, 0, 2], [2.4, 0.3, 0.26, 0, 2], [1, 0.42, 0.42, 0, 2.4], [-1.4, 0.42, 0.42, 0, 2.4], [-2.9, 0.26, 0.26, 0, 2]],
@@ -290,6 +298,10 @@ export const MODEL_FILES: Partial<Record<JetId, ModelFile>> = {
   b21: {
     file: 'b21.glb', credit: 'B-21 Raider, made for LevelFlight', licence: 'original work', source: 'assets/models/fighters', exact: true, hide: ['Missiles'],
     wear: 'b21_wear.webp', far: [{ file: 'b21_lod1.glb', beyond: 130 }, { file: 'b21_lod2.glb', beyond: 700 }],
+  },
+  osprey: {
+    file: 'v22.glb', credit: 'V-22 Osprey, made for LevelFlight', licence: 'original work', source: 'assets/models/fighters', exact: true,
+    wear: 'v22_wear.webp', far: [{ file: 'v22_lod1.glb', beyond: 90 }, { file: 'v22_lod2.glb', beyond: 400 }],
   },
   raider: {
     file: 'b21.glb', credit: 'B-21 Raider, made for LevelFlight', licence: 'original work', source: 'assets/models/fighters', exact: true,
@@ -460,7 +472,7 @@ export class JetLibrary {
       if (paint) this.repaint(id, l.file, paint, holder);
       holder.parent = root;
       const nodes = new Map(holder.getDescendants().map((n) => [n.name, n as TransformNode]));
-      const moving = (id === 'shenyang' ? [...SURFACES, ...SIDE_BAY_PARTS] : SURFACES).flatMap(([name, by, side]) => { const n = nodes.get(name); return n ? [{ n, by, side, rest: n.rotationQuaternion?.clone() ?? Quaternion.Identity(), at: 0, across: 0 }] : []; });
+      const moving = (id === 'shenyang' ? [...SURFACES, ...SIDE_BAY_PARTS] : id === 'osprey' ? [...SURFACES.filter(([n]) => !/^Flap/.test(n)), ...TILT_PARTS] : SURFACES).flatMap(([name, by, side]) => { const n = nodes.get(name); return n ? [{ n, by, side, rest: n.rotationQuaternion?.clone() ?? Quaternion.Identity(), at: 0, across: 0 }] : []; });
       return { ...l, holder, inst, moving, nodes, rotor: rotorParts(nodes), boom: boomParts(nodes), gear: inst.animationGroups.find((g) => g.name === 'Gear'), hook: hookClip(inst.animationGroups) };
     });
     if (!this.exhausts.has(id)) {

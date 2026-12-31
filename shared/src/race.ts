@@ -68,7 +68,7 @@ const TRIM: Record<PilotJet, { thrust: number; topSpeed: number; maxG: number }>
   rafale: { thrust: 0.99, topSpeed: 0.99, maxG: 0.96 },
   rafalec: { thrust: 0.95, topSpeed: 0.968, maxG: 0.95 },
   gripen: { thrust: 1.02, topSpeed: 1.0, maxG: 0.96 },
-  b21: { thrust: 1, topSpeed: 1, maxG: 1 }, // Never races
+  b21: { thrust: 1, topSpeed: 1, maxG: 1 }, osprey: { thrust: 1, topSpeed: 1, maxG: 1 }, // Never race
 };
 /** The jet as it flies in a mode. The match and the browser both ask this, so that they agree. */
 export function flownSpec(mode: GameMode, type: JetId, loadout: Loadout, upgrades?: Upgrades): JetSpec {

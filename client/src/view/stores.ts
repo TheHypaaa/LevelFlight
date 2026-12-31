@@ -13,9 +13,10 @@ import { warm } from './heat.ts';
 /**
  * Where each station is on the model, in the order of `STATIONS`, on the right side: x right, y up, z forward from the centre.
  * `at` is where the top of the store sits, or its middle on a wingtip or side rail (`tip`). `pylon` is how far it hangs below the wing, when the model has no pylon of its own.
+ * `arm` is how far a rail reaches in to the side of the body, for one that hangs beside it.
  * `inside` is a place in a weapon bay whose doors open, so its stores are drawn only then. A station inside a bay that never opens is null.
  */
-interface Point { at: P3; pylon?: number; tip?: boolean; inside?: boolean }
+interface Point { at: P3; pylon?: number; tip?: boolean; inside?: boolean; arm?: number }
 export const POINTS: Record<PilotJet, (Point | null)[]> = {
   falcon: [{ at: [4.83, -0.19, -1.48], tip: true }, { at: [3.915, -0.53, -1.68] }, { at: [2.985, -0.53, -1.06] }, { at: [1.95, -0.56, -0.75], pylon: 0.36 }, { at: [0, -1.22, -0.6], pylon: 0.2 }],
   eagle: [{ at: [3.33, 0.015, 0], tip: true }, { at: [2.49, 0.015, 0], tip: true }, { at: [1.17, -0.65, 2.32] }, { at: [1.07, -0.785, -3.78] }, { at: [2.945, -0.23, -1.5] }, { at: [0, -0.65, -0.3], pylon: 0.12 }],
@@ -34,6 +35,7 @@ export const POINTS: Record<PilotJet, (Point | null)[]> = {
   // Two launchers one behind the other in the bay, each with two weapons on either side
   b21: [{ at: [0.62, 0.05, 1.7], inside: true }, { at: [0.62, 0.05, -1.6], inside: true }],
   harrier: [{ at: [3.96, -0.96, -1.4], pylon: 0.34 }, { at: [3.2, -0.82, -1], pylon: 0.38 }, { at: [1.9, -0.6, -0.4], pylon: 0.42 }],
+  osprey: [{ at: [1.86, -0.42, 1.66], arm: 0.55 }, { at: [2.02, -0.4, -4.95], arm: 0.55 }, { at: [0.36, -0.86, -6.2], inside: true }],
 };
 
 type Tone = [number, number, number];
@@ -66,6 +68,7 @@ export class Armoury {
       into = p.inside ? bay : holder; const [x, y, z] = p.at, r = GIRTH[id], pods = id === 'rockets' || id === 'flares', sides = x ? [1, -1] : [1], weapon = STORES[id].weapon;
       for (const side of sides) {
         const each = pods ? 1 : Math.floor(n / sides.length) + (side > 0 ? n % sides.length : 0); if (!each) continue;
+        if (p.arm) put(`arm${p.arm}`, (x - p.arm / 2) * side, y + 0.05, z);
         if (p.pylon) put(`pylon${p.pylon}`, x * side, y, z);
         for (let k = 0; k < each; k++) {
           const off = each > 1 ? (k - (each - 1) / 2) * (r * 2 + 0.16) : 0, m = put(id, x * side + off + (p.tip ? r * 0.6 * side : 0), p.tip ? y : y - r, z); if (!p.tip && id === 'heat') m.rotation.z = Math.PI / 4;
@@ -111,6 +114,7 @@ export class Armoury {
     } else if (kind === 'flares') {
       body([[1.0, 0.03], [0.85, 0.11], [0.6, 0.155]], GREY); body([[0.6, 0.155], [-0.6, 0.155], [-0.95, 0.09]], GREY); for (let i = 0; i < 5; i++) for (const x of [-0.05, 0.05]) box(0.075, 0.03, 0.14, x, -0.145, 0.42 - i * 0.2, DARK);
     } else if (kind === 'rocket') { body([[0.7, 0.006], [0.55, 0.035]], OLIVE); body([[0.55, 0.036], [-0.7, 0.036]], GREY); fins(0.036, 0.09, [-0.52, -0.68], [-0.62, -0.7], DARK); }
+    else if (kind.startsWith('arm')) { box(Number(kind.slice(3)) + 0.7, 0.1, 0.5, 0, 0, 0, GREY); }
     else { // A pylon: `kind` carries how far it reaches up
       const h = Number(kind.slice(5)) + 0.03, side = (z: number, y: number, x: number): P3 => [x, y, z], f: [number, number, number][] = [[0.75, 0, 0], [0.95, h, 0], [0.45, h, 0.05], [-0.75, h, 0.04], [-1.0, h, 0], [-0.8, 0, 0], [0.3, 0, 0.05], [-0.4, 0, 0.05]];
       const tri = (k: number): P3[][] => ([[0, 1, 2], [0, 2, 6], [6, 2, 3], [6, 3, 7], [7, 3, 4], [7, 4, 5]] as const).map((t) => t.map((i) => side(f[i][0], f[i][1], f[i][2] * k))); tint(solid('pylon', s, [...tri(1), ...tri(-1)]), GREY); box(0.07, 0.05, 1.5, 0, 0, -0.02, DARK);

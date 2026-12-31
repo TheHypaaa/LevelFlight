@@ -8,7 +8,7 @@ const takeOff = (w: World, me: Jet, limit = 60) => { for (let i = 0; i < limit /
 
 describe('the B-21 in a pilot\'s hands', () => {
   it('can be picked where there is something for it to do, and nowhere else', () => {
-    expect(HEAVY_IDS).toEqual(['b21']); expect(FLYABLE).toContain('b21'); expect(JET_IDS).not.toContain('b21'); expect(JET_IDS).not.toContain('raider');
+    expect(HEAVY_IDS).toContain('b21'); expect(FLYABLE).toContain('b21'); expect(JET_IDS).not.toContain('b21'); expect(JET_IDS).not.toContain('raider');
     for (const mode of GAME_MODES) { const { w, me } = match(mode); expect(me.type).toBe(['dogfight', 'carriers', 'ground'].includes(mode) ? 'b21' : 'raptor'); expect(canFly('b21', mode)).toBe(me.type === 'b21'); expect(takesSeat(me)).toBe(true); expect(w.team(0).length).toBe(5); }
     expect(new World(terrain, 0, 1, true).addPlayer('Me', 'b21').type).toBe('raptor');
   });

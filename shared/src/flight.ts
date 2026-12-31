@@ -9,7 +9,7 @@
 import { type Footing, type Rough, RUNOUT, WIRES, WIRE_LIMIT, ANGLE, DECK_ANGLE, footing, nearestCatapult, roughGround, standsAt, strokeLeft, toAngle, toShip } from './deck.ts';
 import { turnGain } from './agility.ts';
 import { BOOST, FUEL, NO_LIMIT, SLIPSTREAM, fuelUse } from './fuel.ts';
-import type { JetSpec } from './jets.ts';
+import { type JetSpec, isLarge } from './jets.ts';
 import {
   type Quat, type Vec3, DEG, addScaled, clamp, dot, forward, len, norm, qAxis, qMul, qNorm, right, scale, smoothstep,
   unrotate, up, v3,
@@ -134,8 +134,8 @@ export function stepFlight(s: FlightState, input: FlightInput, spec: JetSpec, dt
   if (spec.helicopter) return stepRotor(s, input, spec, dt);
   const throttle = clamp(input.throttle, 0, 1);
   if (s.mode === MODE.grid) { s.engine += clamp((input.burner ? 2 : throttle) - s.engine, -1.6 * dt, 1.3 * dt); s.rates = v3(); s.gear = s.vtol = 0; s.g = 1; s.aoa = 0; addScaled(s.pos, s.vel, dt); return null; }
-  const lifted = spec.hovers ? convert(s, input, len(s.vel), dt) : 0, powered = lifted > 0 && s.mode === MODE.air ? poweredLift(s, input, spec, airDensity(s.pos.y)) : null;
-  let engineTarget = s.mode === MODE.tow ? 0 : input.burner ? (spec.heavy ? 1 : 2) : throttle;
+  const lifted = spec.hovers ? convert(s, input, spec, len(s.vel), dt) : 0, powered = lifted > 0 && s.mode === MODE.air ? poweredLift(s, input, spec, airDensity(s.pos.y)) : null;
+  let engineTarget = s.mode === MODE.tow ? 0 : input.burner ? (isLarge(spec) ? 1 : 2) : throttle;
   if (s.fuel >= 0 && s.mode === MODE.air) { if (s.fuel === 0) engineTarget = Math.min(engineTarget, FUEL.reserve); s.fuel = Math.max(0, s.fuel - fuelUse(s.engine) * dt); }
   if (s.boost >= 0 && s.mode === MODE.air) {
     if (engineTarget > 1 && s.boost < (s.engine > 1 ? 1e-6 : BOOST.relight)) engineTarget = 1;
@@ -145,7 +145,7 @@ export function stepFlight(s: FlightState, input: FlightInput, spec: JetSpec, dt
   else if (lifted > 0) engineTarget = liftingOff(s, input) ? 1 : 0.3; // Standing with the doors open, the throttle's lower half is idle
   s.engine += clamp(engineTarget - s.engine, -1.6 * dt, 1.3 * dt);
 
-  s.hook = input.hook && !spec.hovers && !spec.heavy;
+  s.hook = input.hook && !spec.hovers && !isLarge(spec);
   if (s.mode !== MODE.air) { s.gear = 1; stepGround(s, input, spec, dt); return null; }
   s.gear = clamp(s.gear + (input.gear ? dt : -dt) / GEAR_TIME, 0, 1);
 
@@ -285,7 +285,7 @@ function stepGround(s: FlightState, input: FlightInput, spec: JetSpec, dt: numbe
 
   if (liftingOff(s, input) && s.engine >= 0.9 && len(s.vel) < 3) { s.mode = MODE.air; s.wire = 0; s.vel.y = 0.4; addScaled(s.pos, s.vel, dt); return; }
   if (s.mode === MODE.catapult) {
-    s.vel = v3(); if (input.launch && s.engine >= 0.95 && !s.vtol) s.mode = MODE.stroke;
+    s.vel = v3(); if (input.launch && s.engine >= 0.95 && !s.vtol && !isLarge(spec)) s.mode = MODE.stroke;
     return;
   }
   if (s.mode === MODE.stroke && c) {
@@ -318,7 +318,7 @@ function stepGround(s: FlightState, input: FlightInput, spec: JetSpec, dt: numbe
     }
     return;
   }
-  if (c && input.launch && speed < 3 && !spec.heavy) { s.mode = MODE.tow; return; }
+  if (c && input.launch && speed < 3 && !isLarge(spec)) { s.mode = MODE.tow; return; }
 
   // Lift takes weight off the wheels as speed builds.
   const aoa = Math.max(0, pitch), liftG = Math.min(spec.maxG, availableG(spec, speed, density, 1) * liftCurve(aoa, spec.aoaMax * DEG));
@@ -351,7 +351,7 @@ export function takeoffInput(s: FlightState, spec: JetSpec): FlightInput {
   return i;
 }
 /** Whether a takeoff is over and normal flying can begin. */
-export const climbingAway = (s: FlightState): boolean => s.mode === MODE.air && s.gear === 0 && len(s.vel) > 130;
+export const climbingAway = (s: FlightState, spec?: JetSpec): boolean => s.mode === MODE.air && s.gear === 0 && len(s.vel) > Math.min(130, (spec?.topSpeed ?? Infinity) * 0.6);
 
 /**
  * Autopilot used by mouse aiming and by the bots: stick input that brings the nose onto `dir`.

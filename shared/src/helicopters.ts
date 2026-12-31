@@ -69,12 +69,14 @@ export const HELI_GUN = {
   stowAfter: 4, swing: 5, ease: 0.2, creep: 0.7,
 };
 /** What sets the two apart: how quickly they turn, how far the gun swings, and where the gun sits. Positions are in metres from the centre and match the models. */
-export const HELI_KIT: Record<HeliId, { turn: number; yaw: number; up: number; down: number; mount: Vec3; pivot: Vec3; barrel: number; /** Damage of a round, compared with a jet's. */ punch: number; /** Turns round to the left and into the fairing behind it when idle. */ stows?: true }> = {
+export const HELI_KIT: Record<HeliId | 'osprey', { turn: number; yaw: number; up: number; down: number; mount: Vec3; pivot: Vec3; barrel: number; /** Damage of a round, compared with a jet's. */ punch: number; /** Turns round to the left and into the fairing behind it when idle. */ stows?: true }> = {
   apache: { turn: 1.05, yaw: 1.9, up: 0.25, down: 1, mount: v3(0, -0.92, 3.4), pivot: v3(0, -0.33, 0.02), barrel: 1.63, punch: 1 },
   alligator: { turn: 1.8, yaw: 1.3, up: 0.35, down: 0.65, mount: v3(1.02, -0.42, 1), pivot: v3(0.04, -0.08, 0.2), barrel: 2.45, punch: 1.7 },
   comanche: { turn: 1.3, yaw: 1.9, up: 0.25, down: 0.8, mount: v3(0, -0.47, 3.41), pivot: v3(0, -0.155, 0.24), barrel: 1.045, punch: 1.05, stows: true },
+  // Not a helicopter, but the gun under its belly aims itself the same way, almost all the way round.
+  osprey: { turn: 1, yaw: 2.8, up: 0.06, down: 1.25, mount: v3(0, -1.8, 2.35), pivot: v3(), barrel: 0.8, punch: 0.9 },
 };
-const kit = (t: JetId) => HELI_KIT[t as HeliId];
+const kit = (t: JetId) => HELI_KIT[t as keyof typeof HELI_KIT];
 export const gunPunch = (t: JetId): number => kit(t).punch;
 
 /** Which way the barrel points in the world. */
@@ -235,11 +237,12 @@ export function stepHelicopter(w: World, j: Jet, r: Rotor, random: () => number)
   return undefined;
 }
 
-/** The gunner of a helicopter with a person at the stick: keeps the gun on the pilot's target, or straight ahead. The pilot decides when to fire. */
+/** The gunner of a helicopter or a tiltrotor with a person at the stick: keeps the gun on the pilot's target, or straight ahead. The pilot decides when to fire. */
 export function stepGunner(w: World, j: Jet, r: Rotor, random: () => number): void {
   const s = j.flight, t = w.mark(j.input.target, s.pos), foe = t && t.team !== j.team ? t : null, d = foe ? dist(foe.pos, s.pos) : Infinity; r.target = foe ? j.input.target : NO_TARGET;
   if ((r.rethink -= DT) <= 0) { r.rethink = 0.5 + random() * 0.5; r.aimError = v3((random() - 0.5) * 13, (random() - 0.5) * 8, (random() - 0.5) * 13); }
   aimGun(j, r, foe && d < HELI_GUN.range * 1.3 ? add(leadPoint(muzzle(j.type, s, r.turret), s.vel, foe.pos, foe.vel, GUN.speed), foe.jet ? scale(r.aimError, clamp(d / 700, 0.4, 1.6)) : v3()) : null, 0);
+  if (s.mode !== MODE.air && !JETS[j.type].helicopter) r.turret.pitch = Math.max(r.turret.pitch, -0.05); // The belly is too close to the ground for more
 }
 
 /** Swings the turret toward a point in the world, or back to straight ahead and `rest` above the nose. A gun that folds away does so after a while without a target or a finger on the trigger. */

@@ -152,3 +152,10 @@ perMap(() => {
   }
   return out;
 }, (v) => { WIDE_POINTS = v; });
+/** Where a tiltrotor starts: aft on the deck, with room for its rotors and clear of the catapults, or alone in the middle of the runway. */
+export let TILT_POINTS: [LaunchPoint[], LaunchPoint[]];
+perMap(() => {
+  const out: [LaunchPoint[], LaunchPoint[]] = [[...WIDE_POINTS[0]], [...WIDE_POINTS[1]]];
+  for (const c of CARRIERS) for (const [x, z] of [[-10, -95], [-4, -136]]) out[c.team].push({ pos: fromShip(c, v3(x, GEAR_HEIGHT, z)), heading: c.heading, from: 'carrier' });
+  return out;
+}, (v) => { TILT_POINTS = v; });

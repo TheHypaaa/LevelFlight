@@ -1,6 +1,6 @@
 """Materials, ambient-occlusion bake, landing gear and canopy clips, distance models and GLB export.
 
-Usage: python finish.py f15|f16|su35|su57|f35b|yf23|j50|fa18f|av8b|typhoon|rafale|rafalec|gripen|comanche|b21 outdir [--ao]. Needs the .blend and rig from the build script and the sheets from paint.py in the working folder."""
+Usage: python finish.py f15|f16|su35|su57|f35b|yf23|j50|fa18f|av8b|typhoon|rafale|rafalec|gripen|comanche|b21|v22 outdir [--ao]. Needs the .blend and rig from the build script and the sheets from paint.py in the working folder."""
 import bpy, sys, math, json, os, struct
 import numpy as np
 from PIL import Image
@@ -11,12 +11,12 @@ NAME, out = sys.argv[1], sys.argv[2]
 JET = 'rafale' if NAME == 'rafalec' else NAME                       # both Rafales share every setting here
 os.makedirs(out, exist_ok=True)
 RIG = json.load(open(f'rig_{NAME}.json'))
-ROOT = {'f15': 'F15', 'f16': 'F16', 'su35': 'Su35', 'su57': 'Su57', 'f35b': 'F35B', 'yf23': 'YF23', 'j50': 'J50', 'fa18f': 'FA18F', 'av8b': 'AV8B', 'typhoon': 'Typhoon', 'rafale': 'Rafale', 'gripen': 'Gripen', 'comanche': 'Comanche', 'b21': 'B21'}[JET]
-HELI = JET == 'comanche'                                            # rotors, a gun turret, missiles on the doors, no moving canopy
+ROOT = {'f15': 'F15', 'f16': 'F16', 'su35': 'Su35', 'su57': 'Su57', 'f35b': 'F35B', 'yf23': 'YF23', 'j50': 'J50', 'fa18f': 'FA18F', 'av8b': 'AV8B', 'typhoon': 'Typhoon', 'rafale': 'Rafale', 'gripen': 'Gripen', 'comanche': 'Comanche', 'b21': 'B21', 'v22': 'Osprey'}[JET]
+HELI = JET in ('comanche', 'v22')                                   # rotors, a gun turret, missiles on the doors, no moving canopy
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 J = __import__(NAME)
 A, CG = J.ATLAS, J.CG
-LIP, YMAX = {'f15': (99, 0), 'f16': (99, 0), 'su35': (99, 0), 'su57': (8.0, 2.6), 'f35b': (4.20, 1.5), 'yf23': (99, 0), 'j50': (99, 0), 'fa18f': (99, 0), 'av8b': (99, 0), 'typhoon': (99, 0), 'rafale': (99, 0), 'gripen': (99, 0), 'comanche': (99, 0), 'b21': (99, 0)}[JET]
+LIP, YMAX = {'f15': (99, 0), 'f16': (99, 0), 'su35': (99, 0), 'su57': (8.0, 2.6), 'f35b': (4.20, 1.5), 'yf23': (99, 0), 'j50': (99, 0), 'fa18f': (99, 0), 'av8b': (99, 0), 'typhoon': (99, 0), 'rafale': (99, 0), 'gripen': (99, 0), 'comanche': (99, 0), 'b21': (99, 0), 'v22': (99, 0)}[JET]
 
 
 def srgb(c):
@@ -59,6 +59,8 @@ MAT.update({
         'Suit': ((.30, .33, .24), 0, .9), 'Helmet': ((.27, .29, .24), .05, .45), 'NavR': ((.62, .07, .06), 0, .25, (1, .05, .04), 1.2), 'Glass': ((.17, .22, .235), .35, .04, None, .36)} if JET == 'comanche' else
        {'SkinEdge': ((.60, .605, .60), .05, .6), 'Skin2': ((.56, .565, .56), .05, .55), 'Bay': ((.80, .81, .79), 0, .55), 'DuctDark': ((.045, .046, .05), .1, .85), 'NozzleOuter': ((.20, .185, .17), .7, .5), 'NozzleInner': ((.12, .11, .10), .6, .6), 'Hot': ((.06, .055, .05), .4, .7),
         'EngineGlow': ((.25, .12, .08), .2, .6, (1, .42, .14), .7), 'Glass': ((.045, .055, .060), .5, .05, None, .72), 'MissileBody': ((.42, .45, .43), .1, .5), 'MissileNose': ((.36, .38, .37), .1, .5)} if JET == 'b21' else
+       {'SkinEdge': ((.45, .475, .49), .1, .6), 'Skin2': ((.50, .525, .54), .1, .55), 'Bay': ((.52, .56, .53), 0, .6), 'BayDark': ((.74, .75, .73), 0, .55), 'DuctDark': ((.045, .046, .05), .1, .85), 'Hot': ((.10, .092, .085), .5, .65), 'Composite': ((.105, .108, .118), .15, .5), 'Stripe': ((.80, .80, .78), 0, .5),
+        'Glass': ((.13, .165, .17), .35, .04, None, .42), 'FormationLight': ((.60, .66, .50), 0, .5, (.62, .80, .42), .2), 'NavR': ((.62, .07, .06), 0, .25, (1, .05, .04), 1.6)} if JET == 'v22' else
        {'SkinEdge': ((.50, .525, .535), .1, .6), 'Skin2': ((.545, .572, .584), .1, .52), 'Duct': ((.62, .635, .64), .05, .5), 'NozzleOuter': ((.235, .225, .215), .85, .42), 'NozzleInner': ((.36, .335, .31), .8, .48), 'Glass': ((.30, .28, .22), .25, .04, None, .30), 'MissileBody': ((.74, .76, .77), .1, .45)} if JET == 'typhoon' else
        {'SkinEdge': ((.36, .42, .47), .1, .6), 'Skin2': ((.50, .585, .645), .1, .52), 'SkinDark': ((.255, .302, .350), .1, .52), 'Duct': ((.38, .43, .465), .1, .55), 'GearWhite': ((.66, .72, .75), .1, .4), 'Bay': ((.50, .60, .62), 0, .5), 'DuctDark': ((.08, .085, .09), .1, .8), 'NozzleOuter': ((.30, .28, .265), .88, .40),
         'Glass': ((.24, .28, .30), .2, .04, None, .26), 'MissileBody': ((.74, .76, .76), .1, .45), 'MissileNose': ((.80, .81, .79), .05, .5)}),
@@ -99,7 +101,7 @@ print('unmapped materials:', missing)
 # ---------------------------------------------------------------- ambient occlusion
 AO = f'{NAME}_tex_ao.png'
 if (not os.path.exists(AO) or '--ao' in sys.argv) and '--rig' not in sys.argv:
-    skip = ('Gear_', 'Wheel_', 'Missiles', 'Store_', 'CanopyGlass', *(o.name for o in bpy.data.objects if o.name == 'Windscreen'), 'Decals', 'FormationLights', 'Pilot', *(['Fittings'] if JET in ('typhoon', 'rafale', 'gripen') else []), *(['Rotor', 'Tail', 'Gun', 'Mast'] if HELI else []))          # the Eurofighter's sensor and the Rafale's probe sit on one side only, and both share their shading
+    skip = ('Gear_', 'Wheel_', 'Missiles', 'Store_', 'CanopyGlass', *(o.name for o in bpy.data.objects if o.name == 'Windscreen'), 'Decals', 'FormationLights', 'Pilot', *(['Fittings'] if JET in ('typhoon', 'rafale', 'gripen', 'v22') else []), *(['Rotor', 'Gun', 'Decals'] if JET == 'v22' else ['Rotor', 'Tail', 'Gun', 'Mast'] if HELI else []))          # the Eurofighter's sensor and the Rafale's probe sit on one side only, and both share their shading
     dup = []
     for o in [o for o in bpy.data.objects if o.type == 'MESH' and not o.name.startswith(skip)]:
         c = o.copy(); c.data = o.data.copy()
@@ -132,9 +134,9 @@ if (not os.path.exists(AO) or '--ao' in sys.argv) and '--rig' not in sys.argv:
             p.select = False
         if JET == 'av8b' and v * A.ATLAS >= A.rows['bot'] and x < 8.1 and z < -.7 and p.normal.x < -.2:      # inner sides of the gun pods
             p.select = False
-        if JET in ('su57', 'su35', 'yf23', 'j50', 'f15', 'f16', 'fa18f', 'av8b', 'typhoon', 'rafale', 'gripen', 'comanche', 'b21') and p.select and not (JET == 'j50' and x < 9 and z > .2):   # beside the J-50's canopy the skin only faces the spine across a hollow           # skin inside another part, such as the intakes or under the missile fairings
+        if JET in ('su57', 'su35', 'yf23', 'j50', 'f15', 'f16', 'fa18f', 'av8b', 'typhoon', 'rafale', 'gripen', 'comanche', 'b21', 'v22') and p.select and not (JET == 'j50' and x < 9 and z > .2):   # beside the J-50's canopy the skin only faces the spine across a hollow           # skin inside another part, such as the intakes or under the missile fairings
             hit = solid.ray_cast(p.center + p.normal * .002, p.normal, .6)
-            p.select = hit[0] is None or hit[1].dot(p.normal) < 0 and (JET in ('su35', 'yf23', 'j50', 'f15', 'f16', 'fa18f', 'av8b', 'typhoon', 'rafale', 'gripen', 'comanche', 'b21') or hit[3] > .12 and whole.material_slots[whole.data.polygons[hit[2]].material_index].name != 'Duct')
+            p.select = hit[0] is None or hit[1].dot(p.normal) < 0 and (JET in ('su35', 'yf23', 'j50', 'f15', 'f16', 'fa18f', 'av8b', 'typhoon', 'rafale', 'gripen', 'comanche', 'b21', 'v22') or hit[3] > .12 and whole.material_slots[whole.data.polygons[hit[2]].material_index].name != 'Duct')
     bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.separate(type='SELECTED'); bpy.ops.object.mode_set(mode='OBJECT')
     tgt = [o for o in bpy.context.selected_objects if o != whole][0]
     tgt.data.materials.clear()
@@ -267,6 +269,10 @@ if '--static' not in sys.argv:
             track(n, 'Gear', 1.0, 3.2 if 'Nose' in n else 3.6, q['track'])
         elif n.startswith(('FanDoor', 'AuxDoor', 'SwivelDoor', 'RollDoor')):
             key(n, 'VTOL', [(0, 0), (1.4, q['open_deg'])])
+        elif n.startswith('Nacelle'):                                   # the Osprey's rotors swing up
+            key(n, 'VTOL', [(0, 0), (4.0, q['open_deg'])])
+        elif JET == 'v22' and n.startswith('Flap'):                     # out of the way of the air that the rotors blow down
+            key(n, 'VTOL', [(0, 0), (1.0, 0), (4.0, 65)])
         elif n.startswith('JetNozzle'):                                 # all four together
             key(n, 'VTOL', [(0, 0), (2.4, q['open_deg'])])
     if JET == 'f35b':                                                   # the three bearings turn together, so the nozzle swings straight down
@@ -413,7 +419,7 @@ gm = bpy.data.materials['Glass']; gm.surface_render_method = 'DITHERED'
 gb = gm.node_tree.nodes['Principled BSDF']; gb.inputs['Alpha'].default_value = 1; gb.inputs['Base Color'].default_value = srgb((.16, .14, .10)) + [1]
 drop(('Pilot',))
 for o in [o for o in bpy.data.objects if o.type == 'MESH']:
-    if not (HELI and o.name.startswith(('Gun', 'Rotor', 'Tail'))):
+    if not (HELI and o.name.startswith(('Gun', 'Rotor', 'Tail', 'Nacelle'))):
         purge_faces(o, ('Bay', 'MetalDark', 'Chrome', 'Metal', 'CockpitDark', 'CockpitTeal', 'NavR', 'NavG'), (J.in_bomb_bay if o.name == 'Hull' else lambda p: o.name.startswith(('Missiles', 'WeaponDoor'))) if BOMBER else lambda p: False)
     decimate(o, .15 if BOMBER and o.name == 'Missiles' else .30 if o.name == 'Hull' else (.12 if o.name.startswith(('Engine', 'Nozzle')) else .35 if o.name.startswith(('JetNozzle', 'Fan')) else (.5 if o.name not in ('Decals',) else .3)))
 print('LOD1 triangles', tris())
@@ -426,13 +432,13 @@ drop(('Decals', *(('Missiles',) if JET in ('f15', 'fa18f', 'typhoon', 'rafale', 
 if BOMBER:
     for o in [o for o in bpy.data.objects if o.type == 'MESH' and o.name.startswith(('Hull', 'WeaponDoor'))]:
         purge_faces(o, ('Bay',))
-SPIN = ('Rotor', 'Tail', 'Gun') if HELI else ()                       # what turns stays apart
+SPIN = ('Rotor', 'Gun', 'Nacelle') if JET == 'v22' else ('Rotor', 'Tail', 'Gun') if HELI else ()      # what turns stays apart
 join([o for o in bpy.data.objects if o.type == 'MESH' and o.name != 'CanopyGlass' and not o.name.startswith(SPIN or '-')], 'Hull')
 h = bpy.data.objects['Hull']
 drop(tuple(o.name for o in bpy.data.objects if o.type == 'EMPTY' and o.name not in (ROOT, 'Airframe') and not o.name.startswith(SPIN + ('Muzzle',) if HELI else '-')))
 if HELI:
     for o in [o for o in bpy.data.objects if o.type == 'MESH' and o.name.startswith(SPIN) and 'Disc' not in o.name]:
-        k = {'RotorBlades': 420, 'RotorHub': 160, 'TailBlades': 160}.get(o.name, 70) / sum(len(p.vertices) - 2 for p in o.data.polygons)
+        k = {'RotorBlades': 420, 'RotorHub': 160, 'TailBlades': 160, 'Nacelle': 300}.get(o.name.split('_')[0], 70) / sum(len(p.vertices) - 2 for p in o.data.polygons)
         if k < 1:
             decimate(o, k)
 decimate(h, 2600 / sum(len(p.vertices) - 2 for p in h.data.polygons))

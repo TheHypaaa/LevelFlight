@@ -13,10 +13,17 @@ import { DEG, type Quat, type Vec3, clamp, forward, lerp, norm, qAxis, qInv, qMu
 export const CONVERT_SPEED = 165;
 /** Seconds from wing to jet lift. */
 export const CONVERT_TIME = 2.2;
+/** The same for a tiltrotor, whose rotors take longer to swing up. On its wheels they stay tilted at least this far, or the blades would hit the ground. */
+export const TILT = { speed: 118, time: 3.6, ground: 0.58 };
+export const convertSpeed = (spec: Pick<JetSpec, 'tiltrotor'>): number => (spec.tiltrotor ? TILT.speed : CONVERT_SPEED);
+/** How far the rotors of a tiltrotor are tilted up, 0 flat ahead to 1 straight up. */
+export const rotorTilt = (vtol: number, gear: number): number => Math.max(vtol, gear * TILT.ground);
 /** Leaving the hover, the nozzle follows the wings: straight down below the first speed, straight back above the second. */
 const WING_TAKES_OVER = [34, 84] as const;
 /** Fastest the sticks can ask for, m/s. */
 export const HOVER = { forward: 110, back: 35, side: 40, climb: 20, sink: 14 };
+/** The same for a tiltrotor. */
+const ROTORS: typeof HOVER = { forward: 78, back: 26, side: 32, climb: 17, sink: 12 };
 /** Thrust with everything pointing down, compared with the jet's weight. */
 const LIFT = 1.7;
 /** Hardest sideways pull in a turn, m/s², and quickest turn on the spot, rad/s. */
@@ -40,8 +47,8 @@ export function roomBelow(s: Pick<FlightState, 'pos' | 'gear'>): Room {
 export const climbOrder = (throttle: number): number => { const t = (throttle - 0.5) * 2; return Math.abs(t) < HOLD * 2 ? 0 : Math.sign(t) * (Math.abs(t) - HOLD * 2) / (1 - HOLD * 2); };
 
 /** Move the doors and nozzle. Returns the share of the jet's control that has passed to powered lift. */
-export function convert(s: FlightState, input: FlightInput, speed: number, dt: number): number {
-  const air = s.mode === MODE.air, limit = CONVERT_SPEED * (s.vtol > 0 ? 1.12 : 1), most = dt / CONVERT_TIME;
+export function convert(s: FlightState, input: FlightInput, spec: JetSpec, speed: number, dt: number): number {
+  const air = s.mode === MODE.air, limit = convertSpeed(spec) * (s.vtol > 0 ? 1.12 : 1), most = dt / (spec.tiltrotor ? TILT.time : CONVERT_TIME);
   const want = input.hover ? (speed < limit ? 1 : 0) : Math.min(s.vtol, air ? 1 - clamp((speed - WING_TAKES_OVER[0]) / (WING_TAKES_OVER[1] - WING_TAKES_OVER[0]), 0, 1) : 0);
   s.vtol = clamp(s.vtol + clamp(want - s.vtol, -most, most), 0, 1);
   return smoothstep(0, 1, s.vtol);
@@ -50,23 +57,23 @@ export function convert(s: FlightState, input: FlightInput, speed: number, dt: n
 export interface Powered { acc: Vec3; /** Wanted body rates, as in FlightState. */ rates: Vec3; /** Wanted engine output. */ engine: number }
 /** Acceleration and turning of a jet standing on its thrust. */
 export function poweredLift(s: FlightState, input: FlightInput, spec: JetSpec, density: number): Powered {
-  const f = forward(s.rot), head = Math.hypot(f.x, f.z) > 0.2 ? Math.atan2(f.x, f.z) : Math.atan2(s.vel.x, s.vel.z), sin = Math.sin(head), cos = Math.cos(head);
+  const f = forward(s.rot), head = Math.hypot(f.x, f.z) > 0.2 ? Math.atan2(f.x, f.z) : Math.atan2(s.vel.x, s.vel.z), sin = Math.sin(head), cos = Math.cos(head), best = spec.tiltrotor ? ROTORS : HOVER;
   const ahead = s.vel.x * sin + s.vel.z * cos, side = s.vel.x * cos - s.vel.z * sin, leaving = !input.hover;
   const wing = clamp(availableG(spec, Math.max(0, ahead), density, s.gear) * 0.6, 0, 1), fast = smoothstep(25, 60, ahead), room = roomBelow(s), left = room.below - room.stop;
 
   // Forward and back. Letting go, it glides to a stop instead of clamping down. Leaving, everything goes into speed.
-  const push = -clamp(input.pitch, -1, 1), wantAhead = leaving ? 200 : push > 0 ? push ** 1.4 * HOVER.forward : -((-push) ** 1.2) * HOVER.back;
-  const firm = Math.abs(push), brake = lerp(lerp(8, 11, firm), 14, smoothstep(30, 90, ahead)), pull = leaving ? 18 * (0.4 + 0.6 * clamp(input.throttle, 0, 1)) : lerp(7, 14, firm);
+  const push = -clamp(input.pitch, -1, 1), wantAhead = leaving ? 200 : push > 0 ? push ** 1.4 * best.forward : -((-push) ** 1.2) * best.back;
+  const firm = Math.abs(push), brake = lerp(lerp(8, 11, firm), 14, smoothstep(30, 90, ahead)), pull = leaving ? (spec.tiltrotor ? 11 : 18) * (0.4 + 0.6 * clamp(input.throttle, 0, 1)) : lerp(7, 14, firm);
   const accAhead = clamp((wantAhead - ahead) * 1.2, -brake, pull);
 
   // Sideways: slide when slow, bank and turn when fast.
-  const roll = clamp(input.roll, -1, 1), across = lerp(6, 12, Math.abs(roll)), slide = clamp((roll * HOVER.side - side) * 1.2, -across, across);
+  const roll = clamp(input.roll, -1, 1), across = lerp(6, 12, Math.abs(roll)), slide = clamp((roll * best.side - side) * 1.2, -across, across);
   const turn = clamp(input.yaw + roll * fast, -1, 1) * Math.min(SPIN, CARVE / Math.max(1, ahead));
   const accSide = (1 - fast) * slide + fast * (ahead * turn - side * 1.5);
 
   // Up and down. It slows for the ground by itself, and will not settle on water or on its belly.
   const order = leaving ? clamp(input.pitch, -0.4, 1) : climbOrder(input.throttle);
-  let climb = order > 0 ? order * HOVER.climb : order * HOVER.sink;
+  let climb = order > 0 ? order * best.climb : order * best.sink;
   climb = left < 0 ? Math.max(climb, Math.min(4, -left * 0.6)) : Math.max(climb, -((room.solid && !room.stop ? 0.9 : 0) + left * 0.35));
   const wanted = clamp((climb - s.vel.y) * 2, -12, 12), up = Math.min(wanted, (s.engine * LIFT - 1 + wing) * GRAVITY);
 

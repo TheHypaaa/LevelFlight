@@ -47,6 +47,8 @@ export const SEATS: Partial<Record<JetId, Seat>> = {
   felon: { file: 'su57_cockpit.glb', eye: v3(0, 1.15, 7.13), helmet: true },
   // The left one of two seats
   b21: { file: 'b21_cockpit.glb', eye: v3(-0.56, 0.92, 5.88), helmet: true },
+  // The right one of two seats, where the commander of an Osprey sits
+  osprey: { file: 'v22_cockpit.glb', eye: v3(0.56, 0.4, 4.58), helmet: true },
   comanche: { file: 'comanche_cockpit.glb', eye: v3(0, 1.1, 2.41), helmet: true },
 };
 /**
@@ -106,7 +108,7 @@ export class Cockpit {
       on('ScreenLow', 512, 512, this.stores), on('ScreenData', 448, 200, this.data),
     ].filter((s) => s !== null);
     else this.screens = [
-      on('ScreenMain', 512, 512, this.situation), on('ScreenLeft', 512, 512, this.attack), this.type === 'raptor' || this.type === 'lightning' || this.type === 'widow' || this.type === 'shenyang' || this.type === 'hornet' || this.type === 'typhoon' || this.type === 'rafale' || this.type === 'rafalec' || this.type === 'gripen' || this.type === 'comanche' || this.type === 'b21' ? on('ScreenRight', 512, 512, this.defence) : on('ScreenRight', 512, 512, this.situation),
+      on('ScreenMain', 512, 512, this.situation), on('ScreenLeft', 512, 512, this.attack), this.type === 'raptor' || this.type === 'lightning' || this.type === 'widow' || this.type === 'shenyang' || this.type === 'hornet' || this.type === 'typhoon' || this.type === 'rafale' || this.type === 'rafalec' || this.type === 'gripen' || this.type === 'comanche' || this.type === 'b21' || this.type === 'osprey' ? on('ScreenRight', 512, 512, this.defence) : on('ScreenRight', 512, 512, this.situation),
       on('ScreenLow', 512, 512, this.stores), on('ScreenUpLeft', 342, 256, this.engines), on('ScreenUpRight', 342, 256, this.standby),
       on('ScreenData', 448, 200, this.data), on('ScreenTop', 1024, 64, this.strip), on('ScreenLift', 1024, 80, this.lift), on('Dials', SHEET.w, SHEET.h, (c, f) => dials.draw(c, f)),
     ].filter((s) => s !== null);
@@ -243,7 +245,7 @@ export class Cockpit {
   /** F-35B, along the top of its one wide display. */
   private strip = (c: Pen, f: Flight, w: number, h: number): void => {
     c.fillStyle = BACK; c.fillRect(0, 0, w, h); const me = f.me, e = me.engine, y = h / 2 + 2, box = (x: number, l: number, s: string, on: boolean, colour = GREEN) => { c.fillStyle = on ? colour : '#0c211c'; c.fillRect(x, 8, l, h - 16); this.text(c, s, x + l / 2, y, 34, on ? '#03140c' : DIM, 'center'); };
-    this.text(c, `ENG ${Math.round(62 + Math.min(1, e) * 37)}%`, 14, y, 40, e > 1.02 ? AMBER : GREEN); if (this.type !== 'b21') box(270, 130, 'BURN', e > 1.02, AMBER); box(412, 130, 'GEAR', me.gear >= 1, me.gear > 0 && me.gear < 1 ? AMBER : GREEN); if (JETS[this.type].hovers) box(554, 130, 'HOVER', me.vtol > 0, me.vtol < 1 ? AMBER : GREEN); else if (this.type === 'b21') box(554, 130, 'BAY', f.self.ammo.some((n) => n > 0), GREEN); else box(554, 130, 'HOOK', me.hook, GREEN);
+    this.text(c, `ENG ${Math.round(62 + Math.min(1, e) * 37)}%`, 14, y, 40, e > 1.02 ? AMBER : GREEN); if (this.type !== 'b21' && this.type !== 'osprey') box(270, 130, 'BURN', e > 1.02, AMBER); box(412, 130, 'GEAR', me.gear >= 1, me.gear > 0 && me.gear < 1 ? AMBER : GREEN); if (JETS[this.type].hovers) box(554, 130, 'HOVER', me.vtol > 0, me.vtol < 1 ? AMBER : GREEN); else if (this.type === 'b21') box(554, 130, 'BAY', f.self.ammo.some((n) => n > 0), GREEN); else box(554, 130, 'HOOK', me.hook, GREEN);
     this.text(c, `HULL ${Math.ceil(me.health * 100)}`, 700, y, 34, me.health < 0.35 ? RED : GREEN); this.text(c, `${me.g.toFixed(1)}G`, w - 14, y, 40, WHITE, 'right');
   };
   /** F-35B, along the bottom: speed, height, climb, and which way the nozzle points. */
