@@ -48,6 +48,8 @@ export const QUALITY: Record<Level, Picture> = {
 /** The same level on a phone or tablet: a smaller screen forgives more, and there is far less memory. */
 export const pictureFor = (level: Level, phone: boolean): Picture => { const q = QUALITY[level]; return phone ? { ...q, trees: Math.round(q.trees * 0.45), houses: Math.round(q.houses * 0.45), clouds: Math.max(1, q.clouds - 1), ground: 512, shade: 1024, land: Math.min(q.land, level === 'high' ? 0.8 : 0.6), allJets: false, lite: true } : q; };
 
+/** Babylon's own setter makes it look at every material again, which takes several times as long as the rest of a frame. A storm changes the value every frame. */
+const expose = (c: ImageProcessingConfiguration, to: number): void => { (c as unknown as { _exposure: number })._exposure = to; };
 /** Seconds a weapon bay stays open after a shot. */
 const BAY_OPEN = 1.6;
 /** Seconds in which the picture in the visor fades in or out. */
@@ -271,7 +273,7 @@ export class Stage {
   /** `focus` is where shadows are sharpest, normally the player's jet. */
   render(dt: number, focus: Vec3): void {
     this.adapt.frame(performance.now()); this.focus = focus; this.time += dt; const e = this.camera.position; if (this.idle && this.environment.weather.rough > 0) { this.environment.weather.stir(this.time); this.fates.update([], 0, e); }
-    this.environment.sun.position.set(focus.x + AIR.dir.x * 800, focus.y + AIR.dir.y * 800, focus.z + AIR.dir.z * 800); this.pipeline.imageProcessing.exposure = AIR.exposure;
+    this.environment.sun.position.set(focus.x + AIR.dir.x * 800, focus.y + AIR.dir.y * 800, focus.z + AIR.dir.z * 800); expose(this.pipeline.imageProcessing.imageProcessingConfiguration, AIR.exposure);
     this.feel(Math.min(0.1, this.engine.getDeltaTime() / 1000));
     this.structures.update(dt); this.ships.update(dt, e, this.around, this.effects); this.bases.update(dt, e, this.around, this.effects); this.environment.update(dt, e); this.effects.update(dt, e); this.glass.update(Math.min(0.1, this.engine.getDeltaTime() / 1000)); this.scene.render();
   }
