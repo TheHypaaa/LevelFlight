@@ -1,5 +1,6 @@
 /** Browser-side netcode: predicts your own jet, and smooths everyone else's. */
 import { DT, copyFlight, newFlightState, stepFlight } from './flight.ts';
+import { TORPEDO } from './combat.ts';
 import { JETS, type JetSpec } from './jets.ts';
 import { type Vec3, clamp, dist, lerp, lerp3, norm, slerp, v3 } from './math.ts';
 import { SNAPSHOT_EVERY, quantizeInput } from './protocol.ts';
@@ -90,6 +91,7 @@ export function blend(a: Snapshot, b: Snapshot, t: number): Snapshot {
       if (!p || !p.alive || !j.alive || dist(p.pos, j.pos) > 200) return t < 1 && p && p.alive !== j.alive ? p : j;
       return { ...j, pos: lerp3(p.pos, j.pos, t), vel: lerp3(p.vel, j.vel, t), rot: slerp(p.rot, j.rot, t), engine: lerp(p.engine, j.engine, t), g: lerp(p.g, j.g, t), gear: lerp(p.gear, j.gear, t), vtol: lerp(p.vtol, j.vtol, t), ...(j.turret && p.turret ? { turret: { yaw: lerp(p.turret.yaw, j.turret.yaw, t), pitch: lerp(p.turret.pitch, j.turret.pitch, t) } } : {}) };
     }),
+    ...(a.subs && b.subs ? { subs: b.subs.map((s, i) => { const p = a.subs![i]; return !p || dist(p.pos, s.pos) > 60 ? s : { ...s, pos: lerp3(p.pos, s.pos, t), pitch: lerp(p.pitch, s.pitch, t) }; }) } : {}),
     missiles: b.missiles.map((m) => {
       const p = a.missiles.find((o) => o.id === m.id);
       return p ? { ...m, pos: lerp3(p.pos, m.pos, t), dir: norm(lerp3(p.dir, m.dir, t)) } : m;
@@ -101,6 +103,6 @@ function extrapolate(a: Snapshot, s: number): Snapshot {
   const move = (p: Vec3, v: Vec3, k: number) => v3(p.x + v.x * k, p.y + v.y * k, p.z + v.z * k);
   return {
     ...a, jets: a.jets.map((j) => ({ ...j, pos: move(j.pos, j.vel, s) })),
-    missiles: a.missiles.map((m: MissileSnap) => ({ ...m, pos: move(m.pos, m.dir, 750 * s) })),
+    missiles: a.missiles.map((m: MissileSnap) => ({ ...m, pos: move(m.pos, m.dir, (m.type === TORPEDO ? 40 : 750) * s) })),
   };
 }
