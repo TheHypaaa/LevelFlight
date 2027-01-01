@@ -92,8 +92,8 @@ export class Boarding {
   land(w: World, j: Jet): void {
     const a = this.heading(j), p = toShip(this.carrier, j.flight.pos), body: Solid = { x: p.x + Math.sin(a) * BODY.z, z: p.z + Math.cos(a) * BODY.z, w: BODY.w, l: BODY.l, h: BODY.h, yaw: a }; this.ground = new Ground([body]);
     const out = this.ramp(j), at = (x: number, z: number): Vec3 => { const q = v3(out.x + x * Math.cos(a) + z * Math.sin(a), 0, out.z - x * Math.sin(a) + z * Math.cos(a)); this.ground.clear(q, SOLDIER.radius); return q; };
-    this.soldiers = this.soldiers.filter((s) => s.team !== this.team); this.recruit(this.team, at(0, 0), a + Math.PI, null, j.id, j.name);
-    for (let i = 0; i < j.squad; i++) this.recruit(this.team, at(i % 2 ? 1.3 : -1.3, -0.6 - (i >> 1) * 1.5), a + Math.PI, {}, null, NAMES[(i + w.tick) % NAMES.length]);
+    this.soldiers = this.soldiers.filter((s) => s.team !== this.team); this.recruit(this.team, at(0, -4.1), a + Math.PI, null, j.id, j.name);
+    for (let i = 0; i < j.squad; i++) this.recruit(this.team, at(i % 2 ? 1.5 : -1.5, -2.6 + (i >> 1) * 1.6), a + Math.PI, {}, null, NAMES[(i + w.tick) % NAMES.length]);
     for (const s of this.soldiers) if (s.mind && s.team !== this.team) { const d = flat(s.pos, out); s.mind.last = d < 38 ? { ...out } : null; s.mind.lost = -d / 12; } // A tiltrotor is hard to miss
     this.pilot = j.id; this.held = 0; this.wasUsing = true; j.firing = false; j.protectUntil = Infinity; w.events.push({ t: 'foot', id: j.id, out: true });
   }

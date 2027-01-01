@@ -45,7 +45,7 @@ describe('boarding', () => {
     run(w, 6); expect(j.alive).toBe(true); expect(j.squad).toBe(BOARDING.squad); expect(toShip(CARRIERS.find((k) => k.team === 0)!, j.flight.pos).y).toBeLessThan(DECK_HEIGHT);
   });
   it('brings the pilot and whoever is left back into the aircraft', () => {
-    const { w, j } = landed(); out(w, j); const b = w.boarding!; b.soldiers = b.soldiers.filter((s) => s.team === 0).slice(0, 3); j.input.walk = { ...standing(), use: true }; const e = run(w, BOARDING.enter + 0.2);
+    const { w, j } = landed(); out(w, j); const b = w.boarding!; b.soldiers = b.soldiers.filter((s) => s.team === 0).slice(0, 3); const me = b.soldiers.find((s) => s.pilot !== null)!, at = toShip(b.carrier, j.flight.pos), d = Math.hypot(at.x - me.pos.x, at.z - me.pos.z); run(w, 0.5); expect(b.snapshot(w).foot!.use).toBe(null); me.pos.x += ((at.x - me.pos.x) / d) * 2; me.pos.z += ((at.z - me.pos.z) / d) * 2; j.input.walk = { ...standing(), use: true }; const e = run(w, BOARDING.enter + 0.2);
     expect(e.some((x) => x.t === 'foot' && !x.out)).toBe(true); expect(j.squad).toBe(2); expect(b.pilot).toBe(null); run(w, 0.5); expect(b.pilot).toBe(null); // Holding the button on does not bring them straight out again
   });
   it('has both sides fight', () => {

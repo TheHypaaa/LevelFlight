@@ -186,8 +186,8 @@ class Kit:
         return out
 
 
-def shade(parts, samples=48, reach=11.0, extra=None):
-    """Darken corners and recesses, using Blender's ambient occlusion baked to vertices."""
+def shade(parts, samples=48, reach=11.0, extra=None, lit=None):
+    """Darken corners and recesses, using Blender's ambient occlusion baked to vertices. `lit` picks out places with lamps of their own."""
     import bpy
     bpy.ops.wm.read_factory_settings(use_empty=True)
     keys = list(parts)
@@ -219,7 +219,9 @@ def shade(parts, samples=48, reach=11.0, extra=None):
     i = 0
     for k in keys:
         n = len(parts[k][0])
-        parts[k][2] = parts[k][2] * (.25 + .75 * np.clip(ao[i:i + n], 0, 1) ** 1.1)[..., None]
+        light = .25 + .75 * np.clip(ao[i:i + n], 0, 1) ** 1.1
+        if lit is not None: light = np.where(lit(parts[k][0].mean(1))[:, None], 1.35 + .5 * light, light)
+        if k[1] != 'Lamp': parts[k][2] = parts[k][2] * light[..., None]
         i += n
     return parts
 
@@ -256,10 +258,10 @@ def write(path, parts, pivots, name):
                           'indices': put(inv.astype('<u4'), 'SCALAR', 5125, 34963), 'material': mats.index(mat)})
         meshes.append({'name': node, 'primitives': prims})
         nodes.append({'name': node, 'mesh': len(meshes) - 1, 'translation': [float(q) for q in at * (-1, 1, 1)]})
-    look = {'Paint': (0, .65), 'Glass': (.2, .08), 'Radome': (0, .45)}
+    look = {'Paint': (0, .65), 'Glass': (.2, .08), 'Radome': (0, .45), 'Lamp': (0, .5)}
     j = {'asset': {'version': '2.0', 'generator': 'ship_kit.py', 'copyright': 'LevelFlight project'}, 'extensionsUsed': ['KHR_mesh_quantization'], 'extensionsRequired': ['KHR_mesh_quantization'],
          'scene': 0, 'scenes': [{'name': name, 'nodes': list(range(len(nodes)))}], 'nodes': nodes, 'meshes': meshes,
-         'materials': [{'name': m, 'pbrMetallicRoughness': {'metallicFactor': look[m][0], 'roughnessFactor': look[m][1]}} for m in mats],
+         'materials': [{'name': m, 'pbrMetallicRoughness': {'metallicFactor': look[m][0], 'roughnessFactor': look[m][1]}, **({'emissiveFactor': [1, 1, 1]} if m == 'Lamp' else {})} for m in mats],
          'accessors': acc, 'bufferViews': views, 'buffers': [{'byteLength': 0}]}
     while len(blob) % 4: blob.append(0)
     j['buffers'][0]['byteLength'] = len(blob)
