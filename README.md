@@ -50,6 +50,17 @@ Stop on your carrier or runway to fill up, or meet your team's **tanker**, a KC-
 
 The enemy has a tanker too. One that is shot down is replaced after a while.
 
+### The radar plane
+
+In dogfights, carrier battle and ground attack each team has a **radar plane**, an E-3 Sentry with a big turning dome. It flies a long oval high over its own side and shows its whole team every enemy it finds. Enemies you know only from it are drawn hollow, and your missiles still need your own lock.
+
+- It covers most of the map, but it finds a stealth jet only from a few kilometres away. Hills hide you from it too.
+- Everybody can see where both radar planes are. It has a few flares and no weapons, so its team has to protect it.
+- When yours is hit, the radio calls for help and a yellow arrow points to it. It also warns you of an enemy behind you.
+- Shooting one down is worth 2 points in a dogfight and 200 points in the hangar. Its team then has only its own radars for 75 seconds, until a new one comes.
+
+Bots go for the enemy's with one jet and guard their own with another.
+
 ### The campaign
 
 **Campaign** in the menu holds ten missions for one player. You fly from the carrier Resolute against the Vanguard and her four aces. Each mission has a briefing, objectives that come one after the other, and people who talk to you on the radio. Their words are also on the screen. The next mission opens once you have finished the one before.
@@ -117,7 +128,7 @@ The F-22, Su-35, Su-57 and J-50 have **thrust vectoring**: engine nozzles that t
 
 Their nozzles differ. The F-22's are flat and only turn up and down, which swings the nose up and down and helps it roll when slow. The Su-57's are round and turn sideways too: hold the rudder at low speed and its nose slides up to 19° left or right of the path, where other jets manage 7°.
 
-A stealth jet that radar cannot find is missing from your map, your markers and your missile locks until it comes close. Firing, lowering the wheels or hanging weapons outside gives it away. Cloud and darkness hide any jet from eyes and heat seekers, but never from radar. Each pilot sees only what their own jet finds, except in the J-50. Its datalink shows it every enemy that anyone on its team sees. Enemies it knows only from teammates are drawn hollow, and its radar missiles still need its own radar to reach them. A line on the screen says whether enemies see you.
+A stealth jet that radar cannot find is missing from your map, your markers and your missile locks until it comes close. Firing, lowering the wheels or hanging weapons outside gives it away. Cloud and darkness hide any jet from eyes and heat seekers, but never from radar. Each pilot sees what their own jet finds and what the team's [radar plane](#the-radar-plane) finds. The J-50 sees more: its datalink shows it every enemy that anyone on its team sees. Enemies it knows only from teammates are drawn hollow, and its radar missiles still need its own radar to reach them. A line on the screen says whether enemies see you.
 
 ### The B-21
 
@@ -367,6 +378,7 @@ The browser sends only stick and trigger input. It flies its own jet ahead with 
 - Difficulty, aces and wingmen are in `shared/src/pilots.ts`, how bots fight is in `shared/src/tactics.ts`, and how they fly is in `shared/src/bots.ts`. `new World(..., { difficulty, aces, skill })` sets them for a match.
 - What scorestreaks bring, and for how many points, is `LADDER` in `shared/src/streak.ts`. CCAs, their orders and kamikaze drones are in `shared/src/drones.ts`, the B-21 strike in `shared/src/strike.ts`. The match rule `streaks` switches them all off for tests. The models are built by the scripts in `assets/models/drones`.
 - How long fuel lasts is `FUEL` in `shared/src/fuel.ts`. The tanker, its track and the box behind it are in `shared/src/tanker.ts`, and `client/src/refuel.ts` has the help for flying behind it. The match rules `fuel` and `tankers` switch both on or off in any mode, and `addTanker(world, team, track, metres)` puts a tanker on a track of your own. The model is built by the script in `assets/models/tanker`.
+- The radar plane's track, height, replacement time and how bots treat it are in `shared/src/radarplane.ts`. Its health, flares and radar are in `jets.ts`. The match rule `radarPlanes` switches it on or off in any mode, and `--no-radar-planes` leaves it out of `npm run balance`. The model is in `assets/models/radarplane`, its voice in `assets/radio/radarplane.json`.
 - Tune a jet in `shared/src/jets.ts` and weapons in `shared/src/combat.ts`. What fits on each station, the ready-made sets and the cost of weight are in `shared/src/loadouts.ts`, and where each weapon hangs on a model is `POINTS` in `client/src/view/stores.ts`.
 - How ships defend themselves is `SHIP_DEFENCE` in `shared/src/warships.ts`. Their models and how to rebuild them are in `assets/models/ships`.
 - What earns points and what things cost is in `shared/src/progress.ts`. What upgrades do is `UPGRADES` in `shared/src/upgrades.ts`.
@@ -381,4 +393,4 @@ The browser sends only stick and trigger input. It flies its own jet ahead with 
 
 ## Credits
 
-The F-15, F-16, F/A-18F, Eurofighter, Rafale, Gripen, Su-35, Su-57, F-22, F-35B, AV-8B, YF-23, J-50, B-21, KC-46, YFQ-44A, S-70, kamikaze drone, AH-64, Ka-52, RAH-66, V-22, aircraft carrier and destroyer models are original work made for this project. The AV-8B's shape was measured from ["AV-8B Harrier II"](https://sketchfab.com/3d-models/av-8b-harrier-ii-8482e199f18b44f3bede5a5806aa1cb1) by 42manako, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Ground, rock, runway and building textures are photo scans from [Poly Haven](https://polyhaven.com), CC0. The voices on the radio are computer speech made for this game with [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) (Apache License 2.0), see `assets/radio`. Other sounds, the shape of the land, trees, sky and water are generated in code. Fonts: Inter, B612 Mono and Big Shoulders Stencil, all under the SIL Open Font License.
+The F-15, F-16, F/A-18F, Eurofighter, Rafale, Gripen, Su-35, Su-57, F-22, F-35B, AV-8B, YF-23, J-50, B-21, KC-46, E-3, YFQ-44A, S-70, kamikaze drone, AH-64, Ka-52, RAH-66, V-22, aircraft carrier and destroyer models are original work made for this project. The AV-8B's shape was measured from ["AV-8B Harrier II"](https://sketchfab.com/3d-models/av-8b-harrier-ii-8482e199f18b44f3bede5a5806aa1cb1) by 42manako, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Ground, rock, runway and building textures are photo scans from [Poly Haven](https://polyhaven.com), CC0. The voices on the radio are computer speech made for this game with [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) (Apache License 2.0), see `assets/radio`. Other sounds, the shape of the land, trees, sky and water are generated in code. Fonts: Inter, B612 Mono and Big Shoulders Stencil, all under the SIL Open Font License.

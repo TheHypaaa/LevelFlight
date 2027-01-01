@@ -15,7 +15,7 @@ OUT = sys.argv[1]; os.makedirs(OUT, exist_ok=True)
 NOSE, TAIL = 23.3, -22.3
 DOME = (0., 6.58, -6.5); R, HIGH, BAND = 4.57, .9, .93           # middle of the dome, its radius, half its thickness, half the width of the pale band
 # z, half width, height above and below the middle, middle height, squareness
-BODY = [(23.3, .03, .03, .03, -.34, 2), (23.05, .3, .3, .32, -.35, 2), (22.4, .62, .68, .7, -.34, 2), (21.5, .96, 1.06, 1.1, -.3, 2), (20.5, 1.25, 1.5, 1.5, -.25, 2), (19.3, 1.52, 1.87, 1.78, -.18, 2), (18.0, 1.74, 2.07, 1.95, -.1, 2), (16.5, 1.87, 2.15, 2.1, -.02, 2), (14, 1.88, 2.16, 2.16, 0, 2),
+BODY = [(23.3, .02, .02, .02, -.36, 2), (23.22, .2, .2, .21, -.36, 2), (23.02, .36, .4, .42, -.36, 2), (22.7, .52, .6, .62, -.35, 2), (22.3, .69, .76, .8, -.34, 2), (21.5, .97, 1.08, 1.12, -.3, 2), (20.5, 1.25, 1.5, 1.5, -.25, 2), (19.3, 1.52, 1.87, 1.78, -.18, 2), (18.0, 1.74, 2.07, 1.95, -.1, 2), (16.5, 1.87, 2.15, 2.1, -.02, 2), (14, 1.88, 2.16, 2.16, 0, 2),
         (-3.7, 1.88, 2.16, 2.16, 0, 2), (-7.4, 1.86, 2.12, 2.0, .02, 2), (-11, 1.72, 1.98, 1.78, .15, 2), (-14, 1.47, 1.67, 1.55, .45, 2), (-17, 1.02, 1.17, 1.12, .85, 2), (-20, .52, .74, .82, 1.12, 2), (-21.8, .26, .46, .46, 1.3, 2), (-22.3, .1, .2, .2, 1.36, 2)]
 # x, y, leading and trailing edge of the left wing, from the root to the tip
 WING = [(1.2, -1.15, 8.9, -2.35), (3.9, -.78, 6.95, -2.35), (9.3, -.12, 3.0, -3.5), (15.5, .52, -1.6, -6.35), (20.9, 1.0, -5.65, -9.25), (21.9, 1.07, -7.1, -9.75), (22.2, 1.09, -8.4, -9.9)]
@@ -37,7 +37,7 @@ for side in (0, 1):
         L([(21.6, a), (-19, a)], 100, 2)
     for z0, z1, a0, a1 in ((18.4, 17.55, .28, .52), (-12.4, -13.4, .28, .56), (3.9, 3.3, .33, .44), (5.9, 5.3, .33, .44)):   # doors and the two hatches over the wing
         L([(z0, a0), (z0, a1), (z1, a1), (z1, a0), (z0, a0)], 245, 3)
-    A([(21.95, 0), (21.95, .33), (21.0, .42), (20.2, .44), (20.55, .28), (21.15, .16), (21.3, 0)], DARK)                     # against glare
+    A([(21.9, 0), (21.84, .17), (21.35, .31), (20.95, .33), (20.95, .18), (21.1, 0)], DARK)                                 # against glare
     A([(8, .93), (-9, .93), (-9, 1), (8, 1)], (.42, .44, .46), 130)
     for z in (-1.5, 12.1):
         A([(z, .7), (z - .5, .7), (z - .5, .73), (z, .73)], (.3, .32, .34))
@@ -75,7 +75,7 @@ GREY = np.array((.56, .58, .6), np.float32); paint = lambda s, *k: s.images(np.o
 
 # ------------------------------------------------------------------ shape
 hull, wings, glass, dark, metal, lamp = (Part() for _ in range(6)); blank = lambda z, a: np.zeros((len(a), 2)); nothing = lambda s, z: np.zeros((len(z), 2))
-zs = np.unique(np.concatenate([np.linspace(NOSE, 15, 46), np.linspace(15, -4, 12), np.linspace(-4, TAIL, 34)])); loft(hull, BODY, zs, body_uv, 65)
+zs = np.unique(np.concatenate([np.linspace(NOSE, 22.9, 9), np.linspace(22.9, 15, 42), np.linspace(15, -4, 12), np.linspace(-4, TAIL, 34)])); loft(hull, BODY, zs, body_uv, 65)
 
 
 def on_body(z, a, lift):
@@ -138,7 +138,7 @@ def slab(part, x0, x1, n, tint):
     ang = np.linspace(0, 2 * np.pi, 57); g = np.zeros((n, 57, 3)); t = np.zeros((n, 57, 2))
     for k, x in enumerate(np.linspace(x0, x1, n)):
         w = R * np.sin(x); r = R * np.cos(x); g[k] = np.stack([np.full(57, cx + w), cy + HIGH * np.cos(x) * np.cos(ang), cz + r * np.sin(ang)], -1); t[k] = np.stack([U(r * np.sin(ang)), np.full(57, tint + k / n * .03)], -1)
-    d = (g - np.array(DOME)) / np.array([R, HIGH, R]) ** 2; part.add(g, t, d, wrap=True)
+    d = (g - np.array(DOME)) / np.array([R, HIGH, R]) ** 2; part.add(g, t, d, wrap=True); part.n[-1] = (d / np.linalg.norm(d, axis=-1, keepdims=True)).reshape(-1, 3)   # exact, also at the rim
 
 
 edge = np.arcsin(BAND / R); slab(halves, -np.pi / 2, -edge, 16, 0); slab(strip, -edge, edge, 6, F0 + .01); slab(halves, edge, np.pi / 2, 16, 0)
