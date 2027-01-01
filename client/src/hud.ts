@@ -7,6 +7,7 @@ import { type Action, label } from './bindings.ts';
 import { type Box, placeTag } from './tags.ts';
 import type { Controls } from './controls.ts';
 import { BAR, aimMark, banner, barAt, fuelAt, fuelBar, heatBar, jetPip, noseMark, readings, speedBar, storeIcon } from './gauges.ts';
+import { sightsOf } from './view/cockpit.ts';
 import { helmet, helmetPlaces, tapeAt } from './helmet.ts';
 import { DIM, FONT, FRIEND, INK, LINE, NUM, ORANGE, RED, YELLOW } from './look.ts';
 import { Procedures } from './procedures.ts';
@@ -141,7 +142,7 @@ export class Hud {
       const cy = H * 0.5, lx = barAt(W, u), density = airDensity(me.pos.y), alt = me.pos.y, ground = Math.max(0, this.terrain.height(me.pos.x, me.pos.z)), winged = flying && me.vtol < 0.5 && !heli, turn = this.turning(me, now);
       if (winged && !ctl.hover) speedBar(this, spec, speed, density, ctl.base, lx, cy, u);
       const { fuel, boost } = self.flight, tank = fuel >= 0; if (tank || boost >= 0) fuelBar(this, tank ? fuel : boost, tank ? FUEL.low : 0.3, tank ? fuel === 0 : boost < (me.engine > 1.02 ? 0.01 : BOOST.relight), fuelAt(W, u, touch && !upright), cy, u, race ? 'Boost' : 'Fuel'); if (race && flying && race.clock >= 0) raceGains(this, this.terrain, me, self.flight.draft, now - this.passedAt < 1.6, fuelAt(W, u, touch && !upright), cy - (BAR + 15) * u, u);
-      if (ctl.helmet) helmet(this, { me, stage, thermal: ctl.thermal, slow, above: alt - ground < 400 ? alt - ground : null, missile: flying && !race && arm?.class === 'missile' ? { ...arm, cone: own } : null, ready: self.ammo[ctl.weapon] > 0, lock: self.lock, quiet: this.telling, buttons: touch && !upright, upright, hovering: !!JETS[mine!.type].hovers && (me.vtol > 0 || ctl.hover) }, W, H, u);
+      if (ctl.helmet) helmet(this, { me, stage, sight: ctl.sight, slow, above: alt - ground < 400 ? alt - ground : null, missile: flying && !race && arm?.class === 'missile' ? { ...arm, cone: own } : null, ready: self.ammo[ctl.weapon] > 0, lock: self.lock, quiet: this.telling, buttons: touch && !upright, upright, hovering: !!JETS[mine!.type].hovers && (me.vtol > 0 || ctl.hover) }, W, H, u);
       if (!inside || ctl.helmet) {
         if (!ctl.helmet) readings(this, { speed, high: alt, above: heli ? Math.max(0, alt - Math.max(ground, footing(me.pos)?.height ?? 0) - handling(ctl.jet).stand) : winged && alt - ground < 400 ? alt - ground : null, turn: winged && !upright ? turn : null, most: turnRate(spec, speed, density) / DEG, slow }, lx, cy, u);
         const vy0 = me.vel.y, doing = heli ? (!flying ? 'On the ground' : Math.abs(vy0) < 0.7 ? 'Level' : `${vy0 > 0 ? 'Up' : 'Down'} ${Math.abs(vy0).toFixed(0)} m/s`) : ctl.hovering ? (Math.abs(ctl.throttle - 0.5) < 0.07 ? 'Holding height' : ctl.throttle > 0.5 ? 'Climbing' : 'Sinking') : !flying || ctl.hover ? (me.engine > 1.02 ? 'Afterburner' : `Throttle ${Math.round(ctl.throttle * 100)}%`) : ctl.formation.off ? 'With the tanker' : ctl.base < spec.stallSpeed * 1.3 ? 'Landing speed' : '';
@@ -149,7 +150,7 @@ export class Hud {
       }
       if (!race && !spec.noGun) heatBar(this, self.gunHeat, self.jammed, W / 2, cy + (BAR + 26) * u, u);
       if (spec.stealth && flying && !this.training && !race) this.text(this.spotted ? 'Enemies see you' : 'Hidden', upright ? 14 : W / 2, H - (touch ? 38 : 62 * u), 13 * u, this.spotted ? YELLOW : FRIEND, upright ? 'left' : 'center', FONT, 650);
-      this.weapons(f, spec.health, ctl, u, W, H); this.wingmen(f, me, roster, ctl, u, W, H); if (!inside || (ctl.helmet && ctl.thermal)) this.radar(f, me, roster, team, ctl, u, W, H); this.threats(f, me, stage, u, W, H, now, label('flare', ctl.method), team, roster);
+      this.weapons(f, spec.health, ctl, u, W, H); this.wingmen(f, me, roster, ctl, u, W, H); if (!inside || (ctl.helmet && ctl.sight && sightsOf(ctl.jet).length === 1)) this.radar(f, me, roster, team, ctl, u, W, H); this.threats(f, me, stage, u, W, H, now, label('flare', ctl.method), team, roster);
 
       // Warnings, most urgent first
       const vy = me.vel.y, look = race ? 1.1 : 2.4, room = alt - Math.max(ground, this.terrain.surface(me.pos.x + me.vel.x * look, me.pos.z + me.vel.z * look)) + vy * look; // Canyon walls are close, and the turn is part of the course

@@ -7,16 +7,19 @@ import { DEG, type JetSnap, type MissileSpec, type Vec3, add, clamp, forward, le
 import { barAt, fuelAt, noseMark } from './gauges.ts';
 import type { Hud } from './hud.ts';
 import { FONT, NUM, RED, YELLOW } from './look.ts';
+import { SIGHT_NAMES, type Sight } from './view/cockpit.ts';
 import { visor } from './view/heat.ts';
 import type { Stage } from './view/stage.ts';
 
 /** The one colour of the real display. */
 const GREEN = '#5cf788';
+/** The same over the green of the night vision, where it would drown. */
+const PALE = '#efffee';
 /** Metres per second at Mach 1, near the ground and in the cold high up. */
 const mach = (speed: number, high: number): number => speed / (340 - 0.0039 * clamp(high, 0, 11000));
 
 export interface HelmetView {
-  me: JetSnap; stage: Stage; thermal: boolean; slow: boolean;
+  me: JetSnap; stage: Stage; sight: Sight | null; slow: boolean;
   /** Height over the ground, when close to it. */
   above: number | null;
   /** The chosen missile and how far to the side it can see. */
@@ -39,7 +42,7 @@ export function helmetPlaces(W: number, H: number, u: number, buttons: boolean, 
 export const tapeAt = (H: number, u: number, upright: boolean): number => (upright ? H * 0.75 : H * 0.06 + 74 * u);
 
 export function helmet(h: Hud, v: HelmetView, W: number, H: number, u: number): void {
-  const { me, stage } = v, col = GREEN, eye = stage.camera.position, from = v3(eye.x, eye.y, eye.z), at = (d: Vec3) => stage.project(add(from, scale(d, 3000))), c = h.c, cy = H * 0.5, speed = len(me.vel);
+  const { me, stage } = v, col = v.sight === 'night' ? PALE : GREEN, eye = stage.camera.position, from = v3(eye.x, eye.y, eye.z), at = (d: Vec3) => stage.project(add(from, scale(d, 3000))), c = h.c, cy = H * 0.5, speed = len(me.vel);
   const n = forward(me.rot), pitch = Math.asin(clamp(n.y, -1, 1)), heading = Math.atan2(n.x, n.z), nose = at(n), room = visor(W, H), ahead = nose.front && Math.hypot((nose.x - room.x) / room.rx, (nose.y - room.y) / room.ry) < 0.8;
 
   if (ahead) {
@@ -68,7 +71,7 @@ export function helmet(h: Hud, v: HelmetView, W: number, H: number, u: number): 
     h.text(unit, x0 + (side < 0 ? 0 : w), cy - half - 9 * u, 11 * u, col, side < 0 ? 'left' : 'right', FONT, 600); small.forEach(([s, k], i) => h.text(s, x0 + w - 7 * u, cy + half + (12 + i * 17) * u, 13 * u, k, 'right', NUM, 600));
   };
   const climb = me.vel.y, places = [barAt(W, u) - 14 * u, fuelAt(W, u, v.buttons) + 14 * u];
-  box(places[0], -1, String(Math.round(speed * 3.6)), 'km/h', v.slow ? RED : col, [[`M ${mach(speed, me.pos.y).toFixed(2)}`, col], [`${me.g.toFixed(1)} G`, col], ...(v.thermal ? [['Thermal', col] as [string, string]] : [])]);
+  box(places[0], -1, String(Math.round(speed * 3.6)), 'km/h', v.slow ? RED : col, [[`M ${mach(speed, me.pos.y).toFixed(2)}`, col], [`${me.g.toFixed(1)} G`, col], ...(v.sight ? [[SIGHT_NAMES[v.sight], col] as [string, string]] : [])]);
   box(places[1], 1, String(Math.round(me.pos.y)), 'm', col, [[v.hovering ? '' : `${climb < 0 ? '-' : '+'}${Math.abs(Math.round(climb))} m/s`, col], ...(v.above !== null ? [[`${Math.round(v.above)} AGL`, v.above < 90 ? YELLOW : col] as [string, string]] : [])]);
 
   // Which way the jet points

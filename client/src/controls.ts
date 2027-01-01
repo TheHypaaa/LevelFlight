@@ -7,7 +7,7 @@ import type { Graphics } from './device.ts';
 import { type Action, BINDINGS, type Method, flying as layout, keysOf, liftKey } from './bindings.ts';
 import { Formation, tankerOf } from './refuel.ts';
 import { chase, formate } from './steer.ts';
-import { SEATS, headTurn } from './view/cockpit.ts';
+import { SEATS, type Sight, headTurn, sightsOf } from './view/cockpit.ts';
 
 export interface Settings { sensitivity: number; invert: boolean; volume: number; /** How loud wingmen and the carrier are on the radio. 0 leaves only their words on the screen. */ radio: number; graphics: Graphics; name: string; jet: string; server: string; mode: GameMode; map: MapId; /** For races, instead of the map. */ course: CourseId; /** Race against the clock when flying alone, and whether the best lap flies along. */ trial: boolean; ghost: boolean; sky: SkyId; difficulty: Difficulty; /** Where friends fly in a match you start. */ sides: Sides; method: Method; autoLevel: boolean; aimHelp: boolean; trained: boolean; takeoff: 'manual' | 'automatic'; /** Show who got you, and how. */ killCam: boolean; /** What the pilot hung on each jet for each mode, under `jet:mode`. */ loadouts: Record<string, Loadout> }
 /** What the on-screen controls are doing right now. */
@@ -60,7 +60,7 @@ export class Controls {
   jet: JetId = 'falcon'; /** The same jet as it is loaded, how many of each weapon it takes, and the weapons it has at all. */ spec: JetSpec = JETS.falcon; caps: number[] = []; carried: MissileType[] = []; private fitted = ''; private wasRotor = false; private autopilot = false; private grounded = false; private onSlope = false; /** Climbing out by itself after a takeoff, until the stick is moved. */ private climbOut = false;
   view: 'chase' | 'cockpit' | 'nose' = 'chase';
   /** Whether the current jet has a cockpit to sit in. */
-  cockpit = false; /** The thermal view is switched on. It shows only where `helmet` is true. */ thermal = false; private head: Quat | null = null;
+  cockpit = false; /** The picture the helmet lays over the plane. It shows only where `helmet` is true. */ sight: Sight | null = null; private head: Quat | null = null;
   scoreboard = false; lookBack = false;
   /** Free look: how far the view is turned away from where the jet is going, in radians. Steering does not change meanwhile. */
   private gaze = { yaw: 0, pitch: 0 }; looking = false;
@@ -125,6 +125,7 @@ export class Controls {
   get gunner(): boolean { return this.rotor || !!this.spec.tiltrotor; }
   /** Looking out of a cockpit whose pilot has a helmet display. */
   get helmet(): boolean { return this.view === 'cockpit' && !!SEATS[this.jet]?.helmet; }
+  get thermal(): boolean { return this.sight === 'thermal'; }
   /** Whether the sticks move a hovering jet right now, instead of flying it on its wings. */
   get hovering(): boolean { return this.hover && this.converted; }
   private press(code: string): void { for (const a of Object.keys(BINDINGS) as Action[]) if (keysOf(a, this.layout).includes(code)) { this.pressed.add(a); if (a === 'gun') this.burst = BURST; } }
@@ -200,7 +201,7 @@ export class Controls {
     const p = this.pressed;
     const had = this.weapon, arms = this.carried; if (p.has('swap') && arms.length) this.weapon = arms[(arms.indexOf(this.weapon) + 1) % arms.length]; arms.forEach((w, i) => { if (p.has(`arm${i + 1}` as Action)) this.weapon = w; });
     if (p.has('view')) this.view = this.view === 'chase' ? (this.cockpit ? 'cockpit' : 'nose') : this.view === 'cockpit' ? 'nose' : 'chase';
-    if (this.view === 'cockpit' && !this.cockpit) this.view = 'nose'; if (p.has('thermal') && this.helmet && me?.alive) this.thermal = !this.thermal;
+    if (this.view === 'cockpit' && !this.cockpit) this.view = 'nose'; if (this.helmet) { const all = sightsOf(this.jet); if (this.sight && !all.includes(this.sight)) this.sight = null; if (p.has('thermal') && me?.alive) this.sight = all[(this.sight ? all.indexOf(this.sight) : -1) + 1] ?? null; }
     this.ordered = false; this.triedMissile = p.has('missile'); this.scoreboard = this.held('scores'); this.lookBack = this.held('lookBack');
 
     this.above += ((me && this.hovering ? nearGround(me) : 0) - this.above) * (1 - Math.exp(-dt * 1.2));

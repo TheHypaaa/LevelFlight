@@ -271,7 +271,7 @@ Pick a control method in the menu or the pause screen. Touch is picked for you o
 | Look around, while held | Right click or Left Alt, and move the mouse | Left Alt and the arrows | Left stick click and right stick | Drag on an empty spot on the right |
 | Start the lap again, in a time trial | R | R | Y | Restart |
 | Camera, look back | V, C or middle click | V, C | Right stick click, LB | View, Behind |
-| Thermal view on or off, in the cockpits with a helmet display | I | I | LB + right stick click | Thermal |
+| Thermal view on or off, in the cockpits with a helmet display. In the B-21: see through the plane, night vision, thermal, off | I | I | LB + right stick click | Thermal, or Visor in the B-21 |
 | Scores, pause | Tab, Esc | Tab, Esc | View, Menu | Scores, Pause |
 | Replays | P | P | Menu, then Replays | Pause, then Replays |
 
@@ -283,7 +283,9 @@ The bar on the left is your speed. The big arrow is the speed now, the small one
 
 The camera button goes from behind the jet to the cockpit to the nose. Inside the cockpit the displays work, and your head turns toward where you steer.
 
-The pilots of the F-22, F-35B, Su-57, YF-23, J-50 and V-22 have no fixed head-up display. Speed, height and heading are on the visor of their helmet and stay in view wherever they look. They can also switch on a thermal view: jets, engines and fires glow through haze and darkness, and you look down through the floor of the cockpit.
+The pilots of the F-22, F-35B, Su-57, YF-23, J-50, V-22 and B-21 have no fixed head-up display. Speed, height and heading are on the visor of their helmet and stay in view wherever they look. They can also switch on a thermal view: jets, engines and fires glow through haze and darkness, and you look down through the floor of the cockpit.
+
+The B-21's pilot has the same helmet with three pictures, one press apart. They are thrown as one layer of light over all the pilot sees. The layer is not cut out around the dashboard or the windows, sits a little beside the real view and trails a turning head (`client/src/view/projection.ts`). The first shows the world through the walls, floor and wings in ordinary colours. The second is night vision, which turns what little light there is into a bright green picture and turns itself down by day. The third is the thermal view. Which pictures a helmet has is `sights` in `client/src/view/cockpit.ts`.
 
 Looking around works in every jet and every view. The jet keeps flying where it was going, and the view looks ahead again when you let go.
 
