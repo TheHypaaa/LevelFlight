@@ -24,26 +24,10 @@ ATLAS = Sheet(13.4, 1.62, (0, 0, .3), 2.50, right=False)
 CG = 4.53                                               # the model's origin lies under the rotor
 kit = use(ATLAS, CG)
 import comancheshape as F      # noqa: E402
-from shape_tools import lin      # noqa: E402
+from shape_tools import lin, rounded      # noqa: E402
 
 EYE, REAR_EYE = (2.12, 0, 1.10), (3.18, 0, 1.24)
 GROUND = -1.40
-
-
-def rounded(poly, d=0., r=.05, n=4):
-    """Outline moved inwards by d, with round corners."""
-    P = [np.array(p, float) for p in poly]; area = sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(P, P[1:] + P[:1])); P = P if area > 0 else P[::-1]
-    Q = []
-    for a, b, c in zip(P[-1:] + P[:-1], P, P[1:] + P[:1]):
-        u, v = (b - a) / np.linalg.norm(b - a), (c - b) / np.linalg.norm(c - b); m, k = np.array([-u[1], u[0]]), np.array([-v[1], v[0]])
-        Q.append(b + (m + k) * d / max(1 + m @ k, .25))
-    if r <= 0:
-        return [tuple(q) for q in Q]
-    out = []
-    for a, b, c in zip(Q[-1:] + Q[:-1], Q, Q[1:] + Q[:1]):
-        e = min(r, .4 * np.linalg.norm(b - a), .4 * np.linalg.norm(c - b)); p, q = b + (a - b) / np.linalg.norm(a - b) * e, b + (c - b) / np.linalg.norm(c - b) * e
-        out += [tuple(p * (1 - t) ** 2 + 2 * b * t * (1 - t) + q * t * t) for t in np.linspace(0, 1, n)]
-    return out
 
 
 # ================================================================= outlines of what is cut from the skin, seen from the side unless noted

@@ -103,9 +103,9 @@ export class Effects {
     }
   }
 
-  /** Air from a hovering jet or a helicopter hitting the ground: dust on land, spray at sea, running outward in a ring. */
-  downwash(j: JetSnap, ground: number, sea: boolean, dt: number): void {
-    const high = j.pos.y - GEAR_HEIGHT - ground, near = clamp(1 - high / (j.turret ? 48 : 32), 0, 1) * (j.turret ? clamp(1.25 - len(j.vel) / 45, 0, 1) : j.vtol) * clamp(j.engine * 1.3, 0, 1); if (near <= 0.02) return;
+  /** `rotor` says how much of its weight an aircraft's rotors carry, and is left out for jets. Air from a hovering jet or a helicopter hitting the ground: dust on land, spray at sea, running outward in a ring. */
+  downwash(j: JetSnap, ground: number, sea: boolean, dt: number, rotor?: number): void {
+    const high = j.pos.y - GEAR_HEIGHT - ground, near = clamp(1 - high / (rotor !== undefined ? 48 : 32), 0, 1) * (rotor !== undefined ? rotor * clamp(1.25 - len(j.vel) / 45, 0, 1) : j.vtol) * clamp(j.engine * 1.3, 0, 1); if (near <= 0.02) return;
     this.blown += dt * (sea ? 95 : 55) * near; const c = sea ? { r: 0.92, g: 0.96, b: 1, a: 0.34 } : { r: 0.74, g: 0.71, b: 0.66, a: 0.3 };
     while (this.blown >= 1) {
       this.blown--; const a = Math.random() * Math.PI * 2, x = Math.sin(a), z = Math.cos(a), r = 3 + high * 0.35 + Math.random() * 4, v = (14 + Math.random() * 12) * (0.5 + near);
