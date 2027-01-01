@@ -21,6 +21,10 @@ describe('submarines', () => {
     const e = run(w, 300, () => { for (const s of w.subs) low = Math.min(low, s.pos.y - w.terrain.height(s.pos.x, s.pos.z)); });
     expect(low).toBeGreaterThan(7); for (const s of w.subs) expect(e.filter((x) => x.t === 'torpedo' && x.sub === s.id).length).toBeGreaterThanOrEqual(2);
   });
+  it.each(MAP_IDS)('keep off the shore on the %s map, also when they are chased and come up at odd places', (map) => {
+    let shoalest = -Infinity; for (const seed of [301, 305]) { const { w } = quiet(map, seed); let i = 0; run(w, 200, () => { for (const s of w.subs) { if (i % 2400 === 600) s.attackAt = 0; if (i % 1500 === 0) { s.fleeUntil = w.time + 12; s.goal = { ...s.pos }; } shoalest = Math.max(shoalest, w.terrain.height(s.pos.x, s.pos.z)); } i++; }); }
+    expect(shoalest).toBeLessThan(-26);
+  });
   it('come up to fire two torpedoes that hurt the carrier, show themselves, and dive again', () => {
     const { w, foe } = quiet(); foe.attackAt = 1; let up = false; const mine = w.carrier(0), e = run(w, 150, () => { if (foe.fired === 2 && foe.state === 'patrol') foe.attackAt = Infinity; if (foe.fired === 1 && surfaced(foe)) { up = true; expect(subFound(w, foe)).toBe(true); } });
     expect(up).toBe(true); expect(e.filter((x) => x.t === 'torpedo').length).toBe(2); expect(mine.max - mine.health).toBe(2 * SUB_TORPEDO.shipDamage); expect(w.score[1]).toBeGreaterThan(0);

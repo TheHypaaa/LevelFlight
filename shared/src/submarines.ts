@@ -88,6 +88,7 @@ function open(w: World, s: Sub, c: ShipState): boolean {
 }
 function newGoal(w: World, s: Sub, random: () => number, least = 500): void {
   const c = enemyCarrier(w, s); for (let i = 0; i < 30; i++) { const p = around(c, random, SUB.far); if (Math.hypot(p.x - s.pos.x, p.z - s.pos.z) > least * (1 - i / 40) && swims(w.terrain, s.pos, p)) { s.goal = p; return; } }
+  s.goal = v3(c.x + Math.sign(c.x) * SUB.near, 0, c.z); // Hemmed in by the shore: back to the open sea behind the carrier, with `steer` keeping it off the land
 }
 
 /** What can be hit of it. Under water it takes a torpedo, and on the surface whatever hits a ship. */
@@ -134,12 +135,15 @@ export function stepSubs(w: World, random: () => number): void {
     }
     // Pilots who pass close see it while it is up.
     if (surfaced(s) && w.tick % 15 === 0 && [...w.jets.values()].some((j) => j.alive && j.team !== s.team && dist(j.flight.pos, s.pos) < SUB.sight && w.terrain.clear(j.flight.pos.x, j.flight.pos.y, j.flight.pos.z, s.pos.x, 4, s.pos.z))) reveal(w, s, 60, 2, random);
-    steer(s, depth, speed);
+    steer(w.terrain, s, depth, speed);
   }
   for (const j of w.jets.values()) listen(w, j, random);
 }
-function steer(s: Sub, depth: number, speed: number): void {
-  const off = Math.atan2(s.goal.x - s.pos.x, s.goal.z - s.pos.z) - s.heading, turn = Math.atan2(Math.sin(off), Math.cos(off)); if (s.state === 'patrol') s.heading += clamp(turn * 0.5, -SUB.turn, SUB.turn) * DT;
+/** Where the sea bed gets too near ahead it turns to the deeper side, whatever else it wants, and it never sails onto the shore. */
+function steer(t: Terrain, s: Sub, depth: number, speed: number): void {
+  const bed = (a: number, d: number) => t.height(s.pos.x + Math.sin(s.heading + a) * d, s.pos.z + Math.cos(s.heading + a) * d), shoal = Math.max(bed(0, 130), bed(0, 260)) > -46;
+  if (shoal) { const side = Math.max(bed(0.9, 130), bed(0.9, 260)) < Math.max(bed(-0.9, 130), bed(-0.9, 260)) ? 1 : -1; s.heading += side * SUB.turn * DT * (s.state === 'patrol' ? 1.6 : 0.6); speed = Math.min(speed, 5); if (bed(0, SUB_LENGTH / 2 + 15) > -26) { speed = 0; s.speed *= 1 - DT; } }
+  const off = Math.atan2(s.goal.x - s.pos.x, s.goal.z - s.pos.z) - s.heading, turn = Math.atan2(Math.sin(off), Math.cos(off)); if (s.state === 'patrol' && !shoal) s.heading += clamp(turn * 0.5, -SUB.turn, SUB.turn) * DT;
   s.speed += clamp(speed - s.speed, -1.5 * DT, 1.5 * DT); const lift = clamp((depth - s.pos.y) * 0.5, -SUB.rise, SUB.rise); s.pos.y += lift * DT; s.pitch += (Math.atan2(lift, Math.max(5, s.speed)) * 0.35 - s.pitch) * DT * 0.6;
   s.pos.x += Math.sin(s.heading) * s.speed * DT; s.pos.z += Math.cos(s.heading) * s.speed * DT;
 }
