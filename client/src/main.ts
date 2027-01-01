@@ -278,7 +278,7 @@ function onEvent(e: GameEvent, s: Session, f: Frame): void {
   }
 }
 
-const battleOrders = (snap: Snapshot) => controls.rotor && snap.subs?.length ? hud.say('Hunt the submarine', 'It hides near your carrier. Hover low over the sea to listen, then drop a torpedo', clock + 7, YELLOW) : hud.say('Sink the enemy carrier', 'It is across the map. Anti-ship missiles hurt it the most', clock + 6, YELLOW);
+const battleOrders = (snap: Snapshot) => controls.rotor && snap.subs?.length ? hud.say('Hunt the submarine', 'It is near your carrier. Hover low to listen, then drop a torpedo', clock + 7, YELLOW) : hud.say('Sink the enemy carrier', 'It is across the map. Anti-ship missiles hurt it the most', clock + 6, YELLOW);
 
 const groundOrders = () => {
   const strike = controls.carried.find((w) => MISSILES[w].targets.includes('ground')); if (strike !== undefined) controls.weapon = strike;
