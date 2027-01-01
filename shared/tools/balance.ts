@@ -1,7 +1,7 @@
 /**
  * Plays many matches between bots and compares the jets in each mode.
  *
- *   npm run balance -- [--mode dogfight,escort,carriers,ground] [--map isles,reef] [--sky day,sunset,night,storm] [--matches 24] [--seed 1]
+ *   npm run balance -- [--mode dogfight,escort,carriers,ground] [--map isles,reef] [--sky day,sunset,night,storm,changing] [--matches 24] [--seed 1]
  *   npm run balance -- --compare jets       A whole team in one jet, against a mix of all. Shows differences much sooner.
  *   npm run balance -- --compare loadouts   A whole team with one ready-made loadout, against the same jet with what bots usually carry.
  *   Add --jet eagle,flanker to compare only those, --no-helicopters to leave the helicopters out, and --no-drones for CCAs, kamikaze drones and B-21 strikes.

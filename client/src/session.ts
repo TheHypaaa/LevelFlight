@@ -72,6 +72,7 @@ export class NetSession implements Session {
   private wire: Wire; private events: GameEvent[] = []; private predictor = new Predictor(); private view = new Interpolator();
   private self: SelfState | null = null; private owed = 0; private before = newFlightState();
   map: MapId = 'isles'; mode: GameMode = 'dogfight'; sky: SkyId = 'day'; weather = new Weather(null); private welcomed!: () => void; private readonly welcome = new Promise<void>((r) => { this.welcomed = r; });
+  /** Decides when storms come, the same for everyone in the match. */ private front = 1;
   private outbox: { seq: number; input: PlayerInput }[] = []; private sent: { seq: number; input: PlayerInput }[] = []; private failed!: (e: Error) => void; private readonly failure = new Promise<never>((_, no) => { this.failed = no; }); private pingTimer: number;
 
   private constructor(wire: Wire) {
@@ -81,6 +82,7 @@ export class NetSession implements Session {
         if (m.map !== this.map || m.sky !== this.sky || m.mode !== this.mode) { this.end('The host has started a different match.', true); return; }
         this.view = new Interpolator(); this.predictor = new Predictor(); this.self = null; this.outbox = []; this.sent = [];
       }
+      this.front = m.front; this.weather.plan(m.front); this.predictor.before = (tick) => this.weather.stir(tick * DT);
       match = m.match; this.myId = m.id; this.map = m.map; this.mode = m.mode; this.sky = m.sky; this.welcomed();
     });
     wire.on(MSG.roster, (r: RosterEntry[]) => { this.roster = r; const me = r.find((x) => x.id === this.myId); if (me) this.predictor.spec = flownSpec(this.mode, me.type, me.loadout, me.upgrades); });
@@ -88,7 +90,7 @@ export class NetSession implements Session {
     wire.on(MSG.ping, (t: number) => { const rtt = performance.now() - t; this.ping = this.ping === null ? rtt : this.ping * 0.7 + rtt * 0.3; });
     wire.on(MSG.snapshot, (b: Uint8Array) => {
       this.quiet = 0; const { snap, self } = decodeSnapshot(b); if (snap.tick <= (this.view.latest?.tick ?? -1)) return; // Overtaken on the way
-      this.view.push(snap, performance.now()); if (self) { this.self = self; this.predictor.reconcile(self); }
+      this.view.push(snap, performance.now()); if (self) { this.self = self; this.predictor.reconcile(self, snap.tick); }
     });
     wire.onDrop = () => { this.reconnecting = true; this.outbox = []; };
     wire.onBack = () => { this.reconnecting = false; this.quiet = 0; };
@@ -116,6 +118,8 @@ export class NetSession implements Session {
     const s = new NetSession(wire);
     try { stopped(signal); await within(15_000, Promise.race([s.welcome, s.failure]), () => new Refused(REASONS.failed)); return s; } catch (e) { s.leave(); throw e; } // A match code can lead to any map
   }
+  /** Fly under the clouds that are drawn. */
+  under(weather: Weather): void { this.weather = weather; weather.plan(this.front); }
   get code(): string { return this.wire.code; }
   get hosting(): boolean { return this.wire.hosting; }
   get downText(): string { return this.wire.downText; }
@@ -139,7 +143,7 @@ export class NetSession implements Session {
     let me = snap.jets.find((j) => j.id === this.myId);
     if (me && self.alive) {
       me = { ...me, alive: true, pos: add(lerp3(a.pos, b.pos, t), o), rot: slerp(a.rot, b.rot, t), vel: b.vel, engine: b.engine, g: b.g, mode: b.mode, gear: b.gear, hook: b.hook, wire: b.wire, vtol: b.vtol };
-      snap.jets = snap.jets.map((j) => (j.id === this.myId ? me! : j));
+      snap.jets = snap.jets.map((j) => (j.id === this.myId ? me! : j)); snap.at = this.predictor.tick - 1 + t; // The deck under your wheels is where your own jet says it is
     }
     return { snap, self: { ...self, flight: b }, me };
   }

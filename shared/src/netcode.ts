@@ -14,6 +14,8 @@ export class Predictor {
   spec: JetSpec = JETS.falcon;
   /** Leftover difference after a correction. Faded out instead of snapping. */
   offset: Vec3 = v3();
+  /** The tick of the match that `state` has reached, and what has to be set up before the jet is flown through one, such as the sea. */
+  tick = 0; before: (tick: number) => void = () => {};
   /** Size of the last correction in metres, for the network readout. */
   lastError = 0;
 
@@ -21,18 +23,19 @@ export class Predictor {
   predict(input: PlayerInput): { seq: number; input: PlayerInput } {
     const p = { seq: ++this.seq, input: quantizeInput(input) };
     this.pending.push(p); if (this.pending.length > 240) this.pending.shift();
-    if (this.alive) stepFlight(this.state, p.input, this.spec, DT);
+    this.fly(p.input);
     const k = Math.exp(-DT * 9);
     this.offset = v3(this.offset.x * k, this.offset.y * k, this.offset.z * k);
     return p;
   }
-  /** Take the server's word, then replay every input it has not seen yet. */
-  reconcile(self: SelfState): void {
+  private fly(input: PlayerInput): void { this.before(++this.tick); if (this.alive) stepFlight(this.state, input, this.spec, DT); }
+  /** Take the server's word, as of a tick of the match, then replay every input it has not seen yet. */
+  reconcile(self: SelfState, tick = 0): void {
     const before = { ...this.state.pos }, was = this.alive;
     this.pending = this.pending.filter((p) => p.seq > self.ack);
     copyFlight(this.state, self.flight); this.alive = self.alive;
-    if (!self.alive) { this.offset = v3(); return; }
-    for (const p of this.pending) stepFlight(this.state, p.input, this.spec, DT);
+    this.tick = tick; if (!self.alive) { this.tick += this.pending.length; this.offset = v3(); return; }
+    for (const p of this.pending) this.fly(p.input);
     this.lastError = dist(before, this.state.pos);
     // Respawns and big jumps snap; small ones are hidden.
     if (!was || this.lastError > 60) this.offset = v3();
@@ -83,7 +86,7 @@ export class Interpolator {
 export function blend(a: Snapshot, b: Snapshot, t: number): Snapshot {
   const q = a.race, r = b.race;
   return {
-    ...b,
+    ...b, at: lerp(a.at ?? a.tick, b.at ?? b.tick, t),
     ...(q && r && r.clock > q.clock ? { race: { ...r, clock: lerp(q.clock, r.clock, t) } } : {}), // Keeps the clock in step with where the jets are drawn
     jets: b.jets.map((j) => {
       const p = a.jets.find((o) => o.id === j.id);
@@ -100,7 +103,7 @@ function extrapolate(a: Snapshot, s: number): Snapshot {
   if (s <= 0) return a;
   const move = (p: Vec3, v: Vec3, k: number) => v3(p.x + v.x * k, p.y + v.y * k, p.z + v.z * k);
   return {
-    ...a, jets: a.jets.map((j) => ({ ...j, pos: move(j.pos, j.vel, s) })),
+    ...a, at: a.tick + s * 60, jets: a.jets.map((j) => ({ ...j, pos: move(j.pos, j.vel, s) })),
     missiles: a.missiles.map((m: MissileSnap) => ({ ...m, pos: move(m.pos, m.dir, 750 * s) })),
   };
 }

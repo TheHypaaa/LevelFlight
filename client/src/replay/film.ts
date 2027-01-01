@@ -34,7 +34,7 @@ export class Film {
   at(t: number): Snapshot {
     const jets = [...this.jets].flatMap(([id, k]) => { const p = k.at(t); return p ? [{ id, ...p }] : []; });
     const missiles = this.missiles.flatMap((m): MissileSnap[] => { const s = missileAt(m, t); return s ? [{ id: m.id, type: m.type, owner: m.owner, target: s.target, pos: s.pos, dir: s.dir }] : []; });
-    return { ...this.backdrop[Math.max(0, lastBy(this.backdrop, t))].s, jets, missiles };
+    const b = this.backdrop[Math.max(0, lastBy(this.backdrop, t))]; return { ...b.s, at: (b.s.at ?? b.s.tick) + (t - b.t) * 60, jets, missiles };
   }
   /** What happened after `a`, up to and including `b`. */
   between(a: number, b: number): GameEvent[] { return this.events.slice(lastBy(this.events, a) + 1, lastBy(this.events, b) + 1).map((x) => x.e); }

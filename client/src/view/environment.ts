@@ -20,12 +20,12 @@ import { AIRFIELDS, BRIDGES, CELL, CLEARINGS, CLEARING_RADIUS, GRID, HALF, ICE, 
 import { CloudField } from './clouds.ts';
 import { HEAT_GLSL } from './heat.ts';
 import { Lamps } from './lamps.ts';
-import { AIR, AIR_GLSL, AIR_UNIFORMS, type Rgb, light, mixAir, setSky } from './palette.ts';
+import { AIR, AIR_GLSL, AIR_UNIFORMS, LOOKS, type Rgb, light, mixAir, setSky } from './palette.ts';
 import { plantForest } from './forest.ts';
 import { Ocean } from './ocean.ts';
 import { Rain } from './rain.ts';
 import { buildTowers } from './city.ts';
-import { LAMPS, type Land, groundMaterial, plainLand } from './terrainMaterial.ts';
+import { type Land, groundMaterial, plainLand } from './terrainMaterial.ts';
 import { StandIn } from './standin.ts';
 import { buildRocks, underRocks, withRocks } from './rocks.ts';
 import { type Surfaces, groundArray } from './textures.ts';
@@ -107,7 +107,7 @@ export class Environment {
 
     this.weather = new Weather(terrain, sky); this.clouds = new CloudField(scene, this.weather, q.clouds);
     if (this.weather.deck) this.rain = new Rain(scene, q.rain, terrain.map === 'fjords');
-    if (LAMPS[sky]) this.lamps = new Lamps(scene, LAMPS[sky], (terrain.skyline?.blocks ?? []).filter((b) => b.kind === 'pylon' || (b.top > 175 && terrain.skyline!.roof(b.x, b.z) <= b.top)).slice(0, 150).map((b) => v3(b.x, b.top + 3, b.z)), terrain.skyline ? BRIDGES.flatMap((b) => Array.from({ length: 58 }, (_, i) => { const along = (Math.floor(i / 2) - 14) * 48, [x, z] = fromStreets(b.u + along, b.v + (i % 2 ? 11 : -11)); return v3(x, roadHeight(b, along) + 8, z); })) : []);
+    if (LOOKS[sky].below.lamps || LOOKS[sky].storm) this.lamps = new Lamps(scene, (terrain.skyline?.blocks ?? []).filter((b) => b.kind === 'pylon' || (b.top > 175 && terrain.skyline!.roof(b.x, b.z) <= b.top)).slice(0, 150).map((b) => v3(b.x, b.top + 3, b.z)), terrain.skyline ? BRIDGES.flatMap((b) => Array.from({ length: 58 }, (_, i) => { const along = (Math.floor(i / 2) - 14) * 48, [x, z] = fromStreets(b.u + along, b.v + (i % 2 ? 11 : -11)); return v3(x, roadHeight(b, along) + 8, z); })) : []);
   }
 
   private terrain: Terrain; private lit = ''; private standIns: StandIn[] = [];
@@ -239,15 +239,17 @@ export class Environment {
   update(dt: number, eye: Vector3): void {
     this.time += dt; this.air(dt, eye); for (const s of this.standIns) s.update(eye); this.sky.setEnabled(!this.clouds.covers(eye.y)); light(this.skyMat); this.skyMat.setFloat('time', this.time);
     this.ocean.update(dt, eye); this.clouds.update(dt, eye); this.lamps?.update();
-    const deck = this.weather.deck; if (this.rain && deck) this.rain.update(dt, eye, smoothstep(deck[0] + 60, deck[0] - 350, eye.y));
+    this.rain?.update(dt, eye, this.raining(eye.y));
   }
+  /** How hard it rains or snows at a height, 0 to 1. */
+  raining(y: number): number { const { deck, storm } = this.weather; return deck ? smoothstep(deck[0] + 60, deck[0] - 350, y) * smoothstep(0.45, 0.9, storm) : 0; }
   /** The light where the camera is: above or below the clouds, inside one, or lit by lightning. */
   private air(dt: number, eye: Vector3): void {
-    const deck = this.weather.deck;
+    const { deck, storm, rough } = this.weather;
     const thick = this.weather.density(eye); AIR.veil += (thick - AIR.veil) * (dt > 0 ? 1 - Math.exp(-dt * 7) : 1); if (AIR.veil < 0.002) AIR.veil = 0;
-    mixAir(deck ? smoothstep(deck[0], deck[1], eye.y) : 0);
+    mixAir(deck ? smoothstep(deck[0], deck[1], eye.y) : 0, storm, rough); if (this.terrain.map === 'fjords') AIR.sea = Math.min(AIR.sea, 1.75); // Or waves would wash over the ice
     AIR.veilColour = AIR.shade.map((v, i) => v * 1.02 + AIR.glow[i] * 0.42) as typeof AIR.veilColour;
-    if (deck && eye.y < deck[1] && dt > 0) {
+    if (deck && storm > 0.6 && eye.y < deck[1] && dt > 0) {
       if ((this.strikeIn -= dt) < 0) { this.strikeIn = 5 + Math.random() * 11; this.strike(eye); } this.flashAge += dt;
       // Two or three quick pulses, then a fading glow
       const t = this.flashAge, on = this.calm.matches ? 0 : Math.max(Math.exp(-t * 16), t > 0.13 ? 0.75 * Math.exp(-(t - 0.13) * 13) : 0, t > 0.3 ? 0.4 * Math.exp(-(t - 0.3) * 6) : 0); AIR.flash = on < 0.01 ? 0 : on * 0.85;

@@ -4,7 +4,7 @@ import { type FilmData, type Recorder, WINDOW } from './film.ts';
 
 export interface Clip {
   /** Also when it was made, in ms. */
-  id: number; title: string; about: string; map: MapId; sky: SkyId; mode: GameMode;
+  id: number; title: string; about: string; map: MapId; sky: SkyId; /** Decided when storms came. */ front?: number; mode: GameMode;
   /** How special it is. */
   worth: number; /** The last time this pilot was shot down. Only kept for the match. */ lost: boolean;
   /** Seconds in the film where it happens, and to whom. */
@@ -49,7 +49,7 @@ export class Moments {
     }
   }
   /** Once per frame: turns moments into clips when enough has been recorded after them, or at once with `now`. */
-  update(rec: Recorder, info: { me: number; ammo: number[]; roster: RosterEntry[]; map: MapId; sky: SkyId; mode: GameMode }, now = false): void {
+  update(rec: Recorder, info: { me: number; ammo: number[]; roster: RosterEntry[]; map: MapId; sky: SkyId; front: number; mode: GameMode }, now = false): void {
     const t = rec.time, last = this.open.at(-1);
     if (last && (now || t - last.t >= AFTER) && (now || t - last.t >= TOGETHER || t - this.open[0].from > WINDOW - TOGETHER - 2)) {
       const list = this.open, kills = list.filter((m) => m.plain === 'kill'), best = list.reduce((a, b) => (b.worth > a.worth ? b : a)), span = Math.max(1, Math.round(last.t - list[0].t)); this.open = [];
@@ -59,9 +59,9 @@ export class Moments {
     }
     const l = this.lost; if (l && (now || t - l.t >= AFTER)) { this.lost = null; this.clips = this.clips.filter((c) => !c.lost); this.add(this.clip(rec, info, [l], l.title, l.how, 0, true)); }
   }
-  private clip(rec: Recorder, i: { me: number; ammo: number[]; roster: RosterEntry[]; map: MapId; sky: SkyId; mode: GameMode }, list: Mark[], title: string, about: string, worth: number, lost: boolean): Clip {
+  private clip(rec: Recorder, i: { me: number; ammo: number[]; roster: RosterEntry[]; map: MapId; sky: SkyId; front: number; mode: GameMode }, list: Mark[], title: string, about: string, worth: number, lost: boolean): Clip {
     const film = rec.film(Math.min(...list.map((m) => m.from)), list.at(-1)!.t + AFTER, i.me, i.ammo, i.roster); this.made = Math.max(Date.now(), this.made + 1);
-    return { id: this.made, title, about, map: i.map, sky: i.sky, mode: i.mode, worth, lost, marks: list.map((m) => m.t), stars: [...new Set(list.map((m) => m.who))], film: film.data() };
+    return { id: this.made, title, about, map: i.map, sky: i.sky, front: i.front, mode: i.mode, worth, lost, marks: list.map((m) => m.t), stars: [...new Set(list.map((m) => m.who))], film: film.data() };
   }
   private add(c: Clip): void {
     this.clips.unshift(c); const best = this.clips.filter((o) => !o.lost).sort((a, b) => b.worth - a.worth).slice(0, KEEP); this.clips = this.clips.filter((o) => o.lost || best.includes(o)); if (this.clips.includes(c)) this.onClip(c);

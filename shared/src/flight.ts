@@ -14,6 +14,7 @@ import {
   type Quat, type Vec3, DEG, addScaled, clamp, dot, forward, len, norm, qAxis, qMul, qNorm, right, scale, smoothstep,
   unrotate, up, v3,
 } from './math.ts';
+import { SEA, gust } from './sea.ts';
 import { stepRotor } from './rotorcraft.ts';
 import { HELD_LIFT, extraAoa, nozzleGrip } from './vectoring.ts';
 import { climbOrder, convert, poweredLift } from './vtol.ts';
@@ -185,6 +186,8 @@ export function stepFlight(s: FlightState, input: FlightInput, spec: JetSpec, dt
   addScaled(acc, sideDir, sideAcc);
   addScaled(acc, vHat, -(parasitic + induced + separated));
   if (powered) addScaled(addScaled(acc, acc, -lifted), powered.acc, lifted);
+  // Gusts shake a jet that is coming in to land. Clean and fast, it cuts through them.
+  if (SEA.wind > 0 && s.gear > 0) addScaled(acc, gust(s.pos), s.gear * smoothstep(700, 350, s.pos.y) * (1 - 0.5 * lifted));
   addScaled(s.vel, acc, dt);
   addScaled(s.pos, s.vel, dt);
 
@@ -233,10 +236,10 @@ function touchdown(s: FlightState, stands: number): Mishap | null {
   const on = footing(s.pos); if (!on) return touchGrass(s, stands);
   const deck = on.kind === 'deck', wheels = s.pos.y - stands - on.height;
   // A hanging hook reaches the wires a little before the wheels reach the deck.
-  if (deck && wheels < 0.9 && wheels > -1.5 && s.vel.y <= 0 && s.gear >= 1 && catchWire(s, on, s.vel)) { /* arrested below */ }
-  else if (wheels > 0 || wheels < -1.5 || s.vel.y > 0) return null;
+  if (deck && wheels < 0.9 && wheels > -1.5 && s.vel.y <= on.rise && s.gear >= 1 && catchWire(s, on, s.vel)) { /* arrested below */ }
+  else if (wheels > 0 || wheels < -1.5 || s.vel.y > on.rise) return null;
   if (s.gear < 1) return 'gear';
-  if (-s.vel.y > (deck ? MAX_SINK.deck : MAX_SINK.runway)) return 'sink';
+  if (on.rise - s.vel.y > (deck ? MAX_SINK.deck : MAX_SINK.runway)) return 'sink';
   if (Math.abs(rollOf(s.rot)) > 16 * DEG || up(s.rot).y < 0.5 || pitchOf(s.rot) < -6 * DEG) return 'attitude';
   if (s.mode === MODE.air) s.mode = MODE.roll;
   s.pos.y = on.height + stands; s.vel.y = 0;
@@ -255,8 +258,9 @@ function touchGrass(s: FlightState, stands: number): Mishap | null {
   s.mode = MODE.roll; s.pos.y = g.height + stands; s.vel.y += sink;
   return null;
 }
+const LEVEL = { pitch: 0, roll: 0 };
 /** How a jet facing `heading` lies on sloping ground. */
-function slopes(g: Rough, heading: number): { pitch: number; roll: number } {
+function slopes(g: Pick<Rough, 'dx' | 'dz'>, heading: number): { pitch: number; roll: number } {
   const sin = Math.sin(heading), cos = Math.cos(heading), pitch = Math.atan(g.dx * sin + g.dz * cos);
   return { pitch, roll: Math.atan((g.dx * cos - g.dz * sin) * Math.cos(pitch)) };
 }
@@ -282,28 +286,30 @@ function stepGround(s: FlightState, input: FlightInput, spec: JetSpec, dt: numbe
     if (s.vel.y - along > HOP * dt) { s.mode = MODE.air; s.wire = 0; addScaled(s.pos, s.vel, dt); return; }
   }
   s.pos.y = (on ?? grass!).height + stands;
+  // A deck in a rough sea tilts whatever stands on it.
+  const lie = grass ? slopes(grass, heading) : on!.dx || on!.dz ? slopes(on!, heading) : LEVEL;
 
-  if (liftingOff(s, input) && s.engine >= 0.9 && len(s.vel) < 3) { s.mode = MODE.air; s.wire = 0; s.vel.y = 0.4; addScaled(s.pos, s.vel, dt); return; }
+  if (liftingOff(s, input) && s.engine >= 0.9 && len(s.vel) < 3) { s.mode = MODE.air; s.wire = 0; s.vel.y = Math.max(0, on?.rise ?? 0) + 0.4; addScaled(s.pos, s.vel, dt); return; }
   if (s.mode === MODE.catapult) {
-    s.vel = v3(); if (input.launch && s.engine >= 0.95 && !s.vtol && !isLarge(spec)) s.mode = MODE.stroke;
+    s.vel = v3(); if (c && SEA.rough > 0) s.rot = attitude(heading, lie.pitch, lie.roll); if (input.launch && s.engine >= 0.95 && !s.vtol && !isLarge(spec)) s.mode = MODE.stroke;
     return;
   }
   if (s.mode === MODE.stroke && c) {
-    const f = forward(qAxis(v3(0, 1, 0), heading)); s.vel = scale(f, dot(s.vel, f) + CATAPULT_ACCEL * dt); addScaled(s.pos, s.vel, dt); s.g = 1;
+    const f = forward(qAxis(v3(0, 1, 0), heading)); if (SEA.rough > 0) s.rot = attitude(heading, lie.pitch, lie.roll); s.vel = scale(f, dot(s.vel, f) + CATAPULT_ACCEL * dt); addScaled(s.pos, s.vel, dt); s.g = 1;
     if (strokeLeft(c, s.pos) <= 0) { s.mode = MODE.air; s.vel.y = 7; } // A hop off the bow, so the jet clears the deck edge.
     return;
   }
   if (s.mode === MODE.tow && c) {
     const { pos: to, heading: face } = nearestCatapult(c, s.pos), d = v3(to.x - s.pos.x, 0, to.z - s.pos.z), far = len(d), turn = wrap(face - heading), left = Math.max(far / 8, Math.abs(turn) / 0.9);
-    if (left <= dt) { s.pos = to; s.rot = attitude(face, 0, 0); s.vel = v3(); s.mode = MODE.catapult; return; }
-    s.vel = scale(d, 1 / left); addScaled(s.pos, s.vel, dt); s.rot = attitude(heading + (turn * dt) / left, 0, 0); return;
+    if (left <= dt) { s.pos = { ...to, y: s.pos.y }; s.rot = attitude(face, 0, 0); s.vel = v3(); s.mode = MODE.catapult; return; }
+    s.vel = scale(d, 1 / left); addScaled(s.pos, s.vel, dt); s.rot = attitude(heading + (turn * dt) / left, lie.pitch, lie.roll); return;
   }
 
   // --- Rolling ------------------------------------------------------------
   const flat = qAxis(v3(0, 1, 0), heading), f = forward(flat), r = right(flat), density = airDensity(s.pos.y);
   let v = dot(s.vel, f), slide = dot(s.vel, r); const speed = Math.max(1, Math.abs(v));
   if (s.mode === MODE.roll && on?.kind === 'deck' && catchWire(s, on, s.vel)) v = Math.max(v, 1);
-  const settle = 1 - Math.exp(-dt * 3); const lie = grass ? slopes(grass, heading) : { pitch: 0, roll: 0 };
+  const settle = 1 - Math.exp(-dt * 3);
   roll += (lie.roll - roll) * (1 - Math.exp(-dt * 7)); pitch -= lie.pitch; // From here on the nose is measured from the ground.
 
   if (s.mode === MODE.trap && c) {
@@ -311,7 +317,7 @@ function stepGround(s: FlightState, input: FlightInput, spec: JetSpec, dt: numbe
     v = Math.max(0, v - Math.min(60, (v * v) / (2 * room) + 1) * dt); slide *= Math.exp(-dt * 6);
     // The wire pulls the jet back toward the middle and straightens it.
     heading += wrap(c.heading + DECK_ANGLE - heading) * settle * 0.6; pitch -= pitch * settle;
-    s.rot = attitude(heading, pitch, roll); s.vel = addScaled(scale(f, v), r, slide); addScaled(s.pos, s.vel, dt);
+    s.rot = attitude(heading, pitch + lie.pitch, roll); s.vel = addScaled(scale(f, v), r, slide); addScaled(s.pos, s.vel, dt);
     if (v < 0.5) {
       s.vel = v3(); if (input.launch) { s.mode = MODE.tow; s.wire = 0; }
       else if (s.engine < 0.15) { s.mode = MODE.roll; s.wire = 0; } // Held by the wire until the throttle is back.
