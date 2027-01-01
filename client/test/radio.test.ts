@@ -3,6 +3,8 @@ import { existsSync, statSync } from 'node:fs';
 import { STORY, APPROACHES, type JetSnap, MODE, NO_TARGET, ORDER, type RosterEntry, type Snapshot, approachSpeed, JETS, Terrain, World, clamp, forward, glidePoint, guide, len, lookRotation, newFlightState, norm, pickApproach, quantizeInput, neutralPlayerInput, scale, steerToward, sub, v3 } from '@levelflight/shared';
 import tale from '../src/campaignClips.json';
 import clips from '../src/radioClips.json';
+import plane from '../src/radarPlaneClips.json';
+import planeLines from '../../assets/radio/radarplane.json';
 import lines from '../../assets/radio/lines.json';
 import { Channel, Radio, landingCall, missileCall } from '../src/radio.ts';
 import type { Frame } from '../src/session.ts';
@@ -17,6 +19,23 @@ describe('the recording', () => {
     const file = new URL('../public/sound/radio.mp3', import.meta.url); expect(existsSync(file)).toBe(true); let end = 0;
     for (const [who, said] of Object.entries(clips)) for (const [key, takes] of Object.entries(said)) { expect((takes as [number, number, string][]).map((t) => t[2])).toEqual((lines as unknown as Record<string, Record<string, string[]>>)[who][key]); for (const [at, length] of takes as [number, number, string][]) { expect(at).toBeGreaterThanOrEqual(end + 0.2); end = at + length; } }
     expect(statSync(file).size / 4000).toBeGreaterThan(end - 0.5); // 32 kbit/s
+  });
+});
+
+describe('the radar plane on the radio', () => {
+  const sentry = entry(195, 0, 'sentry'), theirs = entry(196, 1, 'sentry'), all = [...roster, sentry, theirs], up = jet(195, { pos: v3(-4000, 2600, 0) });
+  const on = (e: object, jets = [jet(0), up]) => { const heard: unknown[] = [], r = new Radio((_, __, sheet) => heard.push(sheet)); r.onEvent(e as never, frame(jets), all, 0, 1); return r.channel.caption && [r.channel.caption.name, r.channel.caption.line, heard[0]]; };
+  it('has every line, with the words of the script', () => {
+    const file = new URL('../public/sound/radarplane.mp3', import.meta.url); let end = 0; for (const [who, said] of Object.entries(plane)) for (const [key, takes] of Object.entries(said)) { expect((takes as [number, number, string][]).map((t) => t[2])).toEqual((planeLines as unknown as Record<string, Record<string, string[]>>)[who][key]); for (const [at, long] of takes as [number, number, string][]) { expect(at).toBeGreaterThan(end); end = at + long; } }
+    expect(statSync(file).size / 4000).toBeGreaterThan(end - 0.5);
+  });
+  it('says when it comes, when it is attacked and who was lost', () => {
+    expect(on({ t: 'spawn', id: 195, from: 'airfield' })).toEqual(['Darkstar', 'station', 'radarplane']); expect(on({ t: 'spawn', id: 196, from: 'airfield' })).toBe(null); expect(on({ t: 'hit', by: 5, victim: 195, damage: 9, weapon: 'gun' })).toEqual(['Darkstar', 'raided', 'radarplane']);
+    expect(on({ t: 'kill', killer: 5, victim: 195, weapon: 'heat' })?.[1]).toBe('dark'); expect(on({ t: 'kill', killer: 0, victim: 196, weapon: 'heat' })?.[1]).toBe('blinded'); expect(on({ t: 'kill', killer: 0, victim: 196, weapon: 'heat' }, [jet(0)])).toBe(null); // Nobody up there to say it
+  });
+  it('warns of an enemy close behind, but not of one it cannot see', () => {
+    const warn = (foe: Partial<JetSnap>, jets = [up]) => { const r = new Radio(() => {}); r.update(frame([jet(0), jet(5, foe), ...jets]), all, 0, null, 1); return r.channel.caption?.line ?? null; }, behind = { pos: v3(0, 1000, -900) };
+    expect(warn(behind)).toBe('behind'); expect(warn({ pos: v3(0, 1000, 900) })).toBe(null); expect(warn({ pos: v3(0, 1000, -2500) })).toBe(null); expect(warn({ ...behind, stealth: 0.8 })).toBe(null); expect(warn(behind, [])).toBe(null);
   });
 });
 

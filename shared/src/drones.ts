@@ -81,11 +81,11 @@ export function orderFor(w: World, j: Jet): { order: Order; target: number } {
   const t = lead.alive ? w.mark(orderTarget, j.flight.pos) : null, good = t && t.team !== j.team && (!t.jet || (t.jet.flight.mode === MODE.air && w.seen(j, t.jet)));
   return good ? { order, target: orderTarget } : { order: ORDER.cover, target: NO_TARGET };
 }
-/** The aircraft whose radar and eyes a pilot shares: a leader and their CCAs see what any of them sees. With a `datalink`, that is the whole team but its kamikaze drones. */
+/** The aircraft whose radar and eyes a pilot shares: a leader and their CCAs see what any of them sees, and everyone what their radar plane sees. With a `datalink`, that is the whole team but its kamikaze drones. */
 export function linked(w: World, j: Jet): Jet[] {
   const lead = isCca(j) ? j.bot!.lead : j.id, all = [j]; if (JETS[j.type].uncrewed === 'drone') return all;
   const team = !!w.jets.get(lead)?.spec.datalink && w.jets.get(lead)!.alive;
-  for (const o of w.jets.values()) if (o !== j && o.alive && ((team && o.team === j.team && JETS[o.type].uncrewed !== 'drone') || o.id === lead || (o.bot?.lead === lead && isCca(o)))) all.push(o); return all;
+  for (const o of w.jets.values()) if (o !== j && o.alive && ((o.team === j.team && (team ? JETS[o.type].uncrewed !== 'drone' : o.spec.radarPlane)) || o.id === lead || (o.bot?.lead === lead && isCca(o)))) all.push(o); return all;
 }
 
 // --- Kamikaze drones ------------------------------------------------------------
@@ -128,7 +128,7 @@ function release(w: World, j: Jet, lead: Jet): void {
 /** What a drone flies at: one ship in four is a destroyer, and on land each takes something else of one base. */
 function pickGoal(w: World, j: Jet, kind?: number): number {
   if (chasing(w)) { // The nearest enemy jet that no other drone of the wave is after
-    let best = NO_TARGET, least = Infinity; for (const t of w.jets.values()) { if (!t.alive || t.team === j.team || JETS[t.type].bomber || isAttackDrone(t) || t.flight.mode !== MODE.air) continue; const d = dist(t.flight.pos, j.flight.pos) + [...w.jets.values()].filter((o) => o !== j && isAttackDrone(o) && o.alive && o.input.target === t.id).length * 2500; if (d < least) { least = d; best = t.id; } } return best;
+    let best = NO_TARGET, least = Infinity; for (const t of w.jets.values()) { if (!t.alive || t.team === j.team || JETS[t.type].bomber || JETS[t.type].radarPlane || isAttackDrone(t) || t.flight.mode !== MODE.air) continue; const d = dist(t.flight.pos, j.flight.pos) + [...w.jets.values()].filter((o) => o !== j && isAttackDrone(o) && o.alive && o.input.target === t.id).length * 2500; if (d < least) { least = d; best = t.id; } } return best;
   }
   if (w.mode === 'carriers') { const foes = w.ships.filter((s) => s.team !== j.team && s.sunkAt === null); return (j.bot!.slot === 3 ? foes.find((s) => s.kind === 'destroyer') : undefined)?.id ?? foes.find((s) => s.kind === 'carrier')?.id ?? NO_TARGET; }
   const left = w.targets.filter((s) => s.team !== j.team && s.health > 0 && s.kind !== 'truck'); if (!left.length) return NO_TARGET;

@@ -44,6 +44,8 @@ export interface MatchRules {
   fuel?: boolean;
   /** Whether each team has a tanker. Without it there is one wherever fuel counts. */
   tankers?: boolean;
+  /** Whether each team has a radar plane. Without it there is one in a dogfight, in carrier battle and in ground attack. */
+  radarPlanes?: boolean;
   /** Which course to race on, in a race. */
   course?: CourseId;
   /** Fly against the clock instead, in a race. For a world with nobody else in it, on the pilot's own device. */

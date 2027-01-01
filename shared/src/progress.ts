@@ -9,7 +9,7 @@ import { UPGRADE_IDS, UPGRADE_LEVELS, type Fit, type UpgradeId, type Upgrades } 
 import type { GameEvent, RosterEntry } from './world.ts';
 
 export const AWARDS = {
-  kill: 100, assist: 40, bomber: 300,
+  kill: 100, assist: 40, bomber: 300, radarPlane: 200,
   /** Uncrewed aircraft: a CCA, a kamikaze drone, and a pilot shot down by one of your own CCAs or drones. */
   cca: 40, drone: 25, wingKill: 50,
   /** For everyone, when their bomber gets through or the enemy's does not. */
@@ -94,7 +94,7 @@ export class Tally {
         const kind = JETS[v.type].uncrewed; if (kind) return e.killer !== me ? [] : kind === 'cca' ? this.give('CCAs shot down', AWARDS.cca) : this.give('Kamikaze drones shot down', AWARDS.drone);
         const by = who(e.killer); if (by?.wing === me && JETS[by.type].uncrewed) return this.give('Kills by your CCAs', AWARDS.wingKill); if (sent(e.killer)) return this.give('Kills by your drones', AWARDS.wingKill);
         const bomber = !!JETS[v.type].bomber;
-        if (e.killer === me) return bomber ? this.give('Bomber shot down', AWARDS.bomber) : this.give('Kills', AWARDS.kill);
+        if (e.killer === me) return bomber ? this.give('Bomber shot down', AWARDS.bomber) : JETS[v.type].radarPlane ? this.give('Radar planes shot down', AWARDS.radarPlane) : this.give('Kills', AWARDS.kill);
         return dealt >= ASSIST_DAMAGE ? this.give('Assists', AWARDS.assist) : [];
       }
       case 'sunk': {

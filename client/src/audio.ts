@@ -1,5 +1,5 @@
 /** The recordings of voices: one for every match and one for the campaign. */
-export type Sheet = 'radio' | 'campaign';
+export type Sheet = 'radio' | 'campaign' | 'radarplane';
 /** Something heard from the camera: how far, which side from -1 to 1, and how fast it is coming closer in m/s. */
 export interface Heard { d: number; pan: number; closing: number }
 /** `gun` is your own; the rest is the nearest of each kind. */
@@ -67,6 +67,8 @@ export class Sound {
   }
   /** Get the voices of the campaign, which nobody else needs. */
   story(): void { this.wanted.add('campaign'); void this.tune('campaign'); }
+  /** Get the voice of the radar plane, for the modes that have one. */
+  radarPlane(): void { this.wanted.add('radarplane'); void this.tune('radarplane'); }
   setRadio(v: number): void { this.radioVolume = v; if (this.ctx && this.radio) this.radio.gain.gain.setTargetAtTime(v, this.ctx.currentTime, 0.05); for (const s of this.wanted) void this.tune(s); }
   /** Says one line of a recording, cutting off the one before. Without a length it only does the latter. */
   voice(start = 0, length = 0, sheet: Sheet = 'radio'): void {

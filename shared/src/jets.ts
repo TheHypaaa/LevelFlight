@@ -1,7 +1,7 @@
 /** Per-jet tuning. Every number a designer would want to change lives here. */
 export type JetId = 'falcon' | 'eagle' | 'flanker' | 'raptor' | 'felon' | 'lightning' | 'widow' | 'shenyang' | 'hornet' | 'harrier' | 'typhoon' | 'rafale' | 'rafalec' | 'gripen' | 'b21' | 'osprey' | SupportId;
 /** Aircraft that a match adds beside the pilots. They take no seat, and nobody can pick one. */
-export type SupportId = 'raider' | 'fury' | 'hunter' | 'shahed' | 'pegasus' | HeliId;
+export type SupportId = 'raider' | 'fury' | 'hunter' | 'shahed' | 'pegasus' | 'sentry' | HeliId;
 export type HeliId = 'apache' | 'alligator' | 'comanche';
 /** The jets a pilot can fly, the big bomber included. */
 export type PilotJet = Exclude<JetId, SupportId>;
@@ -55,6 +55,8 @@ export interface JetSpec {
   bomber?: boolean;
   /** Flown by the match itself on a long oval, to refuel jets, see `tanker.ts`. */
   tanker?: boolean;
+  /** Flown by the match itself on an oval of its own. Its whole team sees what its radar finds, see `radarplane.ts`. */
+  radarPlane?: boolean;
   /** Flies on rotors: by the match itself beside the pilots, see `helicopters.ts`, or by a pilot, see `rotorcraft.ts`. */
   helicopter?: boolean;
   /** Has nobody on board, see `drones.ts`: a jet that fights beside a pilot, or a slow one that blows up on its target. */
@@ -181,6 +183,11 @@ export const JETS: Record<JetId, JetSpec> = {
     stallSpeed: 60, maxG: 2, aoaMax: 12, dryThrust: 6, burnerThrust: 6, topSpeed: 260, inducedDrag: 100,
     rollRate: 20, health: 340, flares: 5, stealth: 0,
   },
+  sentry: {
+    id: 'sentry', name: 'E-3 Sentry', role: 'Radar plane. Its whole team sees every enemy that its radar finds.', radarPlane: true, radarPower: 2, noGun: true, respawn: 75, hitPoints: [[0, 17], [0, 9], [0, 1], [0, -7], [0, -15], [7, 1], [-7, 1], [15, -5], [-15, -5]],
+    stallSpeed: 60, maxG: 2, aoaMax: 12, dryThrust: 6, burnerThrust: 6, topSpeed: 260, inducedDrag: 100,
+    rollRate: 20, health: 360, flares: 6, stealth: 0,
+  },
   // How the helicopters fly and what their guns can reach is in `helicopters.ts`. The wing numbers here are unused.
   apache: {
     id: 'apache', name: 'AH-64 Apache', role: 'Attack helicopter. Rolls and dips its nose quickly, and its gun swings furthest to the sides.', helicopter: true, respawn: 25, arms: [2, 0, 0, 6, 0, 3],
@@ -205,7 +212,7 @@ export const isLarge = (s: Pick<JetSpec, 'heavy' | 'tiltrotor'>): boolean => !!(
 /** The large aircraft a pilot can fly. The computer never picks one. */
 export const HEAVY_IDS = (Object.keys(JETS) as JetId[]).filter((id): id is PilotJet => isCrewed(id) && !isFighter(id));
 /** Whether people can fly this and it takes one of a team's seats. */
-export function isCrewed(id: JetId): id is PilotJet { return !JETS[id].bomber && !JETS[id].helicopter && !JETS[id].tanker && !JETS[id].uncrewed; }
+export function isCrewed(id: JetId): id is PilotJet { return !JETS[id].bomber && !JETS[id].helicopter && !JETS[id].tanker && !JETS[id].radarPlane && !JETS[id].uncrewed; }
 /** Whether this is a fighter, which fits every mode. */
 export function isFighter(id: JetId): id is PilotJet { return isCrewed(id) && !JETS[id].heavy && !JETS[id].tiltrotor; }
 /** The helicopters. Pilots can pick one in the modes that have them, and the match adds its own beside the pilots. */

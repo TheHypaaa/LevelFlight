@@ -203,6 +203,13 @@ export const SHAPES: Record<JetId, Shape> = {
     wing: { root: [9.6, -3.9], tip: [-7, -9], span: 24, y: -0.8, x: 1.6 }, tail: { root: [-16.6, -22.6], tip: [-22, -24.3], span: 9.3, y: 1.6, x: 0.6 }, fins: [{ x: 0, root: [-13.4, -22.8], tip: [-21.9, -25.4], h: 8.8, cant: 0, y: 2 }],
     intakes: both({ x: 7.9, y: -3, z: [10.9, 5] as [number, number], w: 1.4, h: 1.4 }), engines: both({ x: 7.9, y: -3.05, z: 3.5, r: 0.6 }),
   },
+  sentry: {
+    length: 46.6, grey: [0.56, 0.58, 0.6], accentGrey: [0.05, 0.05, 0.055],
+    body: [[23.3, 0.1, 0.1, -0.34, 2], [20.5, 1.25, 1.5, -0.25, 2], [16.5, 1.87, 2.15, 0, 2], [-7, 1.87, 2.1, 0, 2], [-14, 1.47, 1.6, 0.45, 2], [-22, 0.2, 0.3, 1.36, 2]],
+    canopy: { z: -6.5, y: 6.6, l: 9.1, w: 9.1, h: 1.8 }, // The dome, since from far away nobody sees the windows
+    wing: { root: [8.9, -2.3], tip: [-6.5, -9.8], span: 22.2, y: -0.5, x: 1.2 }, tail: { root: [-15.5, -20.9], tip: [-20.9, -23.3], span: 7, y: 1.4, x: 0.4 }, fins: [{ x: 0, root: [-14.7, -20.8], tip: [-20, -22.2], h: 7, cant: 0, y: 2.5 }],
+    intakes: [], engines: [...both({ x: 10.1, y: -1.6, z: 1.6, r: 0.4 }), ...both({ x: 16.1, y: -1.05, z: -3.1, r: 0.4 })],
+  },
   apache: {
     length: 15.5, grey: [0.13, 0.14, 0.1], accentGrey: [0.08, 0.085, 0.07],
     body: [[5.7, 0.2, 0.3, -0.5, 2], [4, 0.6, 0.8, -0.2, 2.4], [1, 0.75, 1.2, 0.1, 2.6], [-2, 0.6, 0.9, 0.2, 2.4], [-5, 0.3, 0.4, 0.2, 2], [-9, 0.15, 0.4, 0.4, 2]],
@@ -307,6 +314,7 @@ export const MODEL_FILES: Partial<Record<JetId, ModelFile>> = {
     file: 'b21.glb', credit: 'B-21 Raider, made for LevelFlight', licence: 'original work', source: 'assets/models/fighters', exact: true,
     far: [{ file: 'b21_lod1.glb', beyond: 130 }, { file: 'b21_lod2.glb', beyond: 700 }],
   },
+  sentry: { file: 'e3.glb', credit: 'E-3 Sentry, made for LevelFlight', licence: 'original work', source: 'assets/models/radarplane', exact: true },
   pegasus: { file: 'kc46.glb', credit: 'KC-46 Pegasus, made for LevelFlight', licence: 'original work', source: 'assets/models/tanker', exact: true },
   fury: { file: 'fury.glb', credit: 'YFQ-44A Fury, made for LevelFlight', licence: 'original work', source: 'assets/models/drones', exact: true },
   hunter: { file: 'okhotnik.glb', credit: 'S-70 Okhotnik, made for LevelFlight', licence: 'original work', source: 'assets/models/drones', exact: true },
@@ -338,6 +346,8 @@ export interface JetModel {
   update(distance: number, m: Motion): void; dispose(): void;
 }
 
+/** The radar plane's dome: one turn in ten seconds, in rad/s, and half the angle that it leans forward, 2.5 degrees. */
+const DOME_RATE = Math.PI / 5, DOME_LEAN = (1.25 * Math.PI) / 180;
 const AHEAD: Turret = { yaw: 0, pitch: 0 };
 const clampTo = (v: number, m: number) => Math.max(-m, Math.min(m, v));
 /** Turning nozzles push the tail down to raise the nose, hold it there past the stall, and work against each other to roll. `side` is 1 for the left one. */
@@ -483,7 +493,7 @@ export class JetLibrary {
       });
       if (spec.engines || found.length) this.exhausts.set(id, spec.engines ?? found); // The version for far away has no nozzles to go by
     }
-    const propeller = levels[0].nodes.get('Propeller'), clip = levels[0].gear, under = own ? null : this.kit.fit(id, root, !clip && isCrewed(id)); let shown = -1, gear = -1; const turn = new Quaternion();
+    const propeller = levels[0].nodes.get('Propeller'), dome = levels[0].nodes.get('Dome'), clip = levels[0].gear, under = own ? null : this.kit.fit(id, root, !clip && isCrewed(id)); let shown = -1, gear = -1; const turn = new Quaternion();
     const show = (i: number) => { if (i !== shown) { shown = i; levels.forEach((l, k) => l.holder.setEnabled(k === i)); } }; show(0);
     const ball = levels[0].nodes.has('Nozzle_L'), vectoring = ball || levels[0].nodes.has('Nozzle_Upper_L'), swivel = levels[0].nodes.has('Swivel_A'), side = levels[0].nodes.has('JetNozzle_Rear_L'), fan = levels[0].nodes.get('LiftFan'), fanRest = fan?.rotationQuaternion?.clone() ?? Quaternion.Identity(); let spin = 0;
     const legs = [...levels[0].nodes].flatMap(([n, o]) => (/^(Gear|Wheel)_/.test(n) ? [o] : []));
@@ -506,6 +516,7 @@ export class JetLibrary {
           const by = Math.hypot(p.at, p.across), a = (by * Math.PI) / 360, k = by && Math.sin(a) / by; turn.set(p.at * k, p.across * k, 0, Math.cos(a)); p.rest.multiplyToRef(turn, (p.n.rotationQuaternion ??= new Quaternion()));
         }
         if (propeller) { spin += 1.9; propeller.rotationQuaternion ??= new Quaternion(); propeller.rotationQuaternion.set(0, 0, Math.sin(spin / 2), Math.cos(spin / 2)); }
+        if (dome) { const a = (m.clock ?? 0) * DOME_RATE / 2; (dome.rotationQuaternion ??= new Quaternion()).set(DOME_LEAN, 0, 0, 1).multiplyInPlace(turn.set(0, Math.sin(a), 0, Math.cos(a))).normalize(); }
         under?.update(m.gear, m.hook && !l.hook); levels[0].hook?.(m.hook); l.rotor?.(m.clock ?? 0, m.turret ?? AHEAD); l.boom?.(m.boom ?? null);
         if (shelf.length) { shutFor = m.bay ? 0 : shutFor + 1; for (const { o, least } of shelf) { const there = shutFor < 40 && (m.ammo?.[AGM] ?? 9) >= least; if (o.isEnabled(false) !== there) o.setEnabled(there); } } // Nothing to see behind shut doors
         // Hold the clip wherever the simulation says the gear is.
