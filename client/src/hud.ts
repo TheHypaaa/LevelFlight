@@ -129,7 +129,7 @@ export class Hud {
       const nose = stage.project(add(me.pos, scale(forward(me.rot), 1400))), aim = stage.project(add(me.pos, scale(ctl.aim, 1400)));
       const arm = ctl.carried.length ? MISSILES[ctl.weapon] : null, own = arm?.key === 'heat' && spec.heatCone ? Math.max(spec.heatCone, arm.lockCone) : arm?.lockCone ?? 0;
       if (nose.front && ctl.view !== 'cockpit') noseMark(this, nose.x, nose.y, flying && !race && arm?.class === 'missile' ? { ...arm, cone: own } : null, self.ammo[ctl.weapon] > 0, self.lock, u);
-      if (heli && flying && me.turret) { const g = stage.project(add(me.pos, scale(barrel(me, me.turret), 1400))), r = 5 * u; if (g.front) { this.line([[g.x - r, g.y - r], [g.x + r, g.y + r]], me.firing ? ORANGE : INK, 1.8); this.line([[g.x - r, g.y + r], [g.x + r, g.y - r]], me.firing ? ORANGE : INK, 1.8); } } // Where the gunner has the gun
+      if (flying && me.turret) { const g = stage.project(add(me.pos, scale(barrel(me, me.turret), 1400))), r = 5 * u; if (g.front) { this.line([[g.x - r, g.y - r], [g.x + r, g.y + r]], me.firing ? ORANGE : INK, 1.8); this.line([[g.x - r, g.y + r], [g.x + r, g.y - r]], me.firing ? ORANGE : INK, 1.8); } } // Where the gunner has the gun
       if (nose.front && ctl.carried.length && MISSILES[ctl.weapon].class === 'rocket') this.circle(nose.x, nose.y, 24 * u, self.ammo[ctl.weapon] ? YELLOW : DIM, 1.8); // Rockets go where the nose points
       if (flying && !race && ctl.carried.length && MISSILES[ctl.weapon].class === 'bomb') this.bombsight(f, me, stage, team, ctl, u, W, H);
       if (aim.front && ctl.circle) aimMark(this, aim.x, aim.y, ctl.view === 'cockpit' ? { ...nose, front: false } : nose, u);
@@ -283,7 +283,7 @@ export class Hud {
       const relayed = this.relayed.has(j.id); if (foe) this.line([[p.x - s, y - s], [p.x, y], [p.x + s, y - s]], col, relayed ? 1.4 : 2.2, relayed); else this.line([[p.x - s * 0.7, y - s * 0.7], [p.x, y], [p.x + s * 0.7, y - s * 0.7]], col, 1.8);
       // Aces and your wingmen stand out: a second chevron, and their name from any distance.
       const wing = r.wing === me.id, k = foe ? s : s * 0.7; if (r.ace || wing) this.line([[p.x - k, y - k * 2], [p.x, y - k], [p.x + k, y - k * 2]], col, foe ? 2.2 : 1.8);
-      if (r.ace || wing || JETS[r.type].bomber || d < (drone ? (foe ? 3000 : 900) : 4200)) this.tag(foe ? `${r.ace || j.turret || JETS[r.type].bomber ? `${r.name}  ` : ''}${this.range(d)}` : r.name, p.x, y - (r.ace || wing ? 23 : 17) * u, 12 * u, col, u, r.ace || wing ? 650 : 500);
+      if (r.ace || wing || JETS[r.type].bomber || d < (drone ? (foe ? 3000 : 900) : 4200)) this.tag(foe ? `${r.ace || JETS[r.type].helicopter || JETS[r.type].bomber ? `${r.name}  ` : ''}${this.range(d)}` : r.name, p.x, y - (r.ace || wing ? 23 : 17) * u, 12 * u, col, u, r.ace || wing ? 650 : 500);
     }
   }
   /** Half the size of the frame around a jet at this distance. */
@@ -305,7 +305,7 @@ export class Hud {
     this.bar(ax - 31 * u, ay - 2 * u, 62 * u, 4 * u, t.health, RED); [...lines].reverse().forEach(([s, size, col, weight], i) => this.text(s, ax, ay - (13 + i * 17.5) * u, size * u, col, 'center', FONT, weight));
     if (state) { const size = (locked ? 15 : 12) * u, weight = locked ? 700 : 500, below = this.aside(p.x, p.y + b + 6 * u, p.y + b + 24 * u, this.width(state, size, weight), u); this.text(state, p.x + below.x, p.y + b + 15 * u + below.y, size, locked ? RED : DIM, 'center', FONT, weight); }
     // Where to put the nose to hit with the gun, or with a helicopter's rockets. Its gun has a gunner
-    if (ctl.rotor) { if (ctl.lead && ctl.weapon === ROCKETS) { const q = stage.project(add(me.pos, scale(ctl.lead, 1400))), near = angleBetween(forward(me.rot), ctl.lead) < 12 / Math.max(150, d); if (q.front) { this.line([[p.x, p.y], [q.x, q.y]], 'rgba(255,208,46,0.4)', 1); this.circle(q.x, q.y, (near ? 11 : 9) * u, YELLOW, near ? 4 : 2.2); if (!near) this.circle(q.x, q.y, 1.5 * u, YELLOW, 2); } } return; }
+    if (ctl.gunner) { if (ctl.lead && ctl.weapon === ROCKETS) { const q = stage.project(add(me.pos, scale(ctl.lead, 1400))), near = angleBetween(forward(me.rot), ctl.lead) < 12 / Math.max(150, d); if (q.front) { this.line([[p.x, p.y], [q.x, q.y]], 'rgba(255,208,46,0.4)', 1); this.circle(q.x, q.y, (near ? 11 : 9) * u, YELLOW, near ? 4 : 2.2); if (!near) this.circle(q.x, q.y, 1.5 * u, YELLOW, 2); } } return; }
     if (d < 1450 && !ctl.spec.noGun && (MISSILES[ctl.weapon].class !== 'bomb' || jet)) { const l = leadPoint(me.pos, me.vel, t.pos, t.vel, GUN.speed), q = stage.project(add(me.pos, scale(norm(sub(l, me.pos)), 1400))); if (q.front) { this.line([[p.x, p.y], [q.x, q.y]], 'rgba(255,208,46,0.4)', 1); this.circle(q.x, q.y, (on ? 11 : 9) * u, YELLOW, on ? 4 : 2.2); if (!on) this.circle(q.x, q.y, 1.5 * u, YELLOW, 2); } }
   }
 
@@ -384,8 +384,8 @@ export class Hud {
     }
     for (const j of f.snap.jets) {
       const r = roster.get(j.id); if (!r || !j.alive || j.id === me.id) continue; let px = (j.pos.x - me.pos.x) * k, py = -(j.pos.z - me.pos.z) * k; const l = Math.hypot(px, py), far = l > R - 7 * u; if (far) { px *= (R - 7 * u) / l; py *= (R - 7 * u) / l; }
-      const f2 = forward(j.rot), kind = JETS[r.type].uncrewed, big = JETS[r.type].bomber || JETS[r.type].heavy || JETS[r.type].tanker ? 1.9 : kind === 'drone' ? 0.6 : kind ? 0.75 : 1; c.save(); c.translate(px, py); c.rotate(Math.atan2(f2.x, f2.z)); c.scale(big, big * (big > 1 ? 0.8 : 1)); c.globalAlpha = far ? 0.55 : 1; c.fillStyle = f.snap.race ? INK : r.team === team ? FRIEND : RED; c.beginPath();
-      if (j.turret) { // A helicopter: crossed blades over a body with a tail
+      const f2 = forward(j.rot), kind = JETS[r.type].uncrewed, big = JETS[r.type].bomber || JETS[r.type].heavy || JETS[r.type].tanker ? 1.9 : JETS[r.type].tiltrotor ? 1.4 : kind === 'drone' ? 0.6 : kind ? 0.75 : 1; c.save(); c.translate(px, py); c.rotate(Math.atan2(f2.x, f2.z)); c.scale(big, big * (big > 1 ? 0.8 : 1)); c.globalAlpha = far ? 0.55 : 1; c.fillStyle = f.snap.race ? INK : r.team === team ? FRIEND : RED; c.beginPath();
+      if (JETS[r.type].helicopter) { // A helicopter: crossed blades over a body with a tail
         c.rect(-1.5 * u, -3.2 * u, 3 * u, 6 * u); c.rect(-0.6 * u, 2.8 * u, 1.2 * u, 4.4 * u); for (const a of [0.785, 2.356]) { const x = Math.cos(a) * 5.6 * u, y = Math.sin(a) * 5.6 * u, n = 0.75 * u; c.moveTo(x - n, y); c.lineTo(-x - n, -y); c.lineTo(-x + n, -y); c.lineTo(x + n, y); c.closePath(); }
       } else { c.moveTo(0, -6 * u); c.lineTo(4.4 * u, 5 * u); c.lineTo(0, 2.6 * u); c.lineTo(-4.4 * u, 5 * u); c.closePath(); }
         c.strokeStyle = 'rgba(8,14,20,0.7)'; c.lineWidth = 2; if (this.relayed.has(j.id)) { c.fillStyle = 'rgba(8,14,20,0.55)'; c.strokeStyle = RED; c.lineWidth = 1.4; c.fill(); c.stroke(); } else { c.stroke(); c.fill(); } if (j.id === ctl.target) { c.strokeStyle = YELLOW; c.lineWidth = 1.6; c.beginPath(); c.arc(0, 0, 8 * u, 0, 7); c.stroke(); } c.restore();

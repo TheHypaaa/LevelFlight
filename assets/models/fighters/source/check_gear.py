@@ -1,4 +1,4 @@
-"""Fails if any gear part touches a door or the airframe during the Gear clip: python check_gear.py file.blend. Works for the F-15, F-16, Su-35, Su-57, F-35B, YF-23, J-50, F/A-18F, Harrier, Typhoon, Rafale, Gripen, Comanche and B-21"""
+"""Fails if any gear part touches a door or the airframe during the Gear clip: python check_gear.py file.blend. Works for the F-15, F-16, Su-35, Su-57, F-35B, YF-23, J-50, F/A-18F, Harrier, Typhoon, Rafale, Gripen, Comanche, B-21 and V-22"""
 import math
 import sys
 import bpy
@@ -42,7 +42,7 @@ if 'Gear_Main_L_Lower' in bpy.data.objects:
 if 'Gear_Main_L_Axle' in bpy.data.objects:
     MOVING['main leg L'].append('Gear_Main_L_Axle')
     MOVING['main shock strut L'] = ['Gear_Main_L_ShockUpper', 'Gear_Main_L_ShockLower']
-FIXED = [n for n in ('Hull', 'Wing_L', 'WeaponDoor_Front_L', 'WeaponDoor_Rear_L', 'WeaponDoor_Side_L', 'WeaponDoor_Inner_L', 'WeaponDoor_Outer_L', 'Engine', 'Engine_L', 'LiftFanCase', 'Cockpit', 'Pilot', 'Missiles', 'Ventral_L', 'Flap_L', 'GunPod_L', 'Fittings', 'WeaponDoor_L', 'HullTurret', 'GunDoor_L', 'Store_L1', 'Store_L2', 'Store_L3') if n in bpy.data.objects]
+FIXED = [n for n in ('Hull', 'Wing_L', 'WeaponDoor_Front_L', 'WeaponDoor_Rear_L', 'WeaponDoor_Side_L', 'WeaponDoor_Inner_L', 'WeaponDoor_Outer_L', 'Engine', 'Engine_L', 'LiftFanCase', 'Cockpit', 'Pilot', 'Missiles', 'Ventral_L', 'Flap_L', 'GunPod_L', 'Fittings', 'WeaponDoor_L', 'HullTurret', 'GunDoor_L', 'Store_L1', 'Store_L2', 'Store_L3', 'WeaponDoor_Ramp', 'GunBase', 'GunBarrel') if n in bpy.data.objects]
 bad = 0
 for f in range(0, end + 1, 2):
     sc.frame_set(f)
@@ -50,7 +50,7 @@ for f in range(0, end + 1, 2):
     T = {n: tree(bpy.data.objects[n], dg) for n in sum(MOVING.values(), []) + DOORS + FIXED if n in bpy.data.objects}
     row = [f'{a}x{d}:{len(h)}' for g in MOVING.values() for a in g if a in T for d in DOORS + FIXED if (h := T[a].overlap(T[d]))]
     row += [f'{a}x{d}:{len(h)}' for a in DOORS for d in FIXED[1:] if (h := T[a].overlap(T[d]))]
-    row += [f'{w}x{b}:{len(h)}' for w, b in (('Wheel_Main_L', 'Gear_Main_L_BraceUpper'), ('Wheel_Main_L', 'Gear_Main_L_BraceLower'), ('Wheel_Nose', 'Gear_Nose_BraceUpper'), ('Wheel_Nose', 'Gear_Nose_BraceLower'), ('Gear_Main_L', 'Gear_Main_L_BraceUpper'), ('Gear_Nose', 'Gear_Nose_BraceUpper'), ('Wheel_Main_L', 'Gear_Main_L'), ('Wheel_Main_L', 'Gear_Main_L_ShockUpper'), ('Wheel_Main_L', 'Gear_Main_L_ShockLower')) if w in T and b in T and (h := T[w].overlap(T[b]))]
+    row += [f'{w}x{b}:{len(h)}' for w, b in (('Wheel_Main_L', 'Gear_Main_L_BraceUpper'), ('Wheel_Main_L', 'Gear_Main_L_BraceLower'), ('Wheel_Nose', 'Gear_Nose_BraceUpper'), ('Wheel_Nose', 'Gear_Nose_BraceLower'), ('Gear_Main_L', 'Gear_Main_L_BraceUpper'), ('Gear_Nose', 'Gear_Nose_BraceUpper'), *((('Wheel_Main_L', 'Gear_Main_L'),) if 'Nacelle_L' not in bpy.data.objects else ()), ('Wheel_Main_L', 'Gear_Main_L_ShockUpper'), ('Wheel_Main_L', 'Gear_Main_L_ShockLower')) if w in T and b in T and (h := T[w].overlap(T[b]))]
     bad += bool(row)
     if row:
         print(f, row)
@@ -98,6 +98,19 @@ if 'JetNozzle_Front_L' in bpy.data.objects:        # the Harrier's nozzles; thei
         bad += bool(row)
         if row:
             print('nozzles', f, row)
+if 'Nacelle_L' in bpy.data.objects:                # the Osprey's nacelles and rotors through the tilt; the blades sweep a disc whatever their place
+    for o in bpy.data.objects:
+        if o.animation_data:
+            for t in o.animation_data.nla_tracks:
+                t.mute = t.name != 'VTOL'
+    for f in range(0, 98, 4):
+        sc.frame_set(f)
+        dg = bpy.context.evaluated_depsgraph_get()
+        T = {n: tree(bpy.data.objects[n], dg) for n in ('Nacelle_L', 'RotorDisc_L', 'RotorDisc_R', 'Hull', 'Fittings', 'CanopyFrame', 'Flap_L', 'Flaperon_L', 'Fin_L', 'Wing_L')}
+        row = [f'{a}x{b}:{len(h)}' for a, b in (('Nacelle_L', 'Flap_L'), ('Nacelle_L', 'Flaperon_L'), ('Nacelle_L', 'Hull'), *(('RotorDisc_L', n) for n in ('Hull', 'Fittings', 'CanopyFrame', 'Fin_L', 'Wing_L', 'RotorDisc_R'))) if (h := T[a].overlap(T[b]))]
+        bad += bool(row)
+        if row:
+            print('tilt', f, row)
 if 'WeaponDoor_Inner_L' in bpy.data.objects:       # the weapon bay doors of the F-35B and the J-50, wheels up
     for o in bpy.data.objects:
         if o.animation_data:

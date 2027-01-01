@@ -1,7 +1,7 @@
 /** Takeoff and landing help drawn over the view: the next step, lever positions, and the way in to land. */
 import {
   APPROACHES, type Approach, type Guide, JETS, handling, inServiceZone, type JetId, type JetSnap, MODE, type SelfState, type Team, type Terrain, type Vec3, add, approachSpeed, clamp, footing, glidePoint, len, norm, pickApproach, qAxis, rotate, rotateSpeed, scale, v3,
-} from '@levelflight/shared';
+  isLarge } from '@levelflight/shared';
 import { type Action, ROTOR_KEYS, say } from './bindings.ts';
 import type { Controls } from './controls.ts';
 import { DIM, FONT, GREEN, INK, NUM, RED, YELLOW } from './look.ts';
@@ -56,7 +56,7 @@ export class Procedures {
       case MODE.tow: return { text: 'The crew is moving you to the catapult' };
       case MODE.trap: return speed > 1 ? { text: `Caught wire ${me.wire}`, colour: GREEN } : { text: `Press ${K.launch} to go back to the catapult`, sub: self.repairing ? 'Repairing and rearming' : '' };
       case MODE.roll: {
-        const deck = footing(me.pos)?.kind === 'deck' && !spec.heavy;
+        const deck = footing(me.pos)?.kind === 'deck' && !isLarge(spec);
         if (deck) return speed > 15 ? { text: 'Missed the wires. Full throttle and climb', sub: `Hold ${K.throttleUp}`, colour: RED } : { text: `Press ${K.launch} to go to the catapult`, sub: self.repairing ? 'Repairing and rearming' : '' };
         if (this.arriving) return { text: 'Brake', sub: `Hold ${K.throttleDown}` };
         if (speed < 8 && !full) return { text: 'Full throttle for takeoff', sub: spec.hovers ? straight : self.repairing && me.health < 1 ? `Repairing first, or hold ${K.throttleUp} to go now` : `Hold ${K.throttleUp}` };
@@ -89,7 +89,7 @@ export class Procedures {
     const lx = barAt(W, u) - 14 * u, y = H * 0.5 + (BAR + 15) * u, moving = me.gear > 0 && me.gear < 1;
     hud.text(moving ? 'Gear moving' : me.gear ? 'Gear down' : 'Gear up', lx, y, 13 * u, moving ? YELLOW : me.gear ? GREEN : DIM, 'right');
     if (me.hook || ctl.hook) hud.text('Hook down', lx, y + 19 * u, 13 * u, GREEN, 'right');
-    if (JETS[type].hovers && (me.vtol > 0 || ctl.hover)) { const turning = me.vtol > 0 && me.vtol < 1, nozzle = JETS[type].sideNozzles ? 'Nozzles' : 'Nozzle'; hud.text(turning ? `${nozzle} moving` : me.vtol ? `${nozzle} down` : 'Hover on', lx, y + 19 * u, 13 * u, turning ? YELLOW : GREEN, 'right'); this.hovering.draw(hud, me, terrain, stage, u, W - lx, H, ctl.view === 'chase'); return; }
+    if (JETS[type].hovers && (me.vtol > 0 || ctl.hover)) { const turning = me.vtol > 0 && me.vtol < 1, rotors = JETS[type].tiltrotor, nozzle = rotors ? 'Rotors' : JETS[type].sideNozzles ? 'Nozzles' : 'Nozzle'; hud.text(turning ? `${nozzle} ${rotors ? 'tilting' : 'moving'}` : me.vtol ? `${nozzle} ${rotors ? 'up' : 'down'}` : 'Hover on', lx, y + 19 * u, 13 * u, turning ? YELLOW : GREEN, 'right'); this.hovering.draw(hud, me, terrain, stage, u, W - lx, H, ctl.view === 'chase'); return; }
     if (!landing) return;
 
     // Where the jet is really going; the nose points higher than that on the way in.

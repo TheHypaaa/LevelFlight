@@ -125,6 +125,12 @@ You can fly the B-21 Raider yourself, on either team, in a dogfight, ground atta
 
 It is slow, turns wide and has no gun and no afterburner. In return it takes about twice the damage a fighter does and is the hardest aircraft to find on radar, as long as its wheels are up and nothing has just been dropped. The computer never picks it for its own pilots.
 
+### The V-22 Osprey
+
+You can fly the V-22 on either team, in a dogfight, ground attack or a carrier battle. It starts with its rotors up, on its own spot aft on the carrier or on the runway, and rises straight up like a helicopter: hold E with the mouse, W with the keyboard only, RT on a gamepad, or slide up. Raise the wheels with G and press B to tilt the rotors forward. It then flies on its wings at up to 620 km/h, about twice as fast as the helicopters. Press B again to slow down and hover, below 420 km/h, and set it down anywhere you could land an F-35B. It needs no runway, catapult or hook, and has no afterburner.
+
+It is slow and easy to find on radar, but takes nearly twice the damage a fighter does and carries plenty of flares. A gun under its belly turns by itself toward your target, almost all the way round, and you decide when it fires. Missiles and rockets hang beside the body. Bombs, anti-ship missiles or extra flares ride in the cabin, and what is dropped goes out over the ramp at the back. The computer never picks it.
+
 ### Helicopters
 
 Attack helicopters fly in three modes beside the jets: the AH-64 Apache for Blue and the Ka-52 Alligator for Red. The computer flies these, and they take nobody's seat. You can also pick either one yourself, or the RAH-66 Comanche, on either team, in a dogfight, ground attack or a carrier battle.
@@ -253,7 +259,7 @@ Pick a control method in the menu or the pause screen. Touch is picked for you o
 | Next target | T or R | R or T | Y | Target |
 | Landing gear | G | G | D-pad down | Gear |
 | Tail hook, for the carrier | H | H | D-pad left | Hook |
-| Hover on or off, F-35B and Harrier only | B | B | D-pad left | Hover |
+| Hover on or off, F-35B, Harrier and V-22 only | B | B | D-pad left | Hover |
 | Fire the catapult, or go back to it | L | L | D-pad up | Launch |
 | Orders for your wingmen: tap to attack your target or cover you, hold to attack freely | Z | Z | D-pad up, in the air | Wingmen |
 | Call your wingmen back, again to have them cover you | J | J | D-pad right | Regroup |
@@ -273,7 +279,7 @@ The bar on the left is your speed. The big arrow is the speed now, the small one
 
 The camera button goes from behind the jet to the cockpit to the nose. Inside the cockpit the displays work, and your head turns toward where you steer.
 
-The pilots of the F-22, F-35B, Su-57, YF-23, J-50 and B-21 have no fixed head-up display. Speed, height and heading are on the visor of their helmet and stay in view wherever they look. They can also switch on a thermal view: jets, engines and fires glow through haze and darkness, and you look down through the floor of the cockpit.
+The pilots of the F-22, F-35B, Su-57, YF-23, J-50, V-22 and B-21 have no fixed head-up display. Speed, height and heading are on the visor of their helmet and stay in view wherever they look. They can also switch on a thermal view: jets, engines and fires glow through haze and darkness, and you look down through the floor of the cockpit.
 
 The B-21's pilot has the same helmet with three pictures, one press apart. They are thrown as one layer of light over all the pilot sees. The layer is not cut out around the dashboard or the windows, sits a little beside the real view and trails a turning head (`client/src/view/projection.ts`). The first shows the world through the walls, floor and wings in ordinary colours. The second is night vision, which turns what little light there is into a bright green picture and turns itself down by day. The third is the thermal view. Which pictures a helmet has is `sights` in `client/src/view/cockpit.ts`.
 
@@ -300,9 +306,9 @@ The game shows each step as you go. **Settings > Takeoff** can fly the takeoff f
 - **Landing.** Lower the gear with G at least a kilometre out, and the hook with H for the carrier. The jet slows to about 270 km/h and holds it while you fly through the green frames. With the gear down, the jet goes where the circle points, and a stick or the arrow keys move that circle. On the runway, hold S to brake. Rolling off onto the grass is fine too, as long as you stop before the sea or a steep hillside. On the carrier, a wire stops you; if you miss them all, go to full throttle and climb.
 - **After a carrier landing.** Press L and the crew moves you back to the catapult.
 
-### Hovering in the F-35B and the Harrier
+### Hovering in the F-35B, the Harrier and the V-22
 
-Press B (D-pad left, or the Hover button) at any speed. The jet slows down by itself, opens its lift doors below 590 km/h and swings the nozzle down. The Harrier has no doors: its four nozzles simply turn down. In a hover it glides to a stop and holds its height when you let go. It reaches about 400 km/h forward, 140 km/h sideways and 125 km/h backward.
+Press B (D-pad left, or the Hover button) at any speed. The jet slows down by itself, opens its lift doors below 590 km/h and swings the nozzle down. The Harrier has no doors: its four nozzles simply turn down. The V-22 tilts its rotors up, below 420 km/h. In a hover it glides to a stop and holds its height when you let go. It reaches about 400 km/h forward, 140 km/h sideways and 125 km/h backward, and the V-22 about 280, 115 and 95.
 
 | In a hover | Mouse | Keyboard only | Gamepad | Touch |
 |---|---|---|---|---|
@@ -346,6 +352,7 @@ The browser sends only stick and trigger input. It flies its own jet ahead with 
 - To give a panel the Liquid Glass look, add the class `glass` to its element. `client/src/view/glass.ts` draws the material as the last step of the 3D picture. Keep panel backgrounds see-through and don't put glass on glass.
 - Runways, decks, catapults, wires and glide paths are in `shared/src/deck.ts`. The rolling, launch and arrest physics are in `shared/src/flight.ts`. Hovering is in `shared/src/vtol.ts`, and any jet with `hovers` set can do it.
 - Bomber routes, speed, bombs and points are in `shared/src/escort.ts`. The bomber's health and flares are in `shared/src/jets.ts` with the other jets.
+- The V-22 is `osprey` in `shared/src/jets.ts`. `tiltrotor` sets how it hovers (`TILT` and `ROTORS` in `shared/src/vtol.ts`), where it starts (`TILT_POINTS` in `shared/src/deck.ts`) and the gun under its belly (`HELI_KIT` in `shared/src/helicopters.ts`). What turns on the model is `TILT_PARTS` in `client/src/view/swivel.ts`.
 - The B-21 is two entries in `shared/src/jets.ts` that share one model: `raider`, flown by the computer in bomber escort and strikes, and `b21`, the one pilots pick. `heavy` keeps a jet to the runway and to the modes in `canFly`, and out of the bots' choice; `stance` is how it stands on its wheels.
 - A helicopter with a pilot flies by `shared/src/rotorcraft.ts`: lift, drag, landing and, in `HANDLING`, what differs from one helicopter to the next. A new one needs a row there, one in `HELI_KIT` and one in `JETS`; `retracts` gives it wheels that fold and must be down to land. Its keys are the `ROTOR` table in `client/src/bindings.ts`.
 - The computer's helicopters are in `shared/src/helicopters.ts`: how they lean and climb, how the turret aims, how many each mode has and what their crews do. Health, weapon counts and the wait for the next one are in `jets.ts`. `client/src/view/rotors.ts` turns the rotors and the gun. Set `noHelicopters` in the match rules, or pass `--no-helicopters` to `npm run balance`, to leave them out. Their models and how to rebuild them are in `assets/models/helicopters`.
@@ -374,4 +381,4 @@ The browser sends only stick and trigger input. It flies its own jet ahead with 
 
 ## Credits
 
-The F-15, F-16, F/A-18F, Eurofighter, Rafale, Gripen, Su-35, Su-57, F-22, F-35B, AV-8B, YF-23, J-50, B-21, KC-46, YFQ-44A, S-70, kamikaze drone, AH-64, Ka-52, RAH-66, aircraft carrier and destroyer models are original work made for this project. The AV-8B's shape was measured from ["AV-8B Harrier II"](https://sketchfab.com/3d-models/av-8b-harrier-ii-8482e199f18b44f3bede5a5806aa1cb1) by 42manako, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Ground, rock, runway and building textures are photo scans from [Poly Haven](https://polyhaven.com), CC0. The voices on the radio are computer speech made for this game with [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) (Apache License 2.0), see `assets/radio`. Other sounds, the shape of the land, trees, sky and water are generated in code. Fonts: Inter, B612 Mono and Big Shoulders Stencil, all under the SIL Open Font License.
+The F-15, F-16, F/A-18F, Eurofighter, Rafale, Gripen, Su-35, Su-57, F-22, F-35B, AV-8B, YF-23, J-50, B-21, KC-46, YFQ-44A, S-70, kamikaze drone, AH-64, Ka-52, RAH-66, V-22, aircraft carrier and destroyer models are original work made for this project. The AV-8B's shape was measured from ["AV-8B Harrier II"](https://sketchfab.com/3d-models/av-8b-harrier-ii-8482e199f18b44f3bede5a5806aa1cb1) by 42manako, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Ground, rock, runway and building textures are photo scans from [Poly Haven](https://polyhaven.com), CC0. The voices on the radio are computer speech made for this game with [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) (Apache License 2.0), see `assets/radio`. Other sounds, the shape of the land, trees, sky and water are generated in code. Fonts: Inter, B612 Mono and Big Shoulders Stencil, all under the SIL Open Font License.
