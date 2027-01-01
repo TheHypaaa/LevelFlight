@@ -35,6 +35,8 @@ export * from './online.ts';
 export * from './story.ts';
 export * from './campaign.ts';
 export * from './mission.ts';
+export * from './ladder.ts';
+export * from './daily.ts';
 export * from './progress.ts';
 export * from './streak.ts';
 export * from './strike.ts';

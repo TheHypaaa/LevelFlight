@@ -2,6 +2,8 @@
 import { HEAVY_IDS, JETS, JET_IDS, type JetId } from './jets.ts';
 import { type Loadout, type StoreId, defaultLoadout, stationsOf } from './loadouts.ts';
 import { type Stars, cleanStars } from './campaign.ts';
+import { type Daily, cleanDaily, newDaily } from './daily.ts';
+import { type Ladder, cleanLadder, newLadder } from './ladder.ts';
 import type { Team } from './map.ts';
 import { GROUND_ATTACK, GROUND_ID, GROUND_SITES, isGround } from './groundwar.ts';
 import { SHIPS, SHIP_ID } from './ships.ts';
@@ -130,15 +132,17 @@ export interface Profile {
   worn: Partial<Record<JetId, PaintId>>;
   /** What has been won in the campaign. */
   stars: Stars;
+  /** Standing on the ranked ladder, and the challenges of the day. */
+  ladder: Ladder; daily: Daily;
 }
-export const newProfile = (): Profile => ({ points: 0, earned: 0, paints: ['factory'], weapons: [], upgrades: {}, worn: {}, stars: {} });
+export const newProfile = (): Profile => ({ points: 0, earned: 0, paints: ['factory'], weapons: [], upgrades: {}, worn: {}, stars: {}, ladder: newLadder(), daily: newDaily() });
 
 /** A stored profile, with anything damaged or unknown left out. */
 export function cleanProfile(v: unknown): Profile {
   const p = newProfile(); if (!v || typeof v !== 'object') return p;
   const o = v as Record<string, unknown>, whole = (n: unknown) => { const x = Math.floor(Number(n)); return Number.isFinite(x) && x > 0 ? x : 0; }, table = (t: unknown) => (t && typeof t === 'object' ? t : {}) as Record<string, unknown>;
   p.points = whole(o.points); p.earned = Math.max(p.points, whole(o.earned));
-  p.stars = cleanStars(o.stars);
+  p.stars = cleanStars(o.stars); p.ladder = cleanLadder(o.ladder); p.daily = cleanDaily(o.daily);
   if (Array.isArray(o.paints)) p.paints = PAINT_IDS.filter((id) => id === 'factory' || (o.paints as unknown[]).includes(id));
   // Unknown weapons stay, in case an older copy of the game reads a newer save.
   if (Array.isArray(o.weapons)) p.weapons = [...new Set((o.weapons as unknown[]).filter((w): w is string => typeof w === 'string'))];
