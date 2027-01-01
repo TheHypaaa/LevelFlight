@@ -3,6 +3,9 @@
  * put an infrared picture on the visor. Inside the visor everything is drawn by how warm it is, day and night, and
  * the cockpit turns into a faint outline, so the pilot looks down through the floor. Around it the view stays as it is.
  *
+ * The B-21's helmet has two more pictures, see `MODES`: the plain world through the walls, and night vision.
+ * All three are thrown over its cockpit as light, as a layer that is not fitted to it, by projection.ts.
+ *
  * No second picture of the world is drawn: every material works out its warmth at the end of its own shader and uses
  * it inside the visor. Our own shaders call `seen`; Babylon's get the same from a plugin. Only the cockpit is drawn
  * apart while this is on, so that it can be faded over the world.
@@ -26,24 +29,38 @@ import type { Scene } from '@babylonjs/core/scene';
 const SHAPE = { y: 0.46, half: 0.4, wide: 1.75, most: 0.475 };
 export function visor(W: number, H: number): { x: number; y: number; rx: number; ry: number } { const ry = H * SHAPE.half; return { x: W / 2, y: H * SHAPE.y, rx: Math.min(W * SHAPE.most, ry * SHAPE.wide), ry }; }
 
-/** The thermal view right now. `on` runs from 0 to 1. One game shows one picture, so there is one of these. */
-export const HEAT = { on: 0, w: 1, h: 1, /** Undoes the brightness of the picture under this sky. */ dim: 1 };
+/** Pictures the visor can show. `clear` leaves the world as it is and only fades the cockpit. */
+export const MODES = { thermal: 0, night: 1, clear: 2 } as const;
+/** The picture in the visor right now. `on` runs from 0 to 1. One game shows one picture, so there is one of these. */
+export const HEAT = { on: 0, w: 1, h: 1, /** Undoes the brightness of the picture under this sky. */ dim: 1, /** How far night vision brightens. */ gain: 1, mode: 0 as number, /** The picture is thrown over the whole cockpit, see projection.ts, instead of an oval without the cockpit. */ blend: false };
 const now = { x: 0, y: 1, z: 1, w: 1 };
+/** `on` and the mode in one number: 0 to 1 for the first mode, 2 to 3 for the next, and 6 more when blended. Nothing at all while it is off. */
+const packed = () => (HEAT.on > 0 ? HEAT.on + (HEAT.mode + (HEAT.blend ? 3 : 0)) * 2 : 0);
 /** For a uniform named `aHeat`. */
-export const heatNow = () => { now.x = HEAT.on; now.y = HEAT.w; now.z = HEAT.h; now.w = HEAT.dim; return now; };
+export const heatNow = () => { now.x = packed(); now.y = HEAT.w; now.z = HEAT.h; now.w = HEAT.dim; return now; };
 
 const f = (v: number) => v.toFixed(4);
 /** For fragment shaders. 0 is as cold as the sky overhead, 0.17 the air at the horizon, 0.3 to 0.5 land, 1 and more is burning. */
 const glsl = (heat: string): string => `
-float heatHere() {
-  if (${heat}.x <= 0.0) return 0.0; vec2 q = (gl_FragCoord.xy / ${heat}.yz - vec2(0.5, ${f(1 - SHAPE.y)})) / vec2(min(${f(SHAPE.most)}, ${f(SHAPE.half * SHAPE.wide)} * ${heat}.z / ${heat}.y), ${f(SHAPE.half)});
-  q *= q; q *= q; return ${heat}.x * smoothstep(1.0, 0.76, q.x + q.y);
+bool heatBlend() { return ${heat}.x >= 6.0; }
+float heatMode() { return floor(${heat}.x * 0.5) - (heatBlend() ? 3.0 : 0.0); }
+/** How much of the visor's picture there is here, whichever it is. */
+float visorHere() {
+  if (${heat}.x <= 0.0) return 0.0; if (heatBlend()) return ${heat}.x - 2.0 * floor(${heat}.x * 0.5); vec2 q = (gl_FragCoord.xy / ${heat}.yz - vec2(0.5, ${f(1 - SHAPE.y)})) / vec2(min(${f(SHAPE.most)}, ${f(SHAPE.half * SHAPE.wide)} * ${heat}.z / ${heat}.y), ${f(SHAPE.half)});
+  q *= q; q *= q; return (${heat}.x - 2.0 * heatMode()) * smoothstep(1.0, 0.76, q.x + q.y);
 }
+float heatHere() { return heatMode() < 0.5 ? visorHere() : 0.0; }
 /** White is hot, black is cold. */
 vec3 heatColour(float v) { v = max(v, 0.0); return vec3(0.42 * v * (0.35 + v) + 0.9 * max(v - 0.7, 0.0)) * ${heat}.w; }
-vec3 seen(vec3 c, float v) { float m = heatHere(); return m > 0.0 ? mix(c, heatColour(v), m) : c; }
+/** Thrown over the cockpit, the thermal picture needs the real one beside it: brightness in red, warmth in green, and blue as it is. See HEAT_UNPACK. */
+vec3 seen(vec3 c, float v) {
+  float m = visorHere(), k = heatMode(); if (heatBlend() && k < 0.5) return vec3(dot(c, vec3(0.32, 0.56, 0.12)), heatColour(v).r, c.b);
+  return m <= 0.0 || k > 0.5 ? c : mix(c, heatColour(v), m);
+}
 /** Warmth from \`dist\` metres away through air this thick. Infrared goes through haze better than light, but not through cloud. */
 float heatFar(float v, float dist, float density) { float k = dist * density * 0.45; return mix(0.17, v, exp(-k * k)); }`;
+/** Colour out of what `seen` left. How much redder than green something is, is guessed from its blue, which suits sky, sea, rock and grass. */
+export const HEAT_UNPACK = `vec3 realFrom(vec3 p) { float g = (p.r + 0.136 * p.b) / 1.136; return vec3(max(1.8 * g - 0.8 * p.b, 0.0), g, p.b); }`;
 export const HEAT_GLSL = glsl('aHeat');
 
 /** How warm things are by themselves: the ground and what stands on it, the skin of a jet, and its engines. */
@@ -61,7 +78,7 @@ class HeatPlugin extends MaterialPluginBase {
   override getUniforms() { return { ubo: ['heatNow', 'heatSun', 'heatOwn'].map((name) => ({ name, size: 4, type: 'vec4' })), fragment: 'uniform vec4 heatNow; uniform vec4 heatSun; uniform vec4 heatOwn;' }; }
   override bindForSubMesh(u: UniformBuffer, _scene: Scene, _engine: unknown, sub: SubMesh): void {
     const own = (sub?.getMesh().renderingGroupId ?? 0) > 0; // The pilot's own jet is around the camera, not in its picture
-    u.updateFloat4('heatNow', own ? 0 : HEAT.on, HEAT.w, HEAT.h, HEAT.dim); u.updateFloat4('heatSun', SUN.x, SUN.y, SUN.z, SUN.density); u.updateFloat4('heatOwn', warmth.get(this._material) ?? WARM.ground, SUN.power, 0, 0);
+    u.updateFloat4('heatNow', own ? 0 : packed(), HEAT.w, HEAT.h, HEAT.dim); u.updateFloat4('heatSun', SUN.x, SUN.y, SUN.z, SUN.density); u.updateFloat4('heatOwn', warmth.get(this._material) ?? WARM.ground, SUN.power, 0, 0);
   }
   override getCustomCode(type: string): Record<string, string> | null {
     return type !== 'fragment' ? null : {
@@ -86,7 +103,8 @@ ShaderStore.ShadersStore.visorVertexShader = 'precision highp float; attribute v
 ShaderStore.ShadersStore.visorFragmentShader = `
 precision highp float; uniform vec4 aHeat; uniform sampler2D cockpit; ${HEAT_GLSL}
 void main() {
-  vec4 c = texture2D(cockpit, gl_FragCoord.xy / aHeat.yz); float m = heatHere(), l = dot(c.rgb, vec3(0.3, 0.59, 0.11));
+  vec4 c = texture2D(cockpit, gl_FragCoord.xy / aHeat.yz);
+  float m = visorHere(), l = dot(c.rgb, vec3(0.3, 0.59, 0.11));
   // Inside the visor the cockpit keeps a little shade and the glow of its displays.
   gl_FragColor = vec4(mix(c.rgb, vec3(l * 0.08), m), min(c.a, 1.0) * mix(1.0, 0.26, m));
 }`;
@@ -100,10 +118,12 @@ export class SeeThrough {
     m.material = mat; m.renderingGroupId = 2; m.alwaysSelectAsActiveMesh = true; m.isPickable = false; m.applyFog = false; m.setEnabled(false); void this.ready;
   }
   /** Whether its shader is compiled, which the first question starts. Babylon leaves out what isn't, and the cockpit would blink. */
+  /** The cockpit as last drawn, for whoever lays it over the world instead of the sheet. */
+  get picture(): RenderTargetTexture | null { return this.target; }
   get ready(): boolean { return this.mat.isReady(this.sheet); }
-  /** The meshes of the cockpit to look through this frame, or null to draw it as usual. */
-  update(meshes: AbstractMesh[] | null): void {
-    for (const m of this.hidden) m.layerMask = 0x0fffffff; this.hidden = meshes ?? []; const list = this.scene.customRenderTargets, at = this.target ? list.indexOf(this.target) : -1; this.sheet.setEnabled(!!meshes);
+  /** The meshes of the cockpit to look through this frame, or null to draw it as usual. `drawn` are those of them that stay as a shade. */
+  update(meshes: AbstractMesh[] | null, drawn = meshes): void {
+    for (const m of this.hidden) m.layerMask = 0x0fffffff; this.hidden = meshes ?? []; const list = this.scene.customRenderTargets, at = this.target ? list.indexOf(this.target) : -1; this.sheet.setEnabled(!!meshes && !HEAT.blend);
     if (!meshes) { if (at >= 0) list.splice(at, 1); return; }
     const w = HEAT.w, h = HEAT.h, size = this.target?.getSize();
     if (!this.target || size!.width !== w || size!.height !== h) {
@@ -112,6 +132,6 @@ export class SeeThrough {
       t.clearColor = new Color4(0, 0, 0, 0); t.samples = this.samples; t.renderParticles = t.renderSprites = false; this.mat.setTexture('cockpit', t);
     }
     if (!list.includes(this.target)) list.push(this.target);
-    for (const m of meshes) m.layerMask = 0; this.target.renderList = meshes; this.mat.setVector4('aHeat', heatNow() as never);
+    for (const m of meshes) m.layerMask = 0; this.target.renderList = drawn; this.mat.setVector4('aHeat', heatNow() as never);
   }
 }
