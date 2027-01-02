@@ -10,6 +10,7 @@ import { BAR, aimMark, banner, barAt, fuelAt, fuelBar, heatBar, jetPip, noseMark
 import { sightsOf } from './view/cockpit.ts';
 import { helmet, helmetPlaces, tapeAt } from './helmet.ts';
 import { DIM, FONT, FRIEND, INK, LINE, NUM, ORANGE, RED, YELLOW } from './look.ts';
+import { footHud } from './foothud.ts';
 import { Procedures } from './procedures.ts';
 import type { Frame, Session } from './session.ts';
 import { missionAlarm, missionTop } from './missionhud.ts';
@@ -115,8 +116,11 @@ export class Hud {
     if (race) { const edge = touch ? this.beforeTools(W) : W; if (race.trial) trialTop(this, f, this.ghost, this.best, session.myId, label('again', ctl.method), edge, W, u); else raceTop(this, f, course!, session.myId, roster, edge, W, u); this.drawFeed(W, u, now, touch); }
     else if (task) { clear = missionTop(this, task, touch ? this.beforeTools(W) : W, W, H, u, now); this.drawFeed(W, u, now, touch); }
     else { if (!this.training) { this.top(f, W, u, team, session.roster, session.myId, touch ? this.beforeTools(W) : W); this.run(f, W, u, team, now); this.battle(f, W, u, team, now); this.bases(f, W, u, team, now); } this.drawFeed(W, u, now, touch); }
-    const me = f.me, self = f.self;
-    if (me?.alive && mine) {
+    const me = f.me, self = f.self, fight = f.snap.boarding, foot = ctl.boots.on ? fight?.foot : null;
+    if (foot && fight) {
+      footHud(this, fight, foot, stage, ctl, { at: this.hitAt, killed: this.killAt }, now, u, W, H); this.scored(u, W, H, now);
+      const hurt = clamp(1 - (now - this.hurtAt) / 0.6, 0, 1), low = foot.health < 0.4 ? (0.4 - foot.health) * 1.2 : 0; if (hurt + low > 0) this.redden(hurt * 0.4 + low, W, H); if (hurt > 0 && this.hurtFrom) this.arrow(stage, foot.eye, this.hurtFrom, W, H, 110 * u, RED, 12 * u);
+    } else if (me?.alive && mine) {
       const spec = ctl.spec, speed = len(me.vel), flying = me.mode === MODE.air, heli = ctl.rotor, slow = flying && !heli && me.vtol < 0.3 && availableG(spec, speed, airDensity(me.pos.y), me.gear) < (me.gear > 0 ? 1.25 : 1.7);
       let astray = ''; if (race) { raceNames(this, f, stage, roster, u, W, H); if (race.trial && this.ghost && this.showGhost) ghostMark(this, this.ghost, me.pos, stage, u, W, H); astray = raceMarks(this, f, course!, stage, u, W, H); }
       else {
@@ -163,7 +167,7 @@ export class Hud {
       if (!race) this.refuel.draw(this, me, self, ctl.tanker, stage, ctl, u, W, H, !!warn || this.training || f.snap.missiles.some((m) => m.target === me.id));
       if (!race) this.procedures.draw(this, me, self, mine.type, team, stage, ctl, this.terrain, u, W, H, !!warn || this.training || this.refuel.busy || f.snap.missiles.some((m) => m.target === me.id));
       const hurt = clamp(1 - (now - this.hurtAt) / 0.7, 0, 1), low = me.health < 0.3 ? 0.25 + 0.12 * Math.sin(now * 5) : 0;
-      if (hurt + low > 0) { const g = c.createRadialGradient(W / 2, H / 2, H * 0.42, W / 2, H / 2, H * 0.95); g.addColorStop(0, 'rgba(190,20,5,0)'); g.addColorStop(1, `rgba(190,20,5,${Math.min(0.7, hurt * 0.6 + low)})`); c.fillStyle = g; c.fillRect(0, 0, W, H); }
+      if (hurt + low > 0) this.redden(hurt * 0.6 + low, W, H);
       if (hurt > 0 && this.hurtFrom) this.arrow(stage, me.pos, this.hurtFrom, W, H, 120 * u, RED, 11 * u);
     } else if (!self.alive && f.snap.phase === 'live') this.text(self.respawnIn > 0.1 ? `${race ? 'Back on the course' : ctl.rotor ? 'Next helicopter' : 'Next jet'} in ${Math.ceil(self.respawnIn)}` : `Getting your ${ctl.rotor ? 'helicopter' : 'jet'} ready`, W / 2, H * 0.62, 20 * u, INK, 'center');
 
@@ -174,6 +178,8 @@ export class Hud {
     c.globalCompositeOperation = 'destination-out'; for (const p of stage.glass.elements) this.pill(p.x, p.y, p.w, p.h, '#000', p.r); c.globalCompositeOperation = 'source-over'; stage.glass.overlay = this.plates;
   }
 
+  /** Red at the edges of the view. */
+  private redden(v: number, W: number, H: number): void { const c = this.c, g = c.createRadialGradient(W / 2, H / 2, H * 0.42, W / 2, H / 2, H * 0.95); g.addColorStop(0, 'rgba(190,20,5,0)'); g.addColorStop(1, `rgba(190,20,5,${Math.min(0.7, v)})`); c.fillStyle = g; c.fillRect(0, 0, W, H); }
   /** Who is talking on the radio, and the words, above the weapons. */
   private radio(s: { name: string; text: string; foe?: boolean }, touch: boolean, u: number, W: number, H: number): void {
     const size = Math.max(12.5, 16 * u), gap = 9 * u, y = touch ? H - (W < 560 && H > W ? 236 : 62) : H - 92 * u, a = this.width(s.name, size, 700) + gap, room = Math.min(W - 28, touch && W > H ? W - 512 : 760 * u); // Between the thumbs on a phone
