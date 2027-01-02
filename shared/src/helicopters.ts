@@ -15,6 +15,10 @@ import { levelOf } from './pilots.ts';
 import { SHIP_BOXES } from './ships.ts';
 import { AIRFIELDS, HALF } from './terrain.ts';
 import { newBotMind } from './bots.ts';
+import { handling } from './rotorcraft.ts';
+import { standsAt } from './deck.ts';
+import { SITE, SITE_PADS, atSite, fromSite, siteTarget } from './sites.ts';
+import { STRIKE_ID } from './strike.ts';
 import { type Jet, NO_TARGET, type World } from './world.ts';
 
 /** Where the gun points, in radians from straight ahead: yaw to the right, pitch up. */
@@ -37,9 +41,11 @@ export interface Rotor {
   /** Lowest safe height here and just ahead, and the fastest speed at which it can still climb over what comes. */
   floor: number; pace: number;
   repairing: boolean;
+  /** The missile site it is going to land at, or -1. */
+  job: number;
 }
 export const newRotor = (random: () => number): Rotor => ({
-  turret: { yaw: 0, pitch: 0 }, idle: 0, ready: true, target: NO_TARGET, rethink: random(), post: v3(), steer: 0, rise: 0, duck: 0, side: random() < 0.5 ? -1 : 1, wait: 3 + random() * 3, burst: -1, aimError: v3(), flareIn: -1, floor: 0, pace: 40, repairing: false,
+  turret: { yaw: 0, pitch: 0 }, idle: 0, ready: true, target: NO_TARGET, rethink: random(), post: v3(), steer: 0, rise: 0, duck: 0, side: random() < 0.5 ? -1 : 1, wait: 3 + random() * 3, burst: -1, aimError: v3(), flareIn: -1, floor: 0, pace: 40, repairing: false, job: -1,
 });
 
 /** Helicopters count up from here in the ids of aircraft. */
@@ -99,7 +105,10 @@ export function addHelicopters(w: World, random: () => number): void {
   for (const t of [0, 1] as Team[]) for (let i = 0; i < each; i++) {
     const type = HELI_TYPES[t]; w.addJet(`${JETS[type].name.split(' ')[1]}${i ? ` ${i + 1}` : ''}`, type, t, newBotMind(random), undefined, undefined, HELI_ID);
   }
+  if (w.sites.length) for (const t of [0, 1] as Team[]) w.addJet('Pelican', 'osprey', t, newBotMind(random), undefined, undefined, HELI_ID);
 }
+/** The computer's Osprey, which flies soldiers to the missile sites. */
+export const isTransport = (j: { id: number; type: JetId }): boolean => j.type === 'osprey' && j.id >= HELI_ID && j.id < STRIKE_ID;
 /** The first or second of its team. Those with a pilot's seat are counted apart. */
 const place = (w: World, j: Jet): number => [...w.jets.values()].filter((o) => o.rotor && o.team === j.team && o.id < j.id && takesSeat(o) === takesSeat(j)).length;
 /** In a carrier battle the first stays with the carrier and the second hunts destroyers. */
@@ -108,13 +117,13 @@ const guards = (w: World, j: Jet): boolean => w.mode === 'carriers' && place(w, 
 const local = (o: { x: number; z: number; heading: number }, y: number, x: number, z: number): Vec3 => { const p = rotate(qAxis(v3(0, 1, 0), o.heading), v3(x, 0, z)); return v3(o.x + p.x, y, o.z + p.z); };
 /** Starts in a hover next to its carrier or, elsewhere, at one of its team's bases near the front, since it is slow. */
 export function startHelicopter(w: World, j: Jet, r: Rotor): void {
-  const n = place(w, j), afloat = w.mode === 'carriers' && w.carrier(j.team).sunkAt === null, c = CARRIERS[j.team], bases = GROUND_BASES.filter((b) => b.team === j.team), b = bases[n % Math.max(1, bases.length)], a = AIRFIELDS[j.team], f = newFlightState();
-  f.pos = afloat ? local(c, 48, n ? 130 : -140, n ? 40 : -60) : b ? local({ x: b.pos.x, z: b.pos.z, heading: b.heading }, b.pos.y + 30, 0, 125) : local(a, a.elevation + 14, -120, -560 - n * 70);
+  const n = isTransport(j) ? 2 : place(w, j), afloat = w.mode === 'carriers' && w.carrier(j.team).sunkAt === null, c = CARRIERS[j.team], bases = GROUND_BASES.filter((b) => b.team === j.team), b = bases[n % Math.max(1, bases.length)], a = AIRFIELDS[j.team], f = newFlightState();
+  f.pos = afloat ? local(c, 48, n === 1 ? 130 : n ? 120 : -140, n === 1 ? 40 : n ? 125 : -60) : b ? local({ x: b.pos.x, z: b.pos.z, heading: b.heading }, b.pos.y + 30, 0, 125) : local(a, a.elevation + 14, -120, -560 - n * 70);
   if (takesSeat(j)) { // Beside where the computer's start, and clear of whatever stands there
     const out = rotate(qAxis(v3(0, 1, 0), afloat ? c.heading : (b ?? a).heading), v3(afloat ? (n % 2 ? 50 : -50) : 45 + n * 40, 0, afloat ? 70 + n * 45 : 0)); f.pos.x += out.x; f.pos.z += out.z; f.pos.y = Math.max(f.pos.y, topAt(w, f.pos.x, f.pos.z) + (afloat ? 25 : 60));
   }
   const heading = afloat ? c.heading : (b ?? a).heading; f.rot = qAxis(v3(0, 1, 0), heading); f.vel = v3(); f.mode = MODE.air; f.gear = 0; f.engine = 0.6; j.flight = f;
-  Object.assign(r, { target: NO_TARGET, rethink: 0.5, post: { ...f.pos }, steer: heading, rise: 0, duck: 0, burst: -1, flareIn: -1, repairing: false, turret: { yaw: 0, pitch: 0 }, idle: 0, ready: true, floor: f.pos.y, pace: 30 });
+  Object.assign(r, { target: NO_TARGET, rethink: 0.5, post: { ...f.pos }, steer: heading, rise: 0, duck: 0, burst: -1, flareIn: -1, repairing: false, job: -1, turret: { yaw: 0, pitch: 0 }, idle: 0, ready: true, floor: f.pos.y, pace: 30 });
   if (!j.bot) return; const s = levelOf(w, j.team).skill; j.bot.skill = w.rules.skill ?? (s[0] + s[1]) / 2;
 }
 
@@ -157,10 +166,12 @@ const LURE: Record<GroundTarget['kind'], number> = { sam: 1500, flak: 1300, rada
 function choose(w: World, j: Jet, r: Rotor, random: () => number): void {
   const pos = j.flight.pos, skill = j.bot!.skill, near = (reach: number, rotors: boolean) => {
     let best = reach, id = NO_TARGET; for (const t of w.jets.values()) {
-      if (!t.alive || t.team === j.team || (rotors ? !t.rotor : !!t.rotor) || t.flight.mode !== MODE.air || w.time < t.protectUntil || !w.seen(j, t)) continue;
+      if (!t.alive || t.team === j.team || (rotors ? !t.rotor : !!t.rotor) || (t.flight.mode !== MODE.air && !atSite(w, t)) || w.time < t.protectUntil || !w.seen(j, t)) continue;
       const d = dist(t.flight.pos, pos); if (d < best) { best = d; id = t.id; }
     } return id;
   };
+  if (isTransport(j)) { r.target = near(700, true); if (r.target === NO_TARGET) r.target = near(600, false); r.job = errand(w, j); if (r.target === NO_TARGET && r.job >= 0) r.target = siteTarget(r.job, (1 - j.team) as Team); return; }
+  r.job = -1;
   // Enemy helicopters first, then jets that come close, then the job it was sent for.
   r.target = near(w.mode === 'dogfight' ? 5000 : 1300, true); if (r.target === NO_TARGET) r.target = near(w.mode === 'dogfight' ? 2700 : guards(w, j) ? 2600 : 1000, false);
   if (r.target === NO_TARGET && w.mode === 'ground') {
@@ -168,12 +179,27 @@ function choose(w: World, j: Jet, r: Rotor, random: () => number): void {
       if (s.team === j.team || s.health <= 0) continue; const other = [...w.jets.values()].some((o) => o !== j && o.rotor && o.team === j.team && o.rotor.target === s.id);
       const cost = dist(s.pos, pos) - LURE[s.kind] + (other ? 1500 : 0) - (j.input.target === s.id ? 900 : 0); if (cost < least) { least = cost; r.target = s.id; }
     }
+  } else if (w.mode === 'carriers' && !guards(w, j) && r.target === NO_TARGET && (r.job = errand(w, j)) >= 0) {
+    // Soldiers are dealt with from a distance before it sets down.
+    const foes = siteTarget(r.job, (1 - j.team) as Team); if (w.mark(foes, pos)) { r.target = foes; r.job = -1; }
   } else if (r.target === NO_TARGET && w.mode === 'carriers' && !guards(w, j)) {
     const s = w.ships.filter((o) => o.team !== j.team && o.kind === 'destroyer' && o.sunkAt === null).sort((a, b) => Math.hypot(a.x - pos.x, a.z - pos.z) - Math.hypot(b.x - pos.x, b.z - pos.z))[0]; if (s) r.target = s.id;
   }
   const health = j.health / j.spec.health; r.repairing = r.repairing ? health < 0.85 : health < 0.35;
   const e = 5 + (1 - skill) * 34; r.aimError = v3((random() - 0.5) * e, (random() - 0.5) * e * 0.6, (random() - 0.5) * e); if (random() < 0.12) r.side = -r.side;
 }
+
+/** The site a crew should go to next, or -1. One that the others hold or are taking comes first, and the nearest of those. */
+function errand(w: World, j: Jet): number {
+  if (isTransport(j) && !j.troops && !atSite(w, j)) return -1; let best = -1, least = Infinity;
+  w.sites.forEach((s, i) => {
+    const ours = s.owner === j.team && s.by === null, mates = s.soldiers.filter((o) => o.team === j.team && o.down < 0).length; if (ours && (!isTransport(j) || !j.troops || mates >= 8)) return;
+    const cost = Math.hypot(s.place.pos.x - j.flight.pos.x, s.place.pos.z - j.flight.pos.z) + (ours ? 9000 : 0) + ([...w.jets.values()].some((o) => o !== j && o.team === j.team && o.alive && (o.rotor ?? o.belly)?.job === i) ? 2500 : 0); if (cost < least) { least = cost; best = i; }
+  });
+  return best;
+}
+/** Where a crew sets down at a site. The transports stop a little behind the helicopters. */
+const padOf = (w: World, j: Jet, i: number): Vec3 => { const p = SITE_PADS[j.team]; return fromSite(w.sites[i].place, p.x, p.z - (isTransport(j) ? 28 : 0)); };
 
 /** One tick: the crew decides, the airframe follows, and the gun turns. Weapons are fired through `j.input`, like a pilot's. */
 export function stepHelicopter(w: World, j: Jet, r: Rotor, random: () => number): undefined {
@@ -190,13 +216,15 @@ export function stepHelicopter(w: World, j: Jet, r: Rotor, random: () => number)
   const sees = !!t && w.terrain.clear(pos.x, pos.y, pos.z, t.pos.x, t.pos.y + 2, t.pos.z);
 
   // Where to go.
-  let goal: Vec3, engaged = false;
-  if (r.repairing) { const a = AIRFIELDS[j.team], c = CARRIERS[j.team]; goal = w.mode === 'carriers' && w.carrier(j.team).sunkAt === null ? local(c, 0, -150, 0) : local(a, 0, -120, -520); }
+  let goal: Vec3, engaged = false; const bus = isTransport(j), pad = r.job >= 0 && r.job < w.sites.length && !r.repairing && (bus || !t) ? padOf(w, j, r.job) : null;
+  if (pad) { if (settle(w, j, pad)) return undefined; goal = pad; }
+  else if (r.repairing || bus) { const a = AIRFIELDS[j.team], c = CARRIERS[j.team]; goal = w.mode === 'carriers' && w.carrier(j.team).sunkAt === null ? local(c, 0, -150, 0) : local(a, 0, -120, -520); }
   else if (t && still) {
     const flat = Math.max(1, Math.hypot(rel.x, rel.z)), out = v3(-rel.x / flat, 0, -rel.z / flat), slip = r.side * (r.duck > 0 ? 130 : 45);
     goal = v3(t.pos.x + out.x * ring + out.z * slip, 0, t.pos.z + out.z * ring - out.x * slip); engaged = flat < ring + 500;
   } else { goal = station(w, j, r, random); engaged = !!t; }
   const gap = v3(goal.x - pos.x, 0, goal.z - pos.z), far = Math.hypot(gap.x, gap.z), travelling = far > 420;
+  if (bus && !pad && far < 260 && j.troops < SITE.aboard && (j.unload -= DT) <= 0) { j.troops++; j.unload = SITE.load; } // Soldiers climb in from the deck
   if ((w.tick + j.id) % 20 === 0) r.steer = travelling ? findWay(w, pos, goal, r.steer) : Math.atan2(gap.x, gap.z);
 
   // How high: low over the ground, higher only to look over what hides the target, and down again after a shot.
@@ -210,19 +238,21 @@ export function stepHelicopter(w: World, j: Jet, r: Rotor, random: () => number)
       if (over > 0) r.pace = Math.min(r.pace, Math.max(0, (m - 45) / (over / (HELI.climb * 0.7) + 2)));
     }
   }
-  const height = r.floor + (travelling ? HELI.travel : HELI.hover) + r.rise;
+  const height = r.floor + (travelling ? HELI.travel : HELI.hover) + r.rise, landing = r.job >= 0 && pad && far < 7 && Math.hypot(s.vel.x, s.vel.z) < 5;
 
   // The way there, never faster than it can climb.
-  const quick = Math.min(r.pace, j.spec.topSpeed, travelling ? Infinity : far * 0.22), way = v3(Math.sin(r.steer), 0, Math.cos(r.steer)), want = scale(way, quick);
+  const quick = Math.min(r.pace, bus ? 105 : j.spec.topSpeed, travelling ? Infinity : far * 0.22), way = v3(Math.sin(r.steer), 0, Math.cos(r.steer)), want = scale(way, quick);
   if (Math.max(Math.abs(pos.x), Math.abs(pos.z)) > HALF - 400) { want.x = -Math.sign(pos.x) * 40; want.z = -Math.sign(pos.z) * 40; }
 
   // Which way to look: at the target when near it, along the path otherwise.
-  const face = t && d < Math.max(ring + 900, 2900) && r.duck < 2.5 ? Math.atan2(rel.x, rel.z) : quick > 6 ? r.steer : heading;
-  fly(s, want, clamp((height - pos.y) * 0.8, -HELI.sink, HELI.climb), face, k.turn);
+  const face = pad ? (far > 30 ? r.steer : heading) : t && !bus && d < Math.max(ring + 900, 2900) && r.duck < 2.5 ? Math.atan2(rel.x, rel.z) : quick > 6 ? r.steer : heading;
+  fly(s, want, landing ? -clamp((pos.y - pad.y) * 0.5, 1.2, 5) : clamp((height - pos.y) * 0.8, -HELI.sink, HELI.climb), face, k.turn);
+  if (bus) { s.vtol = clamp(s.vtol + clamp((Math.hypot(s.vel.x, s.vel.z) < 62 ? 1 : 0.35) - s.vtol, -DT / 3, DT / 3), 0, 1); s.gear = clamp(s.gear + (pad && far < 260 ? DT : -DT) / 3, 0, 1); }
 
   // Trigger.
   aimGun(j, r, t && flying && d < HELI_GUN.range * 1.7 ? add(leadPoint(muzzle(j.type, s, r.turret), s.vel, t.pos, t.vel, GUN.speed), prey ? scale(r.aimError, clamp(d / 700, 0.4, 1.6)) : v3()) : null);
-  if (flying && t && sees) {
+  if (flying && t && sees && bus) { r.burst -= DT; if (r.burst < -1.6) r.burst = 1.1; const on = barrel(s, r.turret); if (r.burst > 0 && d < HELI_GUN.range * 0.8 && dot(on, rel) > d * Math.cos(0.07 + 14 / Math.max(60, d))) inp.gun = true; }
+  else if (flying && t && sees) {
     const spec = MISSILES[best], off = angleBetween(forward(s.rot), rel);
     if (spec.class === 'rocket') { if (d < 1500 && off < 0.2 && j.ammo[ROCKETS] > 0 && r.wait <= 0) { inp.missile = true; r.wait = 3.5 + random() * 2; } }
     else if (j.lock >= 1 && j.lockTarget === r.target && r.wait <= 0 && d > 250) { inp.missile = true; r.wait = 5 + (1 - j.bot!.skill) * 4 + random() * 3; if (still) { r.duck = 5; r.side = -r.side; } }
@@ -235,6 +265,15 @@ export function stepHelicopter(w: World, j: Jet, r: Rotor, random: () => number)
   if (r.flareIn < 0) { for (const m of w.missiles) if (m.target === j.id && !m.decoy && !m.lost && dist(m.pos, pos) < 1100) { r.flareIn = (1 - j.bot!.skill) * 0.9 + random() * 0.3; r.duck = Math.max(r.duck, 3); break; } }
   else if ((r.flareIn -= DT) < 0) inp.flare = true;
   return undefined;
+}
+
+/** Touches down on a pad, and stays there until the work is done or it gets too hot. Returns whether it is standing. */
+function settle(w: World, j: Jet, pad: Vec3): boolean {
+  const s = j.flight, site = w.sites[j.rotor?.job ?? j.belly!.job], low = pad.y + (j.rotor ? handling(j.type).stand : standsAt(j.spec)), down = s.mode !== MODE.air;
+  if (!down && (s.pos.y > low + 0.15 || Math.hypot(s.pos.x - pad.x, s.pos.z - pad.z) > 12)) return false;
+  const full = site.soldiers.filter((o) => o.team === j.team && o.down < 0).length >= SITE.most, done = (site.owner === j.team && site.by === null && (!j.troops || full)) || j.health < j.spec.health * 0.35 || w.phase !== 'live';
+  if (done) { if (down) { s.mode = MODE.air; s.vel = v3(0, 1, 0); s.pos.y = low + 0.3; } (j.rotor ?? j.belly!).job = -1; (j.rotor ?? j.belly!).rethink = 2; return false; }
+  const f = forward(s.rot); s.mode = MODE.roll; s.vel = v3(); s.rates = v3(); s.pos.y = low; s.rot = qAxis(v3(0, 1, 0), Math.atan2(f.x, f.z)); s.engine = 0.4; s.g = 1; if (isTransport(j)) s.gear = s.vtol = 1; return true;
 }
 
 /** The gunner of a helicopter or a tiltrotor with a person at the stick: keeps the gun on the pilot's target, or straight ahead. The pilot decides when to fire. */

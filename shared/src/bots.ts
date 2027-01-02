@@ -10,6 +10,7 @@ import { DEG, type Vec3, add, angleBetween, clamp, dist, forward, len, norm, sca
 import { type AceId, type Style, isStriker, leadOf } from './pilots.ts';
 import { raceThink } from './race.ts';
 import { SHIP_ID } from './ships.ts';
+import { atSite } from './sites.ts';
 import { alertRange, fly, shotPause, shotRange, strikePause, takeStock, weigh } from './tactics.ts';
 import { HALF } from './terrain.ts';
 import { HIDDEN } from './weather.ts';
@@ -91,7 +92,7 @@ export function botThink(w: World, j: Jet, random: () => number): void {
     const ground = w.mode === 'ground', battle = w.mode === 'carriers' || ground, lead = leadOf(w, m), raider = isStriker(w, j), regroup = m.order === ORDER.regroup, home = w.carrier(j.team), homeAt = ground ? guardPost(w, j) : v3(home.x, 700, home.z), waiting = isCca(j) && !lead && m.order !== ORDER.free;
     if (!m.drone && !regroup) for (const t of w.jets.values()) {
       if ((t === bomber && run?.state !== 'flying') || w.tankers.has(t.id)) continue; // Tankers are left alone
-      if (!t.alive || t.team === j.team || t.flight.mode !== MODE.air || !w.seen(j, t)) continue;
+      if (!t.alive || t.team === j.team || (t.flight.mode !== MODE.air && !atSite(w, t)) || !w.seen(j, t)) continue;
       const rel = sub(t.flight.pos, pos), d = len(rel); if (waiting && d > CCA.guard) continue;
       const crowd = [...w.jets.values()].filter((o) => o !== j && o.team === j.team && o.bot?.target === t.id).length;
       let cost = d * (1 + angleBetween(f, rel) * 0.45) + crowd * 1500;

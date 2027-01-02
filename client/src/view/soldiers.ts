@@ -121,7 +121,7 @@ export class Soldiers {
     const kit = kitOf(this.scene); await fetched(kit); if (this.scene.isDisposed || this.ready) return;
     for (const [name, part] of kit.parts) {
       const mesh = part.clone(`${part.name}-crowd`, null)!; mesh.makeGeometryUnique(); mesh.setEnabled(true); mesh.receiveShadows = true; mesh.isPickable = false; const matrices = new Float32Array(this.room * 16), colours = new Float32Array(this.room * 4);
-      mesh.thinInstanceSetBuffer('matrix', matrices, 16, false); mesh.thinInstanceSetBuffer('color', colours, 4, false); mesh.thinInstanceCount = 0; mesh.isVisible = false; this.crowds.set(name, { mesh, matrices, colours, count: 0 }); this.casters.push(mesh);
+      mesh.thinInstanceSetBuffer('matrix', matrices, 16, false); mesh.thinInstanceSetBuffer('color', colours, 4, false); mesh.thinInstanceCount = 1; mesh.isVisible = false; /* Hidden, but never empty: a shader that is prepared while there are none leaves out the team colours for good. */ this.crowds.set(name, { mesh, matrices, colours, count: 0 }); this.casters.push(mesh);
     }
   }
   /** `eye` is where the camera is. */
@@ -133,7 +133,7 @@ export class Soldiers {
     }
     for (const [id, g] of this.gaits) if (this.time - g.seen > 1) this.gaits.delete(id);
     const min = new Vector3(low.x - 2, low.y - 1, low.z - 2), max = new Vector3(high.x + 2, high.y + 2.5, high.z + 2);
-    for (const c of this.crowds.values()) { c.mesh.isVisible = c.count > 0; c.mesh.thinInstanceCount = c.count; if (!c.count) continue; c.mesh.thinInstanceBufferUpdated('matrix'); c.mesh.thinInstanceBufferUpdated('color'); c.mesh.getBoundingInfo().reConstruct(min, max, Matrix.IdentityReadOnly); }
+    for (const c of this.crowds.values()) { c.mesh.isVisible = c.count > 0; if (!c.count) continue; c.mesh.thinInstanceCount = c.count; c.mesh.thinInstanceBufferUpdated('matrix'); c.mesh.thinInstanceBufferUpdated('color'); c.mesh.getBoundingInfo().reConstruct(min, max, Matrix.IdentityReadOnly); }
   }
   /** Keep up with how somebody moves. */
   private step(s: SoldierLook, dt: number): Gait {

@@ -32,6 +32,8 @@ export interface MissileSpec {
   boost?: number;
   /** Flies this high above the waves and hills until it is close. It finds its own way, so hills do not stop the lock. */
   skim?: number;
+  /** Climbs to this many metres, crosses at that height and dives on the ship. */
+  arc?: number;
   /** Metres forward for each metre down that a bomb always manages. A fast jet throws it further, see `bombReach`. */
   glide?: number;
   /** Rockets fired by one pull of the trigger, and seconds between them. One salvo is one unit of ammunition. */

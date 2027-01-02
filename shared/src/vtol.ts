@@ -4,7 +4,7 @@
  * to aim the nose, and the throttle for up and down, where the middle holds height. The flight model blends this in with the wings.
  */
 import { DECK_HEIGHT, CARRIERS } from './map.ts';
-import { GEAR_HEIGHT, footing } from './deck.ts';
+import { GEAR_HEIGHT, footing, roughGround } from './deck.ts';
 import { GRAVITY, MODE, availableG, type FlightInput, type FlightState } from './flight.ts';
 import type { JetSpec } from './jets.ts';
 import { DEG, type Quat, type Vec3, clamp, forward, lerp, norm, qAxis, qInv, qMul, smoothstep, v3 } from './math.ts';
@@ -34,10 +34,13 @@ export const TIP = 30 * DEG;
 const HOLD = 0.06;
 
 export interface Room { /** Metres below the wheels. */ below: number; /** Lowest the jet lets itself sink, in the same metres. */ stop: number; /** Whether that is something to land on. */ solid: boolean }
-/** What is under a hovering jet. Hills are not known here, only runways, decks and the sea. */
+/** Open country up to this steep, as rise over run, is somewhere to set down. Steeper hills are not known here. */
+const LEVEL = 0.12;
+/** What is under a hovering jet: a runway, a deck, fairly level ground or the sea. */
 export function roomBelow(s: Pick<FlightState, 'pos' | 'gear'>): Room {
   const on = footing(s.pos), wheels = s.pos.y - GEAR_HEIGHT;
   if (on) return { below: wheels - on.height, stop: s.gear < 1 ? 6 : 0, solid: true };
+  const g = roughGround(s.pos); if (g && g.height > 1.5 && Math.hypot(g.dx, g.dz) < LEVEL) return { below: wheels - g.height, stop: s.gear < 1 ? 6 : 0, solid: true };
   // Next to a ship stay above its deck, so that sliding sideways cannot end in the hull.
   const ship = CARRIERS.some((c) => Math.hypot(s.pos.x - c.x, s.pos.z - c.z) < 260);
   return { below: wheels, stop: ship ? DECK_HEIGHT + 5 : 10, solid: false };

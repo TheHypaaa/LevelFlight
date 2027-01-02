@@ -219,4 +219,4 @@ export const winged = (id: JetId): PilotJet => (isFighter(id) ? id : 'raptor');
 /** Ids below this belong to the pilots, the computer's included. What a match adds beside them comes after. */
 export const SEAT_IDS = 40;
 /** Whether an aircraft in a match has one of its team's seats. */
-export const takesSeat = (r: { id: number; type: JetId }): boolean => isCrewed(r.type) || (!!JETS[r.type].helicopter && r.id < SEAT_IDS);
+export const takesSeat = (r: { id: number; type: JetId }): boolean => r.id < SEAT_IDS && (isCrewed(r.type) || !!JETS[r.type].helicopter);

@@ -22,7 +22,7 @@ describe('helicopters in a match', () => {
   it('stay low and off the ground, on every map', () => {
     for (const land of [terrain, reef, new Terrain('city'), new Terrain('fjords')]) for (const mode of ['dogfight', 'ground', 'carriers'] as GameMode[]) {
       const w = alone(match(mode, land)); let sum = 0, n = 0, low = Infinity, fast = 0;
-      const events = run(w, 150, () => { for (const j of helis(w)) if (j.alive) { const p = j.flight.pos, h = p.y - land.surface(p.x, p.z); sum += h; n++; low = Math.min(low, h); fast = Math.max(fast, len(j.flight.vel)); } });
+      const events = run(w, 150, () => { for (const j of helis(w)) if (j.alive && !w.sites.some((s) => dist(s.place.pos, j.flight.pos) < 500)) { const p = j.flight.pos, h = p.y - land.surface(p.x, p.z); sum += h; n++; low = Math.min(low, h); fast = Math.max(fast, len(j.flight.vel)); } });
       expect(events.filter((e) => e.t === 'kill' && e.weapon === 'ground')).toEqual([]); expect(low).toBeGreaterThan(4); expect(sum / n).toBeLessThan(200); expect(fast).toBeGreaterThan(50); expect(fast).toBeLessThan(100);
     }
   });

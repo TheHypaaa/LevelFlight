@@ -1,6 +1,6 @@
 /** A stretch of a match, kept so that it can be watched again. Nothing here draws or plays sound. */
 import {
-  type GameEvent, type MissileSnap, NO_TARGET, type RosterEntry, SHIPS, type Snapshot, Track, type Vec3, add, dist, isGround, lerp3, norm, scale, siteCentre, sub, GROUND_ID, GROUND_SITES, v3,
+  type GameEvent, type MissileSnap, NO_TARGET, type RosterEntry, SHIPS, type Snapshot, Track, type Vec3, add, dist, isGround, lerp3, norm, scale, siteCentre, sub, GROUND_ID, GROUND_SITES, SITE_ID, SITE_PLACES, isSite, v3,
 } from '@levelflight/shared';
 
 /** Samples kept in a second. More than a ghost needs, because kills are shown slowly and from close by. */
@@ -42,6 +42,7 @@ export class Film {
   where(id: number, t: number): Vec3 | null {
     const k = this.jets.get(id); if (k?.size) return k.at(Math.max(k.start, Math.min(k.end, t)))!.pos;
     const ship = SHIPS.find((s) => s.id === id); if (ship) return v3(ship.x, 22, ship.z);
+    if (isSite(id)) { const p = SITE_PLACES[(id - SITE_ID) >> 1]; return p ? v3(p.pos.x, p.pos.y + 2, p.pos.z) : null; }
     return isGround(id) ? siteCentre(GROUND_SITES[id - GROUND_ID]) : null;
   }
   data(): FilmData { return { from: this.from, to: this.to, me: this.me, ammo: this.ammo, cast: [...this.cast.values()], jets: [...this.jets].map(([id, k]) => [id, k.pack()]), missiles: this.missiles, events: this.events, backdrop: this.backdrop }; }
