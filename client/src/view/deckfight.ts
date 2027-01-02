@@ -2,7 +2,7 @@
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Scene } from '@babylonjs/core/scene';
-import { type BoardingSnap, CARRIERS, COVER, DECK_HEIGHT, SHIPS, type GameEvent, type Quat, SITES, type SiteId, type Team, type Vec3, add, dist, fromShip, v3 } from '@levelflight/shared';
+import { type BoardingSnap, CARRIERS, COVER, DECK_HEIGHT, SHIPS, type GameEvent, type Quat, SITES, type SiteId, type Team, type Vec3, add, dist, fromDeck, v3 } from '@levelflight/shared';
 import type { Effects } from './effects.ts';
 import type { Ships } from './ships.ts';
 import { FirstPerson, type Hands, Soldiers } from './soldiers.ts';
@@ -36,7 +36,7 @@ export class DeckFight {
     for (const s of this.stands) {
       const site = s.team === foe ? snap!.sites.find((o) => o.id === s.id) : undefined, state = (s.state = site?.state ?? 'whole'); show(s.whole, state !== 'gone'); show(s.gone, state === 'gone'); show(s.charge, state === 'set');
       show(s.lamp, state === 'set' && Math.sin(this.time * (site!.left < 3 ? 32 : 14)) > 0);
-      if (state === 'gone' && dt > 0) { const l = LOOKS[s.id], at = SITES.find((o) => o.id === s.id)!, c = CARRIERS.find((o) => o.team === s.team)!; if (dist(site!.pos, eye) < 2500) for (const [x, y, z] of l.spots) fx.deckFire(fromShip(c, v3(at.x + x, y, at.z + z)), l.fire, dt); }
+      if (state === 'gone' && dt > 0) { const l = LOOKS[s.id], at = SITES.find((o) => o.id === s.id)!, c = CARRIERS.find((o) => o.team === s.team)!; if (dist(site!.pos, eye) < 2500) for (const [x, y, z] of l.spots) fx.deckFire(fromDeck(c, v3(at.x + x, y, at.z + z)), l.fire, dt); }
     }
     this.soldiers.draw((snap?.soldiers ?? []).filter((s) => !(own && s.mine)).map((s) => ({ id: s.id, team: s.team, pos: s.pos, heading: s.heading, pose: { speed: s.speed, crouch: s.crouch, pitch: s.pitch, firing: s.firing, down: s.down < 0 ? undefined : s.down } })), eye, dt);
     if (own) this.hands.update(eye, rot, own, dt); else this.hands.show(false);

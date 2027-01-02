@@ -1,6 +1,6 @@
 /** Takeoff and landing help drawn over the view: the next step, lever positions, and the way in to land. */
 import {
-  APPROACHES, BOARDING, type Approach, type Guide, JETS, handling, inServiceZone, type JetId, type JetSnap, MODE, type SelfState, type Team, type Terrain, type Vec3, add, approachSpeed, clamp, footing, glidePoint, len, norm, pickApproach, qAxis, rotate, rotateSpeed, scale, v3,
+  APPROACHES, BOARDING, type Approach, DECK_HEIGHT, SEA, type Guide, JETS, handling, inServiceZone, type JetId, type JetSnap, MODE, type SelfState, type Team, type Terrain, type Vec3, add, approachSpeed, clamp, footing, glidePoint, len, norm, pickApproach, qAxis, rotate, rotateSpeed, scale, v3,
   isLarge } from '@levelflight/shared';
 import { type Action, ROTOR_KEYS, say } from './bindings.ts';
 import type { Controls } from './controls.ts';
@@ -108,7 +108,8 @@ export class Procedures {
       const w = 16 + left * 0.012, h = w * 0.55, pts = [[-w, -h], [w, -h], [w, h], [-w, h]].map(([x, y]) => corner(left, x, y)); if (pts.some((p) => !p.front)) continue;
       hud.line(pts.map((p) => [p.x, p.y]), `rgba(125,240,160,${0.95 - i * 0.14})`, 1.8, true);
     }
-    const aim = stage.project(a.aim); if (aim.front) { const r = 6 * u; hud.line([[aim.x - r, aim.y], [aim.x, aim.y - r], [aim.x + r, aim.y], [aim.x, aim.y + r]], GREEN, 2, true); }
+    // In a rough sea the mark goes up and down with the deck, while the gates and the light stay where they are.
+    const moved = a.kind === 'carrier' && SEA.rough > 0.1 ? (footing(a.aim)?.height ?? DECK_HEIGHT) - DECK_HEIGHT : null, aim = stage.project(add(a.aim, v3(0, moved ?? 0, 0))); if (aim.front) { const r = 6 * u; hud.line([[aim.x - r, aim.y], [aim.x, aim.y - r], [aim.x + r, aim.y], [aim.x, aim.y + r]], GREEN, 2, true); }
 
     // Landing light: amber ball against the green row, and a line for left and right.
     const y = H * 0.5 + 4 * u, R = 34 * u, v = clamp(g.highAngle / 0.03, -1, 1), h = clamp(g.acrossAngle / 0.06, -1, 1), { path, pace } = approachAdvice(g, speed, want), low = path === 'low';
@@ -117,6 +118,7 @@ export class Procedures {
     hud.text(TIPS[path], x, y + R * 2.05, 14 * u, path === 'on' ? GREEN : low ? RED : YELLOW, 'center');
     const fast = pace === 'fast', slow = pace === 'slow';
     hud.text(fast ? `Slow to ${kmh(want)}` : slow ? 'Too slow' : 'Good speed', x, y + R * 2.05 + 19 * u, 14 * u, fast ? YELLOW : slow ? RED : GREEN, 'center');
+    if (moved !== null) hud.text(`Deck ${moved < 0 ? '−' : '+'}${Math.abs(moved).toFixed(1)} m`, x, y - R * 1.7 - 19 * u, 14 * u, Math.abs(moved) > 1 ? YELLOW : INK, 'center', NUM);
     hud.text(g.left > 1000 ? `${(g.left / 1000).toFixed(1)} km` : `${Math.round(g.left / 10) * 10} m`, x, y - R * 1.7, 14 * u, INK, 'center', NUM);
   }
   /** Gear down but not lined up: point at the start of the closest way in. */

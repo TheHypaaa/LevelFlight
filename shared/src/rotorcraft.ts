@@ -47,9 +47,9 @@ export const bankOf = (s: Pick<FlightState, 'rot'>): number => Math.atan2(-right
 export const noseOf = (s: Pick<FlightState, 'rot'>): number => Math.asin(clamp(forward(s.rot).y, -1, 1));
 
 /** What is below that can be stood on: its height and which way is up on it. Null over water. */
-function floorAt(p: Vec3): { height: number; normal: Vec3 } | null {
-  const on = footing(p); if (on) return { height: on.height, normal: v3(0, 1, 0) };
-  const g = roughGround(p); return g && { height: g.height, normal: norm(v3(-g.dx, 1, -g.dz)) };
+function floorAt(p: Vec3): { height: number; normal: Vec3; /** A deck in a rough sea goes up and down. */ rise: number } | null {
+  const on = footing(p); if (on) return { height: on.height, normal: on.dx || on.dz ? norm(v3(-on.dx, 1, -on.dz)) : v3(0, 1, 0), rise: on.rise };
+  const g = roughGround(p); return g && { height: g.height, normal: norm(v3(-g.dx, 1, -g.dz)), rise: 0 };
 }
 
 /** Advance one tick. Returns why it was wrecked if it touched the ground in a way it could not survive. */
@@ -84,7 +84,7 @@ export function stepRotor(s: FlightState, input: FlightInput, spec: JetSpec, dt:
 
 /** Put the wheels down if they have reached a runway, a deck or open country. */
 function touch(s: FlightState, h: Handling): Mishap | null {
-  const on = floorAt(s.pos); if (!on) return null; const high = s.pos.y - h.stand - on.height, n = on.normal, into = -dot(s.vel, n);
+  const on = floorAt(s.pos); if (!on) return null; const high = s.pos.y - h.stand - on.height, n = on.normal, into = on.rise * n.y - dot(s.vel, n);
   if (high > 0 || high < -3 || into < 0) return null;
   if (h.retracts && s.gear < 1) return 'gear';
   if (into > ROTOR.sink || Math.hypot(s.vel.x, s.vel.z) > ROTOR.slide) return 'sink';
@@ -95,7 +95,7 @@ function touch(s: FlightState, h: Handling): Mishap | null {
 /** Standing on its wheels until the pilot asks for lift. */
 function stand(s: FlightState, lift: number, on: ReturnType<typeof floorAt>, h: Handling, dt: number): null {
   s.g = 1; s.rates = v3(); if (!on || s.pos.y - h.stand - on.height > 1.5) { s.mode = MODE.air; return null; }
-  if (lift > 0.05 && s.engine > 0.5) { s.mode = MODE.air; s.vel.y = Math.max(s.vel.y, 0) + 0.5; addScaled(s.pos, s.vel, dt); return null; }
+  if (lift > 0.05 && s.engine > 0.5) { s.mode = MODE.air; s.vel.y = Math.max(s.vel.y, on.rise, 0) + 0.5; addScaled(s.pos, s.vel, dt); return null; }
   const slow = Math.exp(-dt * 5); s.vel = Math.hypot(s.vel.x, s.vel.z) < 0.15 ? v3() : v3(s.vel.x * slow, 0, s.vel.z * slow); addScaled(s.pos, s.vel, dt);
   s.pos.y = (floorAt(s.pos) ?? on).height + h.stand;
   const now = up(s.rot), axis = cross(now, on.normal), size = len(axis); if (size > 1e-4) { const a = angleBetween(now, turnToward(now, on.normal, dt * 0.6)); s.rot = qNorm(qMul(qAxis(scale(axis, 1 / size), a), s.rot)); }

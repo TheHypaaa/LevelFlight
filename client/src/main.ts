@@ -5,7 +5,7 @@ import '@fontsource/big-shoulders-stencil/700.css';
 import '@fontsource/big-shoulders-stencil/800.css';
 import './style.css';
 import {
-  handling, FUEL, NO_LIMIT, BATTERY_ID, nextRung, type RaceSnap, type MissionSnap, COURSES, COURSE_IDS, AWARDS, type Award, weaponLock, isSub, subTeam, type Snapshot, SUB, SUB_NAMES, Tally, allowedLoadout, CARRIERS, CATAPULTS, ACES, DIFFICULTIES, GAME_MODES, MAPS, MAP_IDS, type GameMode, type MapId, SKIES, SKY_IDS, type SkyId, SHIP_ID, SHIPS, useMap, GEAR_HEIGHT, WIDE_POINTS, standsAt, BOMB, MODE, type Mishap, MISSILES, cleanLoadout, preset, type GameEvent, JETS, FLYABLE, winged, forward, type OnFoot, type PilotJet, type JetId, NO_TARGET, type RosterEntry, TEAM_NAMES, type Team, Terrain, type Vec3, GhostRun, add, addScaled, dist, dot, footing, len, lerp3, lookRotation, norm, qAxis, qMul, right, scale, sub, v3, groundIn, BASE_NAMES, GROUND_ATTACK, GROUND_BASES, GROUND_ID, GROUND_SITES, isGround, MISSIONS, type MissionId,
+  DT, isLarge, type Spell, handling, FUEL, NO_LIMIT, BATTERY_ID, nextRung, type RaceSnap, type MissionSnap, COURSES, COURSE_IDS, AWARDS, type Award, weaponLock, isSub, subTeam, type Snapshot, SUB, SUB_NAMES, Tally, allowedLoadout, CARRIERS, CATAPULTS, ACES, DIFFICULTIES, GAME_MODES, MAPS, MAP_IDS, type GameMode, type MapId, SKY_IDS, type SkyId, SHIP_ID, SHIPS, useMap, GEAR_HEIGHT, WIDE_POINTS, standsAt, BOMB, MODE, type Mishap, MISSILES, cleanLoadout, preset, type GameEvent, JETS, FLYABLE, winged, forward, type OnFoot, type PilotJet, type JetId, NO_TARGET, type RosterEntry, TEAM_NAMES, type Team, Terrain, type Vec3, GhostRun, add, addScaled, dist, dot, footing, len, lerp3, lookRotation, norm, qAxis, qMul, right, scale, sub, v3, groundIn, BASE_NAMES, GROUND_ATTACK, GROUND_BASES, GROUND_ID, GROUND_SITES, isGround, MISSIONS, type MissionId,
 } from '@levelflight/shared';
 import { label, say as sayKey } from './bindings.ts';
 import { Campaign, orders } from './campaign.ts';
@@ -111,7 +111,7 @@ async function joinOnline(ticket: Ticket, status: (text: string) => void, signal
   sound.start(); controls.capture();
   try {
     const s = await NetSession.join(settings.name.trim() || 'Pilot', settings.jet as JetId, loadout, profile.fit(settings.jet as JetId), ticket, status, signal);
-    try { await travel(s.map, s.sky); s.weather = stage.environment.weather; } catch (e) { s.leave(); throw e; }
+    try { await travel(s.map, s.sky); s.under(stage.environment.weather); } catch (e) { s.leave(); throw e; }
     if (signal.aborted) { s.leave(); return; }
     online.close(); begin(s); rememberMatch(s.code, s.hosting); stayAwake(); if ('friends' in ticket) setPaused(true, true);
   } catch (e) { controls.release(); throw e; }
@@ -128,7 +128,7 @@ const stuck = (e: unknown) => { console.error(e); building = false; controls.rel
 /** Build the world for a map under a sky, unless it is already there. */
 async function travel(map: MapId, sky: SkyId): Promise<void> {
   if (building) return; const detail = level(), picture = pictureFor(detail, device.phone); if (stage?.map === map && stage.sky === sky && stage.level === detail) { useMap(map); return; }
-  building = true; ui.loading(`Heading for ${MAPS[map].name}${{ day: '', sunset: ' at sunset', night: ' by night', storm: ' in a storm' }[sky]}`); await new Promise((r) => setTimeout(r, 40));
+  building = true; ui.loading(`Heading for ${MAPS[map].name}${{ day: '', sunset: ' at sunset', night: ' by night', storm: ' in a storm', changing: ' under changing skies' }[sky]}`); await new Promise((r) => setTimeout(r, 40));
   useLite(picture.lite); if (surfaces?.size !== picture.ground) surfaces = await loadSurfaces(picture.ground);
   terrain = terrains.get(map) ?? new Terrain(map); terrains.set(map, terrain); const old = stage as Stage | undefined; old?.dispose();
   stage = new Stage(canvas, terrain, detail, device.phone, surfaces, old?.engine, sky); await stage.loadModels(settings.jet as JetId, profile.fit(settings.jet as JetId).paint); await stage.warmUp(settings.jet as JetId, () => ui.loading('Preparing the graphics. This takes longer the first time'));
@@ -140,7 +140,7 @@ async function travel(map: MapId, sky: SkyId): Promise<void> {
 }
 function begin(s: Session): void {
   if (settings.method === 'touch') goFullscreen(); lessons = null; controls.lessons = false; hud.training = false; ui.graduate(false); ui.coach(null); controls.pressed.clear();
-  recorder.clear(); moments.clear(); session = s; tally = new Tally(); frame = null; streak = 0; briefedAt = -99; met.clear(); wasAlive = false; deathCam = null; paused = false; stage.clearJets(); contacts.clear(); radio.clear(); hud.reset(); follow(s); ui.menu(false); controls.active = true; controls.capture(); canvas.focus();
+  recorder.clear(); moments.clear(); session = s; tally = new Tally(); frame = null; streak = 0; briefedAt = -99; met.clear(); wasAlive = false; deathCam = null; paused = false; stage.environment.weather.plan(s.weather.seed); stage.clearJets(); forecast(s, 0); contacts.clear(); radio.clear(); hud.reset(); follow(s); ui.menu(false); controls.active = true; controls.capture(); canvas.focus();
   warned = false;
 }
 /** Record the pilot's laps in a race on this device, and bring their ghost to a time trial. Online the clock and the jet are not in step, so there only times are kept. */
@@ -159,7 +159,7 @@ controls.onEscape = () => setPaused(true);
 let warned = false; controls.onRefused = () => { if (!warned && controls.method === 'mouse') ui.toast('Click to capture the mouse. Until then, push it against the edge of the window to keep turning.', 7000); warned = true; };
 
 /** What a clip needs to know about the match it is from. */
-const about = (s: Session, f: Frame) => ({ me: s.myId, ammo: f.self.ammo, roster: s.roster, map: s.map, sky: s.sky, mode: s.mode });
+const about = (s: Session, f: Frame) => ({ me: s.myId, ammo: f.self.ammo, roster: s.roster, map: s.map, sky: s.sky, front: s.weather.seed, mode: s.mode });
 
 const WEAPON: Record<string, string> = { gun: 'gun', heat: 'heat seeker', radar: 'radar missile', antiship: 'anti-ship missile', agm: 'ground-attack missile', bomb: 'guided bomb', rockets: 'rockets', torpedo: 'torpedo', drone: 'kamikaze drone', strike: 'B-21 bombs', rifle: 'rifle', charge: 'charge', ground: 'forced down', bounds: 'chased out' };
 /** Whether the pilot has been told how a bomber drops its load. */
@@ -324,7 +324,7 @@ function heard(f: Pick<Frame, 'snap' | 'me'>, mine: number): Surroundings {
 }
 
 /** The same for a film, where every jet is somebody else's. */
-function hearFilm(): void { const snap = theatre.on ? (theatre.moving ? theatre.snap : null) : paused ? null : killCam.snap; sound.around(snap ? heard({ snap, me: undefined }, -1) : null); sound.fly(null, 0, null); sound.rain(!!snap && stage.sky === 'storm' && stage.camera.position.y < SKIES.storm.deck![0]); }
+function hearFilm(): void { const snap = theatre.on ? (theatre.moving ? theatre.snap : null) : paused ? null : killCam.snap; sound.around(snap ? heard({ snap, me: undefined }, -1) : null); sound.fly(null, 0, null); sound.rain(!!snap && stage.environment.raining(stage.camera.position.y) > 0.3); }
 
 /** The pilot has been told about the thermal view. */
 let visored = false;
@@ -344,13 +344,22 @@ function watchFuel(f: Frame): void {
   if (was >= FUEL.low && now < FUEL.low && !controls.formation.off) hud.say('Fuel is low', controls.tanker ? 'Follow the arrow to the tanker, or land' : 'Land to fill up. The tanker is down', clock + 5, YELLOW); else if (was > 0 && now === 0) hud.say('Running on the reserve', 'No afterburner until you refuel', clock + 5, RED);
 }
 
+let spell: Spell | null = null;
+/** Warns of a storm before it is there, and tells when it is over. Seconds of the match; 0 starts afresh. */
+function forecast(s: Session, time: number): void {
+  const now = time > 0 ? s.weather.forecast(time)?.spell ?? null : null; if (now === spell || (now && (hud.telling || !frame?.me?.alive))) return; const was = spell; spell = now; if (lessons) return;
+  const lands = controls.boots.on || (!controls.racing && !controls.rotor && !isLarge(JETS[controls.jet]));
+  if (now === 'building' || (now === 'storm' && !was)) hud.say(now === 'storm' ? 'Storm' : 'Storm coming in', lands ? 'Gusts and rough sea. The carrier deck will move' : 'Rain, gusts and low cloud', clock + 5, YELLOW);
+  else if (now === 'passing') hud.say('The storm is passing', lands ? 'The deck will soon lie still' : 'The sky is clearing', clock + 5);
+}
+
 /** Half steps taken so far on foot, and when the next charge ticks. */
 let stride = 0, ticksAt = 0;
 /** Hands the controls over between the aircraft and its pilot's own legs. Returns what there is to know on foot. */
 function afoot(f: Frame, team: Team): OnFoot | null {
   const b = f.snap.boarding, me = f.me, foot = (me?.alive && b?.foot) || null, was = controls.boots.on;
   if (foot && !was) { controls.boots.begin(b!.soldiers.find((s) => s.mine)?.heading ?? 0); controls.exit = null; stage.camera.fov = 1.12; stride = 0; } else if (!foot && was) { controls.boots.on = false; if (me?.alive) controls.reset(me); }
-  const on = !foot && me?.alive && b && f.snap.phase === 'live' && controls.spec.tiltrotor && me.mode !== MODE.air && len(me.vel) < 1 ? footing(me.pos) : null, nose = me && forward(me.rot);
+  const on = !foot && me?.alive && b && f.snap.phase === 'live' && controls.spec.tiltrotor && me.mode !== MODE.air && Math.hypot(me.vel.x, me.vel.z) < 1 ? footing(me.pos) : null, nose = me && forward(me.rot);
   controls.exit = on?.carrier && on.team !== team && nose ? Math.atan2(-nose.x, -nose.z) : null; controls.raid = !!b && !foot && !!controls.spec.tiltrotor; return foot;
 }
 function heardSteps(foot: OnFoot, dt: number, fuse: number): void { if (fuse > 0 && clock > ticksAt) { ticksAt = clock + (fuse < 3 ? 0.22 : 0.7); sound.tick(); } const was = Math.floor(stride); if (!foot.air && foot.speed > 0.6) stride += (dt * foot.speed) / (foot.speed > 5 ? 1.25 : 0.85); if (Math.floor(stride) !== was) sound.step(foot.speed > 5); }
@@ -362,7 +371,7 @@ let reloading = false;
 
 function play(s: Session, dt: number): void {
   const f = s.update(dt, (st, alive) => controls.tick(st, alive && !paused)); if (s.lost) { leave(s.lost, s instanceof NetSession && s.canReturn); return; } if (s instanceof NetSession) link(s); if (!f) { stage.render(dt, stage.camera.position); return; }
-  frame = f; const team: Team = s.roster.find((r) => r.id === s.myId)?.team ?? 0; { const r = s.roster.find((o) => o.id === s.myId); if (r) controls.fit(s.mode, r.type, r.loadout, r.upgrades); } controls.cockpit = stage.hasCockpit(controls.jet); controls.fuel = f.self.flight.fuel; controls.boom = f.self.boom; watchFuel(f); controls.wingmen = s.roster.filter((r) => r.wing === s.myId).length; controls.teamOf = (id) => s.roster.find((r) => r.id === id)?.team ?? 0;
+  frame = f; const team: Team = s.roster.find((r) => r.id === s.myId)?.team ?? 0; { const r = s.roster.find((o) => o.id === s.myId); if (r) controls.fit(s.mode, r.type, r.loadout, r.upgrades); } controls.cockpit = stage.hasCockpit(controls.jet); controls.fuel = f.self.flight.fuel; controls.boom = f.self.boom; watchFuel(f); forecast(s, f.snap.tick * DT); controls.wingmen = s.roster.filter((r) => r.wing === s.myId).length; controls.teamOf = (id) => s.roster.find((r) => r.id === id)?.team ?? 0;
   const me = f.me; if (me?.alive && !wasAlive) { controls.reset(me); deathCam = null; } const foot = afoot(f, team);
   const roster = new Map(s.roster.map((r) => [r.id, r])), known = f.snap.race ? f.snap : contacts.known(f, roster, team, clock, s.weather.view); controls.frame(dt, me, known, team);
   if (controls.ordered) { sound.click(); radio.answer(f, s.roster, s.myId, controls.wingOrder, clock); }
@@ -419,7 +428,7 @@ function play(s: Session, dt: number): void {
   ui.encore(done && !paused && !lessons && !f.snap.mission ? moments.clips.filter((c) => !c.lost).length : 0, label('replays', controls.method), controls.method === 'touch' ? () => { setPaused(true); void theatre.enter(); } : null);
   const lockOn = f.self.lockTarget !== NO_TARGET && f.self.ammo[controls.weapon] > 0 && !done ? f.self.lock : 0;
   if (film) { hearFilm(); return; }
-  sound.around(live ? heard(f, s.myId) : null); sound.rain(live && st.sky === 'storm' && cam.position.y < SKIES.storm.deck![0]);
+  sound.around(live ? heard(f, s.myId) : null); sound.rain(live && st.environment.raining(cam.position.y) > 0.3);
   sound.fly(me?.alive && live && !foot ? { rotor: controls.gunner, engine: me.engine, speed: len(me.vel), g: me.g, lift: controls.gunner ? 0 : me.vtol } : null, me?.alive && live && !foot ? lockOn : 0, live ? nearestThreat(f) : null);
 }
 

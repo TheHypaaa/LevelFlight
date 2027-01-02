@@ -9,7 +9,7 @@ import type { UniformBuffer } from '@babylonjs/core/Materials/uniformBuffer';
 import { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
 import { Color3 } from '@babylonjs/core/Maths/math.color';
 import type { Scene } from '@babylonjs/core/scene';
-import { type SkyId, HALF, ICE, PLAN, PLOT, STREETS } from '@levelflight/shared';
+import { HALF, ICE, PLAN, PLOT, STREETS } from '@levelflight/shared';
 import { ShaderStore } from '@babylonjs/core/Engines/shaderStore';
 import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial';
 import { HEAT_GLSL } from './heat.ts';
@@ -17,11 +17,9 @@ import { AIR, AIR_GLSL, AIR_UNIFORMS } from './palette.ts';
 
 /** The light and air of the moment, for materials that extend Babylon's own. `gSunDir.w` is how brightly lamps burn. */
 export const AIR_BLOCK = ['gAmbient', 'gHorizon', 'gWarm', 'gVeil', 'gSunDir', 'gFlash'].map((name) => ({ name, size: 4, type: 'vec4' }));
-/** How brightly street lamps, windows and runway lights burn under each sky. */
-export const LAMPS: Record<SkyId, number> = { day: 0, sunset: 0.55, night: 1, storm: 0.8 };
 export function bindAir(u: UniformBuffer, land = 0): void {
   const put = (n: string, c: readonly number[], w = 0) => u.updateFloat4(n, c[0], c[1], c[2], w), d = AIR.dir, l = Math.hypot(d.x, d.z);
-  put('gAmbient', AIR.ambient, land); put('gHorizon', AIR.horizon); put('gWarm', AIR.warm); put('gVeil', AIR.veilColour, AIR.veil); put('gSunDir', [d.x / l, d.z / l, AIR.density], LAMPS[AIR.sky]); put('gFlash', [AIR.flash, ...AIR.flashAt]);
+  put('gAmbient', AIR.ambient, land); put('gHorizon', AIR.horizon); put('gWarm', AIR.warm); put('gVeil', AIR.veilColour, AIR.veil); put('gSunDir', [d.x / l, d.z / l, AIR.density], AIR.lamps); put('gFlash', [AIR.flash, ...AIR.flashAt]);
 }
 export const HAZE_GLSL = `{ vec3 D = vPositionW - vEyePosition.xyz; float m = length(D) * gSunDir.z, s = 0.5 + 0.5 * dot(normalize(D.xz + vec2(1e-4)), gSunDir.xy); vec3 haze = mix(mix(gHorizon.rgb, gWarm.rgb, s * s * s) + vec3(0.5, 0.55, 0.7) * gFlash.x * 0.22, gVeil.rgb, gVeil.w); finalColor.rgb = mix(haze, finalColor.rgb, exp(-m * m)); }`;
 

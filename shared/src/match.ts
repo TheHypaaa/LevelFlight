@@ -40,7 +40,7 @@ const MAX_QUEUE = 14;
 export const newCode = (random: () => number = Math.random): string => Array.from({ length: CODE_LENGTH }, () => CODE_LETTERS[Math.floor(random() * CODE_LETTERS.length)]).join('');
 
 /** The first message to a player. `match` tells one match from another under the same code. */
-export interface Welcome extends MatchSetup { id: number; match: string }
+export interface Welcome extends MatchSetup { id: number; match: string; /** Decides when storms come, see `Weather.plan`. */ front: number }
 
 export class Match {
   private id = newCode();
@@ -60,7 +60,7 @@ export class Match {
     const card = cleanPilot(o, this.setup.mode), jet = this.world.addPlayer(card.name, card.jet, this.most === MATCH.teamSize ? 0 : undefined, card.loadout, card.fit);
     this.pilots.set(key, { id: jet.id, queue: [], ack: 0, here: true, starved: -1, spare: 0 }); this.greet(key);
   }
-  private greet(key: string): void { this.out.send(MSG.welcome, { id: this.pilots.get(key)!.id, match: this.id, ...this.setup } satisfies Welcome, key); this.out.send(MSG.roster, this.world.roster(), key); }
+  private greet(key: string): void { this.out.send(MSG.welcome, { id: this.pilots.get(key)!.id, match: this.id, front: this.world.weather.seed, ...this.setup } satisfies Welcome, key); this.out.send(MSG.roster, this.world.roster(), key); }
   /** The connection broke. The seat is kept until `leave`, and a bot flies the jet. */
   drop(key: string): void { const p = this.pilots.get(key); if (p) { p.here = false; p.queue = []; this.standIn(p); } }
   back(key: string): void { const p = this.pilots.get(key); if (p) { p.here = true; p.starved = -1; this.greet(key); } }

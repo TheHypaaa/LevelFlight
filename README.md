@@ -30,10 +30,13 @@ And four maps, which work with every mode but the race:
 - **Harbour City.** Two skylines across a strait, with three bridges to fly under. Towers and bridges stop jets, missiles and radar, so use them as cover. Bots stay above the roofs. At night the windows and streets are lit.
 - **Frozen Fjords.** Snowy peaks up to 1,600 m with deep, narrow fjords between them, some of them frozen over. In a storm it snows.
 
-And four skies, which work everywhere:
+And five skies, which work everywhere:
 
 - **Day**, **Sunset** and **Night.** Scattered clouds at 1 to 2 km. At night the runways and carrier decks are lit.
-- **Storm.** Rain, lightning, rough sea and many low clouds under a closed layer. Climb above 2,600 m and you are in the sun.
+- **Storm.** Rain, lightning, gusts, rough sea and many low clouds under a closed layer. Climb above 2,600 m and you are in the sun.
+- **Changing.** Starts fair. After a minute or so a storm builds, rages for about two minutes and passes, and later another one comes. The game warns you when one is on its way. Everybody in a match gets the same weather at the same time.
+
+In a storm the carriers heave, pitch and roll, and gusts push you about on the way in to land. See [Taking off and landing](#taking-off-and-landing).
 
 Heat seekers cannot see through clouds. Fly into one, or put it between you and the enemy, and they cannot lock you, and one already chasing you loses you after half a second. Radar missiles see through clouds. The rule is the same for players and bots.
 
@@ -146,7 +149,7 @@ It is slow and easy to find on radar, but takes nearly twice the damage a fighte
 
 ### Boarding the enemy carrier
 
-Flying alone in a carrier battle, you can take the V-22 to the enemy carrier and fight on its deck on foot. Fly in low: below 70 metres the guns on their ships hardly hit anything. Land on their deck and press F to walk down the ramp with four soldiers. Three targets are marked: the bomb stores behind the tower, the combat computers in the tower, and the fuel pumps farther forward. Hold F at a target to set a charge and get clear within seven seconds. Each one costs the carrier 900 of its 5200 health. Guards defend them, and more come up from below. Walk back to the ramp to fly home, or stay until the last one is gone. If you fall, you start again in a new aircraft.
+Flying alone in a carrier battle, you can take the V-22 to the enemy carrier and fight on its deck on foot. Fly in low: below 70 metres the guns on their ships hardly hit anything. Land on their deck and press F to walk down the ramp with four soldiers. Three targets are marked: the bomb stores behind the tower, the combat computers in the tower, and the fuel pumps farther forward. Hold F at a target to set a charge and get clear within seven seconds. Each one costs the carrier 900 of its 5200 health. Guards defend them, and more come up from below. Walk back to the ramp to fly home, or stay until the last one is gone. If you fall, you start again in a new aircraft. In a storm the deck moves under your feet, with everything on it.
 
 Walk with W, A, S and D, look with the mouse, click to fire, right click to aim, and use Shift to run, C to crouch, Space to jump and R to reload. Gamepads and phones have a layout of their own for it, listed under Controls in the menu. It is not there online yet.
 
@@ -325,6 +328,7 @@ The game shows each step as you go. **Settings > Takeoff** can fly the takeoff f
 - **Carrier takeoff.** You start on the catapult. Hold W for full throttle, press L, then raise the gear with G.
 - **Runway takeoff.** Hold W, steer with A and D, raise the nose at about 240 km/h, then raise the gear.
 - **Landing.** Lower the gear with G at least a kilometre out, and the hook with H for the carrier. The jet slows to about 270 km/h and holds it while you fly through the green frames. With the gear down, the jet goes where the circle points, and a stick or the arrow keys move that circle. On the runway, hold S to brake. Rolling off onto the grass is fine too, as long as you stop before the sea or a steep hillside. On the carrier, a wire stops you; if you miss them all, go to full throttle and climb.
+- **Carrier landing in a storm.** The deck moves up to 3 m up and down where the wires are, a full swing in about ten seconds. The green frames and the landing light stay steady, as on real carriers, and the small diamond moves with the deck. Above the landing light the game shows how far the deck is above or below its usual height. Hold the steady path and answer the gusts early instead of chasing the deck. If it drops away and you miss the wires, climb and try again, land on the runway, or wait until the storm has passed.
 - **After a carrier landing.** Press L and the crew moves you back to the catapult.
 
 ### Hovering in the F-35B, the Harrier and the V-22
@@ -381,7 +385,8 @@ The browser sends only stick and trigger input. It flies its own jet ahead with 
 - Maps are in `shared/src/terrain.ts` (land and air bases; Harbour City in `city.ts` and Frozen Fjords in `fjords.ts`) and `shared/src/map.ts` (names and carriers), with bomber routes in `escort.ts`. `useMap` picks the one that lists such as `CARRIERS` and `STRUCTURES` describe, so read those when you need them and don't keep a copy.
 - What is built on Harbour City follows from its land and the street grid, in `buildCity` in `shared/src/city.ts`. `Terrain.skyline` holds the boxes that jets hit. `terrain.height` is the ground alone, `surface` includes roofs, and `cover` is the height that bots stay above. `client/src/view/city.ts` draws the towers and bridges with a shader and no pictures, and adds houses for show, as many as `houses` in `QUALITY`.
 - The land of both newer maps is computed for one team and turned half a circle for the other, so neither has the better hills. A new map can do the same with `FAR_SIDE` in `terrain.ts`, if the line between the halves lies in water.
-- Skies and clouds are in `shared/src/weather.ts`: how many clouds, how high, and what they hide. The browser draws exactly those clouds. How each sky looks is `LOOKS` in `client/src/view/palette.ts`, and every shader reads the light from there.
+- Skies and clouds are in `shared/src/weather.ts`: how many clouds, how high, and what they hide. The browser draws exactly those clouds. `FRONT` says how storms come and go under the changing sky: when follows from a number that the match sends to everyone (`front` in `Welcome`) and its clock, so nothing else about the weather goes over the network. How each sky looks is `LOOKS` in `client/src/view/palette.ts`, and every shader reads the light from there.
+- The moving ships and the gusts are in `shared/src/sea.ts`. Like the map, `SEA` is one global: whoever steps or draws a match calls `weather.set` or `stir` for that moment first. `footing` and `deckHeight` in `deck.ts` then give the deck as it is, while `APPROACHES`, `LAUNCH_POINTS` and the glide path stay where a calm deck has them.
 - The campaign's missions are in `shared/src/campaign.ts`: map, briefing, objectives, bonus goals and who turns up when. `shared/src/mission.ts` runs them inside a normal match, through the match rule `mission`. It treats everybody in the match as one crew, so several people could fly a mission together, but `protocol.ts` does not send a mission over the network yet. `client/src/campaign.ts` has the screens and `client/src/missionhud.ts` the readouts.
 - What people say in the campaign is in `shared/src/story.ts`. After changing a line, run `assets/radio/campaign.py`, or it is only written on the screen. The tests in `shared/test/missions-*.test.ts` fly every mission with a simulated pilot, `shared/test/help/copilot.ts`.
 - Ship health, hit boxes and the length of a carrier battle are in `shared/src/ships.ts`. What a weapon does to a ship is `shipDamage` in `shared/src/combat.ts`.
