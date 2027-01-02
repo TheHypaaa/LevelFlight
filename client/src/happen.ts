@@ -18,6 +18,8 @@ export function happen(e: GameEvent, snap: Snapshot, stage: Stage, sound: Sound 
     case 'sunk': { const o = SHIPS.find((x) => x.id === e.id)!; for (const z of o.kind === 'carrier' ? [-110, -45, 30, 100] : [-40, 25]) { const p = onShip(o, v3(0, o.kind === 'carrier' ? 22 : 12, z)); fx.boom('bomb', p, eye); sound?.boom(away(p), true); } break; }
     case 'razed': { const o = GROUND_SITES[e.id - GROUND_ID], big = o.kind !== 'truck' && o.kind !== 'flak' && o.kind !== 'sam', at = add(o.pos, v3(0, big ? 7 : 3, 0)); fx.boom(big ? 'bomb' : 'jet', at, eye); sound?.boom(away(at), true); break; }
     case 'shipGun': case 'shipLaunch': stage.ships.event(e, fx); stage.bases.event(e, fx); if (e.t === 'shipLaunch') { if (e.ship === BATTERY_ID) fx.shipLaunch(e.pos); sound?.launch(away(e.pos)); } break;
+    case 'shot': stage.fight.event(e, fx); sound?.rifle(away(e.from), e.mine); break;
+    case 'charge': stage.fight.event(e, fx); if (e.gone) sound?.boom(away(e.pos), true); break;
     case 'bombs': stage.dropBombs(e.drops, e.fall); break;
   }
 }

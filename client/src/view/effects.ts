@@ -169,6 +169,26 @@ export class Effects {
     for (let i = 0; i < 6; i++) { const d = v3(rnd(1), Math.random(), rnd(1)); this.fire.add({ ...p, vx: d.x * 30, vy: d.y * 30, vz: d.z * 30, sx: d.x, sy: d.y, sz: d.z, size: 0.22, life: 0.25 + Math.random() * 0.2, r: 6, g: 3.4, b: 1.2 }); }
     this.smoke.add({ ...p, vy: 4, drag: 1.2, size: 1.6, grow: 5, life: 1.1, r: 0.35, g: 0.35, b: 0.36, a: 0.55, ragged: 0.8, lit: 0.5 });
   }
+  /** A round from a rifle. Bullets are too quick to see, so it is a streak that is there for a moment, and dust where it ends. */
+  round(from: Vec3, to: Vec3, hit: 'none' | 'wall' | 'soldier', own: boolean): void {
+    const d = v3(to.x - from.x, to.y - from.y, to.z - from.z), l = Math.max(0.1, len(d)), u = scale(d, 1 / l), flash = own ? 0.2 : 0.38; this.fire.add({ x: from.x + u.x * 0.1, y: from.y + u.y * 0.1, z: from.z + u.z * 0.1, size: flash * (0.8 + Math.random() * 0.5), life: 0.045, r: 5, g: 3, b: 1.2 });
+    if (own || Math.random() < 0.5) this.smoke.add({ ...addScaled({ ...from }, u, 0.25), vx: u.x * 2 + rnd(0.2), vy: 0.5, vz: u.z * 2 + rnd(0.2), drag: 3, size: 0.1, grow: 0.5, life: 0.35, r: 0.7, g: 0.7, b: 0.7, a: 0.16, ragged: 0.8 });
+    const at = Math.min(l * 0.5, (own ? 22 : 5) + Math.random() * 14), long = Math.min(l * 0.3, own ? 1.5 : 4); /* One's own is seen from behind, where a long one is a blot */ this.fire.add({ ...addScaled({ ...from }, u, at), vx: u.x * 190, vy: u.y * 190, vz: u.z * 190, sx: u.x * long, sy: u.y * long, sz: u.z * long, size: 0.05, life: Math.min(0.09, Math.max(0.02, (l - at) / 190)), r: 5, g: 3, b: 1.1 });
+    if (hit === 'wall') { const back = addScaled({ ...to }, u, -0.06); this.fire.add({ ...back, size: 0.22, life: 0.05, r: 5, g: 3.2, b: 1.4 }); for (let i = 0; i < 3; i++) { const q = v3(rnd(1) - u.x * 0.6, Math.random(), rnd(1) - u.z * 0.6); this.fire.add({ ...back, vx: q.x * 6, vy: q.y * 6, vz: q.z * 6, sx: q.x * 0.1, sy: q.y * 0.1, sz: q.z * 0.1, size: 0.025, life: 0.12 + Math.random() * 0.15, r: 6, g: 3.4, b: 1.2 }); } this.smoke.add({ ...back, vx: -u.x * 0.8, vy: 0.6, vz: -u.z * 0.8, drag: 2, size: 0.14, grow: 0.9, life: 0.7, r: 0.5, g: 0.5, b: 0.5, a: 0.4, ragged: 0.8, lit: 0.5 }); }
+    else if (hit === 'soldier') for (let i = 0; i < 3; i++) this.smoke.add({ ...to, vx: u.x * 1.4 + rnd(0.5), vy: 0.3 + rnd(0.4), vz: u.z * 1.4 + rnd(0.5), drag: 3, size: 0.1, grow: 0.5, life: 0.4, r: 0.3, g: 0.2, b: 0.18, a: 0.5, ragged: 0.8, lit: 0.5 });
+  }
+  /** A charge goes off on deck, or in a room, where the smoke must not fill everything. */
+  charge(p: Vec3, inside: boolean): void {
+    this.shake = Math.max(this.shake, 0.9); const k = inside ? 0.35 : 1; this.fire.add({ ...p, size: 16 * k, life: 0.12, r: 6, g: 4.2, b: 2.4 });
+    for (let i = 0; i < 16; i++) { const d = v3(rnd(1), Math.random() * 0.9 + 0.1, rnd(1)); this.fire.add({ ...p, vx: d.x * 12 * k, vy: d.y * 12 * k, vz: d.z * 12 * k, drag: 2.5, size: 2.6 * k, grow: 5 * k, life: 0.35 + Math.random() * 0.35, r: 2.4, g: 1, b: 0.3 }); }
+    for (let i = 0; i < 20; i++) { const d = v3(rnd(1), Math.random(), rnd(1)); this.fire.add({ ...p, vx: d.x * 26, vy: d.y * 24, vz: d.z * 26, sx: d.x * 0.3, sy: d.y * 0.3, sz: d.z * 0.3, size: 0.07, life: 0.4 + Math.random() * 0.6, r: 6, g: 3, b: 0.9 }); }
+    for (let i = 0; i < (inside ? 5 : 18); i++) { const d = v3(rnd(1), Math.random(), rnd(1)); this.smoke.add({ ...p, vx: d.x * 9 * k, vy: 2 + d.y * 9 * k, vz: d.z * 9 * k, drag: 1.1, size: 2.2 * k, grow: 3.4 * k, life: (inside ? 1.2 : 3) + Math.random() * 2, ...SOOT, a: inside ? 0.45 : 0.8, ragged: 0.95, spin: rnd(0.4), lit: 0.8 }); }
+  }
+  /** What is left of a target burns: call every frame. `size` is in parts of a fire on a ship. */
+  deckFire(p: Vec3, size: number, dt: number): void {
+    if (dt <= 0) return; const w = size * 3; this.fire.add({ x: p.x + rnd(w * 0.5), y: p.y + size * 2, z: p.z + rnd(w * 0.5), size: 9 * size + rnd(2 * size), life: 0.07, age: 0.012, r: 1.3, g: 0.5, b: 0.14 });
+    if (Math.random() < dt * 4) this.smoke.add({ x: p.x + rnd(w), y: p.y + size * 5, z: p.z + rnd(w), vx: 1.5, vy: size < 0.1 ? 0.5 : 5 + rnd(1), vz: rnd(0.6), drag: 0.1, size: 5 * size, grow: 5 * size, life: size < 0.1 ? 1.4 : 6, ...SOOT, a: size < 0.1 ? 0.3 : 0.7, ragged: 0.95, spin: rnd(0.2), lit: 0.8, heat: 0.6, burn: 0.4 });
+  }
   /** A ship on fire: call every frame for each burning spot. `size` 1 is a small deck fire. */
   shipFire(p: Vec3, size: number, dt: number): void {
     if (dt <= 0) return; this.fire.add({ x: p.x + rnd(2), y: p.y + 4 * size, z: p.z + rnd(2), size: 13 * size + rnd(3), life: 0.07, age: 0.012, r: 1.3, g: 0.5, b: 0.14 });

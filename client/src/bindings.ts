@@ -12,7 +12,12 @@ export const METHODS: Record<Method, { name: string; about: string }> = {
 
 export type Action =
   | 'faster' | 'slower' | 'burner' | 'noseUp' | 'noseDown' | 'rollLeft' | 'rollRight' | 'yawLeft' | 'yawRight'
-  | 'gun' | 'missile' | 'flare' | 'swap' | 'arm1' | 'arm2' | 'arm3' | 'arm4' | 'arm5' | 'arm6' | 'target' | 'view' | 'thermal' | 'look' | 'lookBack' | 'scores' | 'pause' | 'skip' | 'gear' | 'hook' | 'vtol' | 'launch' | 'order' | 'regroup' | 'call' | 'again' | 'replays';
+  | 'gun' | 'missile' | 'flare' | 'swap' | 'arm1' | 'arm2' | 'arm3' | 'arm4' | 'arm5' | 'arm6' | 'target' | 'view' | 'thermal' | 'look' | 'lookBack' | 'scores' | 'pause' | 'skip' | 'gear' | 'hook' | 'vtol' | 'launch' | 'order' | 'regroup' | 'call' | 'again' | 'replays'
+  // On foot
+  | 'shoot' | 'sights' | 'sprint' | 'crouch' | 'jump' | 'reload' | 'use';
+
+/** Actions that only somebody on foot has. They share keys with the aircraft's, which do nothing then. */
+export const AFOOT: readonly Action[] = ['shoot', 'sights', 'sprint', 'crouch', 'jump', 'reload', 'use'];
 
 /** Key codes as in KeyboardEvent.code, plus Mouse0..2 for mouse buttons and Wheel. Numbers are standard gamepad buttons. */
 interface Binding { mouse: string[]; keyboard: string[]; pad: number[] }
@@ -54,6 +59,14 @@ export const BINDINGS: Record<Action, Binding> = {
   call: { mouse: ['KeyK'], keyboard: ['KeyK'], pad: [] }, // On a gamepad it is two buttons at once, see `readPad`
   replays: { mouse: ['KeyP'], keyboard: ['KeyP'], pad: [] }, // On a gamepad and on touch screens they open from the pause screen
   skip: { mouse: ['KeyN'], keyboard: ['KeyN'], pad: [15] },
+  // On foot, where nothing above counts but the scores, the pause and the replays. Walking is always W, A, S and D.
+  shoot: { mouse: ['Mouse0'], keyboard: ['Space'], pad: [7] },
+  sights: { mouse: ['Mouse2'], keyboard: ['KeyQ'], pad: [6] },
+  sprint: { mouse: ['ShiftLeft', 'ShiftRight'], keyboard: ['ShiftLeft', 'ShiftRight'], pad: [10] },
+  crouch: { mouse: ['KeyC'], keyboard: ['KeyC'], pad: [1] },
+  jump: { mouse: ['Space'], keyboard: ['KeyE'], pad: [0] },
+  reload: { mouse: ['KeyR'], keyboard: ['KeyR'], pad: [2] },
+  use: { mouse: ['KeyF'], keyboard: ['KeyF'], pad: [3] }, // Also gets a pilot out of a tiltrotor on the enemy's deck
 };
 
 /**
@@ -77,6 +90,7 @@ const PAD = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'View', 'Menu', 'Left s
 const TOUCH: Partial<Record<Action, string>> = {
   gun: 'Gun', missile: 'Missile', flare: 'Flares', swap: 'Swap', target: 'Target', view: 'View', thermal: 'Thermal', lookBack: 'Behind', scores: 'Scores', pause: 'Pause',
   gear: 'Gear', hook: 'Hook', vtol: 'Hover', launch: 'Launch', order: 'Wingmen', regroup: 'Regroup', call: 'Support', again: 'Restart', replays: 'Replays', faster: 'the slider up', slower: 'the slider down', burner: 'Top of the slider', skip: 'Skip step',
+  shoot: 'Fire', sights: 'Aim', crouch: 'Crouch', jump: 'Jump', reload: 'Reload', use: 'Use',
 };
 const NAMED: Record<string, string> = {
   Mouse0: 'Left click', Mouse1: 'Middle click', Mouse2: 'Right click', Wheel: 'Mouse wheel', ShiftLeft: 'Shift', AltLeft: 'Left Alt', Escape: 'Esc',
@@ -140,4 +154,15 @@ export function rotorRows(m: Method): [string, string][] {
     gamepad: [['Left stick', 'Tilt. Push forward to fly forward'], ['Right stick', 'Turn, left and right'], ['RT / LT', 'More lift, less lift']],
   };
   return [...steer[m], [all('missile'), 'Fire the chosen weapon. Rockets go where the nose points'], [all('swap'), `Next weapon${m === 'mouse' || m === 'keyboard' ? ', or 1 to 3 to pick one' : ''}`], [all('gun'), 'Gun. Your gunner keeps it on your target, as far to the side as it turns'], [all('flare'), 'Flares'], [all('view'), 'Change camera: behind, nose'], [all('lookBack'), 'Look back']];
+}
+/** And on foot. */
+export function footRows(m: Method): [string, string][] {
+  const all = (a: Action) => (m === 'mouse' || m === 'keyboard' ? BINDINGS[a][m].filter((c) => c !== 'ShiftRight').map(codeName).join(' or ') : label(a, m, false));
+  const move: Record<Method, [string, string][]> = {
+    mouse: [['W, A, S, D', 'Walk'], ['Mouse', 'Look around']],
+    keyboard: [['W, A, S, D', 'Walk'], ['Arrow keys', 'Look around']],
+    touch: [['Left half', 'Put a thumb down and drag to walk. Push all the way forward to run'], ['Right half', 'Drag to look around. Dragging on the Fire button looks around too']],
+    gamepad: [['Left stick', 'Walk'], ['Right stick', 'Look around']],
+  };
+  return [...move[m], [all('shoot'), 'Fire'], [all('sights'), m === 'touch' ? 'Look down the sights, and again to stop' : 'Hold to look down the sights'], ...(m === 'touch' ? [] : [[all('sprint'), m === 'gamepad' ? 'Run' : 'Hold to run']] as [string, string][]), [all('crouch'), 'Crouch, and again to stand up. You shoot straighter and are harder to hit'], [all('jump'), 'Jump'], [all('reload'), 'Reload'], [all('use'), 'Get out on the enemy deck. Hold it to set a charge or to get back in']];
 }
