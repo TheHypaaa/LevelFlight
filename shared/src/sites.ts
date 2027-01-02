@@ -45,7 +45,7 @@ export const SITE = {
   /** Seconds until a team's computer-flown Osprey is replaced. */
   transport: 30,
 };
-export const SOLDIER = {
+export const TROOPER = {
   /** m/s. */
   run: 5.6,
   /** Metres at which they shoot at each other and at aircraft. */
@@ -62,7 +62,7 @@ export const SOLDIER = {
 /** Goes straight up, far above the hills, and comes down steeply on the carrier. Only the guns of the ships can stop it. */
 export const BALLISTIC: MissileSpec = { ...MISSILES[2], name: 'Ballistic missile', short: 'Ballistic', code: 'BLM', maxSpeed: 430, accel: 95, burnTime: 60, life: 60, turnRate: 0.55, shipDamage: 420, blast: 0, boost: 3.2, skim: undefined, arc: 2400 };
 
-export interface Soldier {
+export interface Trooper {
   /** Counts up at each site, and starts again at 0 after 255. */
   id: number; team: Team; pos: Vec3; heading: number; /** m/s */ speed: number; /** Id of the aircraft that brought them, or -1. */ from: number;
   /** Where they want to be, and whether sandbags cover them there. */
@@ -75,11 +75,11 @@ export interface MissileSite {
   /** Who is taking it, and how far they are, 0 to 1. */
   by: Team | null; progress: number;
   /** Seconds to the next missile. */
-  reload: number; soldiers: Soldier[]; next: number;
+  reload: number; soldiers: Trooper[]; next: number;
 }
 /** What everybody sees of a soldier. */
-export interface SoldierSnap { id: number; team: Team; pos: Vec3; heading: number; speed: number; crouch: number; pitch: number; firing: boolean; down: number }
-export interface SiteSnap { owner: Team | null; by: Team | null; progress: number; /** Seconds. */ reload: number; soldiers: SoldierSnap[] }
+export interface TrooperSnap { id: number; team: Team; pos: Vec3; heading: number; speed: number; crouch: number; pitch: number; firing: boolean; down: number }
+export interface MissileSiteSnap { owner: Team | null; by: Team | null; progress: number; /** Seconds. */ reload: number; soldiers: TrooperSnap[] }
 
 export const newSites = (): MissileSite[] => SITE_PLACES.map((place) => ({ place, owner: null, by: null, progress: 0, reload: SITE.first, soldiers: [], next: 0 }));
 const yaw = (h: number) => qAxis(v3(0, 1, 0), h);
@@ -87,11 +87,11 @@ const yaw = (h: number) => qAxis(v3(0, 1, 0), h);
 export const fromSite = (s: SitePlace, x: number, z: number, y = 0): Vec3 => add(s.pos, rotate(yaw(s.heading), v3(x, y, z)));
 export const siteTarget = (index: number, team: Team): number => SITE_ID + index * 2 + team;
 export const isSite = (id: number): boolean => id >= SITE_ID && id < SITE_ID + SITE_NAMES.length * 2;
-const standing = (s: MissileSite, t: Team): Soldier[] => s.soldiers.filter((o) => o.team === t && o.down < 0);
+const standing = (s: MissileSite, t: Team): Trooper[] => s.soldiers.filter((o) => o.team === t && o.down < 0);
 
 /** The soldiers of one team at a site as something to aim at: the one nearest to `from`. Null once none is left. */
 export function siteMark(w: World, id: number, from: Vec3): Mark | null {
-  const s = w.sites[(id - SITE_ID) >> 1], team = ((id - SITE_ID) & 1) as Team; let best: Soldier | null = null, near = Infinity; if (!s) return null;
+  const s = w.sites[(id - SITE_ID) >> 1], team = ((id - SITE_ID) & 1) as Team; let best: Trooper | null = null, near = Infinity; if (!s) return null;
   for (const o of s.soldiers) { if (o.team !== team || o.down >= 0) continue; const d = dist(o.pos, from); if (d < near) { near = d; best = o; } }
   return best && { kind: 'ground', pos: add(best.pos, v3(0, 0.9, 0)), vel: v3(), team, stealth: 0, ship: null, jet: null };
 }
@@ -109,7 +109,7 @@ export function shootSoldiers(w: World, at: Vec3, radius: number, by: number, te
     for (const o of s.soldiers) if (o.team !== team && o.down < 0) { const d = dist(at, o.pos); if (d < radius && random() > (d / radius) ** 2 * 0.8) fell(w, s, o, by); }
   }
 }
-function fell(w: World, s: MissileSite, o: Soldier, by: number): void { o.down = 0; o.speed = o.burst = 0; w.events.push({ t: 'soldier', site: s.place.index, team: o.team, by, at: { ...o.pos } }); }
+function fell(w: World, s: MissileSite, o: Trooper, by: number): void { o.down = 0; o.speed = o.burst = 0; w.events.push({ t: 'soldier', site: s.place.index, team: o.team, by, at: { ...o.pos } }); }
 
 /** Whether an aircraft can set down here and hold the place. Jets that need a runway cannot. */
 export const canHold = (j: Jet): boolean => !!(JETS[j.type].helicopter || JETS[j.type].hovers) && !JETS[j.type].uncrewed;
@@ -119,11 +119,11 @@ const holds = (j: Jet, s: MissileSite): boolean => j.alive && j.flight.mode !== 
 /** Whether an aircraft has set down at a site after a flight, where it can be shot at like one in the air. */
 export const atSite = (w: World, j: Jet): boolean => j.flown && w.sites.some((s) => holds(j, s));
 
-function enlist(s: MissileSite, team: Team, pos: Vec3, post: Soldier['post'], random: () => number, from = -1): void {
-  s.soldiers.push({ id: s.next, team, pos: v3(pos.x, s.place.pos.y, pos.z), heading: s.place.heading, speed: 0, from, post, wait: 0.6 + random() * SOLDIER.pause, burst: 0, pitch: 0, down: -1 }); s.next = (s.next + 1) % 256;
+function enlist(s: MissileSite, team: Team, pos: Vec3, post: Trooper['post'], random: () => number, from = -1): void {
+  s.soldiers.push({ id: s.next, team, pos: v3(pos.x, s.place.pos.y, pos.z), heading: s.place.heading, speed: 0, from, post, wait: 0.6 + random() * TROOPER.pause, burst: 0, pitch: 0, down: -1 }); s.next = (s.next + 1) % 256;
 }
 /** Sandbags nobody of the team has taken yet, or a place in the open once they are full. */
-function findPost(s: MissileSite, team: Team, random: () => number): Soldier['post'] {
+function findPost(s: MissileSite, team: Team, random: () => number): Trooper['post'] {
   const free = SITE_POSTS.map((p) => { const at = fromSite(s.place, p.x - Math.sin(p.turn) * 1.5, p.z - Math.cos(p.turn) * 1.5); return { x: at.x, z: at.z, turn: s.place.heading + p.turn, cover: true }; }).filter((p) => !s.soldiers.some((o) => o.team === team && o.down < 0 && Math.hypot(o.post.x - p.x, o.post.z - p.z) < 1));
   if (free.length) return free[Math.floor(random() * free.length)];
   const a = random() * Math.PI * 2, d = 14 + random() * 34, at = fromSite(s.place, Math.sin(a) * d, Math.cos(a) * d - 14); return { x: at.x, z: at.z, turn: a, cover: false };
@@ -132,7 +132,7 @@ function findPost(s: MissileSite, team: Team, random: () => number): Soldier['po
 /** One tick of every site. */
 export function stepSites(w: World, random: () => number): void {
   for (const s of w.sites) {
-    for (const o of s.soldiers) if (o.down >= 0) o.down += DT; s.soldiers = s.soldiers.filter((o) => o.down < SOLDIER.gone);
+    for (const o of s.soldiers) if (o.down >= 0) o.down += DT; s.soldiers = s.soldiers.filter((o) => o.down < TROOPER.gone);
     if (w.phase !== 'live') continue;
     const here = [...w.jets.values()].filter((j) => holds(j, s));
     for (const j of here) {
@@ -159,25 +159,25 @@ export function stepSites(w: World, random: () => number): void {
   }
 }
 
-function stepSoldier(w: World, s: MissileSite, o: Soldier, random: () => number): void {
+function stepSoldier(w: World, s: MissileSite, o: Trooper, random: () => number): void {
   o.burst = Math.max(0, o.burst - DT); o.wait -= DT;
   const dx = o.post.x - o.pos.x, dz = o.post.z - o.pos.z, far = Math.hypot(dx, dz), there = far < 0.6;
   // They stop to shoot, and run on in between.
-  o.speed = there || o.burst > 0 ? 0 : SOLDIER.run;
+  o.speed = there || o.burst > 0 ? 0 : TROOPER.run;
   if (o.speed) { const step = Math.min(far, o.speed * DT); let x = o.pos.x + (dx / far) * step, z = o.pos.z + (dz / far) * step; // Around the launcher and the buildings, not through them
     if (blocked(s, x, z)) { const side = o.id % 2 ? 1 : -1; x = o.pos.x + (dz / far) * step * side; z = o.pos.z - (dx / far) * step * side; } o.pos.x = x; o.pos.z = z; o.heading = Math.atan2(x - o.pos.x + dx, z - o.pos.z + dz); }
   if (o.wait > 0) return;
-  let foe: Soldier | null = null, near: number = SOLDIER.range; for (const e of s.soldiers) if (e.team !== o.team && e.down < 0) { const d = dist(e.pos, o.pos); if (d < near) { near = d; foe = e; } }
+  let foe: Trooper | null = null, near: number = TROOPER.range; for (const e of s.soldiers) if (e.team !== o.team && e.down < 0) { const d = dist(e.pos, o.pos); if (d < near) { near = d; foe = e; } }
   if (foe) {
-    aim(o, foe.pos); o.wait = SOLDIER.pause * (0.7 + random() * 0.6); const safe = foe.post.cover && Math.hypot(foe.post.x - foe.pos.x, foe.post.z - foe.pos.z) < 1;
-    if (random() < (safe ? SOLDIER.cover : SOLDIER.open) * (1 - (near / SOLDIER.range) * 0.7)) fell(w, s, foe, siteTarget(s.place.index, o.team)); return;
+    aim(o, foe.pos); o.wait = TROOPER.pause * (0.7 + random() * 0.6); const safe = foe.post.cover && Math.hypot(foe.post.x - foe.pos.x, foe.post.z - foe.pos.z) < 1;
+    if (random() < (safe ? TROOPER.cover : TROOPER.open) * (1 - (near / TROOPER.range) * 0.7)) fell(w, s, foe, siteTarget(s.place.index, o.team)); return;
   }
-  let prey: Jet | null = null; near = SOLDIER.flak; for (const j of w.jets.values()) if (j.alive && j.team !== o.team && w.time >= j.protectUntil) { const d = dist(j.flight.pos, o.pos); if (d < near) { near = d; prey = j; } }
+  let prey: Jet | null = null; near = TROOPER.flak; for (const j of w.jets.values()) if (j.alive && j.team !== o.team && w.time >= j.protectUntil) { const d = dist(j.flight.pos, o.pos); if (d < near) { near = d; prey = j; } }
   if (!prey) { o.wait = 0.25 + random() * 0.2; if (there) { o.heading = o.post.turn; o.pitch = 0; } return; }
-  aim(o, prey.flight.pos); o.wait = SOLDIER.pause * (0.7 + random() * 0.6);
-  if (random() < 1 - near / SOLDIER.flak * 0.8) w.damage(prey, SOLDIER.damage / (1 + len(prey.flight.vel) / 45), siteTarget(s.place.index, o.team), 'gun');
+  aim(o, prey.flight.pos); o.wait = TROOPER.pause * (0.7 + random() * 0.6);
+  if (random() < 1 - near / TROOPER.flak * 0.8) w.damage(prey, TROOPER.damage / (1 + len(prey.flight.vel) / 45), siteTarget(s.place.index, o.team), 'gun');
 }
-function aim(o: Soldier, at: Vec3): void { o.burst = SOLDIER.burst; o.speed = 0; o.heading = Math.atan2(at.x - o.pos.x, at.z - o.pos.z); o.pitch = clamp(Math.atan2(at.y - o.pos.y - 1.4, Math.max(1, Math.hypot(at.x - o.pos.x, at.z - o.pos.z))), -0.6, 1.2); }
+function aim(o: Trooper, at: Vec3): void { o.burst = TROOPER.burst; o.speed = 0; o.heading = Math.atan2(at.x - o.pos.x, at.z - o.pos.z); o.pitch = clamp(Math.atan2(at.y - o.pos.y - 1.4, Math.max(1, Math.hypot(at.x - o.pos.x, at.z - o.pos.z))), -0.6, 1.2); }
 function blocked(s: MissileSite, x: number, z: number): boolean {
   const l = unrotate(yaw(s.place.heading), v3(x - s.place.pos.x, 0, z - s.place.pos.z)); return Object.values(SITE_BOXES).some((b) => Math.abs(l.x - b.x) < b.w / 2 + 0.8 && Math.abs(l.z - b.z) < b.l / 2 + 0.8);
 }
@@ -187,12 +187,12 @@ export function overTheTop(at: Vec3, goal: Vec3, height: number): Vec3 {
   const x = goal.x - at.x, z = goal.z - at.z, d = Math.hypot(x, z); if (d < height * 0.75) return goal;
   return v3(at.x + (x / d) * 600, at.y + clamp(height - at.y, -500, 900), at.z + (z / d) * 600);
 }
-export const siteSnaps = (sites: readonly MissileSite[]): SiteSnap[] => sites.map((s) => ({
+export const siteSnaps = (sites: readonly MissileSite[]): MissileSiteSnap[] => sites.map((s) => ({
   owner: s.owner, by: s.by, progress: s.progress, reload: s.reload,
   soldiers: s.soldiers.map((o) => ({ id: o.id, team: o.team, pos: { ...o.pos }, heading: o.heading, speed: o.speed, crouch: o.speed ? 0 : o.post.cover && Math.hypot(o.post.x - o.pos.x, o.post.z - o.pos.z) < 1 ? 0.8 : 0.45, pitch: o.pitch, firing: o.burst > 0, down: o.down })),
 }));
 /** Enemy soldiers that can be picked as a target, one entry for each site where there are any. */
-export const soldiersIn = (snap: { sites?: SiteSnap[] }, team: Team, from: Vec3): { id: number; pos: Vec3; name: string }[] => (snap.sites ?? []).flatMap((s, i) => {
+export const soldiersIn = (snap: { sites?: MissileSiteSnap[] }, team: Team, from: Vec3): { id: number; pos: Vec3; name: string }[] => (snap.sites ?? []).flatMap((s, i) => {
   const foes = s.soldiers.filter((o) => o.team !== team && o.down < 0); if (!foes.length || !SITE_PLACES[i]) return []; const o = foes.reduce((a, b) => (dist(b.pos, from) < dist(a.pos, from) ? b : a));
   return [{ id: siteTarget(i, o.team), pos: add(o.pos, v3(0, 0.9, 0)), name: `Soldiers at ${SITE_PLACES[i].name}` }];
 });

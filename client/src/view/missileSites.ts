@@ -8,7 +8,7 @@ import { CreateGround } from '@babylonjs/core/Meshes/Builders/groundBuilder';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Scene } from '@babylonjs/core/scene';
-import { SITE, SITE_BOXES, SITE_PADS, SITE_PLACES, SITE_POSTS, type SitePlace, type SiteSnap, type Team, type Vec3, add, rng, scale, smoothstep, v3 } from '@levelflight/shared';
+import { SITE, SITE_BOXES, SITE_PADS, SITE_PLACES, SITE_POSTS, type SitePlace, type MissileSiteSnap, type Team, type Vec3, add, rng, scale, smoothstep, v3 } from '@levelflight/shared';
 import { Kit, type Skin } from './basekit.ts';
 import type { Bases } from './bases.ts';
 import type { Effects } from './effects.ts';
@@ -80,7 +80,7 @@ interface Drawn { place: SitePlace; root: TransformNode; arm: TransformNode; mis
 
 export class MissileSites {
   readonly casters: AbstractMesh[] = [];
-  private scene: Scene; private drawn: Drawn[] = []; private shown = false; private plain: PBRMaterial; private flying!: { skin: Skin; mesh: Mesh }[]; private troops: Soldiers; private now: SiteSnap[] = []; private shots = new Map<string, number>();
+  private scene: Scene; private drawn: Drawn[] = []; private shown = false; private plain: PBRMaterial; private flying!: { skin: Skin; mesh: Mesh }[]; private troops: Soldiers; private now: MissileSiteSnap[] = []; private shots = new Map<string, number>();
 
   constructor(scene: Scene, bases: Bases) {
     this.scene = scene; this.troops = new Soldiers(scene, SITE_PLACES.length * SITE.most * 2); this.plain = bases.skin('paint', 0).clone('siteplain'); this.plain.albedoColor = new Color3(0.72, 0.72, 0.68);
@@ -115,7 +115,7 @@ export class MissileSites {
   }
 
   /** Show the sites as they are now, or none of them. */
-  sync(sites: SiteSnap[], dt: number, effects: Effects, eye: Vec3): void {
+  sync(sites: MissileSiteSnap[], dt: number, effects: Effects, eye: Vec3): void {
     const on = sites.length > 0; this.now = sites; if (on !== this.shown) { this.shown = on; for (const d of this.drawn) { d.root.setEnabled(on); d.raised = 0; d.fired = 99; } if (!on) this.shots.clear(); }
     sites.forEach((s, i) => {
       const d = this.drawn[i]; if (!d) return; d.marks.forEach((m, k) => { const want = k === (s.owner === null ? 0 : s.owner + 1); if (m.isEnabled(false) !== want) m.setEnabled(want); }); d.fired += dt;

@@ -3,7 +3,7 @@ import { APPROACHES, MODE, approachSpeed, clamp, glidePoint, guide, takeoffInput
 import { hoverToward } from '@levelflight/shared';
 import { TANKER_ID, TANKER, add, contactPoint, norm, offContact, scale } from '@levelflight/shared';
 import { formate } from '../src/steer.ts';
-import { type Action, BINDINGS, METHODS, type Method, keyRows, label } from '../src/bindings.ts';
+import { type Action, AFOOT, BINDINGS, footRows, METHODS, type Method, keyRows, label } from '../src/bindings.ts';
 import type { Controls } from '../src/controls.ts';
 import { Tutorial } from '../src/tutorial.ts';
 
@@ -68,7 +68,11 @@ describe('bindings', () => {
   it('never put two actions on one key, but for the hook and the hover, which no jet has both of, and the catapult and orders, of which one is for the deck, and regrouping, which lessons do without, and restarting a time trial, where there is no target', () => {
     expect(BINDINGS.vtol.pad).toEqual(BINDINGS.hook.pad); expect(BINDINGS.order.pad).toEqual(BINDINGS.launch.pad); expect(BINDINGS.regroup.pad).toEqual(BINDINGS.skip.pad);
     for (const m of ['mouse', 'keyboard', 'pad'] as const) for (const k of BINDINGS.again[m]) expect(BINDINGS.target[m] as (string | number)[]).toContain(k);
-    for (const m of ['mouse', 'keyboard', 'pad'] as const) { const all = Object.entries(BINDINGS).filter(([a]) => a !== 'again').filter(([a]) => m !== 'pad' || (a !== 'vtol' && a !== 'order' && a !== 'regroup')).flatMap(([, b]) => b[m] as (string | number)[]); expect(new Set(all).size).toBe(all.length); }
+    for (const m of ['mouse', 'keyboard', 'pad'] as const) { const all = Object.entries(BINDINGS).filter(([a]) => a !== 'again' && !AFOOT.includes(a as Action)).filter(([a]) => m !== 'pad' || (a !== 'vtol' && a !== 'order' && a !== 'regroup')).flatMap(([, b]) => b[m] as (string | number)[]); expect(new Set(all).size).toBe(all.length); }
+  });
+  it('have keys of their own on foot, apart from walking and the few that always count', () => {
+    for (const m of ['mouse', 'keyboard', 'pad'] as const) { const all = [...AFOOT, 'scores', 'pause', 'replays'].flatMap((a) => BINDINGS[a as Action][m] as (string | number)[]).concat(m === 'pad' ? [] : ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']); expect(new Set(all).size, m).toBe(all.length); }
+    for (const m of Object.keys(METHODS) as Method[]) for (const [k, v] of footRows(m)) { expect(k, `${m}: ${v}`).toBeTruthy(); expect(v).toBeTruthy(); }
   });
   it('name every action the lessons and lists mention', () => {
     for (const m of Object.keys(METHODS) as Method[]) { for (const a of ['gun', 'missile', 'flare', 'swap', 'target', 'order', 'pause', 'skip'] as Action[]) expect(label(a, m), `${a} on ${m}`).toBeTruthy(); for (const [k, v] of keyRows(m)) { expect(k).toBeTruthy(); expect(v).toBeTruthy(); } }

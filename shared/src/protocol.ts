@@ -5,7 +5,7 @@ import type { EscortState, RoundState } from './escort.ts';
 import type { Team } from './map.ts';
 import type { Order } from './drones.ts';
 import { clamp } from './math.ts';
-import { SITE_PLACES, SOLDIER, type SiteSnap } from './sites.ts';
+import { SITE_PLACES, TROOPER, type MissileSiteSnap } from './sites.ts';
 import type { Support } from './streak.ts';
 import { type JetSnap, type MissileSnap, type PlayerInput, type SelfState, type Snapshot } from './world.ts';
 import { type Mode, newFlightState } from './flight.ts';
@@ -92,9 +92,9 @@ export function decodeSnapshot(b: Uint8Array): { snap: Snapshot; self: SelfState
   const e = r.u8(); if (e) snap.escort = { team: ((e >> 1) & 1) as Team, round: (e >> 2) & 1, state: STATES[(e >> 3) & 3], route: e >> 5, bomber: r.u8(), progress: r.u16() / 65535 } satisfies EscortState;
   const n = r.u8(); if (n) snap.ships = Array.from({ length: n }, () => ({ health: r.u16() / 65535, sunkFor: r.f32() }));
   const g = r.u8(); if (g) snap.ground = Array.from({ length: g }, () => r.unit());
-  const sites = r.u8(); if (sites) snap.sites = Array.from({ length: sites }, (_, i): SiteSnap => {
-    const at = SITE_PLACES[i].pos, f = r.u8(), side = (n: number) => (n ? ((n - 1) as Team) : null), o: SiteSnap = { owner: side(f & 3), by: side(f >> 2), progress: r.unit(), reload: r.u8() / 2, soldiers: [] };
-    for (let n = r.u8(); n > 0; n--) { const id = r.u8(), b = r.u8(), x = r.i16() / 100, z = r.i16() / 100, heading = (r.u8() / 255) * TURN, last = r.u8(); o.soldiers.push({ id, team: (b & 1) as Team, firing: !!(b & 2), pos: { x: at.x + x, y: at.y, z: at.z + z }, heading, speed: b & 8 ? SOLDIER.run : 0, crouch: (b >> 4) / 15, pitch: b & 4 ? 0 : (last - 128) / 60, down: b & 4 ? last / 10 : -1 }); }
+  const sites = r.u8(); if (sites) snap.sites = Array.from({ length: sites }, (_, i): MissileSiteSnap => {
+    const at = SITE_PLACES[i].pos, f = r.u8(), side = (n: number) => (n ? ((n - 1) as Team) : null), o: MissileSiteSnap = { owner: side(f & 3), by: side(f >> 2), progress: r.unit(), reload: r.u8() / 2, soldiers: [] };
+    for (let n = r.u8(); n > 0; n--) { const id = r.u8(), b = r.u8(), x = r.i16() / 100, z = r.i16() / 100, heading = (r.u8() / 255) * TURN, last = r.u8(); o.soldiers.push({ id, team: (b & 1) as Team, firing: !!(b & 2), pos: { x: at.x + x, y: at.y, z: at.z + z }, heading, speed: b & 8 ? TROOPER.run : 0, crouch: (b >> 4) / 15, pitch: b & 4 ? 0 : (last - 128) / 60, down: b & 4 ? last / 10 : -1 }); }
     return o;
   });
   const q = r.u8(); if (q) { snap.race = { course: COURSE_IDS[q >> 3], held: !!(q & 2), ...(q & 4 ? { trial: true } : {}), clock: r.f32(), racers: [] }; for (let n = r.u8(); n > 0; n--) { const id = r.u8(), p = r.u16(); snap.race.racers.push({ id, passed: p >> 1, clean: !!(p & 1), s: r.f32(), out: r.u8() / 16, lapFrom: r.f32(), best: r.f32(), finish: r.f32() }); } }

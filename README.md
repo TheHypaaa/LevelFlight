@@ -129,7 +129,7 @@ It is slow, turns wide and has no gun and no afterburner. In return it takes abo
 
 You can fly the V-22 on either team, in a dogfight, ground attack or a carrier battle. It starts with its rotors up, on its own spot aft on the carrier or on the runway, and rises straight up like a helicopter: hold E with the mouse, W with the keyboard only, RT on a gamepad, or slide up. Raise the wheels with G and press B to tilt the rotors forward. It then flies on its wings at up to 620 km/h, about twice as fast as the helicopters. Press B again to slow down and hover, below 420 km/h, and set it down anywhere you could land an F-35B. It needs no runway, catapult or hook, and has no afterburner.
 
-It is slow and easy to find on radar, but takes nearly twice the damage a fighter does and carries plenty of flares. A gun under its belly turns by itself toward your target, almost all the way round, and you decide when it fires. Missiles and rockets hang beside the body. Bombs, anti-ship missiles or extra flares ride in the cabin, and what is dropped goes out over the ramp at the back. The computer never picks it.
+It is slow and easy to find on radar, but takes nearly twice the damage a fighter does and carries plenty of flares. A gun under its belly turns by itself toward your target, almost all the way round, and you decide when it fires. Missiles and rockets hang beside the body. Bombs, anti-ship missiles or extra flares ride in the cabin, and what is dropped goes out over the ramp at the back. The computer flies one per team in a carrier battle, to bring soldiers to the missile sites.
 
 ### Missile sites and soldiers
 
@@ -138,6 +138,12 @@ Both sites of a carrier battle show as A and B at the top of the screen, on the 
 A captured site is guarded by four soldiers. They shoot at enemies on the ground and at aircraft that come close, so clear them with the gun, rockets or bombs before you land, or bring your own. The V-22 carries eight. They leave over the ramp as soon as you stand still at a site, fight for it, and stay to hold it when you fly on. Land at your base or on your carrier to pick up eight more. Taking a site is worth 150 points, also for the pilot whose soldiers did it, and each enemy soldier 10.
 
 The computer does the same: of its two helicopters in a carrier battle the second takes missile sites before it hunts destroyers, and each team has a V-22 that flies soldiers in.
+
+### Boarding the enemy carrier
+
+Flying alone in a carrier battle, you can take the V-22 to the enemy carrier and fight on its deck on foot. Fly in low: below 70 metres the guns on their ships hardly hit anything. Land on their deck and press F to walk down the ramp with four soldiers. Three targets are marked: the bomb stores behind the tower, the combat computers in the tower, and the fuel pumps farther forward. Hold F at a target to set a charge and get clear within seven seconds. Each one costs the carrier 900 of its 5200 health. Guards defend them, and more come up from below. Walk back to the ramp to fly home, or stay until the last one is gone. If you fall, you start again in a new aircraft.
+
+Walk with W, A, S and D, look with the mouse, click to fire, right click to aim, and use Shift to run, C to crouch, Space to jump and R to reload. Gamepads and phones have a layout of their own for it, listed under Controls in the menu. It is not there online yet.
 
 ### Helicopters
 
@@ -361,6 +367,7 @@ The browser sends only stick and trigger input. It flies its own jet ahead with 
 - Runways, decks, catapults, wires and glide paths are in `shared/src/deck.ts`. The rolling, launch and arrest physics are in `shared/src/flight.ts`. Hovering is in `shared/src/vtol.ts`, and any jet with `hovers` set can do it.
 - Bomber routes, speed, bombs and points are in `shared/src/escort.ts`. The bomber's health and flares are in `shared/src/jets.ts` with the other jets.
 - The V-22 is `osprey` in `shared/src/jets.ts`. `tiltrotor` sets how it hovers (`TILT` and `ROTORS` in `shared/src/vtol.ts`), where it starts (`TILT_POINTS` in `shared/src/deck.ts`) and the gun under its belly (`HELI_KIT` in `shared/src/helicopters.ts`). What turns on the model is `TILT_PARTS` in `client/src/view/swivel.ts`.
+- Boarding is in `shared/src/boarding.ts` (soldiers, guards, charges and all its numbers in `BOARDING`, `SOLDIER` and `RIFLE`) and `shared/src/deckwalk.ts` (what stands on the deck, the rooms in the tower and finding the way). `client/src/boots.ts` has the controls on foot, `client/src/foothud.ts` the display, `client/src/view/soldiers.ts` the figures and the player's own hands, and `client/src/view/deckfight.ts` the targets and cover. The models come from `assets/models/soldiers/source` and `assets/models/ships/source/build_boarding.py`.
 - The B-21 is two entries in `shared/src/jets.ts` that share one model: `raider`, flown by the computer in bomber escort and strikes, and `b21`, the one pilots pick. `heavy` keeps a jet to the runway and to the modes in `canFly`, and out of the bots' choice; `stance` is how it stands on its wheels.
 - A helicopter with a pilot flies by `shared/src/rotorcraft.ts`: lift, drag, landing and, in `HANDLING`, what differs from one helicopter to the next. A new one needs a row there, one in `HELI_KIT` and one in `JETS`; `retracts` gives it wheels that fold and must be down to land. Its keys are the `ROTOR` table in `client/src/bindings.ts`.
 - The computer's helicopters are in `shared/src/helicopters.ts`: how they lean and climb, how the turret aims, how many each mode has and what their crews do. Health, weapon counts and the wait for the next one are in `jets.ts`. `client/src/view/rotors.ts` turns the rotors and the gun. Set `noHelicopters` in the match rules, or pass `--no-helicopters` to `npm run balance`, to leave them out. Their models and how to rebuild them are in `assets/models/helicopters`.

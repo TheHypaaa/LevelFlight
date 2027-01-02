@@ -20,6 +20,8 @@ export function happen(e: GameEvent, snap: Snapshot, stage: Stage, sound: Sound 
     case 'shipGun': case 'shipLaunch': stage.ships.event(e, fx); stage.bases.event(e, fx); if (e.t === 'shipLaunch') { if (e.ship === BATTERY_ID) fx.shipLaunch(e.pos); sound?.launch(away(e.pos)); } break;
     case 'siteLaunch': stage.sites.launched(e.site, fx); sound?.launch(away(e.pos) * 0.5); break;
     case 'soldier': fx.impact(add(e.at, v3(0, 0.8, 0))); break;
+    case 'shot': stage.fight.event(e, fx); sound?.rifle(away(e.from), e.mine); break;
+    case 'charge': stage.fight.event(e, fx); if (e.gone) sound?.boom(away(e.pos), true); break;
     case 'bombs': stage.dropBombs(e.drops, e.fall); break;
   }
 }

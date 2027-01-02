@@ -1,6 +1,6 @@
 /** Menus and the scoreboard, as ordinary HTML. */
 import { type CourseId, COURSES, COURSE_IDS, type MapId, type MatchSetup, type RaceSnap, standings, DIFFICULTIES, DIFFICULTY, type GameMode, type Loadout, type StoreId, loadoutStats, JETS, JET_IDS, FLYABLE, canFly, takesSeat, winged, type JetId, MAPS, MAP_IDS, type RosterEntry, SKIES, SKY_IDS, TEAM_NAMES, type Team } from '@levelflight/shared';
-import { METHODS, type Method, keyRows, rotorRows } from './bindings.ts';
+import { METHODS, type Method, footRows, keyRows, rotorRows } from './bindings.ts';
 import { lapTime } from './racehud.ts';
 import { bestOn, ghostOn } from './records.ts';
 import type { Settings } from './controls.ts';
@@ -51,7 +51,7 @@ export class Ui {
     const s = this.settings, box = el('div', { cls: 'methods' }), about = el('p', { role: 'status' }), keys = el('div'), row = el('div', { cls: 'pick', role: 'group', ariaLabel: 'Control method' });
     const show = () => {
       for (const b of row.children) b.setAttribute('aria-pressed', String((b as HTMLElement).dataset.id === s.method)); row.style.setProperty('--at', String(Object.keys(METHODS).indexOf(s.method))); const pad = this.act.padName();
-      about.textContent = `${METHODS[s.method].about}${s.method === 'gamepad' ? (pad ? ` Found: ${pad}.` : ' None found yet. Connect one and press any button on it. Until then the keyboard flies.') : ''}`; keys.replaceChildren(keyTable(keyRows(s.method)), el('h3', {}, 'In a helicopter'), keyTable(rotorRows(s.method)));
+      about.textContent = `${METHODS[s.method].about}${s.method === 'gamepad' ? (pad ? ` Found: ${pad}.` : ' None found yet. Connect one and press any button on it. Until then the keyboard flies.') : ''}`; keys.replaceChildren(keyTable(keyRows(s.method)), el('h3', {}, 'In a helicopter'), keyTable(rotorRows(s.method)), el('h3', {}, 'On foot'), keyTable(footRows(s.method)));
     };
     for (const m of Object.keys(METHODS) as Method[]) { const b = el('button', { type: 'button' }, METHODS[m].name); b.dataset.id = m; b.onclick = () => { s.method = m; show(); this.act.changed(); }; row.append(b); }
     const onPad = () => { if (box.isConnected) show(); else { removeEventListener('gamepadconnected', onPad); removeEventListener('gamepaddisconnected', onPad); } }; addEventListener('gamepadconnected', onPad); addEventListener('gamepaddisconnected', onPad);

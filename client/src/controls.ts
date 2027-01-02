@@ -1,10 +1,11 @@
 /** Mouse, keyboard, touch and gamepad, turned into stick input and a camera direction. */
 import {
   type CourseId, CCA_ID, DRONE_ID, STRIKE_ID, type FlightState, type Difficulty, type GameMode, type MapId, type SkyId, SHIP_ID, aimPoint, shipsIn, JETS, type JetId, type JetSnap, type JetSpec, type Loadout, MISSILES, MODE, type MissileType, type TargetKind, type Upgrades, WEAPONS, flownSpec, loadoutStats, NO_TARGET, ORDER, type Order, type PlayerInput, type Quat, type Sides, type Snapshot, type Team, type Vec3, add, angleBetween, groundIn, isSite, soldiersIn, isGround, siteCentre,
-  convertSpeed, DT, FULL, TIP, baseSpeed, holdSpeed, clamp, climbingAway, dist, dot, forward, len, lerp3, lookRotation, leadPoint, GUN, handling, hoverToward, steadyRotor, AGM, HEAT, ROCKETS, neutralPlayerInput, norm, qAxis, qMul, right, rotate, roomBelow, scale, smoothstep, steerToward, sub, takeoffInput, turnToward, unrotate, up, v3, NO_LIMIT, TANKER, TANKER_ID,
+  convertSpeed, DT, FULL, TIP, baseSpeed, holdSpeed, clamp, climbingAway, dist, dot, forward, len, lerp3, lookRotation, leadPoint, GUN, handling, hoverToward, steadyRotor, AGM, HEAT, ROCKETS, neutralPlayerInput, norm, qAxis, qMul, right, rotate, roomBelow, scale, smoothstep, standing, steerToward, sub, takeoffInput, turnToward, unrotate, up, v3, NO_LIMIT, TANKER, TANKER_ID,
 } from '@levelflight/shared';
 import type { Graphics } from './device.ts';
 import { type Action, BINDINGS, type Method, flying as layout, keysOf, liftKey } from './bindings.ts';
+import { Boots, type Limbs } from './boots.ts';
 import { Formation, tankerOf } from './refuel.ts';
 import { chase, formate } from './steer.ts';
 import { SEATS, type Sight, headTurn, sightsOf } from './view/cockpit.ts';
@@ -62,6 +63,9 @@ export class Controls {
   /** Whether the current jet has a cockpit to sit in. */
   cockpit = false; /** The picture the helmet lays over the plane. It shows only where `helmet` is true. */ sight: Sight | null = null; private head: Quat | null = null;
   scoreboard = false; lookBack = false;
+  /** On foot, and whether the pilot of this jet could get out right now, with the heading they would leave by. Set every frame. */
+  readonly boots = new Boots(); exit: number | null = null; /** In a tiltrotor close to an enemy deck that it can be landed on. */ raid = false;
+  private get limbs(): Limbs { const g = this.usingPad ? this.pad() : null; return { method: this.method, held: (a) => this.held(a), pressed: this.pressed, stick: this.touch, pad: g && g.axes, key: (c) => this.keys.has(c) }; }
   /** Free look: how far the view is turned away from where the jet is going, in radians. Steering does not change meanwhile. */
   private gaze = { yaw: 0, pitch: 0 }; looking = false;
   /** Actions started since the last frame. */
@@ -103,7 +107,7 @@ export class Controls {
     addEventListener('mousemove', (e) => {
       if (!this.active || this.settings.method !== 'mouse') return; if (Math.abs(e.movementX) + Math.abs(e.movementY) > 2) this.usingPad = false; if (this.method !== 'mouse') return;
       const k = 0.0021 * this.settings.sensitivity;
-      if (this.held('look')) this.turnGaze(e.movementX * k * 1.6, e.movementY * k * 1.6); else this.turnAim(e.movementX * k, e.movementY * k); // The same with and without capture
+      if (this.boots.on) this.boots.turn(e.movementX * k, e.movementY * k * (this.settings.invert ? -1 : 1)); else if (this.held('look')) this.turnGaze(e.movementX * k * 1.6, e.movementY * k * 1.6); else this.turnAim(e.movementX * k, e.movementY * k); // The same with and without capture
       this.edge = this.locked ? { x: 0, y: 0 } : { x: intoEdge(e.clientX, innerWidth), y: intoEdge(e.clientY, innerHeight) };
     });
     document.addEventListener('pointerlockerror', () => this.refused());
@@ -173,6 +177,7 @@ export class Controls {
   suits(kind: TargetKind): boolean { return MISSILES[this.weapon].targets.includes(kind); }
   /** Point the view along the jet, for spawns. */
   reset(s: Pick<JetSnap, 'mode' | 'rot'>): void {
+    this.boots.on = false; this.exit = null;
     const down = s.mode !== MODE.air && s.mode !== MODE.grid; this.aim = forward(s.rot); if (s.mode === MODE.grid) this.aim = norm(v3(this.aim.x, 0.045, this.aim.z)); /* Holds the height, so close to the water */ this.camUp = v3(0, 1, 0); this.look = this.aim; this.drift = null; this.throttle = down ? 0 : 0.8; this.touch.throttle = down ? 0 : 0.5; this.order = 0; this.pace = null; this.departing = false; this.wheels = down; this.base = baseSpeed(this.spec); this.target = NO_TARGET;
     this.tilt = { x: 0, y: 0 }; if (this.rotor) this.throttle = this.touch.throttle = 0.5;
     this.gear = down; this.hook = this.hover = this.converted = false; const upright = down && !!this.spec.tiltrotor; if (upright) { this.hover = true; this.throttle = this.touch.throttle = 0.5; } /* Its rotors stand up, ready to rise */ this.above = 0; this.orderHeld = -1; if (this.wingOrder === ORDER.attack) this.wingOrder = ORDER.cover; this.orderTarget = NO_TARGET; this.gaze = { yaw: 0, pitch: 0 }; this.grounded = down; this.autopilot = down && !upright && this.automatic; if (this.settings.method === 'gamepad' && this.pad()) this.usingPad = true;
@@ -186,6 +191,10 @@ export class Controls {
 
   /** Once per drawn frame. */
   frame(dt: number, me: JetSnap | undefined, snap: Snapshot, team: Team): void {
+    if (this.boots.on) { // Nothing of the aircraft listens meanwhile
+      if ((this.edge.x || this.edge.y) && !this.locked && this.active && this.method === 'mouse') this.boots.turn(this.edge.x * dt * 2.2, this.edge.y * dt * 1.4 * (this.settings.invert ? -1 : 1));
+      this.boots.frame(dt, this.limbs, this.settings.invert); this.scoreboard = this.held('scores'); this.lookBack = this.looking = this.triedMissile = this.ordered = false; this.gaze = { yaw: 0, pitch: 0 }; this.lead = null; this.formation.leave(); for (const a of [...this.pressed]) if (a !== 'replays') this.pressed.delete(a); return;
+    }
     if ((this.edge.x || this.edge.y) && !this.locked && this.active && this.method === 'mouse') {
       const x = this.edge.x * dt * 1.8, y = this.edge.y * dt * 1.5; if (this.held('look')) this.turnGaze(x * 1.6, y * 1.6); else this.turnAim(x, y);
     }
@@ -285,6 +294,8 @@ export class Controls {
     const i = neutralPlayerInput(), dt = 1 / 60, touch = this.touch;
     i.weapon = this.weapon; i.target = this.target; i.order = this.wingOrder; i.orderTarget = this.orderTarget; i.throttle = this.throttle; i.gear = this.gear; i.hook = this.hook; i.hover = this.hover; this.converted = s.vtol > 0.5;
     const g = this.active ? this.readPad() : null;
+    if (this.boots.on) { i.walk = this.boots.tick(this.limbs, this.active, this.settings.aimHelp); return i; }
+    if (this.exit !== null) i.walk = { ...standing(this.exit), use: this.active && (this.held('use') || this.pressed.has('use')) };
     if (!this.active && this.rotor) { this.throttle = 0.5; Object.assign(i, steadyRotor(s, this.jet, { pitch: 0, roll: 0 })); return i; } // Holds still by itself meanwhile
     if (!this.active) { if (!this.hover && !(s.vtol > 0)) this.power(i, s, 0, null); Object.assign(i, steerToward(s, v3(this.aim.x, 0.02, this.aim.z))); return i; }
     const dz = (v = 0) => (Math.abs(v) < 0.12 ? 0 : Math.sign(v) * ((Math.abs(v) - 0.12) / 0.88) ** 1.5), looking = this.held('look');
@@ -366,7 +377,7 @@ export class Controls {
   private burst = 0;
   private triggers(i: PlayerInput, alive: boolean): PlayerInput {
     const now = (a: Action) => this.held(a) || this.pressed.has(a); /* A tap can be over before the next frame */ i.gun = now('gun') || this.burst > 0; this.burst--; i.missile = now('missile'); i.flare = now('flare'); i.call = now('call') && !this.lessons; i.launch ||= this.held('launch') || (this.racing && this.active); if (this.racing) i.gun = i.missile = false; // In a race, launch means ready
-    if (!alive) { i.gun = i.missile = i.flare = false; }
+    if (!alive) { i.gun = i.missile = i.flare = false; } if (this.exit !== null) i.flare = false; // The same key gets the pilot out
     return i;
   }
 
