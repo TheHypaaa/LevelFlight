@@ -62,6 +62,8 @@ const level = (): Level => asked ?? (settings.graphics === 'auto' ? automaticNow
 
 const profile = new ProfileStore(); let tally = new Tally();
 const canvas = document.getElementById('view') as HTMLCanvasElement;
+/** The radar plane's voice has been sent for. */
+let heardPlane = false;
 const sound = new Sound(); sound.setVolume(settings.volume); sound.setRadio(settings.radio); const radio = new Radio((start, length, sheet) => sound.voice(start, length, sheet));
 const controls = new Controls(canvas, settings), touchPad = new TouchPad(controls), calm = matchMedia('(prefers-reduced-motion: reduce)'); let lessons: Tutorial | null = null;
 const contacts = new Contacts();
@@ -192,6 +194,7 @@ function onEvent(e: GameEvent, s: Session, f: Frame): void {
     case 'hit': {
       if (e.victim >= SHIP_ID) { if (e.by === s.myId) { hud.hit(clock, e.victim, e.damage, false, e.at); sound.hitMarker(); } break; }
       if (e.by === s.myId) { hud.hit(clock, e.victim, e.damage); sound.hitMarker(); }
+      { const v = who(e.victim); if (v && JETS[v.type].radarPlane && v.team === myTeam) { if (clock > hud.alarm) hud.say('Your radar plane is under attack', 'Follow the arrow and drive them off', clock + 3, YELLOW); hud.alarm = clock + 8; } }
       if (e.victim === s.myId) { hud.hurt(clock, jet(e.by)?.pos ?? null); sound.hurt(); stage.effects.shake = Math.max(stage.effects.shake, e.weapon === 'gun' ? 0.35 : 1); controls.rumble(e.weapon === 'gun' ? 0.35 : 1, e.weapon === 'gun' ? 70 : 350); }
       break;
     }
@@ -200,6 +203,8 @@ function onEvent(e: GameEvent, s: Session, f: Frame): void {
       const pilot = !v || !JETS[v.type].uncrewed, nameless = v?.type === 'shahed' && e.killer !== s.myId; // Drones fall all the time
       if (!nameless) hud.push(battery ? [['Missile battery', RED], ['shot down', '#c9d6df'], [v?.name ?? '', '#ffffff']] : k ? [[k.name, col(k)], [WEAPON[e.weapon] ?? '', '#c9d6df'], [v?.name ?? '', col(v)]] : by ? [[by.name, by.team === myTeam ? FRIEND : RED], ['ship weapons', '#c9d6df'], [v?.name ?? '', col(v)]] : guard ? [[GROUND_ATTACK.targets[guard.kind].name, guard.team === myTeam ? FRIEND : RED], ['shot down', '#c9d6df'], [v?.name ?? '', col(v)]] : [[v?.name ?? '', col(v)], [e.weapon === 'bounds' ? 'left the combat area' : e.weapon === 'rifle' ? 'fell on the enemy deck' : 'crashed', '#c9d6df']], clock);
       if (v?.type === 'raider') bomberBy = e.killer;
+      if (v && JETS[v.type].radarPlane && v.team === myTeam) { hud.alarm = 0; hud.say('Your radar plane is down', `You see only what your own radar finds. The next one comes in ${JETS.sentry.respawn} seconds`, clock + 5, RED); }
+      else if (v && JETS[v.type].radarPlane) hud.say('Enemy radar plane is down', `For ${JETS.sentry.respawn} seconds each of them has only their own radar`, clock + 4, YELLOW);
       if (e.killer === s.myId) { if (pilot) streak++; hud.hit(clock, e.victim, 0, true); hud.score(won, `${v?.ace ? 'Ace ' : ''}${v?.name ?? 'Target'} shot down`, [...(pilot && streak > 1 ? [`${streak} in a row`] : []), ...toGo(f)], clock); sound.kill(); controls.rumble(0.6, 160); }
       if (e.victim === s.myId) { streak = 0; if (deathCam) deathCam.killer = k ? k.id : -1; }
       if (e.victim === s.myId) hud.say(battery ? 'Shot down by a battery' : e.weapon === 'rifle' ? 'You fell on the enemy deck' : k ? `Shot down by ${k.name}` : by ? `Shot down by ${by.kind === 'carrier' ? `the ${by.name}` : 'a destroyer'}` : guard ? `Shot down by a ${GROUND_ATTACK.targets[guard.kind].name.toLowerCase()}` : e.weapon === 'bounds' ? 'You left the combat area' : 'You crashed', k ? (k.ace ? `Enemy ace in the ${JETS[k.type].name}` : JETS[k.type].name) : e.why ? MISHAP[e.why] : battery ? 'Stay inside the limits' : '', clock + 3.6, RED);
@@ -400,6 +405,7 @@ function play(s: Session, dt: number): void {
   if (!film && me?.alive && live && me.mode === MODE.air && !calm.matches) st.effects.rush(v3(cam.position.x, cam.position.y, cam.position.z), me.vel, len(me.vel) + f.self.flight.draft * 110, dt);
   for (const e of events) { if (!film) happen(e, f.snap, st, sound); onEvent(e, s, f); lessons?.onEvent(e); }
   if (theatre.on) theatre.frame(dt); else if (killCam.on) killCam.frame(st, terrain, live ? dt : 0, calm.matches); else st.render(live ? dt : 0, foot ? foot.eye : me?.alive ? me.pos : cam.position); hud.fps += (1 / Math.max(0.001, dt) - hud.fps) * 0.05;
+  if (!heardPlane && s.roster.some((r) => JETS[r.type].radarPlane)) { heardPlane = true; sound.radarPlane(); }
   if (live && !paused && !ui.has('graduate') && !ui.has('debrief')) radio.update(f, s.roster, s.myId, me?.alive && !foot && !film ? hud.procedures.way : null, clock); hud.caption = radio.channel.caption;
   if (ui.has('pause') || ui.has('graduate') || ui.has('debrief') || film) { hud.clear(); st.glass.overlay = []; const you = !paused && killCam.you, p = you && st.project(you); if (p && p.front) { hud.text('You', p.x, p.y - 30, 15, YELLOW, 'center', undefined, 700); hud.line([[p.x - 6, p.y - 19], [p.x, p.y - 13], [p.x + 6, p.y - 19]], YELLOW, 2.2); } } else { hud.spotted = contacts.spotted; hud.relayed = contacts.relayed; hud.draw({ ...f, snap: known }, s, st, controls, clock); } touchPad.show(controls.active && controls.method === 'touch' && !killCam.on); touchPad.update(f.self, controls, foot?.use);
   if (!lessons) { // The score in the picture is final once the match has ended, even when it comes from a server
