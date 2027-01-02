@@ -120,7 +120,7 @@ export class Effects {
   missiles(list: MissileSnap[]): void {
     const seen = new Set<number>();
     for (const m of list) {
-      seen.add(m.id); const bomb = MISSILES[m.type].class === 'bomb', thin = bomb ? 0.2 : isSite(m.owner) ? 2.6 : m.type === 2 ? 0.4 : m.type === 5 ? 0.22 : 1, tail = addScaled({ ...m.pos }, m.dir, -1.6), last = this.lastMissile.get(m.id);
+      seen.add(m.id); if (MISSILES[m.type].class === 'torpedo') { this.track(m); continue; } const bomb = MISSILES[m.type].class === 'bomb', thin = bomb ? 0.2 : isSite(m.owner) ? 2.6 : m.type === 2 ? 0.4 : m.type === 5 ? 0.22 : 1, tail = addScaled({ ...m.pos }, m.dir, -1.6), last = this.lastMissile.get(m.id);
       const s = scale(m.dir, -2.4); if (!bomb) this.fire.add({ ...addScaled({ ...tail }, m.dir, -2), size: 0.6, sx: s.x, sy: s.y, sz: s.z, life: 0.03, age: 0.01, r: 6, g: 3.4, b: 1.5 });
       if (!bomb) this.fire.add({ ...tail, size: 4.2, life: 0.03, age: 0.01, r: 0.9, g: 0.42, b: 0.16 });
       if (!last) { this.lastMissile.set(m.id, tail); continue; }
@@ -134,6 +134,15 @@ export class Effects {
     for (const id of this.lastMissile.keys()) if (!seen.has(id)) this.lastMissile.delete(id);
   }
 
+  /** The line of bubbles that a torpedo leaves on the water. */
+  private track(m: MissileSnap): void {
+    const p = v3(m.pos.x, 0.25, m.pos.z), last = this.lastMissile.get(m.id); if (m.pos.y > 0) return; if (!last) { this.lastMissile.set(m.id, p); return; }
+    const d = Math.hypot(p.x - last.x, p.z - last.z); if (d < 5) return; const h = scale(v3(p.x - last.x, 0, p.z - last.z), 0.55);
+    for (const k of [0, 1]) this.smoke.add({ x: (p.x + last.x) / 2 + rnd(0.9), y: 0.25, z: (p.z + last.z) / 2 + rnd(0.9), sx: h.x, sy: 0, sz: h.z, size: 1 + k * 0.5, grow: 0.28, life: 8 + rnd(1.5), r: 0.86, g: 0.95, b: 0.97, a: 0.5 - k * 0.2, ragged: 0.7, lit: 0.3 });
+    this.lastMissile.set(m.id, p);
+  }
+  /** White water thrown up by something that comes through the surface. */
+  froth(p: Vec3, size: number): void { this.smoke.add({ x: p.x, y: 0.3, z: p.z, vx: rnd(1.6), vy: 2.4 + Math.random() * 3.4, vz: rnd(1.6), drag: 1.3, size: 1.3 * size, grow: 2 * size, life: 1.3 + Math.random() * 0.9, r: 0.92, g: 0.97, b: 1, a: 0.5, ragged: 0.85, lit: 0.4 }); }
   /** Catapult steam drifting off the track. */
   steam(p: Vec3, strength: number, v: Vec3): void {
     if (Math.random() > strength) return;
@@ -221,9 +230,14 @@ export class Effects {
     this.smoke.add({ ...add(add(eye, scale(f, 90 + Math.random() * 90)), o), sx: s.x, sy: s.y, sz: s.z, size: 0.07, life: 0.9, r: 1, g: 1, b: 1, a: 0.34 * n });
   }
 
-  boom(kind: 'missile' | 'jet' | 'splash' | 'ground' | 'bomb' | 'rocket', p: Vec3, eye: Vec3): void {
+  boom(kind: 'missile' | 'jet' | 'splash' | 'ground' | 'bomb' | 'rocket' | 'depth', p: Vec3, eye: Vec3): void {
     if (kind === 'bomb') this.fires.push({ pos: { ...p }, left: 9, owed: 0 });
     const near = len(v3(p.x - eye.x, p.y - eye.y, p.z - eye.z)), k = kind === 'bomb' ? 2.6 : kind === 'jet' ? 1.6 : kind === 'ground' ? 1.35 : kind === 'rocket' ? 0.55 : 1; this.shake = Math.max(this.shake, Math.min(1, (220 * k) / Math.max(60, near)));
+    if (kind === 'depth') { // A charge that goes off under water: a tall column, and a dome of spray around it
+      for (let i = 0; i < 60; i++) { const a = Math.random() * 6.28, r = Math.random() ** 1.5 * 11, up = (34 + Math.random() * 46) * (1 - r / 16); this.smoke.add({ x: p.x + Math.cos(a) * r * 0.5, y: 1, z: p.z + Math.sin(a) * r * 0.5, vx: Math.cos(a) * r * 0.9, vy: up, vz: Math.sin(a) * r * 0.9, drag: 0.75, size: 5, grow: 6.5, life: 2.6 + Math.random() * 1.4, r: 0.93, g: 0.97, b: 1, a: 0.75, ragged: 0.85, lit: 0.55 }); }
+      for (let i = 0; i < 26; i++) { const a = Math.random() * 6.28, v = 16 + Math.random() * 14; this.smoke.add({ x: p.x + Math.cos(a) * 5, y: 0.6, z: p.z + Math.sin(a) * 5, vx: Math.cos(a) * v, vy: 2 + Math.random() * 5, vz: Math.sin(a) * v, drag: 1.1, size: 3, grow: 5, life: 2.2, r: 0.9, g: 0.96, b: 1, a: 0.5, ragged: 0.8, lit: 0.5 }); }
+      return;
+    }
     if (kind === 'splash') {
       for (let i = 0; i < 26; i++) { const a = Math.random() * 6.28, r = Math.random() * 16; this.smoke.add({ x: p.x + Math.cos(a) * r * 0.3, y: 1, z: p.z + Math.sin(a) * r * 0.3, vx: Math.cos(a) * r, vy: 20 + Math.random() * 42 - r, vz: Math.sin(a) * r, drag: 0.9, size: 4, grow: 7, life: 2.4, r: 0.92, g: 0.96, b: 1, a: 0.6, ragged: 0.8, lit: 0.5 }); }
       return;

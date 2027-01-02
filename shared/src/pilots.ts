@@ -42,6 +42,8 @@ export interface MatchRules {
   noHelicopters?: boolean;
   /** No missile sites to take in a carrier battle. */
   noSites?: boolean;
+  /** Whether each team has a submarine in carrier battle. Without it there is one wherever bots fill the teams. */
+  subs?: boolean;
   /** Whether jets with a person in them burn fuel. Without it they do in carrier battle and ground attack. */
   fuel?: boolean;
   /** Whether each team has a tanker. Without it there is one wherever fuel counts. */

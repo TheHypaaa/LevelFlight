@@ -89,6 +89,11 @@ export class Sound {
   touchdown(d: number): void { this.burst(0.35, 2400, 0.7 * this.near(d), { to: 900, type: 'bandpass', q: 3 }); this.burst(0.3, 200, 1.4 * this.near(d), { to: 45 }); }
   trap(d: number): void { this.burst(1.9, 1700, 0.8 * this.near(d), { to: 240, type: 'bandpass', q: 5, attack: 0.03 }); }
   gear(): void { this.burst(2.6, 420, 0.4, { to: 300, type: 'bandpass', q: 6, attack: 0.15 }); setTimeout(() => this.burst(0.12, 300, 0.7, { to: 60 }), 2700); }
+  /** A helicopter's sonar: the ping, and the echo of what it found. 2 is a boat nearby, 1 something far off. */
+  sonar(heard: 0 | 1 | 2): void { this.ring(1480, 1.1, 0.085); if (heard) setTimeout(() => this.ring(heard > 1 ? 1290 : 1180, heard > 1 ? 0.9 : 0.6, heard > 1 ? 0.075 : 0.03), heard > 1 ? 420 : 900); }
+  private ring(f: number, dur: number, gain: number): void { const c = this.ctx; if (!c) return; const t = c.currentTime, o = c.createOscillator(), g = c.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f * 0.96, t + dur); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(gain, t + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); o.connect(g); g.connect(this.master); o.start(t); o.stop(t + dur + 0.02); }
+  /** Something big goes off under water: less crack, more rumble. */
+  depth(d: number): void { this.burst(2.8, 300, 2.4 * this.near(d * 0.4), { to: 35, attack: 0.03 }); setTimeout(() => this.burst(1.8, 1500, 0.5 * this.near(d), { to: 500, type: 'bandpass', attack: 0.2 }), 300); }
   /** A shot from a rifle, and the noises of somebody on foot. */
   rifle(d: number, own: boolean): void { if (own) { this.burst(0.05, 5200, 0.5, { to: 1400, type: 'highpass', attack: 0.001 }); this.burst(0.19, 1900, 0.95, { to: 130, attack: 0.002 }); return; } const k = this.near(d * 2.4); this.burst(0.16 + Math.min(0.2, d / 400), 1500, 0.55 * k, { to: 120, attack: 0.003 }); }
   step(run: boolean): void { this.burst(0.09, run ? 520 : 380, run ? 0.2 : 0.11, { to: 90 }); this.burst(0.05, 2600, run ? 0.05 : 0.025, { to: 1200, type: 'bandpass' }); }

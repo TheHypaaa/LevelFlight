@@ -47,10 +47,12 @@ const TURN = Math.PI * 2;
 const VEL = 40, QUAT = 32767, DIR = 32767;
 
 export function encodeSnapshot(s: Snapshot, self: SelfState | null): Uint8Array {
-  const w = new Writer(256 + (s.ships?.length ?? 0) * 6 + (s.ground?.length ?? 0) + (s.sites ?? []).reduce((n, o) => n + 6 + o.soldiers.length * 10, 1) + (s.race?.racers.length ?? 0) * 23 + s.jets.length * 43 + s.missiles.length * 28);
+  const w = new Writer(256 + (s.ships?.length ?? 0) * 6 + (s.subs?.length ?? 0) * 32 + (s.ground?.length ?? 0) + (s.sites ?? []).reduce((n, o) => n + 6 + o.soldiers.length * 10, 1) + (s.race?.racers.length ?? 0) * 23 + s.jets.length * 43 + s.missiles.length * 28);
   w.u32(s.tick); w.f32(s.timeLeft); w.u8(s.phase === 'live' ? 0 : 1); w.u16(s.score[0]); w.u16(s.score[1]);
   const e = s.escort; w.u8(e ? 1 | (e.team << 1) | (e.round << 2) | (STATES.indexOf(e.state) << 3) | (e.route << 5) : 0); if (e) { w.u8(e.bomber); w.u16(e.progress * 65535); }
   w.u8(s.ships?.length ?? 0); for (const h of s.ships ?? []) { w.u16(Math.ceil(clamp(h.health, 0, 1) * 65535)); w.f32(h.sunkFor); }
+  w.u8(s.subs?.length ?? 0);
+  for (const b of s.subs ?? []) { w.f32(b.pos.x); w.f32(b.pos.y); w.f32(b.pos.z); w.i16(Math.atan2(Math.sin(b.heading), Math.cos(b.heading)) * 10000); w.i16(b.pitch * 10000); w.u8(Math.ceil(clamp(b.health, 0, 1) * 255)); w.u8((b.found ? 1 : 0) | (b.datum ? 2 : 0)); w.f32(b.sunkFor); if (b.datum) { w.i16(b.datum.x); w.i16(b.datum.z); w.u16(b.datum.r); } }
   w.u8(s.ground?.length ?? 0); for (const h of s.ground ?? []) w.u8(Math.ceil(clamp(h, 0, 1) * 255));
   // A soldier's place is packed as centimetres from the middle of the site.
   w.u8(s.sites?.length ?? 0); (s.sites ?? []).forEach((o, i) => {
@@ -62,7 +64,7 @@ export function encodeSnapshot(s: Snapshot, self: SelfState | null): Uint8Array 
   w.u8(s.jets.length);
   for (const j of s.jets) {
     w.u8(j.id);
-    w.u8((j.alive ? 1 : 0) | (j.firing ? 2 : 0) | (j.hook ? 4 : 0) | (j.protected ? 8 : 0) | (j.turret ? 16 : 0) | (j.fuelling ? 32 : 0));
+    w.u8((j.alive ? 1 : 0) | (j.firing ? 2 : 0) | (j.hook ? 4 : 0) | (j.protected ? 8 : 0) | (j.turret ? 16 : 0) | (j.fuelling ? 32 : 0) | (j.dipping ? 64 : 0));
     w.f32(j.pos.x); w.f32(j.pos.y); w.f32(j.pos.z);
     w.i16(j.vel.x * VEL); w.i16(j.vel.y * VEL); w.i16(j.vel.z * VEL);
     w.i16(j.rot.x * QUAT); w.i16(j.rot.y * QUAT); w.i16(j.rot.z * QUAT); w.i16(j.rot.w * QUAT);
@@ -91,6 +93,7 @@ export function decodeSnapshot(b: Uint8Array): { snap: Snapshot; self: SelfState
   const snap: Snapshot = { tick: r.u32(), timeLeft: r.f32(), phase: r.u8() ? 'ended' : 'live', score: [r.u16(), r.u16()], jets: [], missiles: [] };
   const e = r.u8(); if (e) snap.escort = { team: ((e >> 1) & 1) as Team, round: (e >> 2) & 1, state: STATES[(e >> 3) & 3], route: e >> 5, bomber: r.u8(), progress: r.u16() / 65535 } satisfies EscortState;
   const n = r.u8(); if (n) snap.ships = Array.from({ length: n }, () => ({ health: r.u16() / 65535, sunkFor: r.f32() }));
+  const u = r.u8(); if (u) snap.subs = Array.from({ length: u }, () => { const pos = { x: r.f32(), y: r.f32(), z: r.f32() }, heading = r.i16() / 10000, pitch = r.i16() / 10000, health = r.unit(), fl = r.u8(), sunkFor = r.f32(); return { pos, heading, pitch, health, found: !!(fl & 1), sunkFor, datum: fl & 2 ? { x: r.i16(), z: r.i16(), r: r.u16() } : null }; });
   const g = r.u8(); if (g) snap.ground = Array.from({ length: g }, () => r.unit());
   const sites = r.u8(); if (sites) snap.sites = Array.from({ length: sites }, (_, i): MissileSiteSnap => {
     const at = SITE_PLACES[i].pos, f = r.u8(), side = (n: number) => (n ? ((n - 1) as Team) : null), o: MissileSiteSnap = { owner: side(f & 3), by: side(f >> 2), progress: r.unit(), reload: r.u8() / 2, soldiers: [] };
@@ -108,7 +111,7 @@ export function decodeSnapshot(b: Uint8Array): { snap: Snapshot; self: SelfState
     };
     const m = r.u8(); j.mode = (m & 15) as Mode; j.wire = m >> 4; j.gear = r.unit(); j.vtol = r.unit(); j.stealth = r.unit();
     if (fl & 16) j.turret = { yaw: ((r.u8() - 128) / 127) * Math.PI, pitch: ((r.u8() - 128) / 254) * Math.PI };
-    if (fl & 32) j.fuelling = true;
+    if (fl & 32) j.fuelling = true; if (fl & 64) j.dipping = true;
     snap.jets.push(j);
   }
   for (let n = r.u8(); n > 0; n--) {

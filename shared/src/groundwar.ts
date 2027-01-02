@@ -14,7 +14,7 @@ import type { Mark, WeaponName, World } from './world.ts';
 
 export type SiteKind = 'radar' | 'sam' | 'flak' | 'fuel' | 'depot' | 'bunker' | 'truck';
 /** How a weapon does its damage. Armour is a share of the damage that gets through each. */
-export type Punch = 'gun' | MissileSpec['class'];
+export type Punch = 'gun' | Exclude<MissileSpec['class'], 'torpedo'>;
 
 /** Everything to tune, in one place. */
 export const GROUND_ATTACK = {
@@ -130,7 +130,7 @@ export function blastSites(w: World, at: Vec3, radius: number, amount: number, b
 /** Whether something fired by `team` runs into an enemy target between two points. Sets off the hit if so. */
 export function strikeGround(w: World, from: Vec3, to: Vec3, team: Team, by: number, weapon: WeaponName, boom: MissileSpec['boom']): boolean {
   const spec = Object.values(MISSILES).find((m) => m.key === weapon), hit = groundHit(w.targets, from, to, spec ? 3 : 1.5, (s) => s.team !== team && s.health > 0); if (!hit) return false;
-  if (!spec) { damageSite(w, hit.site, G.gunDamage, by, weapon, hit.at, 'gun'); return true; }
+  if (!spec || spec.class === 'torpedo') { damageSite(w, hit.site, G.gunDamage, by, weapon, hit.at, 'gun'); return true; }
   w.events.push({ t: 'boom', kind: boom, pos: hit.at }); damageSite(w, hit.site, spec.groundDamage, by, weapon, hit.at, spec.class);
   if (spec.blast) blastSites(w, hit.at, spec.blast, spec.groundDamage, by, weapon, team, spec.class, hit.site); return true;
 }
