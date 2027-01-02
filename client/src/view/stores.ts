@@ -40,9 +40,9 @@ export const POINTS: Record<PilotJet, (Point | null)[]> = {
 
 type Tone = [number, number, number];
 const WHITE: Tone = [0.62, 0.63, 0.64], GREY: Tone = [0.36, 0.38, 0.4], DARK: Tone = [0.045, 0.047, 0.05], OLIVE: Tone = [0.13, 0.15, 0.085], GLASS: Tone = [0.02, 0.022, 0.03], BAND: Tone = [0.55, 0.38, 0.03];
-type Kind = Exclude<StoreId, 'empty'> | 'rocket';
+type Kind = Exclude<StoreId, 'empty'> | 'rocket' | 'torpedo';
 /** Radius of each, for hanging it by its top. */
-const GIRTH: Record<Kind, number> = { heat: 0.07, radar: 0.09, antiship: 0.18, agm: 0.155, bomb: 0.17, rockets: 0.2, flares: 0.16, rocket: 0.05 };
+const GIRTH: Record<Kind, number> = { heat: 0.07, radar: 0.09, antiship: 0.18, agm: 0.155, bomb: 0.17, rockets: 0.2, flares: 0.16, rocket: 0.05, torpedo: 0.17 };
 /** Drawn this much larger in flight, so it can be seen. */
 const IN_FLIGHT = 1.5;
 
@@ -114,7 +114,10 @@ export class Armoury {
     } else if (kind === 'flares') {
       body([[1.0, 0.03], [0.85, 0.11], [0.6, 0.155]], GREY); body([[0.6, 0.155], [-0.6, 0.155], [-0.95, 0.09]], GREY); for (let i = 0; i < 5; i++) for (const x of [-0.05, 0.05]) box(0.075, 0.03, 0.14, x, -0.145, 0.42 - i * 0.2, DARK);
     } else if (kind === 'rocket') { body([[0.7, 0.006], [0.55, 0.035]], OLIVE); body([[0.55, 0.036], [-0.7, 0.036]], GREY); fins(0.036, 0.09, [-0.52, -0.68], [-0.62, -0.7], DARK); }
-    else if (kind.startsWith('arm')) { box(Number(kind.slice(3)) + 0.7, 0.1, 0.5, 0, 0, 0, GREY); }
+    else if (kind === 'torpedo') { // With the small parachute that slows its fall
+      body([[1.36, 0.06], [1.33, 0.12], [1.26, 0.16]], DARK); body([[1.26, 0.165], [-0.9, 0.165], [-1.25, 0.09]], OLIVE); body([[0.7, 0.168], [0.6, 0.168]], BAND); body([[0.1, 0.168], [0.04, 0.168]], DARK); fins(0.1, 0.15, [-0.95, -1.28], [-1.05, -1.28], GREY);
+      body([[-1.3, 0.14], [-1.42, 0.14]], DARK); for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2, x = Math.cos(a), y = Math.sin(a); tint(solid('cord', s, [[[x * 0.1, y * 0.1, -1.35], [x * 0.39, y * 0.39, -3.2], [x * 0.39 + y * 0.02, y * 0.39 - x * 0.02, -3.2]]]), WHITE); } body([[-3.75, 0.04], [-3.71, 0.2], [-3.58, 0.34], [-3.38, 0.41], [-3.2, 0.4]].reverse() as [number, number][], WHITE);
+    } else if (kind.startsWith('arm')) { box(Number(kind.slice(3)) + 0.7, 0.1, 0.5, 0, 0, 0, GREY); }
     else { // A pylon: `kind` carries how far it reaches up
       const h = Number(kind.slice(5)) + 0.03, side = (z: number, y: number, x: number): P3 => [x, y, z], f: [number, number, number][] = [[0.75, 0, 0], [0.95, h, 0], [0.45, h, 0.05], [-0.75, h, 0.04], [-1.0, h, 0], [-0.8, 0, 0], [0.3, 0, 0.05], [-0.4, 0, 0.05]];
       const tri = (k: number): P3[][] => ([[0, 1, 2], [0, 2, 6], [6, 2, 3], [6, 3, 7], [7, 3, 4], [7, 4, 5]] as const).map((t) => t.map((i) => side(f[i][0], f[i][1], f[i][2] * k))); tint(solid('pylon', s, [...tri(1), ...tri(-1)]), GREY); box(0.07, 0.05, 1.5, 0, 0, -0.02, DARK);

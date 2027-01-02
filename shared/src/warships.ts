@@ -5,7 +5,7 @@
  */
 import { BOARDING } from './boarding.ts';
 import { MODE, DT, leadPoint } from './flight.ts';
-import type { MissileSpec } from './combat.ts';
+import { type MissileSpec, TORPEDO } from './combat.ts';
 import { type Vec3, dist, len, norm, scale, sub, v3 } from './math.ts';
 import { SHIP_ID, type ShipKind, onShip } from './ships.ts';
 import type { Jet, World } from './world.ts';
@@ -70,7 +70,7 @@ export function stepShipGuns(w: World, crews: Map<number, ShipCrew>, random: () 
       const from = onShip(s, v3(mount.x, mount.y, mount.z)), sees = (p: Vec3) => dist(p, from) < G.range && Math.abs(wrap(Math.atan2(p.x - from.x, p.z - from.z) - s.heading - mount.facing)) < G.arc && w.terrain.clear(from.x, from.y, from.z, p.x, p.y, p.z);
       if (g.left <= 0) {
         // A missile on its way to a ship comes first.
-        const inbound = w.missiles.find((m) => m.team !== s.team && m.target >= SHIP_ID && m.target < 255 && !m.lost && sees(m.pos));
+        const inbound = w.missiles.find((m) => m.team !== s.team && m.type !== TORPEDO && m.target >= SHIP_ID && m.target < 255 && !m.lost && sees(m.pos));
         let best = Infinity; g.target = 255; for (const j of foes) { const d = dist(j.flight.pos, from); if (d < best && sees(j.flight.pos)) { best = d; g.target = j.id; } }
         if (inbound) {
           w.events.push({ t: 'shipGun', ship: s.id, gun: i, target: 255, at: { ...inbound.pos }, vel: scale(inbound.dir, inbound.speed), time: G.burst * 0.6 }); g.wait = G.pause * 0.6;

@@ -40,6 +40,8 @@ export interface MatchRules {
   streaks?: boolean;
   /** Leave out the helicopters. For tests, and for tuning jets without them. */
   noHelicopters?: boolean;
+  /** Whether each team has a submarine in carrier battle. Without it there is one wherever bots fill the teams. */
+  subs?: boolean;
   /** Whether jets with a person in them burn fuel. Without it they do in carrier battle and ground attack. */
   fuel?: boolean;
   /** Whether each team has a tanker. Without it there is one wherever fuel counts. */

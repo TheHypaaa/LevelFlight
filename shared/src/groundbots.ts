@@ -1,7 +1,7 @@
 /** How computer pilots play ground attack: who attacks, what they pick, and how they fly the run. */
 import type { BotMind } from './bots.ts';
 import { AGM, BOMB, MISSILES, type MissileType, ROCKETS } from './combat.ts';
-import { GROUND_ATTACK, GROUND_BASES, type GroundTarget, type SiteKind, isGround, siteCentre } from './groundwar.ts';
+import { GROUND_ATTACK, GROUND_BASES, type GroundTarget, type Punch, type SiteKind, isGround, siteCentre } from './groundwar.ts';
 import { strikePause } from './tactics.ts';
 import { type Vec3, add, angleBetween, clamp, dist, forward, len, norm, scale, sub, v3 } from './math.ts';
 import type { Jet, World } from './world.ts';
@@ -18,7 +18,7 @@ export function pickSite(w: World, j: Jet): { id: number; cost: number } | null 
     if (s.team === j.team || s.health <= 0) continue;
     const crowd = [...w.jets.values()].filter((o) => o !== j && o.team === j.team && o.bot?.target === s.id).length;
     // Finishing something off is worth more than starting afresh, and armour is a waste of time without something that gets through it.
-    const armour = GROUND_ATTACK.targets[s.kind].armour, through = Math.max(armour.gun * 0.6, ...arms.map((a) => armour[MISSILES[a].class]));
+    const armour = GROUND_ATTACK.targets[s.kind].armour, through = Math.max(armour.gun * 0.6, ...arms.map((a) => armour[MISSILES[a].class as Punch]));
     let cost = dist(pos, s.pos) - WORTH[s.kind] - (1 - s.health / s.max) * 900 + crowd * 900 - (j.bot?.target === s.id ? 700 : 0); cost += (1 - through) * 3000;
     // Each attacker leans toward a base of its own, so that they do not all arrive at the same guns.
     if ((j.id + s.base) % 3) cost += 1400;
