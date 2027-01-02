@@ -1,6 +1,6 @@
 /** Takeoff and landing help drawn over the view: the next step, lever positions, and the way in to land. */
 import {
-  APPROACHES, type Approach, DECK_HEIGHT, SEA, type Guide, JETS, handling, inServiceZone, type JetId, type JetSnap, MODE, type SelfState, type Team, type Terrain, type Vec3, add, approachSpeed, clamp, footing, glidePoint, len, norm, pickApproach, qAxis, rotate, rotateSpeed, scale, v3,
+  APPROACHES, BOARDING, type Approach, DECK_HEIGHT, SEA, type Guide, JETS, handling, inServiceZone, type JetId, type JetSnap, MODE, type SelfState, type Team, type Terrain, type Vec3, add, approachSpeed, clamp, footing, glidePoint, len, norm, pickApproach, qAxis, rotate, rotateSpeed, scale, v3,
   isLarge } from '@levelflight/shared';
 import { type Action, ROTOR_KEYS, say } from './bindings.ts';
 import type { Controls } from './controls.ts';
@@ -49,7 +49,9 @@ export class Procedures {
   /** The next thing to do, or null while there is nothing special. */
   private step(me: JetSnap, self: SelfState, type: JetId, way: { approach: Approach; guide: Guide } | null, ctl: Controls): { text: string; sub?: string; colour?: string } | null {
     const spec = JETS[type], speed = len(me.vel), name = (a: Action) => say(a, ctl.method), K = { gear: name('gear'), hook: name('hook'), launch: name('launch'), throttleUp: name('faster'), throttleDown: name('slower') }, full = me.engine >= 0.95;
-    const lift = spec.hovers ? this.hovering.step(me, ctl) : null, straight = `Or press ${name('vtol')} to go straight up`; if (lift || ctl.hover) return lift;
+    const lift = spec.hovers ? this.hovering.step(me, ctl) : null; if (ctl.exit !== null) return { text: `Press ${name('use')} to get out`, sub: 'Your squad comes along. The targets are marked', colour: YELLOW };
+    if (ctl.raid && !ctl.hover && me.mode === MODE.air) return me.pos.y > BOARDING.skim.height ? { text: `Stay below ${BOARDING.skim.height} m`, sub: 'The guns on their ships hardly hit anything down there', colour: YELLOW } : { text: 'Land on their deck', sub: `Tilt the rotors up with ${name('vtol')}, rise over the edge and come down in a clear spot` };
+    const straight = `Or press ${name('vtol')} to go straight up`; if (lift || ctl.hover) return lift;
     switch (me.mode) {
       case MODE.catapult: return full ? { text: `Press ${K.launch} to launch` } : { text: 'Full throttle', sub: spec.hovers ? straight : `Hold ${K.throttleUp}` };
       case MODE.stroke: return null;

@@ -60,6 +60,8 @@ export interface Footing {
 const LEVEL = { rise: 0, dx: 0, dz: 0 };
 /** Height of a flight deck at a spot in deck axes, as the sea has it now. */
 export const deckHeight = (l: Vec3): number => DECK_HEIGHT + deckLift(l.x, l.z).lift;
+/** Where something on deck is now, with the deck as the sea has it. */
+export const fromDeck = (c: Carrier, p: Vec3): Vec3 => { const w = fromShip(c, p); w.y += deckLift(p.x, p.z).lift; return w; };
 /** A deck as the sea has it now: height, rise and slope. */
 function swaying(c: Carrier, l: Vec3): Pick<Footing, 'height' | 'rise' | 'dx' | 'dz'> {
   const { lift, rise } = deckLift(l.x, l.z); if (SEA.rough <= 0) return { height: DECK_HEIGHT, ...LEVEL };

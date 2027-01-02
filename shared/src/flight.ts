@@ -228,6 +228,11 @@ export function stepFlight(s: FlightState, input: FlightInput, spec: JetSpec, dt
   return s.gear > 0 && s.pos.y < 80 ? touchdown(s, standsAt(spec)) : null;
 }
 
+/** Keep an aircraft that nobody sits in where it stands, up and down with the deck. */
+export function moor(s: FlightState, spec: JetSpec): void {
+  const on = footing(s.pos); if (!on) return; s.pos.y = on.height + standsAt(spec); s.vel = v3();
+  if (SEA.rough > 0) { const heading = headingOf(s.rot), lie = slopes(on, heading); s.rot = attitude(heading, (spec.stance?.pitch ?? 0) * DEG + lie.pitch, lie.roll); }
+}
 /** Whether a jet standing with its doors open is being told to rise. */
 const liftingOff = (s: FlightState, input: FlightInput): boolean => s.vtol >= 1 && input.hover && climbOrder(input.throttle) > 0 && (s.mode === MODE.roll || s.mode === MODE.catapult);
 

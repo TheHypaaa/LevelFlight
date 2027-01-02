@@ -1,4 +1,5 @@
 /** Browser-side netcode: predicts your own jet, and smooths everyone else's. */
+import type { BoardingSnap } from './boarding.ts';
 import { DT, copyFlight, newFlightState, stepFlight } from './flight.ts';
 import { JETS, type JetSpec } from './jets.ts';
 import { type Vec3, clamp, dist, lerp, lerp3, norm, slerp, v3 } from './math.ts';
@@ -88,6 +89,7 @@ export function blend(a: Snapshot, b: Snapshot, t: number): Snapshot {
   return {
     ...b, at: lerp(a.at ?? a.tick, b.at ?? b.tick, t),
     ...(q && r && r.clock > q.clock ? { race: { ...r, clock: lerp(q.clock, r.clock, t) } } : {}), // Keeps the clock in step with where the jets are drawn
+    ...(a.boarding && b.boarding ? { boarding: between(a.boarding, b.boarding, t) } : {}),
     jets: b.jets.map((j) => {
       const p = a.jets.find((o) => o.id === j.id);
       if (!p || !p.alive || !j.alive || dist(p.pos, j.pos) > 200) return t < 1 && p && p.alive !== j.alive ? p : j;
@@ -98,6 +100,10 @@ export function blend(a: Snapshot, b: Snapshot, t: number): Snapshot {
       return p ? { ...m, pos: lerp3(p.pos, m.pos, t), dir: norm(lerp3(p.dir, m.dir, t)) } : m;
     }),
   };
+}
+function between(a: BoardingSnap, b: BoardingSnap, t: number): BoardingSnap {
+  const turn = (p: number, q: number) => p + Math.atan2(Math.sin(q - p), Math.cos(q - p)) * t, p = a.foot, f = b.foot;
+  return { ...b, soldiers: b.soldiers.map((s) => { const o = a.soldiers.find((x) => x.id === s.id); return o ? { ...s, pos: lerp3(o.pos, s.pos, t), heading: turn(o.heading, s.heading), pitch: lerp(o.pitch, s.pitch, t), crouch: lerp(o.crouch, s.crouch, t) } : s; }), foot: p && f ? { ...f, eye: lerp3(p.eye, f.eye, t), aim: lerp(p.aim, f.aim, t) } : f };
 }
 function extrapolate(a: Snapshot, s: number): Snapshot {
   if (s <= 0) return a;

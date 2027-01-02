@@ -23,6 +23,7 @@ export class TouchPad {
     const bar = el('div', { cls: 'tools glass' }); this.root.append(bar); for (const a of ['lookBack', 'scores', 'view', 'pause'] as const) this.button(a, 'tool', bar);
     for (const a of ['gun', 'missile', 'flare', 'swap', 'target', 'again'] as const) this.button(a, 'fire glass');
     for (const a of ['gear', 'hook', 'vtol', 'launch', 'order', 'regroup', 'call', 'thermal'] as const) this.button(a, 'small glass');
+    for (const a of ['shoot', 'sights', 'crouch', 'jump', 'reload'] as const) this.button(a, 'boot glass'); this.button('use', 'small glass'); this.drag(this.buttons.get('shoot')!);
     // Before the menus, so they open on top.
     document.getElementById('ui')!.before(this.root);
   }
@@ -30,8 +31,9 @@ export class TouchPad {
   show(on: boolean): void { if (on === this.shown) return; this.shown = on; this.root.hidden = !on; }
 
   /** Counts, lock and speed, once per frame. */
-  update(self: SelfState, c: Controls): void {
-    if (!this.shown) return; const m = self.flight.mode, spec = c.spec, w = c.weapon, ready = MISSILES[w].class !== 'missile' || self.lock >= 1;
+  update(self: SelfState, c: Controls, /** What the use button would do on foot. */ use: 'set' | 'enter' | null = null): void {
+    const foot = c.boots.on; this.root.classList.toggle('afoot', foot); if (!this.shown) return; this.when('use', foot ? !!use : c.exit !== null); this.put('use', foot ? (use === 'enter' ? 'Get in' : use ? 'Hold' : '') : 'Get out'); this.buttons.get('use')!.classList.add('ready'); if (foot) { this.buttons.get('sights')!.classList.toggle('ready', c.boots.aiming); this.buttons.get('crouch')!.classList.toggle('ready', c.boots.crouched); return; }
+    const m = self.flight.mode, spec = c.spec, w = c.weapon, ready = MISSILES[w].class !== 'missile' || self.lock >= 1;
     this.put('missile', `${self.ammo[w]}/${c.caps[w]}`); this.put('swap', c.carried.length ? MISSILES[w].short : 'Empty'); this.put('flare', `${self.flares}/${spec.flares}`); this.put('gun', self.jammed ? 'Hot' : '');
     this.buttons.get('missile')!.classList.toggle('ready', ready && self.ammo[w] > 0);
     this.put('gear', c.gear ? 'Down' : 'Up'); this.put('hook', c.hook ? 'Down' : 'Up'); this.put('vtol', c.hover ? 'On' : 'Off');
@@ -58,9 +60,15 @@ export class TouchPad {
   private lookZone(): HTMLElement {
     let id = -1, x = 0, y = 0; const zone = el('div', { cls: 'look' }), held = this.ctl.touch.held;
     zone.addEventListener('pointerdown', (e) => { if (id >= 0) return; e.preventDefault(); id = e.pointerId; zone.setPointerCapture(id); x = e.clientX; y = e.clientY; held.add('look'); });
-    zone.addEventListener('pointermove', (e) => { if (e.pointerId !== id) return; this.ctl.turnGaze((e.clientX - x) * 0.009, (e.clientY - y) * 0.007); x = e.clientX; y = e.clientY; });
+    zone.addEventListener('pointermove', (e) => { if (e.pointerId !== id) return; const dx = e.clientX - x, dy = e.clientY - y; if (this.ctl.boots.on) this.ctl.boots.turn(dx * 0.0062, dy * 0.005); else this.ctl.turnGaze(dx * 0.009, dy * 0.007); x = e.clientX; y = e.clientY; });
     const end = (e: PointerEvent) => { if (e.pointerId !== id) return; id = -1; held.delete('look'); };
     zone.addEventListener('pointerup', end); zone.addEventListener('pointercancel', end); zone.addEventListener('lostpointercapture', end); return zone;
+  }
+
+  /** The thumb on the trigger looks around at the same time. */
+  private drag(b: HTMLElement): void {
+    let x = 0, y = 0; b.addEventListener('pointerdown', (e) => { x = e.clientX; y = e.clientY; });
+    b.addEventListener('pointermove', (e) => { if (!b.hasPointerCapture(e.pointerId)) return; this.ctl.boots.turn((e.clientX - x) * 0.0062, (e.clientY - y) * 0.005); x = e.clientX; y = e.clientY; });
   }
 
   /** The stick appears wherever the thumb lands. */
