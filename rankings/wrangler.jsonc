@@ -1,0 +1,10 @@
+// The shared ladder, a Cloudflare Worker with a small database. See README.md in this folder.
+{
+  "name": "levelflight-rankings",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  // Has no id on purpose: the first deployment creates the database and links it.
+  "d1_databases": [{ "binding": "DB", "database_name": "levelflight-rankings" }],
+  // Requests from one address in a minute.
+  "ratelimits": [{ "name": "LIMIT", "namespace_id": "1001", "simple": { "limit": 30, "period": 60 } }]
+}

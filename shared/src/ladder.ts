@@ -59,12 +59,14 @@ export interface Ladder {
   form: Result[];
   /** A match has been going on long enough to count. Still set when the game opens, it was never finished. */
   flying: boolean;
+  /** The secret that the shared ladder knows this pilot by, or empty for somebody who has not joined it. */
+  key: string;
 }
-export const newLadder = (): Ladder => ({ rating: RANKED.start, best: RANKED.start, won: 0, drawn: 0, lost: 0, seed: 0, form: [], flying: false });
+export const newLadder = (): Ladder => ({ rating: RANKED.start, best: RANKED.start, won: 0, drawn: 0, lost: 0, seed: 0, form: [], flying: false, key: '' });
 export const played = (l: Ladder): number => l.won + l.drawn + l.lost;
 export function cleanLadder(v: unknown): Ladder {
   const l = newLadder(); if (!v || typeof v !== 'object') return l; const o = v as Record<string, unknown>, whole = (k: string, most: number, or = 0) => (typeof o[k] === 'number' && Number.isFinite(o[k]) ? Math.round(clamp(o[k] as number, 0, most)) : or);
-  l.rating = whole('rating', 4000, l.rating); l.best = Math.max(l.rating, whole('best', 4000)); l.won = whole('won', 1e6); l.drawn = whole('drawn', 1e6); l.lost = whole('lost', 1e6); l.seed = whole('seed', 2 ** 31); l.flying = o.flying === true;
+  l.rating = whole('rating', 4000, l.rating); l.best = Math.max(l.rating, whole('best', 4000)); l.won = whole('won', 1e6); l.drawn = whole('drawn', 1e6); l.lost = whole('lost', 1e6); l.seed = whole('seed', 2 ** 31); l.flying = o.flying === true; if (typeof o.key === 'string' && /^[0-9a-f]{32}$/.test(o.key)) l.key = o.key;
   if (Array.isArray(o.form)) l.form = (o.form as unknown[]).filter((r): r is Result => r === 'win' || r === 'draw' || r === 'loss').slice(0, 5); return l;
 }
 
