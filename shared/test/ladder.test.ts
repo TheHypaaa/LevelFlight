@@ -33,7 +33,7 @@ describe('the ladder', () => {
     for (let seed = 0; seed < 40; seed++) { const l = { ...newLadder(), seed }, modes = Array.from({ length: 40 }, (_, i) => { l.won = i; expect(nextMatch(l)).toEqual(nextMatch(l)); return nextMatch(l).mode; }); for (let i = 0; i < 40; i += 4) expect(new Set(modes.slice(i, i + 4)).size).toBe(LADDER_MODES.length); for (let i = 1; i < 40; i++) expect(modes[i]).not.toBe(modes[i - 1]); }
   });
   it('survives storage, and damage to it', () => {
-    const l = at(1400); l.seed = 12345; settle(l, 'win', 0); expect(cleanLadder(JSON.parse(JSON.stringify(l)))).toEqual(l); expect(cleanProfile({ ladder: l }).ladder).toEqual(l);
-    for (const v of [null, 4, [], { rating: 'x', form: 3, won: -2 }, { rating: NaN, form: ['hack'] }]) expect(cleanLadder(v)).toEqual(newLadder()); expect(rankOf(cleanLadder({ rating: 1e9 }).rating).name).toBe('Legend');
+    const l = at(1400); l.seed = 12345; l.key = 'a1'.repeat(16); settle(l, 'win', 0); expect(cleanLadder(JSON.parse(JSON.stringify(l)))).toEqual(l); expect(cleanProfile({ ladder: l }).ladder).toEqual(l);
+    for (const v of [null, 4, [], { rating: 'x', form: 3, won: -2 }, { rating: NaN, form: ['hack'], key: 'short' }]) expect(cleanLadder(v)).toEqual(newLadder()); expect(rankOf(cleanLadder({ rating: 1e9 }).rating).name).toBe('Legend');
   });
 });

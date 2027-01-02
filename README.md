@@ -95,7 +95,9 @@ You have three jets for a mission, and five on Easy. A lost jet comes back near 
 - Once a match has run for 30 seconds, leaving it or closing the game counts as a defeat.
 - Reaching a rank for the first time, from Flight lead up, brings 300 to 2,500 points for the hangar.
 
-The rating is kept in your browser, so it is yours alone and not compared with other people. The numbers are in `shared/src/ladder.ts`.
+The rating is kept in your browser. The numbers are in `shared/src/ladder.ts`.
+
+The ladder can also rank real players. That needs a small service, described in [`rankings`](rankings/README.md), and until its address is set in `client/.env` the game does not mention it. Nobody is listed without joining.
 
 ### Daily challenges
 
