@@ -121,11 +121,17 @@ export const CLEARINGS: Record<MapId, Clearing[]> = {
   fjords: turned([{ x: -3200, z: 1900, elevation: 60 }, { x: -2900, z: -4300, elevation: 60 }, { x: -3300, z: 5200, elevation: 60 }]),
   canyon: [],
 };
+/** Level ground for the missile sites of carrier battle, halfway between the fleets. Built like the clearings, but smaller. */
+export const MISSILE_GROUNDS: Record<MapId, Clearing[]> = {
+  isles: turned([{ x: -1700, z: 2000, elevation: 20 }]), reef: turned([{ x: -1200, z: 2000, elevation: 7 }]), city: turned([{ x: -1600, z: 2000, elevation: 17 }]), fjords: turned([{ x: -1300, z: 1800, elevation: 67 }]), canyon: [],
+};
+/** All ground that has been levelled, and how far around each middle. */
+export const LEVELLED = Object.fromEntries((Object.keys(CLEARINGS) as MapId[]).map((m) => [m, [...CLEARINGS[m].map((c) => ({ ...c, radius: CLEARING_RADIUS })), ...MISSILE_GROUNDS[m].map((c) => ({ ...c, radius: 105 }))]])) as Record<MapId, (Clearing & { radius: number })[]>;
 const BLEND: Record<MapId, number> = { isles: 330, reef: 150, city: 260, fjords: 330, canyon: 0 };
 function clearGround(map: MapId, x: number, z: number, h: number): number {
-  for (const c of CLEARINGS[map]) {
-    const far = Math.hypot(x - c.x, z - c.z); if (far > CLEARING_RADIUS + BLEND[map] + 60) continue;
-    const d = far - CLEARING_RADIUS + (fbm(x / 130, z / 130, 3, 401) - 0.5) * 110 * smoothstep(0, 70, far - CLEARING_RADIUS), t = smoothstep(BLEND[map], 0, d); h = h * (1 - t) + c.elevation * t;
+  for (const c of LEVELLED[map]) {
+    const far = Math.hypot(x - c.x, z - c.z); if (far > c.radius + BLEND[map] + 60) continue;
+    const d = far - c.radius + (fbm(x / 130, z / 130, 3, 401) - 0.5) * 110 * smoothstep(0, 70, far - c.radius), t = smoothstep(BLEND[map], 0, d); h = h * (1 - t) + c.elevation * t;
   }
   return h;
 }

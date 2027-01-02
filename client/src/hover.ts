@@ -1,5 +1,5 @@
 /** Help for hovering drawn over the view: the next step, the spot below the jet, and how fast it is sinking or drifting. */
-import { GEAR_HEIGHT, convertSpeed, JETS, MODE, type JetSnap, type Terrain, add, footing, len, scale, v3 } from '@levelflight/shared';
+import { GEAR_HEIGHT, convertSpeed, JETS, MODE, type JetSnap, type Terrain, add, footing, roomBelow, len, scale, v3 } from '@levelflight/shared';
 import { HOVER_KEYS, liftKey, say } from './bindings.ts';
 import type { Controls } from './controls.ts';
 import { DIM, FONT, GREEN, INK, NUM, RED, YELLOW } from './look.ts';
@@ -24,7 +24,7 @@ export class HoverHelp {
     if (down) return this.landed ? { text: 'Down safely', sub: `${this.lift(ctl, true)} to rise again, or ${w.back} with ${key}`, colour: GREEN } : me.vtol < 1 ? { text: w.start } : { text: `${this.lift(ctl, true)} to rise` };
     if (me.vtol === 0) return { text: 'Slowing down to hover', sub: `The ${w.below} below ${Math.round(convertSpeed(spec) * 0.36) * 10} km/h` };
     if (me.vtol < 1) return { text: w.moving };
-    const on = footing(me.pos), high = on ? me.pos.y - GEAR_HEIGHT - on.height : Infinity;
+    const room = roomBelow(me), high = room.solid ? room.below : Infinity;
     if (high < 70 && me.gear < 1 && me.vel.y < 2) return { text: ctl.gear ? 'Gear moving' : `Lower the gear with ${say('gear', ctl.method)}`, colour: YELLOW };
     if (high < 70 && me.vel.y < 2) return { text: `${this.lift(ctl, false)} to set down`, sub: `It slows for the ground by itself${ctl.method === 'mouse' ? '. Aim lower to see the spot' : ''}` };
     if (spec.tiltrotor && high > 25 && this.since > 500 && this.since < 1300) return { text: `Tilt the rotors forward with ${key}`, sub: 'Then it flies on its wings, about twice as fast' };
@@ -34,7 +34,7 @@ export class HoverHelp {
   /** Ring on the ground below, a line down to it, and an arrow showing where the jet drifts. */
   draw(hud: Hud, me: JetSnap, terrain: Terrain, stage: Stage, u: number, rx: number, H: number, outside: boolean): void {
     if (me.mode !== MODE.air || me.vtol < 0.5) return;
-    const on = footing(me.pos), ground = on?.height ?? Math.max(0, terrain.surface(me.pos.x, me.pos.z)), high = me.pos.y - GEAR_HEIGHT - ground, colour = on ? GREEN : YELLOW;
+    const on = roomBelow(me).solid, ground = footing(me.pos)?.height ?? Math.max(0, terrain.surface(me.pos.x, me.pos.z)), high = me.pos.y - GEAR_HEIGHT - ground, colour = on ? GREEN : YELLOW;
     const vy = me.vel.y, words = Math.abs(vy) < 0.3 ? 'Level' : `${vy > 0 ? 'Up' : 'Down'} ${Math.abs(vy).toFixed(1)} m/s`;
     hud.text(words, rx, H * 0.5 + 30 * u, 15 * u, vy < -3 - high * 0.35 ? RED : Math.abs(vy) < 0.3 ? DIM : INK, 'left', NUM);
     if (!outside || high > 260) return;

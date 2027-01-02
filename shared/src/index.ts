@@ -34,6 +34,7 @@ export * from './tanker.ts';
 export * from './radarplane.ts';
 export * from './groundwar.ts';
 export * from './race.ts';
+export * from './sites.ts';
 export * from './helicopters.ts';
 export * from './world.ts';
 export * from './online.ts';

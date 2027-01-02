@@ -5,6 +5,7 @@ import type { EscortState, RoundState } from './escort.ts';
 import type { Team } from './map.ts';
 import type { Order } from './drones.ts';
 import { clamp } from './math.ts';
+import { SITE_PLACES, TROOPER, type MissileSiteSnap } from './sites.ts';
 import type { Support } from './streak.ts';
 import { type JetSnap, type MissileSnap, type PlayerInput, type SelfState, type Snapshot } from './world.ts';
 import { type Mode, newFlightState } from './flight.ts';
@@ -42,16 +43,22 @@ const STATES: RoundState[] = ['flying', 'struck', 'lost'];
 /** Support that waits to be called, two bits each with the newest in the lowest. */
 const CALLS: Support[] = ['swarm', 'strike'];
 const readCalls = (n: number): Support[] => { const out: Support[] = []; for (; n; n >>= 2) out.unshift(CALLS[(n & 3) - 1]); return out; };
+const TURN = Math.PI * 2;
 const VEL = 40, QUAT = 32767, DIR = 32767;
 
 export function encodeSnapshot(s: Snapshot, self: SelfState | null): Uint8Array {
-  const w = new Writer(256 + (s.ships?.length ?? 0) * 6 + (s.subs?.length ?? 0) * 32 + (s.ground?.length ?? 0) + (s.race?.racers.length ?? 0) * 23 + s.jets.length * 43 + s.missiles.length * 28);
+  const w = new Writer(256 + (s.ships?.length ?? 0) * 6 + (s.subs?.length ?? 0) * 32 + (s.ground?.length ?? 0) + (s.sites ?? []).reduce((n, o) => n + 6 + o.soldiers.length * 10, 1) + (s.race?.racers.length ?? 0) * 23 + s.jets.length * 43 + s.missiles.length * 28);
   w.u32(s.tick); w.f32(s.timeLeft); w.u8(s.phase === 'live' ? 0 : 1); w.u16(s.score[0]); w.u16(s.score[1]);
   const e = s.escort; w.u8(e ? 1 | (e.team << 1) | (e.round << 2) | (STATES.indexOf(e.state) << 3) | (e.route << 5) : 0); if (e) { w.u8(e.bomber); w.u16(e.progress * 65535); }
   w.u8(s.ships?.length ?? 0); for (const h of s.ships ?? []) { w.u16(Math.ceil(clamp(h.health, 0, 1) * 65535)); w.f32(h.sunkFor); }
   w.u8(s.subs?.length ?? 0);
   for (const b of s.subs ?? []) { w.f32(b.pos.x); w.f32(b.pos.y); w.f32(b.pos.z); w.i16(Math.atan2(Math.sin(b.heading), Math.cos(b.heading)) * 10000); w.i16(b.pitch * 10000); w.u8(Math.ceil(clamp(b.health, 0, 1) * 255)); w.u8((b.found ? 1 : 0) | (b.datum ? 2 : 0)); w.f32(b.sunkFor); if (b.datum) { w.i16(b.datum.x); w.i16(b.datum.z); w.u16(b.datum.r); } }
   w.u8(s.ground?.length ?? 0); for (const h of s.ground ?? []) w.u8(Math.ceil(clamp(h, 0, 1) * 255));
+  // A soldier's place is packed as centimetres from the middle of the site.
+  w.u8(s.sites?.length ?? 0); (s.sites ?? []).forEach((o, i) => {
+    const at = SITE_PLACES[i].pos; w.u8((o.owner === null ? 0 : o.owner + 1) | ((o.by === null ? 0 : o.by + 1) << 2)); w.unit(o.progress); w.u8(Math.ceil(clamp(o.reload, 0, 120) * 2)); w.u8(o.soldiers.length);
+    for (const p of o.soldiers) { w.u8(p.id); w.u8(p.team | (p.firing ? 2 : 0) | (p.down >= 0 ? 4 : 0) | (p.speed > 0 ? 8 : 0) | (Math.round(p.crouch * 15) << 4)); w.i16((p.pos.x - at.x) * 100); w.i16((p.pos.z - at.z) * 100); w.u8(Math.round(((p.heading % TURN + TURN) % TURN) / TURN * 255)); w.u8(p.down >= 0 ? Math.round(clamp(p.down, 0, 25) * 10) : Math.round(p.pitch * 60) + 128); }
+  });
   const q = s.race; w.u8(q ? 1 | (q.held ? 2 : 0) | (q.trial ? 4 : 0) | (COURSE_IDS.indexOf(q.course) << 3) : 0);
   if (q) { w.f32(q.clock); w.u8(q.racers.length); for (const r of q.racers) { w.u8(r.id); w.u16((r.passed << 1) | (r.clean ? 1 : 0)); w.f32(r.s); w.u8(Math.min(255, Math.ceil(r.out * 16))); w.f32(r.lapFrom); w.f32(r.best); w.f32(r.finish); } }
   w.u8(s.jets.length);
@@ -76,7 +83,7 @@ export function encodeSnapshot(s: Snapshot, self: SelfState | null): Uint8Array 
     for (const v of [f.pos.x, f.pos.y, f.pos.z, f.vel.x, f.vel.y, f.vel.z, f.rot.x, f.rot.y, f.rot.z, f.rot.w, f.rates.x, f.rates.y, f.rates.z, f.engine, f.gear, f.vtol, f.g, f.aoa, f.fuel, f.boost, f.draft]) w.f32(v);
     for (const k of WEAPONS) { w.u8(self.ammo[k]); w.unit(self.reload[k]); }
     w.u8(self.flares); w.unit(self.flareReload); w.unit(self.gunHeat); w.u8(self.lockTarget); w.unit(self.lock);
-    w.f32(self.respawnIn); w.f32(self.outFor); w.unit(self.boom); w.u16(self.streak); w.u8(self.calls.reduce((n, c) => n * 4 + 1 + CALLS.indexOf(c), 0));
+    w.f32(self.respawnIn); w.f32(self.outFor); w.unit(self.boom); w.u16(self.streak); w.u8(self.calls.reduce((n, c) => n * 4 + 1 + CALLS.indexOf(c), 0)); w.u8(self.troops);
   }
   return w.done();
 }
@@ -88,6 +95,11 @@ export function decodeSnapshot(b: Uint8Array): { snap: Snapshot; self: SelfState
   const n = r.u8(); if (n) snap.ships = Array.from({ length: n }, () => ({ health: r.u16() / 65535, sunkFor: r.f32() }));
   const u = r.u8(); if (u) snap.subs = Array.from({ length: u }, () => { const pos = { x: r.f32(), y: r.f32(), z: r.f32() }, heading = r.i16() / 10000, pitch = r.i16() / 10000, health = r.unit(), fl = r.u8(), sunkFor = r.f32(); return { pos, heading, pitch, health, found: !!(fl & 1), sunkFor, datum: fl & 2 ? { x: r.i16(), z: r.i16(), r: r.u16() } : null }; });
   const g = r.u8(); if (g) snap.ground = Array.from({ length: g }, () => r.unit());
+  const sites = r.u8(); if (sites) snap.sites = Array.from({ length: sites }, (_, i): MissileSiteSnap => {
+    const at = SITE_PLACES[i].pos, f = r.u8(), side = (n: number) => (n ? ((n - 1) as Team) : null), o: MissileSiteSnap = { owner: side(f & 3), by: side(f >> 2), progress: r.unit(), reload: r.u8() / 2, soldiers: [] };
+    for (let n = r.u8(); n > 0; n--) { const id = r.u8(), b = r.u8(), x = r.i16() / 100, z = r.i16() / 100, heading = (r.u8() / 255) * TURN, last = r.u8(); o.soldiers.push({ id, team: (b & 1) as Team, firing: !!(b & 2), pos: { x: at.x + x, y: at.y, z: at.z + z }, heading, speed: b & 8 ? TROOPER.run : 0, crouch: (b >> 4) / 15, pitch: b & 4 ? 0 : (last - 128) / 60, down: b & 4 ? last / 10 : -1 }); }
+    return o;
+  });
   const q = r.u8(); if (q) { snap.race = { course: COURSE_IDS[q >> 3], held: !!(q & 2), ...(q & 4 ? { trial: true } : {}), clock: r.f32(), racers: [] }; for (let n = r.u8(); n > 0; n--) { const id = r.u8(), p = r.u16(); snap.race.racers.push({ id, passed: p >> 1, clean: !!(p & 1), s: r.f32(), out: r.u8() / 16, lapFrom: r.f32(), best: r.f32(), finish: r.f32() }); } }
   for (let n = r.u8(); n > 0; n--) {
     const id = r.u8(), fl = r.u8();
@@ -119,7 +131,7 @@ export function decodeSnapshot(b: Uint8Array): { snap: Snapshot; self: SelfState
   const self: SelfState = {
     id, ack, flight: f, alive: !!(fl & 1), jammed: !!(fl & 2), repairing: !!(fl & 4), hunted: !!(fl & 16),
     ...arms, flares: r.u8(), flareReload: r.unit(), gunHeat: r.unit(),
-    lockTarget: r.u8(), lock: r.unit(), respawnIn: r.f32(), outFor: r.f32(), boom: r.unit(), streak: r.u16(), calls: readCalls(r.u8()),
+    lockTarget: r.u8(), lock: r.unit(), respawnIn: r.f32(), outFor: r.f32(), boom: r.unit(), streak: r.u16(), calls: readCalls(r.u8()), troops: r.u8(),
   };
   return { snap, self };
 }

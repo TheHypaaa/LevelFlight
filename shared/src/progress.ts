@@ -21,6 +21,8 @@ export const AWARDS = {
   shipDamage: 0.25,
   /** For each point of damage to a ground target, and for each point a destroyed one is worth to the team. */
   groundDamage: 0.12, razed: 6,
+  /** For taking a missile site, with an aircraft or with soldiers it brought, and for each enemy soldier. */
+  site: 150, soldier: 10,
   /** For each carrier landing, up to `trapLimit` a match. */
   trap: 40, trapLimit: 3,
   /** For taking a good part of a tank from the tanker, up to `refuelLimit` a match. */
@@ -108,6 +110,8 @@ export class Tally {
         return s.kind === 'carrier' ? this.give('Carrier sunk', AWARDS.carrier) : this.give('Destroyers sunk', AWARDS.destroyer);
       }
       case 'razed': { const s = GROUND_SITES.find((o) => o.id === e.id); return (e.by === me || sent(e.by)) && s && s.team !== team ? this.give('Ground targets', AWARDS.razed * GROUND_ATTACK.targets[s.kind].points) : []; }
+      case 'site': return e.by.includes(me) ? this.give('Missile sites taken', AWARDS.site) : [];
+      case 'soldier': return (e.by === me || sent(e.by)) && e.team !== team ? this.give('Soldiers', AWARDS.soldier) : [];
       case 'roundOver': return e.team === team ? (e.struck ? this.give('Bomber escorted', AWARDS.round) : []) : e.struck ? [] : this.give('Bomber stopped', AWARDS.round);
       case 'lap': return e.id === me && e.clean ? this.give('Clean laps', AWARDS.cleanLap) : [];
       case 'finished': return e.id === me ? [...this.give('Race finished', AWARDS.raced), ...this.give(`Place ${e.place}`, AWARDS.places[e.place - 1] ?? 0)] : [];

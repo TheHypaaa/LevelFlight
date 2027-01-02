@@ -5,7 +5,7 @@
 import { rng, smoothstep } from './math.ts';
 import { HALF, fbm, ridged } from './noise.ts';
 import { type Block, type BlockKind, Skyline } from './skyline.ts';
-import { AIRFIELDS, CLEARINGS, CLEARING_RADIUS, type Terrain, useMap } from './terrain.ts';
+import { AIRFIELDS, LEVELLED, type Terrain, useMap } from './terrain.ts';
 
 /** How far the grid is turned, in radians, and its blocks with half a street all round. Every fourth street is an avenue. */
 export const STREETS = { turn: 0.2, x: 124, z: 92, street: 16, avenue: 32, every: 4 };
@@ -55,7 +55,7 @@ const DOWNTOWN: [v: number, back: number, r: number, tall: number][] = [[330, 56
 
 export function buildCity(t: Terrain): Skyline {
   useMap(t.map); const plan = new Uint8Array(PLAN.size * PLAN.size), blocks: Block[] = [], { x: X, z: Z } = STREETS;
-  const busy = (x: number, z: number) => AIRFIELDS.some((a) => Math.abs(x - a.x) < 1150 && Math.abs(z - a.z) < 560) || CLEARINGS[t.map].some((c) => Math.hypot(x - c.x, z - c.z) < CLEARING_RADIUS + 150);
+  const busy = (x: number, z: number) => AIRFIELDS.some((a) => Math.abs(x - a.x) < 1150 && Math.abs(z - a.z) < 560) || LEVELLED[t.map].some((c) => Math.hypot(x - c.x, z - c.z) < c.radius + 150);
   /** Lowest and highest ground under a rectangle in the grid. */
   const ground = (u: number, v: number, w: number, l: number): [number, number] => { let lo = Infinity, hi = -Infinity; for (const a of [-0.5, 0, 0.5]) for (const b of [-0.5, 0, 0.5]) { const y = t.height(...fromStreets(u + a * w, v + b * l)); lo = Math.min(lo, y); hi = Math.max(hi, y); } return [lo, hi]; };
   const add = (kind: BlockKind, u: number, v: number, w: number, l: number, base: number, top: number, seed: number) => { const [x, z] = fromStreets(u, v); blocks.push({ kind, x, z, w, l, turn: STREETS.turn, base, top, seed }); };

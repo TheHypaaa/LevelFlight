@@ -125,7 +125,7 @@ export class Bases {
     if (afloat) { if (!this.raft) { const k = new Kit(); k.box('concrete', 0, -3, 0, 17, 3, 25, STONE); for (const x of [-6.5, 6.5]) for (const z of [-10, 10]) k.rod('paint', [x, -16, z], [x, -2.9, z], 1.3, 1.3, [0.55, 0.3, 0.12], 14); k.box('paint', 0, -3.4, 0, 18, 0.5, 26, [0.8, 0.5, 0.05]); this.raft = this.masters(k, 'raft'); } this.copy(this.raft, n, 1); }
     return n;
   }
-  private skin(s: Skin, team: Team): PBRMaterial { return s === 'team' ? this.teams[team] : this.skins[s]; }
+  skin(s: Skin, team: Team): PBRMaterial { return s === 'team' ? this.teams[team] : this.skins[s]; }
   /** Hidden originals to copy from. A part in team colours needs one for each team. */
   private masters(k: Kit, name: string): { skin: Skin; mesh: Mesh[] }[] {
     return k.meshes(name, this.scene).map(({ skin, mesh }) => { mesh.isVisible = false; mesh.material = this.skin(skin, 0); mesh.receiveShadows = true; const all = [mesh]; if (skin === 'team') { const red = mesh.clone(`${name}-red`); red.makeGeometryUnique(); red.isVisible = false; red.material = this.teams[1]; red.receiveShadows = true; all.push(red); } return { skin, mesh: all }; });

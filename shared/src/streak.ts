@@ -36,6 +36,7 @@ export function stepStreaks(w: World, events: GameEvent[], hurt: Map<number, Map
       else if (isGround(e.victim)) earn(w, e.by, e.damage * AWARDS.groundDamage, GROUND_SITES.find((s) => s.id === e.victim)?.team);
       else earn(w, e.by, e.damage * AWARDS.shipDamage, isSub(e.victim) ? subTeam(e.victim) : SHIPS.find((s) => s.id === e.victim)?.team);
     } else if (e.t === 'razed') { const s = GROUND_SITES.find((o) => o.id === e.id); if (s) earn(w, e.by, AWARDS.razed * GROUND_ATTACK.targets[s.kind].points, s.team); }
+    else if (e.t === 'site') for (const id of e.by) earn(w, id, AWARDS.site); else if (e.t === 'soldier') earn(w, e.by, AWARDS.soldier, e.team);
     else if (e.t === 'sunk' && isSub(e.id)) earn(w, e.by, AWARDS.sub, subTeam(e.id));
     else if (e.t === 'sunk') { const s = SHIPS.find((o) => o.id === e.id); if (s) earn(w, e.by, s.kind === 'carrier' ? AWARDS.carrier : AWARDS.destroyer, s.team); }
     else if (e.t === 'kill') {

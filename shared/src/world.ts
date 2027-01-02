@@ -33,7 +33,8 @@ import { type Falling, type Sortie, landBomb, stepStrike } from './strike.ts';
 import { MOST_SWAY } from './sea.ts';
 import { SENSE, radarLockReach, senses } from './sensing.ts';
 import { handling } from './rotorcraft.ts';
-import { HELI_GUN, type Rotor, type Turret, addHelicopters, barrel, gunPunch, muzzle, newRotor, rocketAim, startHelicopter, stepGunner, stepHelicopter } from './helicopters.ts';
+import { type MissileSite, SITE, SITE_ID, type MissileSiteSnap, inSite, isSite, newSites, overTheTop, shootSoldiers, siteMark, siteSnaps, stepSites } from './sites.ts';
+import { isTransport, HELI_GUN, type Rotor, type Turret, addHelicopters, barrel, gunPunch, muzzle, newRotor, rocketAim, startHelicopter, stepGunner, stepHelicopter } from './helicopters.ts';
 import { SHIP_DEFENCE, type ShipCrew, stepShipGuns } from './warships.ts';
 import { HIDDEN, type SkyId, Weather } from './weather.ts';
 import { type Crew, GROUND_ATTACK, GROUND_ID, type GroundSite, type GroundTarget, blastSites, groundHit, groundMark, newTargets, stepGroundDefence, strikeGround } from './groundwar.ts';
@@ -87,6 +88,8 @@ export interface Jet {
   away: boolean;
   /** Ground targets destroyed. */
   razed: number;
+  /** Soldiers on board, seconds until the next one is out, and whether this landing has sent any out yet. */
+  troops: number; unload: number; dropping: boolean;
   /** Ticks of view delay the server rewinds when judging this player's gun hits. */
   viewDelay: number;
   history: Vec3[];
@@ -148,6 +151,14 @@ export type GameEvent =
   | { t: 'struck'; lead: number; team: Team; points: number }
   /** Ground attack: a target is destroyed. */
   | { t: 'razed'; id: number; by: number }
+  /** Carrier battle: a missile site has a new owner, and the ids of the aircraft that took it or brought the soldiers who did. */
+  | { t: 'site'; site: number; team: Team; by: number[] }
+  /** An aircraft begins to send out soldiers at a site. */
+  | { t: 'troops'; id: number; site: number; team: Team }
+  /** A soldier of `team` was hit. */
+  | { t: 'soldier'; site: number; team: Team; by: number; at: Vec3 }
+  /** A missile site fires at a ship. */
+  | { t: 'siteLaunch'; site: number; team: Team; pos: Vec3 }
   /** A pilot's scorestreak has called in CCAs. `fresh` counts the new ones; the others were repaired. */
   | { t: 'ccas'; lead: number; fresh: number }
   | { t: 'roundOver'; team: Team; struck: boolean; points: number }
@@ -200,6 +211,8 @@ export interface Snapshot {
   subs?: SubSnap[];
   /** Only in ground attack: health of every target, 0 to 1, in the order of `GROUND_SITES`. */
   ground?: number[];
+  /** Only in carrier battle, in the order of `SITE_PLACES`. */
+  sites?: MissileSiteSnap[];
   /** Only in a race. */
   race?: RaceSnap;
   /** Only in the campaign, which is not played online yet, so `protocol.ts` leaves it out. */
@@ -218,6 +231,8 @@ export interface SelfState {
   boom: number;
   /** Points of the scorestreak so far, and what is ready to be called, the next one last. */
   streak: number; calls: Support[];
+  /** Soldiers on board. */
+  troops: number;
 }
 export interface RosterEntry { id: number; name: string; team: Team; type: JetId; loadout: Loadout; bot: boolean; kills: number; deaths: number; razed: number; /** Which ace this is, for one of those. */ ace?: AceId; /** Id of the pilot it flies as wingman for. */ wing?: number; /** Id of the pilot who called it in, for drones and strike bombers. */ owner?: number; /** Left out when there is nothing special. */ paint?: string; upgrades?: Upgrades }
 
@@ -264,6 +279,8 @@ export class World {
   private crews = new Map<number, ShipCrew>();
   /** Every target of ground attack. They stand on the map in all modes, but only that one hurts them. */
   targets: GroundTarget[]; private groundCrews = new Map<number, Crew>();
+  /** Missile sites to take. Empty except in a carrier battle that is not a lesson or a mission. */
+  sites: MissileSite[] = [];
   /** By id, where each tanker flies. */
   readonly tankers = new Map<number, TankerRun>();
   /** By id, where each radar plane flies. */
@@ -282,7 +299,7 @@ export class World {
   readonly rules: MatchRules;
   constructor(terrain: Terrain, teamSize: number = MATCH.teamSize, seed = 1, training = false, mode: GameMode = 'dogfight', sky: SkyId = 'day', rules: MatchRules = {}) {
     this.rules = rules; this.terrain = terrain; this.weather = new Weather(training ? null : terrain, sky, seed); this.weather.set(0); this.teamSize = teamSize; this.random = rng(seed); this.training = training; this.mode = mode;
-    useMap(terrain.map); this.ships = newShips(); this.targets = newTargets(); this.timeLeft = this.fullTime;
+    useMap(terrain.map); this.ships = newShips(); this.targets = newTargets(); this.sites = this.freshSites(); this.timeLeft = this.fullTime;
     this.subs = newSubs(this, this.random); if (mode === 'race') { this.race = new Race(terrain, rules.course, this.random, rules.trial); this.shipsFire = false; }
     if (rules.mission) this.mission = new Mission(this, rules.mission, this.random);
     this.fillBots(); if (mode === 'escort') this.startRound(0); addHelicopters(this, this.random);
@@ -290,6 +307,7 @@ export class World {
     if (hasRadarPlanes(this)) for (const t of [0, 1] as Team[]) addRadarPlane(this, t);
   }
 
+  private freshSites(): MissileSite[] { return this.mode === 'carriers' && !this.training && !this.rules.mission && !this.rules.noSites ? newSites() : []; }
   /** Seconds on the clock when a match starts. */
   private get fullTime(): number { return this.mode === 'race' ? RACE.limit : this.mode === 'carriers' ? CARRIER_BATTLE.length : this.mode === 'ground' ? GROUND_ATTACK.length : MATCH.length; }
   /** Modes that are won by wrecking things, where shooting down jets earns nothing. */
@@ -351,7 +369,7 @@ export class World {
       id, name, team, type, bot, loadout: cleanLoadout(type, loadout, this.mode), caps: [], spec: JETS[type], fit, tune: tuning(), next: null, alive: false, flight: newFlightState(), input: neutralPlayerInput(), prev: { missile: false, flare: false, call: false },
       health: 0, firing: false, gunHeat: 0, jammed: false, ammo: [], reload: [], missileCooldown: 0, salvo: 0, salvoWait: 0,
       flares: 0, flareReload: 0, flareCooldown: 0, flareUntil: -1, flareSalvo: 0, lockTarget: NO_TARGET, lockWeapon: 0, lock: 0, losOk: true,
-      respawnAt: 0, protectUntil: 0, outFor: 0, boom: 0, taken: 0, flown: false, lastHitBy: NO_TARGET, lastHitAt: -99, loudUntil: -1, kills: 0, deaths: 0, streak: 0, calls: [], razed: 0, away: false, sonar: 0, squad: 0, viewDelay: 0, history: [], ...(JETS[type].helicopter ? { rotor: newRotor(this.random) } : {}),
+      respawnAt: 0, protectUntil: 0, outFor: 0, boom: 0, taken: 0, flown: false, lastHitBy: NO_TARGET, lastHitAt: -99, loudUntil: -1, kills: 0, deaths: 0, streak: 0, calls: [], razed: 0, troops: 0, unload: 0, dropping: false, away: false, sonar: 0, squad: 0, viewDelay: 0, history: [], ...(JETS[type].helicopter ? { rotor: newRotor(this.random) } : {}),
     };
     this.jets.set(id, j); this.rosterDirty = true;
     this.spawn(j);
@@ -376,8 +394,8 @@ export class World {
     j.ammo = [...j.caps]; j.reload = WEAPONS.map(() => 0); j.missileCooldown = 0; j.salvo = 0;
     j.flares = spec.flares; j.flareReload = 0; j.flareCooldown = 0; j.flareUntil = -1; j.squad = spec.tiltrotor ? BOARDING.squad : 0;
     j.lock = 0; j.lockTarget = NO_TARGET; j.outFor = 0; j.flown = false; j.lastHitBy = NO_TARGET; j.loudUntil = -1; j.history = [];
-    j.protectUntil = this.time + MATCH.protect;
-    if (j.rotor) { startHelicopter(this, j, j.rotor); j.flown = true; this.events.push({ t: 'spawn', id: j.id, from: 'airfield' }); return; }
+    j.protectUntil = this.time + MATCH.protect; j.troops = spec.tiltrotor && this.sites.length ? SITE.aboard : 0; j.unload = 0; j.dropping = false;
+    const crew = j.rotor ?? (isTransport(j) ? j.belly : undefined); if (crew) { startHelicopter(this, j, crew); j.flown = true; this.events.push({ t: 'spawn', id: j.id, from: 'airfield' }); return; }
     if (this.race) { this.race.place(this, j); j.flown = j.flight.mode === MODE.air; this.events.push({ t: 'spawn', id: j.id, from: 'gate' }); return; }
     if (isCca(j)) { const at = ccaStart(this, j); this.airborne(j, at.pos, at.heading, CCA.speed); j.flown = true; return; }
     if (j.spec.tanker) { moveTanker(this, j); return; }
@@ -449,18 +467,18 @@ export class World {
       if (!j.alive && this.time >= j.respawnAt && (isAttackDrone(j) || (isCca(j) && !this.training))) { this.removeJet(j.id); continue; }
       if (!j.alive) { if (this.phase === 'live' && this.time >= j.respawnAt) this.spawn(j); continue; }
       if (isAttackDrone(j)) { stepDrone(this, j); continue; }
-      if (j.bot && !j.rotor) botThink(this, j, this.random);
+      if (j.bot && !j.rotor && !isTransport(j)) botThink(this, j, this.random);
       if (stepBoarding(this, j, this.random)) { j.prev.use = true; moor(j.flight, j.spec); if (this.carrier(j.team ? 0 : 1).sunkAt !== null) this.crash(j, true); continue; } // Parked while its pilot is out, and up and down with the deck
       j.prev.use = !!j.input.walk?.use; this.stepJet(j);
     }
     this.boarding?.step(this);
-    stepShipGuns(this, this.crews, this.random); stepGroundDefence(this, this.groundCrews, this.random);
+    stepShipGuns(this, this.crews, this.random); stepGroundDefence(this, this.groundCrews, this.random); stepSites(this, this.random);
     stepSubs(this, this.random); this.stepMissiles();
     this.stepBullets(); this.mission?.step(this.events.slice(this.counted)); stepStreaks(this, this.events.slice(this.counted), this.hurt, this.random); this.counted = this.events.length;
   }
 
   private restart(): void {
-    this.race?.reset(this.jets.values()); this.phase = 'live'; this.ships = newShips(); this.subs = newSubs(this, this.random); this.targets = newTargets(); this.timeLeft = this.fullTime; this.score = [0, 0]; this.missiles = []; this.bullets = []; this.boarding = null;
+    this.race?.reset(this.jets.values()); this.phase = 'live'; this.ships = newShips(); this.subs = newSubs(this, this.random); this.targets = newTargets(); this.sites = this.freshSites(); this.timeLeft = this.fullTime; this.score = [0, 0]; this.missiles = []; this.bullets = []; this.boarding = null;
     for (const j of this.jets.values()) if (isAttackDrone(j) || isCca(j) || j.sortie) this.jets.delete(j.id);
     this.falling = []; this.hurt.clear(); for (const j of this.jets.values()) { j.kills = 0; j.streak = 0; j.deaths = 0; j.razed = 0; j.calls = []; j.alive = false; }
     if (this.escort) this.startRound(0); else for (const j of this.jets.values()) this.spawn(j);
@@ -478,6 +496,7 @@ export class World {
   /** What an id in `input.target` or `missile.target` stands for, while it can still be hit. `from` picks the part of a ship to aim at. */
   mark(id: number, from: Vec3): Mark | null {
     if (id < SHIP_ID) { const j = this.jets.get(id); return j?.alive ? { kind: 'air', pos: j.flight.pos, vel: j.flight.vel, team: j.team, stealth: this.stealthOf(j), ship: null, jet: j } : null; }
+    if (isSite(id)) return siteMark(this, id, from);
     if (id >= GROUND_ID) return groundMark(this, id);
     if (isSub(id)) {
       const b = this.subs.find((o) => o.id === id && o.state !== 'sunk'); if (!b) return null; const up = surfaced(b);
@@ -561,8 +580,8 @@ export class World {
 
   private stepJet(j: Jet): void {
     const spec = j.spec, s = j.flight, inp = j.input;
-    const fuel = s.fuel, was = s.mode, sink = -s.vel.y, mishap = j.rotor && j.bot ? stepHelicopter(this, j, j.rotor, this.random) : stepFlight(s, inp, spec, DT);
-    const crewed = j.belly ?? (j.bot ? null : j.rotor); if (crewed) stepGunner(this, j, crewed, this.random);
+    const fuel = s.fuel, was = s.mode, sink = -s.vel.y, crew = j.bot && !j.away ? j.rotor ?? (isTransport(j) ? j.belly : undefined) : undefined, mishap = crew ? stepHelicopter(this, j, crew, this.random) : stepFlight(s, inp, spec, DT);
+    const crewed = crew ? null : j.belly ?? j.rotor; if (crewed) stepGunner(this, j, crewed, this.random);
     if (j.bot) s.fuel = fuel; // Standing in for somebody who is away
     if (s.mode === MODE.air) j.flown = true; else if (!j.flown) j.protectUntil = this.time + MATCH.protect;
     if (was === MODE.air && s.mode !== MODE.air) this.events.push({ t: 'touch', id: j.id, sink, deck: footing(s.pos)?.kind === 'deck' });
@@ -583,6 +602,7 @@ export class World {
       for (const b of STRUCTURES) if (b.kind !== 'hull' && insideStructure(b, s.pos, 4)) { this.crash(j, false); return; }
     }
     if (s.mode === MODE.air && groundHit(this.targets, s.pos, s.pos, 2.5, (o) => o.health > 0)) { this.crash(j, false); return; }
+    if (this.sites.length && inSite(this, s.pos, 2.5)) { this.crash(j, false); return; }
     // The deck goes down with its carrier.
     if (s.mode !== MODE.air) { const on = footing(s.pos); if (on?.carrier && this.carrier(on.team).sunkAt !== null) { this.crash(j, true); return; } }
     // Edge of the combat area.
@@ -592,7 +612,9 @@ export class World {
 
     const service = this.service(j);
     if (service) j.health = Math.min(spec.health, j.health + (service === 'landed' ? 40 : 9) * DT);
-    if (service === 'landed' && s.fuel >= 0) s.fuel = Math.min(1, s.fuel + DT / FUEL.service); if (!j.bot) stepRefuel(this, j);
+    if (service === 'landed' && s.fuel >= 0) s.fuel = Math.min(1, s.fuel + DT / FUEL.service);
+    if (s.mode === MODE.air) j.dropping = false; if (service === 'landed' && this.sites.length && spec.tiltrotor && j.troops < SITE.aboard && (j.unload -= DT) <= 0) { j.troops++; j.unload = SITE.load; }
+    if (!j.bot) stepRefuel(this, j);
     const quick = service === 'landed' ? 16 : service ? 4 : 1;
     for (const w of WEAPONS) {
       if (j.ammo[w] >= j.caps[w]) { j.reload[w] = 0; continue; }
@@ -714,6 +736,12 @@ export class World {
     this.nextMissile = (this.nextMissile % 65000) + 1; this.events.push({ t: 'shipLaunch', ship: s.id, target: t.id, pos: { ...pos } });
   }
 
+  /** A missile site fires at a ship. */
+  launchFromSite(owner: number, team: Team, pos: Vec3, ship: number, spec: MissileSpec): void {
+    this.missiles.push({ id: this.nextMissile, type: 2, owner, team, target: ship, pos: { ...pos }, dir: v3(0, 1, 0), speed: 12, age: 0, decoy: null, lastSalvo: 0, lost: false, blind: 0, spec });
+    this.nextMissile = (this.nextMissile % 65000) + 1; this.events.push({ t: 'siteLaunch', site: (owner - SITE_ID) >> 1, team, pos: { ...pos } });
+  }
+
   private stepMissiles(): void {
     this.missiles = this.missiles.filter((m) => {
       const spec = m.spec ?? MISSILES[m.type], boost = spec.boost ?? 0; m.age += DT;
@@ -741,7 +769,7 @@ export class World {
       if (spec.class === 'bomb' && m.lost) fall(m, DT);
       if (m.decoy) { m.decoy.y -= 22 * DT; }
       if (!m.lost && m.age > (boost ? 0.45 : 0.25)) {
-        const aim = m.decoy ?? (ship && spec.skim ? this.skimming(m, ship.pos, spec.skim) : ship?.pos) ?? leadPoint(m.pos, v3(), t!.flight.pos, scale(t!.flight.vel, 0.92), m.speed);
+        const aim = m.decoy ?? (ship && spec.skim ? this.skimming(m, ship.pos, spec.skim) : ship && spec.arc ? overTheTop(m.pos, ship.pos, spec.arc) : ship?.pos) ?? leadPoint(m.pos, v3(), t!.flight.pos, scale(t!.flight.vel, 0.92), m.speed);
         const energy = burning || spec.class === 'bomb' ? 1 : clamp(m.speed / spec.maxSpeed, 0.35, 0.8);
         m.dir = turnToward(m.dir, norm(sub(aim, m.pos)), (m.age < boost + 0.6 && boost ? 2.6 : spec.turnRate * energy) * DT);
       }
@@ -786,7 +814,7 @@ export class World {
   }
   /** What an explosion on the ground or in the water does to the things around it. */
   private explode(m: Missile, spec: MissileSpec): void {
-    if (!spec.blast || spec.class === 'torpedo') return; blastSites(this, m.pos, spec.blast, spec.groundDamage, m.owner, spec.key, m.team, spec.class); if (this.mode !== 'carriers') return;
+    if (!spec.blast || spec.class === 'torpedo') return; shootSoldiers(this, m.pos, spec.blast, m.owner, m.team, this.random); blastSites(this, m.pos, spec.blast, spec.groundDamage, m.owner, spec.key, m.team, spec.class); if (this.mode !== 'carriers') return;
     for (const s of this.ships) if (s.team !== m.team && s.sunkAt === null && shipHit(s, m.pos, m.pos, spec.blast)) this.damageShip(s, spec.shipDamage * 0.4, m.owner, spec.key, m.pos);
     for (const s of this.subs) if (s.team !== m.team && surfaced(s) && subHit(s, m.pos, m.pos, spec.blast)) damageSub(this, s, spec.shipDamage * 0.4, m.owner, spec.key, m.pos);
   }
@@ -797,7 +825,7 @@ export class World {
       const from = { ...b.pos };
       b.vel.y -= 9.81 * DT; addScaled(b.pos, b.vel, DT);
       if (this.strike(from, b.pos, b.team, GUN.shipDamage, b.owner, 'gun')) return false;
-      if (b.pos.y < 0 || this.terrain.height(b.pos.x, b.pos.z) > b.pos.y || this.terrain.skyline?.hits(b.pos) || this.terrain.inRock(b.pos)) return false;
+      if (b.pos.y < 0 || this.terrain.height(b.pos.x, b.pos.z) > b.pos.y || this.terrain.skyline?.hits(b.pos) || this.terrain.inRock(b.pos)) { if (this.sites.length) shootSoldiers(this, b.pos, 2.6, b.owner, b.team, this.random); return false; }
       for (const t of this.jets.values()) {
         if (!t.alive || t.team === b.team) continue;
         // Judge the hit against where the shooter saw the target.
@@ -845,7 +873,7 @@ export class World {
   /** A pilot is shot while on deck. Their aircraft stays behind. */
   fallOnFoot(j: Jet): void { j.lastHitBy = NO_TARGET; this.kill(j, 'rifle'); }
   private kill(j: Jet, weapon: WeaponName, why?: Mishap): void {
-    j.alive = false; j.health = 0; j.firing = false; j.deaths++; j.respawnAt = j.bot?.cast ? Infinity : this.time + (this.race ? RACE.respawn : (takesSeat(j) ? undefined : JETS[j.type].respawn) ?? MATCH.respawn); this.race?.spoil(j.id);
+    j.alive = false; j.health = 0; j.firing = false; j.deaths++; j.respawnAt = j.bot?.cast ? Infinity : this.time + (this.race ? RACE.respawn : (takesSeat(j) ? undefined : isTransport(j) ? SITE.transport : JETS[j.type].respawn) ?? MATCH.respawn); this.race?.spoil(j.id);
     // Flying into the ground while being chased still counts for the chaser.
     const by = this.time - j.lastHitAt < 8 ? this.jets.get(j.lastHitBy) : undefined;
     if (this.phase === 'live' && !this.training) {
@@ -866,6 +894,7 @@ export class World {
     return {
       tick: this.tick, timeLeft: this.timeLeft, phase: this.phase, score: [...this.score], ...(this.escort ? { escort: { ...this.escort } } : {}),
       ...(this.mode === 'carriers' ? { ships: this.ships.map((s) => ({ health: s.health / s.max, sunkFor: s.sunkAt === null ? -1 : this.time - s.sunkAt })) } : {}), ...(this.subs.length ? { subs: snapSubs(this) } : {}),
+      ...(this.sites.length ? { sites: siteSnaps(this.sites) } : {}),
       ...(this.mode === 'ground' ? { ground: this.targets.map((s) => s.health / s.max) } : {}),
       ...(this.race ? { race: this.race.snapshot() } : {}), ...(this.mission ? { mission: this.mission.snapshot() } : {}), ...(this.boarding ? { boarding: this.boarding.snapshot(this) } : {}),
       jets: [...this.jets.values()].map((j) => ({
@@ -880,7 +909,7 @@ export class World {
     return {
       id: j.id, ack, flight: j.flight, alive: j.alive, ammo: [...j.ammo], reload: [...j.reload], flares: j.flares, flareReload: j.flareReload,
       gunHeat: j.gunHeat, jammed: j.jammed, lockTarget: j.lockTarget, lock: j.lock, hunted: j.alive && [...this.jets.values()].some((o) => o.alive && o.team !== j.team && o.lockTarget === j.id && o.lock > 0.35 && o.ammo[o.lockWeapon] > 0),
-      respawnIn: j.alive ? 0 : Math.max(0, j.respawnAt - this.time), outFor: j.outFor, repairing: this.service(j) !== null, boom: j.boom, streak: Math.floor(j.streak), calls: [...j.calls],
+      respawnIn: j.alive ? 0 : Math.max(0, j.respawnAt - this.time), outFor: j.outFor, repairing: this.service(j) !== null, boom: j.boom, streak: Math.floor(j.streak), calls: [...j.calls], troops: j.troops,
     };
   }
   roster(): RosterEntry[] {
