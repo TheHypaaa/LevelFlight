@@ -9,7 +9,7 @@ import { type Quat, type Vec3, add, clamp, dot, forward, lookRotation, norm, qAx
 import type { Terrain } from './terrain.ts';
 import type { Jet, World } from './world.ts';
 
-/** First id of the tankers, after everything else that flies and below the ships. */
+/** First id of the tankers, after everything else that flies but the radar planes. */
 export const TANKER_ID = 190;
 export const TANKER = {
   /** Metres per second. Slower than any jet's base speed and well above where they stall. */
@@ -34,14 +34,18 @@ const placeOn = (t: TankerTrack, metres: number): Vec3 => {
   if (back) { x = -x; z = -z; } return add(t.middle, rotate(qAxis(v3(0, 1, 0), t.heading), v3(x, 0, z)));
 };
 /** Where the tanker is after so many metres. It banks into the turns, and rolls in and out of them gently. */
-export function tankerPose(t: TankerTrack, metres: number): TankerPose {
+export function tankerPose(t: TankerTrack, metres: number, speed = TANKER.speed): TankerPose {
   const pos = placeOn(t, metres), dir = norm(sub(placeOn(t, metres + 40), placeOn(t, metres - 40))), a = sub(placeOn(t, metres), placeOn(t, metres - 260)), b = sub(placeOn(t, metres + 260), pos);
-  const turn = Math.atan2(b.x, b.z) - Math.atan2(a.x, a.z), most = 260 / t.radius, bank = clamp(Math.atan2(Math.sin(turn), Math.cos(turn)) / most, -1, 1) * Math.atan(TANKER.speed ** 2 / GRAVITY / t.radius);
+  const turn = Math.atan2(b.x, b.z) - Math.atan2(a.x, a.z), most = 260 / t.radius, bank = clamp(Math.atan2(Math.sin(turn), Math.cos(turn)) / most, -1, 1) * Math.atan(speed ** 2 / GRAVITY / t.radius);
   return { pos, dir, rot: qMul(lookRotation(dir), qAxis(v3(0, 0, 1), -bank)) };
 }
 /** The usual track of a team: over its own side of the map, across the way to the enemy and clear of every hill. In a storm it is `above` the clouds, in the sun. */
 export function homeTrack(terrain: Terrain, team: Team, above = 0): TankerTrack {
   const side = team === 0 ? -1 : 1, t: TankerTrack = { middle: v3(side * 4300, Math.max(2100, above), 0), heading: team === 0 ? 0 : Math.PI, leg: 6000, radius: 3000 };
+  return clearOfHills(terrain, t);
+}
+/** Raises a track until it is well above every hill on the way. */
+export function clearOfHills(terrain: Terrain, t: TankerTrack): TankerTrack {
   for (let m = 0; m < 2 * (t.leg + Math.PI * t.radius); m += 100) { const p = placeOn(t, m); t.middle.y = Math.max(t.middle.y, terrain.cover(p.x, p.z) + 500); }
   return t;
 }

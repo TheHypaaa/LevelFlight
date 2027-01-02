@@ -21,6 +21,7 @@ import {
 import { HALF, type Terrain, useMap } from './terrain.ts';
 import { FUEL, NO_LIMIT } from './fuel.ts';
 import { type TankerRun, addTanker, moveTanker, stepRefuel } from './tanker.ts';
+import { RADAR_PLANE, type RadarRun, addRadarPlane, hasRadarPlanes, moveRadarPlane, startRadarPlane } from './radarplane.ts';
 import { type Fit, type Tuning, type Upgrades, cleanFit, tuning } from './upgrades.ts';
 import { CARRIER_BATTLE, SHIP_ID, type ShipState, aimPoint, newShips, shipHit } from './ships.ts';
 import { type Sub, type SubSnap, damageSub, isSub, newSubs, snapSubs, stepSubs, stepTorpedo, subFound, subHit, surfaced } from './submarines.ts';
@@ -265,6 +266,8 @@ export class World {
   targets: GroundTarget[]; private groundCrews = new Map<number, Crew>();
   /** By id, where each tanker flies. */
   readonly tankers = new Map<number, TankerRun>();
+  /** By id, where each radar plane flies. */
+  readonly radarPlanes = new Map<number, RadarRun>();
   /** Counts every kamikaze drone so far. */
   dronesSent = 0;
 
@@ -284,6 +287,7 @@ export class World {
     if (rules.mission) this.mission = new Mission(this, rules.mission, this.random);
     this.fillBots(); if (mode === 'escort') this.startRound(0); addHelicopters(this, this.random);
     if (rules.tankers ?? this.fuelled) for (const t of (this.mission ? [0] : [0, 1]) as Team[]) addTanker(this, t);
+    if (hasRadarPlanes(this)) for (const t of [0, 1] as Team[]) addRadarPlane(this, t);
   }
 
   /** Seconds on the clock when a match starts. */
@@ -377,6 +381,7 @@ export class World {
     if (this.race) { this.race.place(this, j); j.flown = j.flight.mode === MODE.air; this.events.push({ t: 'spawn', id: j.id, from: 'gate' }); return; }
     if (isCca(j)) { const at = ccaStart(this, j); this.airborne(j, at.pos, at.heading, CCA.speed); j.flown = true; return; }
     if (j.spec.tanker) { moveTanker(this, j); return; }
+    if (j.spec.radarPlane) { startRadarPlane(this, j); return; }
     if (isAttackDrone(j)) return; // Placed by whoever launched it
     if (this.mission && (!j.bot || j.bot.cast)) { this.mission.place(j); return; }
     if (this.training && !j.bot) { this.airborne(j, TRAINING_START, 0, 210); return; }
@@ -412,7 +417,7 @@ export class World {
     j.history = [];
   }
   /** Take a jet out of the match without a kill. */
-  removeJet(id: number): void { this.jets.delete(id); this.tankers.delete(id); this.rosterDirty = true; }
+  removeJet(id: number): void { this.jets.delete(id); this.tankers.delete(id); this.radarPlanes.delete(id); this.rosterDirty = true; }
   /** Fire a heat seeker at a jet from behind, for practising flares. */
   practiceMissile(target: Jet, range: number): Missile {
     const s = target.flight, back = norm(v3(-s.vel.x, 0, -s.vel.z)), pos = addScaled({ ...s.pos }, back, range); pos.y = Math.max(pos.y + 120, this.terrain.cover(pos.x, pos.z) + 200);
@@ -440,6 +445,7 @@ export class World {
       if (!j.alive && j.bot?.drone) { this.removeJet(j.id); continue; }
       if (JETS[j.type].bomber) { if (j.alive) this.stepBomber(j); else if (j.sortie && this.time >= j.respawnAt) this.removeJet(j.id); continue; }
       if (JETS[j.type].tanker && j.alive) { moveTanker(this, j); this.guard(j); continue; }
+      if (JETS[j.type].radarPlane && j.alive) { if (this.phase === 'live') this.guard(j); moveRadarPlane(this, j); continue; }
       if (!j.alive && this.time >= j.respawnAt && (isAttackDrone(j) || (isCca(j) && !this.training))) { this.removeJet(j.id); continue; }
       if (!j.alive) { if (this.phase === 'live' && this.time >= j.respawnAt) this.spawn(j); continue; }
       if (isAttackDrone(j)) { stepDrone(this, j); continue; }
@@ -464,8 +470,8 @@ export class World {
   // --- Stealth --------------------------------------------------------------
   /** How much of radar's reach a jet takes away right now. Firing and lowered wheels give most of it up. */
   stealthOf(j: Jet): number { return j.spec.stealth * (this.time < j.loudUntil || j.flight.gear > 0 ? SENSE.loud : 1); }
-  /** Whether a pilot can see a jet, by radar or by eye, or one of their CCAs or, with a datalink, anyone on their team can. Everybody knows where the bomber of an escort is. */
-  seen(by: Jet, t: Jet): boolean { return !!JETS[t.type].bomber || by.team === t.team || linked(this, by).some((o) => senses(o.flight.pos, t.flight.pos, this.stealthOf(t), o.spec.radarPower, this.weather.view)); }
+  /** Whether a pilot can see a jet, by radar or by eye, or one of their CCAs or, with a datalink, anyone on their team can. Everybody knows where the bomber of an escort and the radar planes are. */
+  seen(by: Jet, t: Jet): boolean { return !!JETS[t.type].bomber || !!JETS[t.type].radarPlane || by.team === t.team || linked(this, by).some((o) => senses(o.flight.pos, t.flight.pos, this.stealthOf(t), o.spec.radarPower, this.weather.view)); }
 
   // --- Ships ----------------------------------------------------------------
   carrier(team: Team): ShipState { return this.ships.find((s) => s.kind === 'carrier' && s.team === team)!; }
@@ -846,8 +852,8 @@ export class World {
       const pilot = !JETS[j.type].uncrewed; // An aircraft without one costs its team nothing
       if (by && by.team !== j.team && pilot) by.kills++;
       const lead = by?.bot?.lead ?? NO_TARGET; if (by && lead !== NO_TARGET && by.team !== j.team && j.input.target === lead) this.events.push({ t: 'radio', from: by.id, to: lead, line: 'saved' });
-      if (this.escort || this.siege || this.race || !pilot) { /* Points come from the bomber's run, the enemy carrier or ground targets, and a race has none */ } else if (by && by.team !== j.team) this.score[by.team]++;
-      else this.score[j.team === 0 ? 1 : 0]++;
+      if (this.escort || this.siege || this.race || !pilot) { /* Points come from the bomber's run, the enemy carrier or ground targets, and a race has none */ } else if (by && by.team !== j.team) this.score[by.team] += j.spec.radarPlane ? RADAR_PLANE.points : 1;
+      else this.score[j.team === 0 ? 1 : 0] += j.spec.radarPlane ? RADAR_PLANE.points : 1;
     }
     if (weapon !== 'ground' && weapon !== 'rifle') this.events.push({ t: 'boom', kind: 'jet', pos: { ...j.flight.pos } });
     this.events.push({ t: 'kill', killer: by?.id ?? (weapon !== 'ground' && j.lastHitBy >= SHIP_ID ? j.lastHitBy : NO_TARGET), victim: j.id, weapon, ...(why ? { why } : {}) });

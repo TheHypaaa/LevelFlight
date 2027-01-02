@@ -31,6 +31,7 @@ export * from './sea.ts';
 export * from './pilots.ts';
 export * from './drones.ts';
 export * from './tanker.ts';
+export * from './radarplane.ts';
 export * from './groundwar.ts';
 export * from './race.ts';
 export * from './helicopters.ts';

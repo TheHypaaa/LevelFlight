@@ -40,7 +40,7 @@ export function stepStreaks(w: World, events: GameEvent[], hurt: Map<number, Map
     else if (e.t === 'sunk') { const s = SHIPS.find((o) => o.id === e.id); if (s) earn(w, e.by, s.kind === 'carrier' ? AWARDS.carrier : AWARDS.destroyer, s.team); }
     else if (e.t === 'kill') {
       const v = w.jets.get(e.victim), h = hurt.get(e.victim); hurt.delete(e.victim); if (!v) continue;
-      v.streak = 0; earn(w, e.killer, isCca(v) ? AWARDS.cca : isAttackDrone(v) ? AWARDS.drone : JETS[v.type].bomber ? AWARDS.bomber : AWARDS.kill, v.team);
+      v.streak = 0; earn(w, e.killer, isCca(v) ? AWARDS.cca : isAttackDrone(v) ? AWARDS.drone : JETS[v.type].bomber ? AWARDS.bomber : JETS[v.type].radarPlane ? AWARDS.radarPlane : AWARDS.kill, v.team);
       if (!JETS[v.type].uncrewed && h) for (const [by, damage] of h) if (by !== e.killer && damage >= ASSIST_DAMAGE) earn(w, by, AWARDS.assist, v.team);
     }
   }
