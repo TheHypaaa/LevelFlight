@@ -39,7 +39,7 @@ export class DailyUi {
   private fly(c: Challenge): void {
     const s = this.s, w = c.suits; this.close(); if (w.ladder) { this.act.ladder(); return; } if (w.mode) s.mode = w.mode; if (w.map) s.map = w.map; if (w.sky) s.sky = w.sky; if (w.jet) s.jet = w.jet; if (!canFly(s.jet as JetId, s.mode)) s.jet = winged(s.jet as JetId); s.trial = false;
     if (w.difficulty && DIFFICULTIES.indexOf(s.difficulty) < DIFFICULTIES.indexOf(w.difficulty)) s.difficulty = w.difficulty; this.act.changed(); this.act.solo();
-    this.ui.toast(`${MODES[s.mode].name}${s.mode === 'race' ? '' : `, ${MAPS[s.map].name}, ${SKIES[s.sky].name.toLowerCase()}`}, in the ${JETS[s.jet as JetId].name}`, 5000);
+    this.ui.toast(`${MODES[s.mode].name}${s.mode === 'race' ? '' : `, ${MAPS[s.map].name}, ${SKIES[s.sky].name.toLowerCase()}${s.sky === 'changing' ? ' weather' : ''}`}, in the ${JETS[s.jet as JetId].name}`, 5000);
   }
   /** For the pause sheet. */
   brief(): HTMLElement { const d = this.store.today(); return el('details', {}, el('summary', {}, `Daily challenges: ${doneToday(d)} of 3 done`), el('div', { cls: 'tasks' }, ...challengesOn(d.day).map((c) => this.row(c, false)))); }

@@ -5,6 +5,7 @@
 import { type Quat, type Vec3, DEG, addScaled, clamp, forward, len, qAxis, rotate, unrotate, v3 } from './math.ts';
 import type { JetSpec } from './jets.ts';
 import { CARRIERS, type Carrier, DECK_HEIGHT, type Team } from './map.ts';
+import { SEA, deckLift } from './sea.ts';
 import { AIRFIELDS, RUNWAY_LENGTH, groundHeight, perMap } from './terrain.ts';
 
 /** From the jet's origin down to the bottom of its wheels. */
@@ -51,19 +52,33 @@ export function overDeck(l: Vec3, pad = 0): boolean {
   return l.x > l0 + (l1 - l0) * t - pad && l.x < r0 + (r1 - r0) * t + pad;
 }
 
-export interface Footing { kind: 'deck' | 'runway' | 'field'; height: number; team: Team; carrier: Carrier | null }
+export interface Footing {
+  kind: 'deck' | 'runway' | 'field'; height: number; team: Team; carrier: Carrier | null;
+  /** How fast it rises, m/s, and how much it climbs per metre along +X and +Z. Only a deck in a rough sea does either. */
+  rise: number; dx: number; dz: number;
+}
+const LEVEL = { rise: 0, dx: 0, dz: 0 };
+/** Height of a flight deck at a spot in deck axes, as the sea has it now. */
+export const deckHeight = (l: Vec3): number => DECK_HEIGHT + deckLift(l.x, l.z).lift;
+/** Where something on deck is now, with the deck as the sea has it. */
+export const fromDeck = (c: Carrier, p: Vec3): Vec3 => { const w = fromShip(c, p); w.y += deckLift(p.x, p.z).lift; return w; };
+/** A deck as the sea has it now: height, rise and slope. */
+function swaying(c: Carrier, l: Vec3): Pick<Footing, 'height' | 'rise' | 'dx' | 'dz'> {
+  const { lift, rise } = deckLift(l.x, l.z); if (SEA.rough <= 0) return { height: DECK_HEIGHT, ...LEVEL };
+  const out = rotate(yaw(c.heading), v3(Math.sin(SEA.deck.roll), 0, Math.sin(SEA.deck.pitch))); return { height: DECK_HEIGHT + lift, rise, dx: out.x, dz: out.z };
+}
 /** The landable surface under a point, if there is one. */
 export function footing(p: Vec3): Footing | null {
   for (const c of CARRIERS) {
     if (Math.abs(p.x - c.x) > 180 || Math.abs(p.z - c.z) > 180) continue;
-    if (overDeck(toShip(c, p))) return { kind: 'deck', height: DECK_HEIGHT, team: c.team, carrier: c };
+    const l = toShip(c, p); if (overDeck(l)) return { kind: 'deck', ...swaying(c, l), team: c.team, carrier: c };
   }
   for (const a of AIRFIELDS) {
     if (Math.abs(p.x - a.x) > 900 || Math.abs(p.z - a.z) > 900) continue;
     const l = unrotate(yaw(a.heading), v3(p.x - a.x, 0, p.z - a.z)), x = Math.abs(l.x), z = Math.abs(l.z);
     if (x > 345 || z > 845) continue;
     return x < RUNWAY_WIDTH / 2 && z < RUNWAY_LENGTH / 2
-      ? { kind: 'runway', height: a.elevation + 0.35, team: a.team, carrier: null } : { kind: 'field', height: a.elevation + 0.22, team: a.team, carrier: null };
+      ? { kind: 'runway', height: a.elevation + 0.35, team: a.team, carrier: null, ...LEVEL } : { kind: 'field', height: a.elevation + 0.22, team: a.team, carrier: null, ...LEVEL };
   }
   return null;
 }

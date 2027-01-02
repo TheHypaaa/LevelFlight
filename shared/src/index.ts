@@ -27,6 +27,7 @@ export * from './loadouts.ts';
 export * from './escort.ts';
 export * from './warships.ts';
 export * from './weather.ts';
+export * from './sea.ts';
 export * from './pilots.ts';
 export * from './drones.ts';
 export * from './tanker.ts';

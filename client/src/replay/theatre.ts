@@ -73,7 +73,7 @@ export class Theatre {
   async watch(c: Clip): Promise<void> {
     const film = Film.read(c.film); if (!film) { this.ui.toast('This replay comes from another version of the game and can no longer be shown.'); return; }
     if (!this.act.playing()) { try { await this.act.travel(c); } catch (e) { this.close(); this.act.failed(e); return; } }
-    const list = this.ui.veil(true, 'replays'); if (!list) return; this.act.stage().clearJets(); this.clip = c; this.running = true; this.speed = 1; this.orbit = { ...REST }; this.view = 'follow'; this.star = film.jets.has(film.me) ? film.me : c.stars[0] ?? MISSILE; this.shot = null; this.seekTo = null; this.shown = '';
+    const list = this.ui.veil(true, 'replays'); if (!list) return; if (c.front !== undefined) this.act.stage().environment.weather.plan(c.front); this.act.stage().clearJets(); this.clip = c; this.running = true; this.speed = 1; this.orbit = { ...REST }; this.view = 'follow'; this.star = film.jets.has(film.me) ? film.me : c.stars[0] ?? MISSILE; this.shot = null; this.seekTo = null; this.shown = '';
     this.reel = new Reel(this.act.stage(), this.sound, film); this.panel(film, c);
   }
   private stop(): void { if (!this.reel) return; this.reel = null; this.clip = null; this.parts = null; this.keys.clear(); this.fingers.clear(); this.ui.set('replay', null); this.ui.veil(false, 'replays'); this.act.stage().clearJets(); }
