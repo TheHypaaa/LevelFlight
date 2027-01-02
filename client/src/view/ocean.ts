@@ -14,8 +14,12 @@ import type { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import type { Scene } from '@babylonjs/core/scene';
-import { HALF, clamp, rng } from '@levelflight/shared';
+import { SUB_BEAM, SUB_LENGTH, HALF, clamp, rng } from '@levelflight/shared';
 import { SHIPS } from './fleet.ts';
+
+/** Submarines that can leave foam, one for each team. */
+const BOATS = 2;
+export interface Foaming { x: number; z: number; heading: number; foam: number }
 import { HEAT_GLSL } from './heat.ts';
 import { AIR_GLSL, AIR_UNIFORMS, light } from './palette.ts';
 
@@ -64,7 +68,7 @@ void main() {
 }`;
 ShaderStore.ShadersStore.oceanFragmentShader = `
 precision highp float; varying vec3 vP; ${AIR_GLSL} ${HEAT_GLSL}
-uniform vec3 eye; uniform float time; uniform float mirror; uniform vec3 bed; uniform sampler2D waves; uniform sampler2D foamTex; uniform sampler2D heights; uniform sampler2D land; uniform vec4 ships[${SHIPS.length}]; uniform vec4 hulls[${SHIPS.length}];
+uniform vec3 eye; uniform float time; uniform float mirror; uniform vec3 bed; uniform sampler2D waves; uniform sampler2D foamTex; uniform sampler2D heights; uniform sampler2D land; uniform vec4 ships[${SHIPS.length + BOATS}]; uniform vec4 hulls[${SHIPS.length + BOATS}];
 vec2 mapUv(vec2 p) { return p / ${f(2 * HALF)} + 0.5; }
 float ground(vec2 p) { vec2 u = mapUv(p); return any(greaterThan(abs(u - 0.5), vec2(0.5))) ? -200.0 : texture2D(heights, u).r; }
 vec3 sky(vec3 d) {
@@ -86,12 +90,13 @@ void main() {
 
   // Ships: foam along the hull and a widening wake.
   float wake = 0.0, churn = 0.0;
-  for (int i = 0; i < ${SHIPS.length}; i++) {
+  for (int i = 0; i < ${SHIPS.length + BOATS}; i++) {
     vec2 r = p - ships[i].xy, l = vec2(r.x * ships[i].z - r.y * ships[i].w, r.x * ships[i].w + r.y * ships[i].z); float hl = hulls[i].x, hw = hulls[i].y, back = -l.y - hl * 0.8;
-    if (abs(l.x) > 420.0 || l.y > hl + 60.0 || back > 1500.0) continue;
+    if (abs(l.x) > 420.0 || l.y > hl + 60.0 || back > 1500.0) continue; float force = hulls[i].z, foamed = wake, churned = churn;
     float taper = hw * (1.0 - 0.95 * smoothstep(0.55, 1.02, l.y / hl)), edge = length(max(vec2(abs(l.x) - taper, abs(l.y) - hl), 0.0)); wake += exp(-edge / (hw * 0.16)) * 0.9;
     if (back > 0.0) { float x = abs(l.x), wide = hw * 0.8 + back * 0.035; churn += exp(-x * x / (wide * wide)) * exp(-back / 520.0); float arm = hw + back * 0.24, aw = 4.0 + back * 0.022; wake += exp(-(x - arm) * (x - arm) / (aw * aw)) * exp(-back / 380.0) * 0.55; }
     else { float side = abs(l.x) - taper - (hl - l.y) * 0.16; wake += exp(-side * side / 26.0) * smoothstep(hl, hl * 0.7, l.y) * exp(-(hl - l.y) / (hl * 0.9)) * 0.6; }
+    wake = mix(foamed, wake, force); churn = mix(churned, churn, force * force);
   }
   slope *= 1.0 - clamp(churn, 0.0, 1.0) * 0.45;
 
@@ -133,7 +138,7 @@ export class Ocean {
   constructor(scene: Scene, heights: BaseTexture, land: BaseTexture, mirror: boolean, cold = false) {
     const mat = (this.mat = new ShaderMaterial('ocean', scene, 'ocean', { attributes: ['position'], uniforms: ['viewProjection', 'eye', 'time', 'mirror', 'bed', 'ships', 'hulls', ...AIR_UNIFORMS], samplers: ['waves', 'foamTex', 'heights', 'land'], defines: mirror ? ['#define MIRROR'] : [] }));
     mat.backFaceCulling = false; mat.setFloat('mirror', 1); mat.setColor3('bed', cold ? new Color3(0.13, 0.17, 0.18) : new Color3(0.50, 0.43, 0.29)); mat.setTexture('waves', waveTexture(scene, 512)); mat.setTexture('foamTex', foamTexture(scene)); mat.setTexture('heights', heights); mat.setTexture('land', land);
-    this.wakes(SHIPS.map(() => true)); mat.setArray4('hulls', SHIPS.flatMap((s) => [s.length / 2, s.beam / 2, 0, 0]));
+    this.wakes(SHIPS.map(() => true)); this.place();
 
     // Rings that follow the camera, fine underneath and huge at the horizon.
     const R = 150, S = 160, pos: number[] = [0, 0, 0], idx: number[] = [];
@@ -144,10 +149,17 @@ export class Ocean {
   }
   /** Mountains reflected in the water, where the quality setting has them. */
   set mirror(on: boolean) { this.mat.setFloat('mirror', on ? 1 : 0); }
+  /** The submarines, which move: place, heading and how much foam there is around each, 0 to 1. */
+  boats: Foaming[] = [];
+  private place(): void {
+    const all = [...this.hulls.map((s) => ({ ...s, foam: 1 })), ...Array.from({ length: BOATS }, (_, i) => { const b = this.boats[i]; return { x: b?.foam ? b.x : 1e7, z: b?.z ?? 0, heading: b?.heading ?? 0, length: SUB_LENGTH, beam: SUB_BEAM * 0.8, foam: b?.foam ?? 0 }; })];
+    this.mat.setArray4('ships', all.flatMap((s) => [s.x, s.z, Math.cos(s.heading), Math.sin(s.heading)])); this.mat.setArray4('hulls', all.flatMap((s) => [s.length / 2, s.beam / 2, s.foam, 0]));
+  }
+  private hulls: { x: number; z: number; heading: number; length: number; beam: number }[] = []; private busy = false;
   /** Which ships still leave foam, in the order of `SHIPS`. A sunk one's is moved far away. */
   wakes(on: boolean[]): void {
     const key = on.join(); if (key === this.wakeKey) return; this.wakeKey = key;
-    this.mat.setArray4('ships', SHIPS.flatMap((s, i) => [on[i] ? s.x : 1e7, s.z, Math.cos(s.heading), Math.sin(s.heading)]));
+    this.hulls = SHIPS.map((s, i) => ({ x: on[i] ? s.x : 1e7, z: s.z, heading: s.heading, length: s.length, beam: s.beam })); this.place();
   }
-  update(dt: number, eye: Vector3): void { this.time += dt; this.mat.setFloat('time', this.time); this.mat.setVector3('eye', eye); light(this.mat); }
+  update(dt: number, eye: Vector3): void { this.time += dt; const busy = this.boats.some((b) => b.foam > 0); if (busy || this.busy) this.place(); this.busy = busy; this.mat.setFloat('time', this.time); this.mat.setVector3('eye', eye); light(this.mat); }
 }

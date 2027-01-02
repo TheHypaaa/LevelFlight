@@ -22,7 +22,7 @@ import { HEAT_GLSL } from './heat.ts';
 import { Lamps } from './lamps.ts';
 import { AIR, AIR_GLSL, AIR_UNIFORMS, type Rgb, light, mixAir, setSky } from './palette.ts';
 import { plantForest } from './forest.ts';
-import { Ocean } from './ocean.ts';
+import { type Foaming, Ocean } from './ocean.ts';
 import { Rain } from './rain.ts';
 import { buildTowers } from './city.ts';
 import { LAMPS, type Land, groundMaterial, plainLand } from './terrainMaterial.ts';
@@ -264,6 +264,8 @@ export class Environment {
     let dx = (Math.random() - 0.5) * 700, dz = (Math.random() - 0.5) * 700; for (let i = 0; i <= n; i++) { path.push(v3(x + dx, top + (low - top) * (i / n), z + dz)); const pull = 1 - (i + 1) / n; dx = dx * 0.8 + (Math.random() - 0.5) * 190 * Math.min(1, pull * 5); dz = dz * 0.8 + (Math.random() - 0.5) * 190 * Math.min(1, pull * 5); }
     this.onStrike?.(path);
   }
+  /** Foam around the submarines. */
+  boats(list: Foaming[]): void { this.ocean.boats = list; }
   wakes(on: boolean[]): void { this.ocean.wakes(on); const key = on.join(); if (key !== this.lit) { this.lit = key; this.lamps?.place(on); } }
   get skyMesh(): Mesh { return this.sky; }
   /** Turn off the costliest part of the sea. */
