@@ -7,13 +7,13 @@ import type { SiteId } from './deckwalk.ts';
 import { botThink, newBotMind, type BotMind } from './bots.ts';
 import { FLARE, GUN, MATCH, MISSILES, type MissileSpec, type MissileType, TORPEDO, type TargetKind, WEAPONS, type WeaponKey } from './combat.ts';
 import { BOMBING, bombReach, fall, fallPoint } from './bombs.ts';
-import { DT, type FlightInput, type FlightState, neutralInput, type Mishap, MODE, type Mode, newFlightState, stepFlight, leadPoint, approachSpeed } from './flight.ts';
+import { DT, type FlightInput, type FlightState, neutralInput, type Mishap, MODE, type Mode, newFlightState, moor, stepFlight, leadPoint, approachSpeed } from './flight.ts';
 import { type Order, CCA, addCca, callCcas, ccaArms, ccaStart, isAttackDrone, isCca, linked, readyCca, stepDrone } from './drones.ts';
 import { ESCORT, type EscortState, type GameMode, ROUTE_COUNT, bombPoints, bomberPath } from './escort.ts';
 import { JETS, JET_IDS, type JetId, type JetSpec, canFly, isCrewed, isFighter, isLarge, takesSeat, winged } from './jets.ts';
 import { RACE, BATTERY_ID, Race, type RaceSnap, flownSpec } from './race.ts';
 import { type Loadout, cleanLoadout, defaultLoadout, fromBay, loadoutStats } from './loadouts.ts';
-import { type Approach, GEAR_HEIGHT, LAUNCH_POINTS, TILT_POINTS, WIDE_POINTS, standsAt, footing, glidePoint, overDeck, toShip } from './deck.ts';
+import { type Approach, GEAR_HEIGHT, LAUNCH_POINTS, TILT_POINTS, WIDE_POINTS, standsAt, deckHeight, footing, glidePoint, overDeck, toShip } from './deck.ts';
 import { CARRIERS, DECK_HEIGHT, STRUCTURES, type Team, inServiceZone, insideStructure } from './map.ts';
 import {
   DEG, type Vec3, add, addScaled, clamp, dist, dot, forward, len, norm, qAxis, right, rng, scale, segmentDistance, rotate, sub, turnToward, up, v3,
@@ -30,6 +30,7 @@ import type { StoryId } from './story.ts';
 import { type AceId, type MatchRules, castBot, pairUp } from './pilots.ts';
 import { type Support, stepStreaks } from './streak.ts';
 import { type Falling, type Sortie, landBomb, stepStrike } from './strike.ts';
+import { MOST_SWAY } from './sea.ts';
 import { SENSE, radarLockReach, senses } from './sensing.ts';
 import { handling } from './rotorcraft.ts';
 import { type MissileSite, SITE, SITE_ID, type MissileSiteSnap, inSite, isSite, newSites, overTheTop, shootSoldiers, siteMark, siteSnaps, stepSites } from './sites.ts';
@@ -201,7 +202,7 @@ export interface JetSnap {
 }
 export interface MissileSnap { id: number; type: MissileType; owner: number; target: number; pos: Vec3; dir: Vec3 }
 export interface Snapshot {
-  tick: number; timeLeft: number; phase: Phase; score: [number, number]; jets: JetSnap[]; missiles: MissileSnap[];
+  tick: number; /** The moment that is shown, in ticks, where that lies between two. Only in the browser. */ at?: number; timeLeft: number; phase: Phase; score: [number, number]; jets: JetSnap[]; missiles: MissileSnap[];
   /** Only in bomber escort. `timeLeft` then counts down to the drop. */
   escort?: EscortState;
   /** Only in carrier battle, in the order of `SHIPS`. */
@@ -297,7 +298,7 @@ export class World {
   /** Difficulty and the like. */
   readonly rules: MatchRules;
   constructor(terrain: Terrain, teamSize: number = MATCH.teamSize, seed = 1, training = false, mode: GameMode = 'dogfight', sky: SkyId = 'day', rules: MatchRules = {}) {
-    this.rules = rules; this.terrain = terrain; this.weather = new Weather(training ? null : terrain, sky); this.teamSize = teamSize; this.random = rng(seed); this.training = training; this.mode = mode;
+    this.rules = rules; this.terrain = terrain; this.weather = new Weather(training ? null : terrain, sky, seed); this.weather.set(0); this.teamSize = teamSize; this.random = rng(seed); this.training = training; this.mode = mode;
     useMap(terrain.map); this.ships = newShips(); this.targets = newTargets(); this.sites = this.freshSites(); this.timeLeft = this.fullTime;
     this.subs = newSubs(this, this.random); if (mode === 'race') { this.race = new Race(terrain, rules.course, this.random, rules.trial); this.shipsFire = false; }
     if (rules.mission) this.mission = new Mission(this, rules.mission, this.random);
@@ -388,7 +389,7 @@ export class World {
     }
     this.outfit(j); const spec = j.spec;
     const f = newFlightState();
-    f.pos = add(p.pos, v3(0, standsAt(spec) - GEAR_HEIGHT, 0)); f.rot = qAxis(v3(0, 1, 0), p.heading); f.vel = v3(); f.engine = 0; f.gear = 1; f.mode = p.from === 'carrier' && !spec.tiltrotor ? MODE.catapult : MODE.roll; if (spec.tiltrotor) f.vtol = 1;
+    f.pos = add(p.pos, v3(0, standsAt(spec) - GEAR_HEIGHT, 0)); if (p.from === 'carrier') f.pos.y += footing(p.pos)!.height - DECK_HEIGHT; f.rot = qAxis(v3(0, 1, 0), p.heading); f.vel = v3(); f.engine = 0; f.gear = 1; f.mode = p.from === 'carrier' && !spec.tiltrotor ? MODE.catapult : MODE.roll; if (spec.tiltrotor) f.vtol = 1;
     f.fuel = this.fuelled && !j.bot && isCrewed(j.type) ? 1 : NO_LIMIT; f.boost = this.boosted && isFighter(j.type) ? 1 : NO_LIMIT; j.boom = j.taken = 0; j.flight = f; j.alive = true; j.health = spec.health; j.gunHeat = 0; j.jammed = false; j.firing = false;
     j.ammo = [...j.caps]; j.reload = WEAPONS.map(() => 0); j.missileCooldown = 0; j.salvo = 0;
     j.flares = spec.flares; j.flareReload = 0; j.flareCooldown = 0; j.flareUntil = -1; j.squad = spec.tiltrotor ? BOARDING.squad : 0;
@@ -446,7 +447,7 @@ export class World {
 
   // --- Simulation -----------------------------------------------------------
   step(): void {
-    useMap(this.terrain.map); this.tick++;
+    useMap(this.terrain.map); this.tick++; this.weather.set(this.time);
     if (this.training) { /* No clock */ } else if (this.phase === 'live' && this.escort) this.stepEscort(this.escort); else if (this.mission) { /* It keeps its own time, and is flown once */ }
     else if (this.phase === 'live') {
       this.timeLeft = Math.max(0, this.timeLeft - DT);
@@ -467,7 +468,7 @@ export class World {
       if (!j.alive) { if (this.phase === 'live' && this.time >= j.respawnAt) this.spawn(j); continue; }
       if (isAttackDrone(j)) { stepDrone(this, j); continue; }
       if (j.bot && !j.rotor && !isTransport(j)) botThink(this, j, this.random);
-      if (stepBoarding(this, j, this.random)) { j.prev.use = true; if (this.carrier(j.team ? 0 : 1).sunkAt !== null) this.crash(j, true); continue; } // Parked while its pilot is out
+      if (stepBoarding(this, j, this.random)) { j.prev.use = true; moor(j.flight, j.spec); if (this.carrier(j.team ? 0 : 1).sunkAt !== null) this.crash(j, true); continue; } // Parked while its pilot is out, and up and down with the deck
       j.prev.use = !!j.input.walk?.use; this.stepJet(j);
     }
     this.boarding?.step(this);
@@ -593,9 +594,9 @@ export class World {
     const ground = this.terrain.height(s.pos.x, s.pos.z);
     if (s.mode === MODE.air && s.pos.y < Math.max(0, ground) + (j.rotor ? handling(j.type).stand - 0.6 : 1.6)) { this.crash(j, ground < 0, footing(s.pos) && s.gear < 1 && !j.rotor ? 'gear' : undefined); return; }
     if (this.terrain.skyline?.hits(s.pos, 3) || this.terrain.inRock(s.pos, 2) || (isLarge(spec) && this.wingHits(j))) { this.crash(j, false); return; }
-    if (s.mode === MODE.air && s.pos.y < DECK_HEIGHT + 1) for (const c of CARRIERS) {
+    if (s.mode === MODE.air && s.pos.y < DECK_HEIGHT + 1 + MOST_SWAY) for (const c of CARRIERS) {
       if (Math.abs(s.pos.x - c.x) > 200 || Math.abs(s.pos.z - c.z) > 200) continue;
-      const l = toShip(c, s.pos); if (overDeck(l, 2)) { this.crash(j, false, s.gear < 1 && l.y > -2 && !j.rotor ? 'gear' : undefined); return; }
+      const l = toShip(c, s.pos), deep = deckHeight(l) - s.pos.y; if (deep > -1 && overDeck(l, 2)) { this.crash(j, false, s.gear < 1 && deep < 2 && !j.rotor ? 'gear' : undefined); return; }
     }
     if (s.pos.y < 140 && s.mode !== MODE.stroke && s.mode !== MODE.tow) {
       for (const b of STRUCTURES) if (b.kind !== 'hull' && insideStructure(b, s.pos, 4)) { this.crash(j, false); return; }

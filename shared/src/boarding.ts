@@ -3,12 +3,13 @@
  * soldiers, fights the crew's guards on foot and leaves charges at what the ship cannot do without. Each one costs the carrier a part of
  * its health. Not played online yet, so `protocol.ts` leaves it out.
  */
-import { footing, fromShip, toShip } from './deck.ts';
+import { footing, fromDeck, toShip } from './deck.ts';
 import { type Solid, Ground, SITES, type Site, type SiteId } from './deckwalk.ts';
 import { DT, MODE } from './flight.ts';
 import { CARRIERS, type Carrier, type Team } from './map.ts';
-import { type Vec3, add, clamp, dist, forward, len, lerp, norm, scale, sub, v3 } from './math.ts';
+import { type Vec3, add, clamp, dist, forward, lerp, norm, scale, sub, v3 } from './math.ts';
 import type { Difficulty } from './pilots.ts';
+import { deckLift } from './sea.ts';
 import type { Jet, World } from './world.ts';
 
 export const BOARDING = {
@@ -37,7 +38,7 @@ export const standing = (yaw = 0): Walk => ({ x: 0, z: 0, yaw, pitch: 0, fire: f
 interface Mind { post: Vec3; site: SiteId | null; /** Who they fight, since when they have seen them, and where they last did. */ foe: number; seen: number; lost: number; last: Vec3 | null; path: Vec3[]; goal: Vec3 | null; think: number; burst: number; wait: number; stay: number; hide: number }
 export interface Soldier {
   id: number; team: Team; name: string; /** The player's jet, for the one they play. */ pilot: number | null; mind: Mind | null;
-  /** Feet, in deck axes. */ pos: Vec3; vel: Vec3; /** From the bow to starboard, and up. */ heading: number; pitch: number; crouch: number; aim: number; sprinting: boolean;
+  /** Feet, in deck axes, which go up and down with the deck. */ pos: Vec3; vel: Vec3; /** From the bow to starboard, and up. */ heading: number; pitch: number; crouch: number; aim: number; sprinting: boolean;
   health: number; hurtAt: number; /** Match time at which they fell. */ downAt: number | null; mag: number; reload: number; cool: number; firedAt: number; air: boolean;
 }
 export interface SoldierSnap { id: number; team: Team; name: string; mine: boolean; pos: Vec3; heading: number; pitch: number; speed: number; crouch: number; firing: boolean; health: number; /** Seconds since they fell, or -1. */ down: number }
@@ -51,6 +52,8 @@ const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
 const tallOf = (s: Soldier): number => lerp(SOLDIER.tall, SOLDIER.low, s.crouch);
 const eyeOf = (s: Soldier): Vec3 => v3(s.pos.x, s.pos.y + tallOf(s) - 0.14, s.pos.z);
 const chestOf = (s: Soldier): Vec3 => v3(s.pos.x, s.pos.y + tallOf(s) * 0.72, s.pos.z);
+/** A direction in the world as it runs along a deck that the sea tilts, so that a round goes where the sights point. Deck axes have no tilt of their own. */
+const onDeck = (d: Vec3): Vec3 => norm(v3(d.x, d.y - deckLift(d.x, d.z).lift + deckLift(0, 0).lift, d.z));
 const look = (yaw: number, pitch: number): Vec3 => v3(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
 const flat = (a: Vec3, b: Vec3): number => Math.hypot(a.x - b.x, a.z - b.z);
 /** Where the ramp of a tiltrotor ends, in metres from its middle, and the part of it nobody can walk through. */
@@ -61,7 +64,7 @@ const NAMES = ['Reyes', 'Kowalski', 'Adeyemi', 'Novak', 'Brandt', 'Singh', 'More
 
 /** The carrier a tiltrotor stands on, if it is the enemy's and it has come to rest. */
 export function boardable(w: World, j: Jet): Carrier | null {
-  if (!w.boards || w.mode !== 'carriers' || w.phase !== 'live' || !j.alive || !j.spec.tiltrotor || j.flight.mode === MODE.air || len(j.flight.vel) > 1) return null;
+  if (!w.boards || w.mode !== 'carriers' || w.phase !== 'live' || !j.alive || !j.spec.tiltrotor || j.flight.mode === MODE.air || Math.hypot(j.flight.vel.x, j.flight.vel.z) > 1) return null;
   const on = footing(j.flight.pos); return on?.carrier && on.team !== j.team && w.carrier(on.team).sunkAt === null ? on.carrier : null;
 }
 
@@ -125,7 +128,7 @@ export class Boarding {
     this.walk(s, (i.x * Math.cos(a) + i.z * Math.sin(a)) * k, (i.z * Math.cos(a) - i.x * Math.sin(a)) * k, s.air ? 3 : 14);
     if (w.time - s.hurtAt > 4.5) s.health = Math.min(SOLDIER.health, s.health + 22 * DT);
     this.load(s, i.reload); if (i.fire && !sprint && this.ready(s)) {
-      const cone = lerp(RIFLE.hip, RIFLE.sights, s.aim) * (1 - 0.35 * s.crouch) + (Math.hypot(s.vel.x, s.vel.z) / SOLDIER.walk) * RIFLE.moving * (1 - s.aim * 0.8); let dir = look(s.heading, s.pitch); const eye = eyeOf(s);
+      const cone = lerp(RIFLE.hip, RIFLE.sights, s.aim) * (1 - 0.35 * s.crouch) + (Math.hypot(s.vel.x, s.vel.z) / SOLDIER.walk) * RIFLE.moving * (1 - s.aim * 0.8); let dir = onDeck(look(s.heading, s.pitch)); const eye = eyeOf(s);
       if (i.help > 0) { let best = i.help; for (const f of this.soldiers) if (f.team !== s.team && f.downAt === null) { const to = norm(sub(chestOf(f), eye)), off = Math.acos(clamp(to.x * dir.x + to.y * dir.y + to.z * dir.z, -1, 1)); if (off < best && this.ground.sees(eye, chestOf(f))) { best = off; dir = to; } } }
       this.shoot(w, s, eye, dir, cone);
     }
@@ -138,7 +141,7 @@ export class Boarding {
     const site = this.sites.find((o) => o.state === 'whole' && flat(o as unknown as Vec3, s.pos) < o.reach && (o.id !== 'computers' || this.ground.sees(eyeOf(s), v3(o.x, 1.5, o.z + 0.8)))); if (site) return { what: 'set', site };
     return flat(this.ramp(j), s.pos) < BOARDING.ramp ? { what: 'enter', site: null } : null;
   }
-  private world(p: Vec3): Vec3 { return fromShip(this.carrier, p); }
+  private world(p: Vec3): Vec3 { return fromDeck(this.carrier, p); }
 
   private walk(s: Soldier, vx: number, vz: number, grip: number): void {
     const k = 1 - Math.exp(-DT * grip), was = { ...s.pos }; s.vel.x += (vx - s.vel.x) * k; s.vel.z += (vz - s.vel.z) * k; s.pos.x += s.vel.x * DT; s.pos.z += s.vel.z * DT; this.ground.clear(s.pos, SOLDIER.radius, tallOf(s));

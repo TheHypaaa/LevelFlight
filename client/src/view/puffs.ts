@@ -63,6 +63,9 @@ void main() {
   if (a * vColor.a < 0.004) discard;
   #ifdef ADDITIVE
     vec3 c = vColor.rgb;
+    #ifdef LAMP
+      c *= aLamps;
+    #endif
   #else
     vec3 c = vColor.rgb * (aSmoke + aSmokeSun * 0.5 * vUp * r * vMisc.z + aFlash * 0.2);
   #endif
@@ -124,6 +127,7 @@ export class PuffSystem {
   }
 
   light(): void { light(this.mat); }
+  show(on: boolean): void { this.mesh.setEnabled(on && this.items.length > 0); }
   update(dt: number, eye: Vec3): void {
     this.light(); const it = this.items; let n = 0;
     for (let i = 0; i < it.length; i++) {

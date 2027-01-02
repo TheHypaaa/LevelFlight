@@ -17,7 +17,7 @@ import { RenderingGroup } from '@babylonjs/core/Rendering/renderingGroup';
 import { DefaultRenderingPipeline } from '@babylonjs/core/PostProcesses/RenderPipeline/Pipelines/defaultRenderingPipeline';
 import { Scene } from '@babylonjs/core/scene';
 import { boomGoal } from './boom.ts';
-import { isLarge, clamp, type CourseId, COURSES, COURSE_IDS, courseOn, MODE, WEAPONS, type Loadout, preset, fromBay, footing, type BombDrop, type MapId, type SkyId, SHIPS, useMap, groundIn, shipsIn, subsIn, smoothstep, lerp3, lookRotation, qInv, qMul, v3, type JetId, JETS, unrotate, isCrewed, type JetSnap, barrel, muzzle, type Turret, type MissileSnap, type Quat, type Snapshot, SITE_ID, isSite, type Team, type Terrain, type Vec3, type Pose } from '@levelflight/shared';
+import { DT, isLarge, clamp, type CourseId, COURSES, COURSE_IDS, courseOn, MODE, WEAPONS, type Loadout, preset, fromBay, footing, type BombDrop, type MapId, type SkyId, SHIPS, useMap, groundIn, shipsIn, subsIn, smoothstep, lerp3, lookRotation, qInv, qMul, v3, type JetId, JETS, unrotate, isCrewed, type JetSnap, barrel, muzzle, type Turret, type MissileSnap, type Quat, type Snapshot, SITE_ID, isSite, type Team, type Terrain, type Vec3, type Pose } from '@levelflight/shared';
 import { Bases } from './bases.ts';
 import { MissileSites } from './missileSites.ts';
 import { CourseView } from './course.ts';
@@ -52,6 +52,8 @@ export const QUALITY: Record<Level, Picture> = {
 /** The same level on a phone or tablet: a smaller screen forgives more, and there is far less memory. */
 export const pictureFor = (level: Level, phone: boolean): Picture => { const q = QUALITY[level]; return phone ? { ...q, trees: Math.round(q.trees * 0.45), houses: Math.round(q.houses * 0.45), clouds: Math.max(1, q.clouds - 1), ground: 512, shade: 1024, land: Math.min(q.land, level === 'high' ? 0.8 : 0.6), allJets: false, lite: true } : q; };
 
+/** Babylon's own setter makes it look at every material again, which takes several times as long as the rest of a frame. A storm changes the value every frame. */
+const expose = (c: ImageProcessingConfiguration, to: number): void => { (c as unknown as { _exposure: number })._exposure = to; };
 /** Seconds a weapon bay stays open after a shot. */
 const BAY_OPEN = 1.6;
 /** Seconds in which the picture in the visor fades in or out. */
@@ -123,7 +125,7 @@ export class Stage {
     this.ring.setEnabled(true); this.ring.scaling.setAll(radius); this.ring.position.set(at.x, at.y, at.z); this.ring.lookAt(new Vector3(at.x + dir.x, at.y + dir.y, at.z + dir.z));
   }
   /** How bright things that glow by themselves are drawn under this sky. */
-  private get dimmed(): number { return { day: 1, storm: 0.75, sunset: 0.6, night: 0.42 }[this.sky]; }
+  private get dimmed(): number { return { day: 1, storm: 0.75, changing: 0.85, sunset: 0.6, night: 0.42 }[this.sky]; }
   /** Mark out a race course, or none. */
   showCourse(id: CourseId | null): void {
     if ((this.course?.course.id ?? null) === id) return; this.course?.show(false); this.course = null; if (!id) return;
@@ -173,6 +175,7 @@ export class Stage {
 
   /** Draw the current state of the match. `flight` is set when looking out of the cockpit. */
   sync(snap: Snapshot, info: Map<number, { type: JetId; team: Team; loadout: Loadout; paint?: string }>, hideId: number, dt: number, flight: Flight | null = null, own: { id: number; ammo: number[] } | null = null, /** What the player's hands do, when the camera is in a soldier's eyes. */ hands: Hands | null = null): void {
+    this.idle = false; this.environment.weather.set((snap.at ?? snap.tick) * DT); // Decks and waves as they were at the moment that is shown
     const race = snap.race, task = snap.mission; this.showCourse(race?.course ?? task?.course ?? null); if (this.course) this.course.update(this.camera.position, snap.jets.find((j) => j.id === own?.id), race?.racers.find((r) => r.id === own?.id), dt, race?.trial, task ? Math.min(1, task.alarm * 2) : undefined);
     const seen = new Set<number>(), seated = flight && info.get(flight.me.id)?.type; for (const [t, c] of this.cockpits) c.show(t === seated); this.seated = (seated && SEATS[seated]?.helmet && this.cockpits.get(seated)) || null;
     // The bomber opens its bay a few seconds before the drop and shuts it afterwards.
@@ -192,7 +195,7 @@ export class Stage {
     for (const j of snap.jets) this.subs.dip(j, dt); this.subs.keep(seen); const subs = subsIn(snap); this.subs.sync(subs, dt, this.camera.position, this.effects); this.environment.boats(subs.map((b) => ({ x: b.pos.x, z: b.pos.z, heading: b.heading, foam: smoothstep(-15, -4.5, b.pos.y) * (b.sunkFor < 0 ? 0.85 : 0.5) })));
     for (const id of [...this.jets.keys()]) if (!seen.has(id) && !this.wrecks.has(id) && !this.fell(id)) this.dropJet(id);
     this.wrecks.update(dt); this.moveBombs(dt);
-    const ships = shipsIn(snap); this.fates.update(ships, dt); this.around = snap.jets; if (ships.length) this.environment.wakes(ships.map((s) => s.sunkFor < 8)); this.bases.sync(groundIn(snap), this.effects, dt); this.sites.sync(snap.sites ?? [], dt, this.effects, this.camera.position);
+    const ships = shipsIn(snap); this.fates.update(ships, dt, this.camera.position); this.around = snap.jets; if (ships.length) this.environment.wakes(ships.map((s) => s.sunkFor < 8)); this.bases.sync(groundIn(snap), this.effects, dt); this.sites.sync(snap.sites ?? [], dt, this.effects, this.camera.position);
     this.deck.update(snap.jets, dt, this.camera.position, this.effects);
     { const c = this.camera, p = c.position, q = c.rotationQuaternion!; this.fight.sync(snap.boarding, v3(p.x, p.y, p.z), q, hands, dt, this.effects); }
     const live = new Set<number>();
@@ -230,7 +233,7 @@ export class Stage {
   /** Let time pass for smoke and gunfire without drawing. */
   skim(dt: number): void { const e = this.camera.position; this.time += dt; this.ships.update(dt, e, this.around, this.effects); this.bases.update(dt, e, this.around, this.effects); this.effects.update(dt, e); }
   jetIds(): number[] { return [...this.jets.keys()]; }
-  clearJets(): void { this.seated = null; this.fight.clear(); this.ships.clear(); this.subs.clear(); this.environment.boats([]); this.bases.clear(this.effects); this.sites.show(false); this.around = []; this.fates.update([], 0); this.environment.wakes(SHIPS.map(() => true)); this.placeRing(null); this.showCourse(null); this.phantom.clear(); this.wrecks.clear(); for (const c of this.cockpits.values()) c.show(false); for (const id of this.jetIds()) this.dropJet(id); for (const n of this.missiles.values()) n.dispose(); this.missiles.clear(); for (const b of this.bombs) b.mesh.dispose(); this.bombs = []; this.bay = 0; this.effects.clear(); }
+  clearJets(): void { this.idle = true; this.environment.weather.set(0); this.seated = null; this.fight.clear(); this.ships.clear(); this.subs.clear(); this.environment.boats([]); this.bases.clear(this.effects); this.sites.show(false); this.around = []; this.fates.update([], 0); this.environment.wakes(SHIPS.map(() => true)); this.placeRing(null); this.showCourse(null); this.phantom.clear(); this.wrecks.clear(); for (const c of this.cockpits.values()) c.show(false); for (const id of this.jetIds()) this.dropJet(id); for (const n of this.missiles.values()) n.dispose(); this.missiles.clear(); for (const b of this.bombs) b.mesh.dispose(); this.bombs = []; this.bay = 0; this.effects.clear(); }
 
   /**
    * Draw one of everything that can turn up in a fight, far out over the sea. The browser prepares each
@@ -272,11 +275,11 @@ export class Stage {
     const on = HEAT.on > 0 && !!own; this.environment.heat = on && HEAT.mode === MODES.thermal; this.through.update(on ? own.parts : null, own && HEAT.blend ? own.meshes : undefined); // Sunlit wings would hide what is behind them
     this.projection?.show(on && HEAT.blend ? this.through.picture : null, dt);
   }
-  private focus = v3();
+  private focus = v3(); /** No match is being shown, so the sea follows the stage's own clock. */ private idle = true;
   /** `focus` is where shadows are sharpest, normally the player's jet. */
   render(dt: number, focus: Vec3): void {
-    this.adapt.frame(performance.now()); this.focus = focus; this.time += dt; const e = this.camera.position;
-    this.environment.sun.position.set(focus.x + AIR.dir.x * 800, focus.y + AIR.dir.y * 800, focus.z + AIR.dir.z * 800); this.pipeline.imageProcessing.exposure = AIR.exposure;
+    this.adapt.frame(performance.now()); this.focus = focus; this.time += dt; const e = this.camera.position; if (this.idle && this.environment.weather.rough > 0) { this.environment.weather.stir(this.time); this.fates.update([], 0, e); }
+    this.environment.sun.position.set(focus.x + AIR.dir.x * 800, focus.y + AIR.dir.y * 800, focus.z + AIR.dir.z * 800); expose(this.pipeline.imageProcessing.imageProcessingConfiguration, AIR.exposure);
     this.feel(Math.min(0.1, this.engine.getDeltaTime() / 1000));
     this.structures.update(dt); this.ships.update(dt, e, this.around, this.effects); this.bases.update(dt, e, this.around, this.effects); this.environment.update(dt, e); this.effects.update(dt, e); this.glass.update(Math.min(0.1, this.engine.getDeltaTime() / 1000)); this.scene.render();
   }

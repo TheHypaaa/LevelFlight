@@ -9,7 +9,7 @@ import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Scene } from '@babylonjs/core/scene';
 import {
-  ANGLE, APPROACHES, CARRIERS, CATAPULTS, type Carrier, DECK_ANGLE, DECK_HEIGHT, GEAR_HEIGHT, type JetSnap, MODE, SHIPS, type Vec3, WIRES, add, forward, fromAngle, fromShip, guide, qAxis, rotate, scale, toShip, v3,
+  ANGLE, APPROACHES, CARRIERS, CATAPULTS, type Carrier, DECK_ANGLE, DECK_HEIGHT, GEAR_HEIGHT, type JetSnap, MODE, SHIPS, type Vec3, WIRES, add, deckLift, forward, fromAngle, fromShip, guide, qAxis, rotate, scale, toShip, v3,
 } from '@levelflight/shared';
 import type { Effects } from './effects.ts';
 
@@ -66,7 +66,7 @@ export class FlightDeck {
         shield.up += Math.max(-dt * 0.5, Math.min(dt * 0.9, (on ? 1 : 0) - shield.up)); shield.node.rotation.x = shield.up * 0.95;
         const m = s.shuttles[i]; m.at += ((on ? on.p.z + 5 : 5) - m.at) * (on ? 1 : 1 - Math.exp(-dt * 1.5)); m.mesh.position.z = m.at;
         if (!on || dt <= 0) return; const riding = on.j.mode === MODE.stroke, p = rotate(qAxis(v3(0, 1, 0), k.turn), v3(0, 0.3, riding ? on.p.z - 4 - Math.random() * 14 : Math.random() * 60));
-        effects.steam(fromShip(s.carrier, v3(k.x + p.x, p.y, k.z + p.z)), riding ? 1 : 0.35, scale(forward(on.j.rot), riding ? 6 : 0));
+        effects.steam(fromShip(s.carrier, v3(k.x + p.x, p.y + deckLift(k.x + p.x, k.z + p.z).lift, k.z + p.z)), riding ? 1 : 0.35, scale(forward(on.j.rot), riding ? 6 : 0));
       });
       // The amber light sits above the green row when the viewer is above the glide path.
       const a = APPROACHES.find((o) => o.kind === 'carrier' && o.team === s.carrier.team)!, g = guide(a, eye);

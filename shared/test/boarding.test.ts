@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { BOARDING, CARRIERS, DECK_HEIGHT, DT, Ground, ISLAND, MODE, SITES, SOLDIER, SQUARES, type GameEvent, type Jet, Terrain, World, decodeSnapshot, encodeSnapshot, fromShip, qAxis, standing, toShip, v3 } from '../src/index.ts';
+import { BOARDING, CARRIERS, DECK_HEIGHT, DT, Ground, ISLAND, MODE, SITES, SOLDIER, SQUARES, type GameEvent, type Jet, type SkyId, Terrain, World, decodeSnapshot, encodeSnapshot, footing, fromShip, qAxis, standing, standsAt, toShip, useSea, v3 } from '../src/index.ts';
 
 const terrain = new Terrain('isles');
 /** A tiltrotor standing on the enemy carrier, with its pilot about to get out. */
-function landed(seed = 3, x = 4, z = -60): { w: World; j: Jet } {
-  const w = new World(terrain, 0, seed, false, 'carriers', 'day', { noHelicopters: true, tankers: false }); w.boards = true; const j = w.addPlayer('Test', 'osprey', 0), c = CARRIERS.find((k) => k.team === 1)!;
+function landed(seed = 3, x = 4, z = -60, sky: SkyId = 'day'): { w: World; j: Jet } {
+  const w = new World(terrain, 0, seed, false, 'carriers', sky, { noHelicopters: true, tankers: false }); w.boards = true; const j = w.addPlayer('Test', 'osprey', 0), c = CARRIERS.find((k) => k.team === 1)!;
   w.shipsFire = false; Object.assign(j.flight, { pos: fromShip(c, v3(x, 1.98, z)), vel: v3(), rot: qAxis(v3(0, 1, 0), c.heading), mode: MODE.roll, gear: 1, vtol: 1 }); j.flown = true; return { w, j };
 }
 const run = (w: World, s: number): GameEvent[] => { const out: GameEvent[] = []; for (let i = 0; i < s / DT; i++) { w.step(); out.push(...w.takeEvents()); } return out; };
@@ -47,6 +47,16 @@ describe('boarding', () => {
   it('brings the pilot and whoever is left back into the aircraft', () => {
     const { w, j } = landed(); out(w, j); const b = w.boarding!; b.soldiers = b.soldiers.filter((s) => s.team === 0).slice(0, 3); const me = b.soldiers.find((s) => s.pilot !== null)!, at = toShip(b.carrier, j.flight.pos), d = Math.hypot(at.x - me.pos.x, at.z - me.pos.z); run(w, 0.5); expect(b.snapshot(w).foot!.use).toBe(null); me.pos.x += ((at.x - me.pos.x) / d) * 2; me.pos.z += ((at.z - me.pos.z) / d) * 2; j.input.walk = { ...standing(), use: true }; const e = run(w, BOARDING.enter + 0.2);
     expect(e.some((x) => x.t === 'foot' && !x.out)).toBe(true); expect(j.squad).toBe(2); expect(b.pilot).toBe(null); run(w, 0.5); expect(b.pilot).toBe(null); // Holding the button on does not bring them straight out again
+  });
+  it('goes up and down with the deck in a storm, people, aircraft and all, and shoots where the sights point', () => {
+    const { w, j } = landed(3, 4, -60, 'storm'); run(w, 2); expect(j.alive).toBe(true); expect(j.flight.mode).toBe(MODE.roll); out(w, j); const b = w.boarding!, me = b.soldiers.find((s) => s.pilot !== null)!; expect(b.pilot).toBe(j.id);
+    const foe = b.soldiers.find((s) => s.team === 1)!; b.soldiers = [me, foe]; foe.mind = null; me.pos = v3(8, 0, 110); foe.pos = v3(8, 0, 50); let low = Infinity, high = -Infinity, hits = 0;
+    for (let i = 0; i < 20 / DT; i++) {
+      const s = b.snapshot(w), eye = s.foot!.eye, him = s.soldiers.find((o) => !o.mine)!.pos, d = v3(him.x - eye.x, him.y + 1.2 - eye.y, him.z - eye.z), deck = footing(him)!.height; low = Math.min(low, deck); high = Math.max(high, deck);
+      expect(him.y).toBeCloseTo(deck, 5); expect(eye.y - footing(eye)!.height).toBeCloseTo(SOLDIER.tall - 0.14, 1); expect(j.flight.pos.y - footing(j.flight.pos)!.height).toBeCloseTo(standsAt(j.spec), 5);
+      foe.health = 100; foe.pos.x = 8; foe.pos.z = 50; j.input.walk = { ...standing(Math.atan2(d.x, d.z)), pitch: Math.atan2(d.y, Math.hypot(d.x, d.z)), aim: true, fire: me.aim === 1 && i % 20 === 0 }; w.step(); hits += w.takeEvents().filter((e) => e.t === 'shot' && e.hit === 'soldier').length;
+    }
+    expect(high - low).toBeGreaterThan(1.5); expect(hits).toBeGreaterThan(50); useSea(0);
   });
   it('has both sides fight', () => {
     const { w, j } = landed(5, 6, -75); out(w, j); const e = run(w, 40); expect(e.filter((x) => x.t === 'shot').length).toBeGreaterThan(30); expect(e.some((x) => x.t === 'fell')).toBe(true);
