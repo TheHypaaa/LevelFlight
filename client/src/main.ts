@@ -297,7 +297,7 @@ function onEvent(e: GameEvent, s: Session, f: Frame): void {
 }
 
 const battleOrders = (snap: Snapshot) => {
-  const sites = !!snap.sites, lift = controls.spec.tiltrotor; if (sites && (lift || controls.rotor)) hud.say(lift ? 'Fly your soldiers to a missile site' : 'Take the missile sites', lift ? (session instanceof LocalSession ? 'Land next to the launcher. Or fly in low to the enemy carrier and board it' : 'Land next to the launcher. Once it is yours, it fires at the enemy carrier') : (snap.subs?.length ? 'Land next to a launcher and hold out. Or hunt the submarine near your carrier' : 'Land next to a launcher and hold out. Then it fires at the enemy carrier'), clock + 7, YELLOW);
+  const sites = !!snap.sites, lift = controls.spec.tiltrotor; if (sites && (lift || controls.rotor)) hud.say(lift ? 'Fly your soldiers to a missile site' : 'Take the missile sites', lift ? (session instanceof LocalSession ? 'Land next to the launcher. Or fly in low to the enemy carrier and board it' : 'Land next to the launcher. Once it is yours, it fires at the enemy carrier') : (snap.subs?.length ? 'Land next to a launcher and hold out. Or hunt the submarine' : 'Land next to a launcher and hold out. Then it fires at the enemy carrier'), clock + 7, YELLOW);
   else controls.rotor && snap.subs?.length ? hud.say('Hunt the submarine', 'It is near your carrier. Hover low to listen, then drop a torpedo', clock + 7, YELLOW) : hud.say('Sink the enemy carrier', `It is across the map. Anti-ship missiles hurt it the most${sites ? ', and missile sites help' : ''}`, clock + 6, YELLOW);
 };
 
