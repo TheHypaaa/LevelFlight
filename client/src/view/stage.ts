@@ -17,8 +17,9 @@ import { RenderingGroup } from '@babylonjs/core/Rendering/renderingGroup';
 import { DefaultRenderingPipeline } from '@babylonjs/core/PostProcesses/RenderPipeline/Pipelines/defaultRenderingPipeline';
 import { Scene } from '@babylonjs/core/scene';
 import { boomGoal } from './boom.ts';
-import { DT, isLarge, clamp, type CourseId, COURSES, COURSE_IDS, courseOn, MODE, WEAPONS, type Loadout, preset, fromBay, footing, type BombDrop, type MapId, type SkyId, SHIPS, useMap, groundIn, shipsIn, subsIn, smoothstep, lerp3, lookRotation, qInv, qMul, v3, type JetId, JETS, unrotate, isCrewed, type JetSnap, barrel, muzzle, type Turret, type MissileSnap, type Quat, type Snapshot, type Team, type Terrain, type Vec3, type Pose } from '@levelflight/shared';
+import { DT, isLarge, clamp, type CourseId, COURSES, COURSE_IDS, courseOn, MODE, WEAPONS, type Loadout, preset, fromBay, footing, type BombDrop, type MapId, type SkyId, SHIPS, useMap, groundIn, shipsIn, subsIn, smoothstep, lerp3, lookRotation, qInv, qMul, v3, type JetId, JETS, unrotate, isCrewed, type JetSnap, barrel, muzzle, type Turret, type MissileSnap, type Quat, type Snapshot, SITE_ID, isSite, type Team, type Terrain, type Vec3, type Pose } from '@levelflight/shared';
 import { Bases } from './bases.ts';
+import { MissileSites } from './missileSites.ts';
 import { CourseView } from './course.ts';
 import { Cockpit, type Flight, SEATS, type Sight } from './cockpit.ts';
 import { Effects } from './effects.ts';
@@ -65,8 +66,8 @@ export class Stage {
   readonly effects: Effects; readonly environment: Environment; readonly wrecks: Wrecks;
   /** The material behind the menus and the HUD. */
   readonly glass: Glass;
-  private jets = new Map<number, JetView>(); private library: JetLibrary; private structures: Structures; readonly ships: Ships; readonly subs: Subs; readonly fight: DeckFight; readonly bases: Bases; private around: JetSnap[] = []; private fates: ShipFates; private deck: FlightDeck; private cockpits = new Map<JetId, Cockpit>();
-  private armoury: Armoury; private missiles = new Map<number, InstancedMesh>();
+  private jets = new Map<number, JetView>(); private library: JetLibrary; private structures: Structures; readonly ships: Ships; readonly subs: Subs; readonly fight: DeckFight; readonly bases: Bases; readonly sites: MissileSites; private around: JetSnap[] = []; private fates: ShipFates; private deck: FlightDeck; private cockpits = new Map<JetId, Cockpit>();
+  private armoury: Armoury; private missiles = new Map<number, AbstractMesh>();
   private shadow: ShadowGenerator | null = null; private pipeline: DefaultRenderingPipeline;
   private adapt: Adapt; private q: Picture; /** The device can't keep up at this level, whatever is left out. */ onStruggle: () => void = () => {}; /** Everything has been loaded. */ settled = false;
   private ring: Mesh | null = null; private courses = new Map<CourseId, CourseView>(); private course: CourseView | null = null;
@@ -90,14 +91,14 @@ export class Stage {
     s.autoClear = true;
     s.setRenderingOrder(0, RenderingGroup.frontToBackSortCompare); // Hidden ground is the costliest thing to draw
     const c = (this.camera = new FreeCamera('eye', new Vector3(0, 400, 0), s)); c.minZ = 2; c.maxZ = 60000; c.fov = 1.0; c.rotationQuaternion = Quaternion.Identity(); c.inputs.clear();
-    this.environment = new Environment(s, terrain, q, surfaces, sky); this.structures = new Structures(s, surfaces); this.ships = new Ships(s, surfaces, q.lite ? 2 : q.sharp); this.subs = new Subs(s, this.ships); this.fight = new DeckFight(s, this.ships); this.bases = new Bases(s, surfaces); this.deck = new FlightDeck(s, this.ships.roots); this.library = new JetLibrary(s); this.effects = new Effects(s); this.fates = new ShipFates(this.ships.roots, this.effects); this.wrecks = new Wrecks(s, terrain, this.effects);
+    this.environment = new Environment(s, terrain, q, surfaces, sky); this.structures = new Structures(s, surfaces); this.ships = new Ships(s, surfaces, q.lite ? 2 : q.sharp); this.subs = new Subs(s, this.ships); this.fight = new DeckFight(s, this.ships); this.bases = new Bases(s, surfaces); this.sites = new MissileSites(s, this.bases); this.deck = new FlightDeck(s, this.ships.roots); this.library = new JetLibrary(s); this.effects = new Effects(s); this.fates = new ShipFates(this.ships.roots, this.effects); this.wrecks = new Wrecks(s, terrain, this.effects);
     this.armoury = new Armoury(s); this.phantom = new Phantom(s, this.library, this.dimmed); this.through = new SeeThrough(s, q.msaa); HEAT.on = 0;
 
     if (q.shadows) {
       const sun = this.environment.sun; sun.autoUpdateExtends = false; sun.autoCalcShadowZBounds = false; sun.shadowMinZ = 1; sun.shadowMaxZ = 1600;
       sun.orthoLeft = sun.orthoBottom = -190; sun.orthoRight = sun.orthoTop = 190;
       const g = (this.shadow = new ShadowGenerator(q.shade, sun)); g.usePercentageCloserFiltering = true; g.bias = 0.0012 * (2048 / q.shade); g.normalBias = 0.02 * (2048 / q.shade); /* Larger dots need more, or flat ground gets stripes */ g.darkness = 0.12;
-      for (const m of [...this.structures.casters, ...this.deck.casters, ...this.bases.casters]) g.addShadowCaster(m, false);
+      for (const m of [...this.structures.casters, ...this.deck.casters, ...this.bases.casters, ...this.sites.casters]) g.addShadowCaster(m, false);
       // The shadows cover a small patch around the pilot. Without this, everything on the map would be drawn into it.
       const near: AbstractMesh[] = [], reach = 270, d = AIR.dir; g.getShadowMap()!.getCustomRenderList = (_, all) => {
         near.length = 0; for (const m of all ?? []) { const b = m.getBoundingInfo().boundingSphere, x = b.centerWorld.x - this.focus.x, y = b.centerWorld.y - this.focus.y, z = b.centerWorld.z - this.focus.z, along = x * d.x + y * d.y + z * d.z, r = reach + b.radiusWorld; if (x * x + y * y + z * z - along * along < r * r) near.push(m); } return near;
@@ -132,7 +133,7 @@ export class Stage {
   }
   /** What the menu shows: the chosen jet, the ships, and the smallest version of everything that flies. */
   async loadModels(type: JetId, paint = ''): Promise<void> {
-    await Promise.all([this.library.loadNear(type).then(() => this.library.readyPaint(type, paint)), this.library.loadFar(), ...(['carrier', 'destroyer'] as const).map((k) => this.ships.load(k).then((l) => this.cast(l))), this.fight.load().then((l) => this.cast(l))]); this.park();
+    await Promise.all([this.library.loadNear(type).then(() => this.library.readyPaint(type, paint)), this.library.loadFar(), this.sites.load().then((l) => this.cast(l)).catch((e) => console.warn('Could not load the soldiers', e)), ...(['carrier', 'destroyer'] as const).map((k) => this.ships.load(k).then((l) => this.cast(l))), this.fight.load().then((l) => this.cast(l))]); this.park();
     if (this.shadow) for (const m of this.ships.casters) this.shadow.addShadowCaster(m, false);
   }
   /** Everything else, while the menu is already open or the first flight has begun. Better models replace the simple ones as they arrive. */
@@ -194,7 +195,7 @@ export class Stage {
     for (const j of snap.jets) this.subs.dip(j, dt); this.subs.keep(seen); const subs = subsIn(snap); this.subs.sync(subs, dt, this.camera.position, this.effects); this.environment.boats(subs.map((b) => ({ x: b.pos.x, z: b.pos.z, heading: b.heading, foam: smoothstep(-15, -4.5, b.pos.y) * (b.sunkFor < 0 ? 0.85 : 0.5) })));
     for (const id of [...this.jets.keys()]) if (!seen.has(id) && !this.wrecks.has(id) && !this.fell(id)) this.dropJet(id);
     this.wrecks.update(dt); this.moveBombs(dt);
-    const ships = shipsIn(snap); this.fates.update(ships, dt, this.camera.position); this.around = snap.jets; if (ships.length) this.environment.wakes(ships.map((s) => s.sunkFor < 8)); this.bases.sync(groundIn(snap), this.effects, dt);
+    const ships = shipsIn(snap); this.fates.update(ships, dt, this.camera.position); this.around = snap.jets; if (ships.length) this.environment.wakes(ships.map((s) => s.sunkFor < 8)); this.bases.sync(groundIn(snap), this.effects, dt); this.sites.sync(snap.sites ?? [], dt, this.effects, this.camera.position);
     this.deck.update(snap.jets, dt, this.camera.position, this.effects);
     { const c = this.camera, p = c.position, q = c.rotationQuaternion!; this.fight.sync(snap.boarding, v3(p.x, p.y, p.z), q, hands, dt, this.effects); }
     const live = new Set<number>();
@@ -209,7 +210,7 @@ export class Stage {
   /** Wing span of a jet on screen, in metres from the middle. */
   span(id: number): number { const v = this.jets.get(id); return v ? SHAPES[v.type].wing.span : 5; }
   private placeMissile(m: MissileSnap): void {
-    let n = this.missiles.get(m.id); if (!n) { n = this.armoury.fly(m.type); this.missiles.set(m.id, n); }
+    let n = this.missiles.get(m.id); if (!n) { n = isSite(m.owner) ? this.sites.fly() : this.armoury.fly(m.type); this.missiles.set(m.id, n); }
     n.position.set(m.pos.x, m.pos.y, m.pos.z); n.lookAt(new Vector3(m.pos.x + m.dir.x, m.pos.y + m.dir.y, m.pos.z + m.dir.z));
   }
   /** Bombs on their way down. The match says where and when they go off. */
@@ -232,7 +233,7 @@ export class Stage {
   /** Let time pass for smoke and gunfire without drawing. */
   skim(dt: number): void { const e = this.camera.position; this.time += dt; this.ships.update(dt, e, this.around, this.effects); this.bases.update(dt, e, this.around, this.effects); this.effects.update(dt, e); }
   jetIds(): number[] { return [...this.jets.keys()]; }
-  clearJets(): void { this.idle = true; this.environment.weather.set(0); this.seated = null; this.fight.clear(); this.ships.clear(); this.subs.clear(); this.environment.boats([]); this.bases.clear(this.effects); this.around = []; this.fates.update([], 0); this.environment.wakes(SHIPS.map(() => true)); this.placeRing(null); this.showCourse(null); this.phantom.clear(); this.wrecks.clear(); for (const c of this.cockpits.values()) c.show(false); for (const id of this.jetIds()) this.dropJet(id); for (const n of this.missiles.values()) n.dispose(); this.missiles.clear(); for (const b of this.bombs) b.mesh.dispose(); this.bombs = []; this.bay = 0; this.effects.clear(); }
+  clearJets(): void { this.idle = true; this.environment.weather.set(0); this.seated = null; this.fight.clear(); this.ships.clear(); this.subs.clear(); this.environment.boats([]); this.bases.clear(this.effects); this.sites.show(false); this.around = []; this.fates.update([], 0); this.environment.wakes(SHIPS.map(() => true)); this.placeRing(null); this.showCourse(null); this.phantom.clear(); this.wrecks.clear(); for (const c of this.cockpits.values()) c.show(false); for (const id of this.jetIds()) this.dropJet(id); for (const n of this.missiles.values()) n.dispose(); this.missiles.clear(); for (const b of this.bombs) b.mesh.dispose(); this.bombs = []; this.bay = 0; this.effects.clear(); }
 
   /**
    * Draw one of everything that can turn up in a fight, far out over the sea. The browser prepares each
@@ -262,7 +263,7 @@ export class Stage {
     for (const id of COURSE_IDS) if (COURSES[id].map === this.map) { this.showCourse(id); this.course!.update(at, undefined, undefined, 0); }
     if (COURSE_IDS.some((id) => COURSES[id].map === this.map)) { const still = { pos: v3(12, at.y - 6, at.z + 70), vel: v3(0, 0, 1), rot: face, alive: true, firing: false, protected: false, hook: false, engine: 1, gear: 0, vtol: 0, g: 1, health: 1, stealth: 0, mode: MODE.air, wire: 0 } satisfies Pose; this.phantom.show('falcon', still, at, 0); }
     this.subs.preview(v3(-40, at.y - 20, at.z + 260)); this.effects.boom('missile', v3(0, at.y, at.z + 120), at); this.effects.shipLaunch(v3(8, at.y, at.z + 90)); this.wrecks.update(0.03);
-    this.fight.rehearse(at, { x: 0, y: 0, z: 0, w: 1 }); this.bases.wreckAll(true, this.effects); await this.prepared(at, limit); this.clearJets(); this.bases.wreckAll(false, this.effects); this.effects.shake = 0;
+    this.placeMissile({ id: 20, type: 2, owner: SITE_ID, target: 0, pos: v3(6, at.y + 3, at.z + 40), dir: v3(0, 0, 1) }); this.sites.show(true, at); this.fight.rehearse(at, { x: 0, y: 0, z: 0, w: 1 }); this.bases.wreckAll(true, this.effects); await this.prepared(at, limit); this.clearJets(); this.bases.wreckAll(false, this.effects); this.effects.shake = 0;
   }
 
   /** Everything the shaders need to know about the picture in the visor, before any of them is handed its values. */

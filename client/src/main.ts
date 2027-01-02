@@ -5,7 +5,7 @@ import '@fontsource/big-shoulders-stencil/700.css';
 import '@fontsource/big-shoulders-stencil/800.css';
 import './style.css';
 import {
-  DT, isLarge, type Spell, handling, FUEL, NO_LIMIT, BATTERY_ID, nextRung, type RaceSnap, type MissionSnap, COURSES, COURSE_IDS, AWARDS, type Award, weaponLock, isSub, subTeam, type Snapshot, SUB, SUB_NAMES, Tally, allowedLoadout, CARRIERS, CATAPULTS, ACES, DIFFICULTIES, GAME_MODES, MAPS, MAP_IDS, type GameMode, type MapId, SKY_IDS, type SkyId, SHIP_ID, SHIPS, useMap, GEAR_HEIGHT, WIDE_POINTS, standsAt, BOMB, MODE, type Mishap, MISSILES, cleanLoadout, preset, type GameEvent, JETS, FLYABLE, winged, forward, type OnFoot, type PilotJet, type JetId, NO_TARGET, type RosterEntry, TEAM_NAMES, type Team, Terrain, type Vec3, GhostRun, add, addScaled, dist, dot, footing, len, lerp3, lookRotation, norm, qAxis, qMul, right, scale, sub, v3, groundIn, BASE_NAMES, GROUND_ATTACK, GROUND_BASES, GROUND_ID, GROUND_SITES, isGround, MISSIONS, type MissionId,
+  DT, isLarge, type Spell, handling, FUEL, NO_LIMIT, BATTERY_ID, nextRung, type RaceSnap, type MissionSnap, COURSES, COURSE_IDS, AWARDS, type Award, weaponLock, isSub, subTeam, type Snapshot, SUB, SUB_NAMES, Tally, allowedLoadout, CARRIERS, CATAPULTS, ACES, DIFFICULTIES, GAME_MODES, MAPS, MAP_IDS, type GameMode, type MapId, SKY_IDS, type SkyId, SHIP_ID, SITE_ID, SITE_NAMES, isSite, SHIPS, useMap, GEAR_HEIGHT, WIDE_POINTS, standsAt, BOMB, MODE, type Mishap, MISSILES, cleanLoadout, preset, type GameEvent, JETS, FLYABLE, winged, forward, type OnFoot, type PilotJet, type JetId, NO_TARGET, type RosterEntry, TEAM_NAMES, type Team, Terrain, type Vec3, GhostRun, add, addScaled, dist, dot, footing, len, lerp3, lookRotation, norm, qAxis, qMul, right, scale, sub, v3, groundIn, BASE_NAMES, GROUND_ATTACK, GROUND_BASES, GROUND_ID, GROUND_SITES, isGround, MISSIONS, type MissionId,
 } from '@levelflight/shared';
 import { type Finished, foesAt, opponents } from '@levelflight/shared';
 import { label, say as sayKey } from './bindings.ts';
@@ -217,15 +217,15 @@ function onEvent(e: GameEvent, s: Session, f: Frame): void {
       break;
     }
     case 'kill': {
-      const v = who(e.victim), k = who(e.killer), by = SHIPS.find((o) => o.id === e.killer), guard = isGround(e.killer) ? GROUND_SITES[e.killer - GROUND_ID] : undefined, battery = e.killer === BATTERY_ID;
+      const v = who(e.victim), k = who(e.killer), by = SHIPS.find((o) => o.id === e.killer), guard = isGround(e.killer) ? GROUND_SITES[e.killer - GROUND_ID] : undefined, battery = e.killer === BATTERY_ID, men = isSite(e.killer), menTeam = (e.killer - SITE_ID) & 1;
       const pilot = !v || !JETS[v.type].uncrewed, nameless = v?.type === 'shahed' && e.killer !== s.myId; // Drones fall all the time
-      if (!nameless) hud.push(battery ? [['Missile battery', RED], ['shot down', '#c9d6df'], [v?.name ?? '', '#ffffff']] : k ? [[k.name, col(k)], [WEAPON[e.weapon] ?? '', '#c9d6df'], [v?.name ?? '', col(v)]] : by ? [[by.name, by.team === myTeam ? FRIEND : RED], ['ship weapons', '#c9d6df'], [v?.name ?? '', col(v)]] : guard ? [[GROUND_ATTACK.targets[guard.kind].name, guard.team === myTeam ? FRIEND : RED], ['shot down', '#c9d6df'], [v?.name ?? '', col(v)]] : [[v?.name ?? '', col(v)], [e.weapon === 'bounds' ? 'left the combat area' : e.weapon === 'rifle' ? 'fell on the enemy deck' : 'crashed', '#c9d6df']], clock);
+      if (!nameless) hud.push(battery ? [['Missile battery', RED], ['shot down', '#c9d6df'], [v?.name ?? '', '#ffffff']] : men ? [['Soldiers', menTeam === myTeam ? FRIEND : RED], ['shot down', '#c9d6df'], [v?.name ?? '', col(v)]] : k ? [[k.name, col(k)], [WEAPON[e.weapon] ?? '', '#c9d6df'], [v?.name ?? '', col(v)]] : by ? [[by.name, by.team === myTeam ? FRIEND : RED], ['ship weapons', '#c9d6df'], [v?.name ?? '', col(v)]] : guard ? [[GROUND_ATTACK.targets[guard.kind].name, guard.team === myTeam ? FRIEND : RED], ['shot down', '#c9d6df'], [v?.name ?? '', col(v)]] : [[v?.name ?? '', col(v)], [e.weapon === 'bounds' ? 'left the combat area' : e.weapon === 'rifle' ? 'fell on the enemy deck' : 'crashed', '#c9d6df']], clock);
       if (v?.type === 'raider') bomberBy = e.killer;
       if (v && JETS[v.type].radarPlane && v.team === myTeam) { hud.alarm = 0; hud.say('Your radar plane is down', `You see only what your own radar finds. The next one comes in ${JETS.sentry.respawn} seconds`, clock + 5, RED); }
       else if (v && JETS[v.type].radarPlane) hud.say('Enemy radar plane is down', `For ${JETS.sentry.respawn} seconds each of them has only their own radar`, clock + 4, YELLOW);
       if (e.killer === s.myId) { if (pilot) streak++; hud.hit(clock, e.victim, 0, true); hud.score(won, `${v?.ace ? 'Ace ' : ''}${v?.name ?? 'Target'} shot down`, [...(pilot && streak > 1 ? [`${streak} in a row`] : []), ...toGo(f)], clock); sound.kill(); controls.rumble(0.6, 160); }
       if (e.victim === s.myId) { streak = 0; if (deathCam) deathCam.killer = k ? k.id : -1; }
-      if (e.victim === s.myId) hud.say(battery ? 'Shot down by a battery' : e.weapon === 'rifle' ? 'You fell on the enemy deck' : k ? `Shot down by ${k.name}` : by ? `Shot down by ${by.kind === 'carrier' ? `the ${by.name}` : 'a destroyer'}` : guard ? `Shot down by a ${GROUND_ATTACK.targets[guard.kind].name.toLowerCase()}` : e.weapon === 'bounds' ? 'You left the combat area' : 'You crashed', k ? (k.ace ? `Enemy ace in the ${JETS[k.type].name}` : JETS[k.type].name) : e.why ? MISHAP[e.why] : battery ? 'Stay inside the limits' : '', clock + 3.6, RED);
+      if (e.victim === s.myId) hud.say(battery ? 'Shot down by a battery' : men ? 'Shot down by soldiers' : e.weapon === 'rifle' ? 'You fell on the enemy deck' : k ? `Shot down by ${k.name}` : by ? `Shot down by ${by.kind === 'carrier' ? `the ${by.name}` : 'a destroyer'}` : guard ? `Shot down by a ${GROUND_ATTACK.targets[guard.kind].name.toLowerCase()}` : e.weapon === 'bounds' ? 'You left the combat area' : 'You crashed', k ? (k.ace ? `Enemy ace in the ${JETS[k.type].name}` : JETS[k.type].name) : e.why ? MISHAP[e.why] : battery ? 'Stay inside the limits' : men ? `They guard ${SITE_NAMES[(e.killer - SITE_ID) >> 1]}` : '', clock + 3.6, RED);
       break;
     }
     case 'foot': if (e.id !== s.myId) break;
@@ -268,11 +268,18 @@ function onEvent(e: GameEvent, s: Session, f: Frame): void {
         const t = subTeam(e.id), ours = t === myTeam, by = who(e.by); hud.push([[by?.name ?? '', col(by)], ['sank', '#c9d6df'], [`the submarine ${SUB_NAMES[t]}`, ours ? FRIEND : RED]], clock);
         hud.say(ours ? 'You lost your submarine' : e.by === s.myId ? 'You sank the submarine' : 'Enemy submarine sunk', `Another one comes in ${SUB.back} seconds`, clock + 4, ours ? RED : YELLOW); break;
       }
-      const o = SHIPS.find((x) => x.id === e.id)!, ours = o.team === myTeam, by = who(e.by);
-      hud.push([isSub(e.by) ? [SUB_NAMES[subTeam(e.by)], subTeam(e.by) === myTeam ? FRIEND : RED] : [by?.name ?? '', col(by)], ['sank', '#c9d6df'], [o.kind === 'carrier' ? `the ${o.name}` : 'a destroyer', ours ? FRIEND : RED]], clock);
+      const o = SHIPS.find((x) => x.id === e.id)!, ours = o.team === myTeam, by = who(e.by), site = isSite(e.by) ? SITE_NAMES[(e.by - SITE_ID) >> 1] : '';
+      hud.push([isSub(e.by) ? [SUB_NAMES[subTeam(e.by)], subTeam(e.by) === myTeam ? FRIEND : RED] : [site ? `Missile site ${site}` : by?.name ?? '', site ? (ours ? RED : FRIEND) : col(by)], ['sank', '#c9d6df'], [o.kind === 'carrier' ? `the ${o.name}` : 'a destroyer', ours ? FRIEND : RED]], clock);
       if (o.kind === 'carrier') hud.say(ours ? 'Your carrier is going down' : e.by === s.myId ? 'You sank the enemy carrier' : 'The enemy carrier is going down', ours || task ? `The ${o.name} is lost` : 'Your team wins', clock + 8, ours ? RED : YELLOW);
       else hud.say(ours ? 'You lost a destroyer' : e.by === s.myId ? 'You sank a destroyer' : 'Enemy destroyer sunk', '', clock + 3, ours ? RED : YELLOW); break;
     }
+    case 'site': {
+      const ours = e.team === myTeam, name = SITE_NAMES[e.site], mine = e.by.includes(s.myId), by = who(e.by[0]); hud.push([[by?.name ?? (ours ? 'Your soldiers' : 'Enemy soldiers'), by ? col(by) : ours ? FRIEND : RED], ['took', '#c9d6df'], [`missile site ${name}`, ours ? FRIEND : RED]], clock);
+      hud.say(mine ? `You took ${name}` : ours ? `Your team holds ${name}` : `The enemy holds ${name}`, ours ? 'It fires at the enemy carrier from now on' : 'It fires at your carrier. Land there to take it back', clock + 4, ours ? YELLOW : RED); if (mine) { sound.kill(); controls.rumble(0.6, 200); } break;
+    }
+    case 'troops': { const r = who(e.id); if (e.id === s.myId) hud.say('Soldiers going in', `Stay down until all are out, and hold ${SITE_NAMES[e.site]}`, clock + 3, FRIEND); else if (r) hud.push([[r.name, col(r)], [`landed soldiers at ${SITE_NAMES[e.site]}`, '#c9d6df']], clock); break; }
+    case 'soldier': if (e.by === s.myId) { hud.hit(clock, NO_TARGET, 0, true); sound.hitMarker(); } break;
+    case 'siteLaunch': { const ours = e.team === myTeam, name = SITE_NAMES[e.site]; hud.push([[`Missile site ${name}`, ours ? FRIEND : RED], [ours ? 'fired at the enemy carrier' : 'fired at your carrier', '#c9d6df']], clock); break; }
     case 'go': hud.say('Go', '', clock + 1.4, YELLOW); sound.go(); break;
     case 'lap': {
       if (e.id !== s.myId || !f.snap.race) break; const id = f.snap.race.course, r = e.clean ? record(id, 'lap', e.time) : { best: false, was: bestOn(id).lap }, c = COURSES[id]; sound.gate();
@@ -307,7 +314,10 @@ function onEvent(e: GameEvent, s: Session, f: Frame): void {
   }
 }
 
-const battleOrders = (snap: Snapshot) => controls.rotor && snap.subs?.length ? hud.say('Hunt the submarine', 'It is near your carrier. Hover low to listen, then drop a torpedo', clock + 7, YELLOW) : hud.say('Sink the enemy carrier', controls.spec.tiltrotor && session instanceof LocalSession ? 'Fly in low over the water, land on its deck and get out with your squad' : 'It is across the map. Anti-ship missiles hurt it the most', clock + 7, YELLOW);
+const battleOrders = (snap: Snapshot) => {
+  const sites = !!snap.sites, lift = controls.spec.tiltrotor; if (sites && (lift || controls.rotor)) hud.say(lift ? 'Fly your soldiers to a missile site' : 'Take the missile sites', lift ? (session instanceof LocalSession ? 'Land next to the launcher. Or fly in low to the enemy carrier and board it' : 'Land next to the launcher. Once it is yours, it fires at the enemy carrier') : (snap.subs?.length ? 'Land next to a launcher and hold out. Or hunt the submarine' : 'Land next to a launcher and hold out. Then it fires at the enemy carrier'), clock + 7, YELLOW);
+  else controls.rotor && snap.subs?.length ? hud.say('Hunt the submarine', 'It is near your carrier. Hover low to listen, then drop a torpedo', clock + 7, YELLOW) : hud.say('Sink the enemy carrier', `It is across the map. Anti-ship missiles hurt it the most${sites ? ', and missile sites help' : ''}`, clock + 6, YELLOW);
+};
 
 const groundOrders = () => {
   const strike = controls.carried.find((w) => MISSILES[w].targets.includes('ground')); if (strike !== undefined) controls.weapon = strike;
@@ -338,7 +348,7 @@ function teach(t: Tutorial, s: Session, f: Frame, dt: number): void {
 function heard(f: Pick<Frame, 'snap' | 'me'>, mine: number): Surroundings {
   const e = stage.camera.position, q = stage.camera.rotationQuaternion!, side = right(q), own = f.me?.vel ?? v3(), at = (pos: Vec3, vel: Vec3): Heard => { const r = sub(pos, e), d = Math.max(1, len(r)); return { d, pan: dot(r, side) / d, closing: -dot(sub(vel, own), r) / d }; };
   const near = (l: Heard[]) => l.reduce<Heard | null>((a, b) => (!a || b.d < a.d ? b : a), null), jets = f.snap.jets.filter((j) => j.alive && j.id !== mine);
-  return { gun: !!f.me?.alive && f.me.firing, guns: near([...jets.filter((j) => j.firing).map((j) => at(j.pos, j.vel)), ...[...stage.ships.firing(), ...stage.bases.firing()].map((p) => at(p, v3()))]), jet: near(jets.filter((j) => j.engine > 0.3 && !j.turret).map((j) => at(j.pos, j.vel))), rotor: f.me?.alive && f.me.turret ? { d: 110, pan: 0, closing: 0 } : near(jets.filter((j) => j.turret).map((j) => at(j.pos, j.vel))), missile: near(f.snap.missiles.map((m) => at(m.pos, scale(m.dir, 700)))) };
+  return { gun: !!f.me?.alive && f.me.firing, guns: near([...jets.filter((j) => j.firing).map((j) => at(j.pos, j.vel)), ...[...stage.ships.firing(), ...stage.bases.firing(), ...stage.sites.firing()].map((p) => at(p, v3()))]), jet: near(jets.filter((j) => j.engine > 0.3 && !j.turret).map((j) => at(j.pos, j.vel))), rotor: f.me?.alive && f.me.turret ? { d: 110, pan: 0, closing: 0 } : near(jets.filter((j) => j.turret).map((j) => at(j.pos, j.vel))), missile: near(f.snap.missiles.map((m) => at(m.pos, scale(m.dir, 700)))) };
 }
 
 /** The same for a film, where every jet is somebody else's. */

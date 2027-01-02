@@ -1,5 +1,5 @@
 /** After you are shot down: the shot that got you, seen from the other side. */
-import { BATTERY_ID, type GameEvent, GROUND_ID, GROUND_SITES, JETS, MODE, type Mode, NO_TARGET, SHIPS, SHIP_ID, type RosterEntry, type Terrain, type Vec3, dist, isGround, GROUND_ATTACK } from '@levelflight/shared';
+import { BATTERY_ID, isSite, type GameEvent, GROUND_ID, GROUND_SITES, JETS, MODE, type Mode, NO_TARGET, SHIPS, SHIP_ID, type RosterEntry, type Terrain, type Vec3, dist, isGround, GROUND_ATTACK } from '@levelflight/shared';
 import type { Sound } from '../audio.ts';
 import { el } from '../ui.ts';
 import type { Stage } from '../view/stage.ts';
@@ -44,7 +44,7 @@ export class KillCam {
     this.missile = m; this.takes = planTakes(whole, d.hit, m); if (!this.takes.length) return; this.reel = new Reel(stage, this.sound, whole, this.takes[0].from); this.ui.set('killcam', this.card(whole, d, skip));
   }
   private card(film: Film, d: { hit: number; killer: number; weapon: string }, skip: { key: string; press: (() => void) | null }): HTMLElement {
-    const k = film.cast.get(d.killer), ship = SHIPS.find((s) => s.id === d.killer), site = isGround(d.killer) ? GROUND_SITES[d.killer - GROUND_ID] : undefined, name = k?.name ?? ship?.name ?? (site ? GROUND_ATTACK.targets[site.kind].name : '');
+    const k = film.cast.get(d.killer), ship = SHIPS.find((s) => s.id === d.killer), site = isGround(d.killer) ? GROUND_SITES[d.killer - GROUND_ID] : undefined, name = k?.name ?? ship?.name ?? (isSite(d.killer) ? 'soldiers' : undefined) ?? (site ? GROUND_ATTACK.targets[site.kind].name : '');
     const from = film.where(d.killer, this.missile?.steps[0].t ?? d.hit), to = film.where(film.me, this.missile?.steps[0].t ?? d.hit), range = from && to ? dist(from, to) : 0, by = d.killer >= SHIP_ID && d.weapon === 'radar' ? 'missile' : weaponName(d.weapon);
     const how = [k ? JETS[k.type].name : '', `${by}${range ? ` from ${range < 950 ? `${Math.max(1, Math.round(range / 50)) * 50} m` : `${(range / 1000).toFixed(1)} km`}` : ''}`].filter(Boolean).join(', '), said = `${how.charAt(0).toUpperCase()}${how.slice(1)}`;
     const out = skip.press ? el('button', { cls: 'second', type: 'button' }, 'Skip') : el('small', {}, `${skip.key} skips`); if (skip.press) (out as HTMLButtonElement).onclick = skip.press;

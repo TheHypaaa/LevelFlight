@@ -1,6 +1,6 @@
 /** Mouse, keyboard, touch and gamepad, turned into stick input and a camera direction. */
 import {
-  type CourseId, CCA_ID, DRONE_ID, STRIKE_ID, type FlightState, type Difficulty, type GameMode, type MapId, type SkyId, SHIP_ID, aimPoint, shipsIn, subsIn, surfaced, isSub, TORPEDO, JETS, type JetId, type JetSnap, type JetSpec, type Loadout, MISSILES, MODE, type MissileType, type TargetKind, type Upgrades, WEAPONS, flownSpec, loadoutStats, NO_TARGET, ORDER, type Order, type PlayerInput, type Quat, type Sides, type Snapshot, type Team, type Vec3, add, angleBetween, groundIn, isGround, siteCentre,
+  type CourseId, CCA_ID, DRONE_ID, STRIKE_ID, type FlightState, type Difficulty, type GameMode, type MapId, type SkyId, SHIP_ID, aimPoint, shipsIn, subsIn, surfaced, isSub, TORPEDO, JETS, type JetId, type JetSnap, type JetSpec, type Loadout, MISSILES, MODE, type MissileType, type TargetKind, type Upgrades, WEAPONS, flownSpec, loadoutStats, NO_TARGET, ORDER, type Order, type PlayerInput, type Quat, type Sides, type Snapshot, type Team, type Vec3, add, angleBetween, groundIn, isSite, soldiersIn, isGround, siteCentre,
   convertSpeed, DT, FULL, TIP, baseSpeed, holdSpeed, clamp, climbingAway, dist, dot, forward, len, lerp3, lookRotation, leadPoint, GUN, handling, hoverToward, steadyRotor, AGM, HEAT, ROCKETS, neutralPlayerInput, norm, qAxis, qMul, right, rotate, roomBelow, scale, smoothstep, standing, steerToward, sub, takeoffInput, turnToward, unrotate, up, v3, NO_LIMIT, TANKER, TANKER_ID,
 } from '@levelflight/shared';
 import type { Graphics } from './device.ts';
@@ -223,7 +223,7 @@ export class Controls {
     if (me.mode === MODE.tow || me.mode === MODE.catapult) { this.hook = false; if (this.automatic) this.autopilot = true; }
     if (!snap.subs?.length && this.carried.includes(TORPEDO)) { this.carried = this.carried.filter((w) => w !== TORPEDO); if (this.weapon === TORPEDO) this.weapon = this.carried[0]; } // Nothing to hunt in this match
     const run = snap.escort, enemies = snap.jets.filter((j) => j.alive && this.teamOf(j.id) !== team && !(j.id === run?.bomber && run.state !== 'flying'));
-    const ships = shipsIn(snap).filter((s) => s.team !== team && s.sunkFor < 0).map((s) => ({ id: s.id, kind: 'ship' as TargetKind, pos: aimPoint(s, me.pos) })), sites = groundIn(snap).filter((s) => s.team !== team && s.health > 0).map((s) => ({ id: s.id, kind: 'ground' as TargetKind, pos: siteCentre(s) })), all = [...enemies.map((j) => ({ id: j.id, kind: 'air' as TargetKind, pos: j.pos })), ...ships, ...subsIn(snap).filter((s) => s.team !== team && s.found && s.sunkFor < 0).map((s) => ({ id: s.id, kind: (surfaced(s) ? 'ship' : 'sub') as TargetKind, pos: v3(s.pos.x, Math.max(s.pos.y, 2), s.pos.z) })), ...sites];
+    const ships = shipsIn(snap).filter((s) => s.team !== team && s.sunkFor < 0).map((s) => ({ id: s.id, kind: 'ship' as TargetKind, pos: aimPoint(s, me.pos) })), sites = [...groundIn(snap).filter((s) => s.team !== team && s.health > 0).map((s) => ({ id: s.id, kind: 'ground' as TargetKind, pos: siteCentre(s) })), ...soldiersIn(snap, team, me.pos).map((s) => ({ id: s.id, kind: 'ground' as TargetKind, pos: s.pos }))], all = [...enemies.map((j) => ({ id: j.id, kind: 'air' as TargetKind, pos: j.pos })), ...ships, ...subsIn(snap).filter((s) => s.team !== team && s.found && s.sunkFor < 0).map((s) => ({ id: s.id, kind: (surfaced(s) ? 'ship' : 'sub') as TargetKind, pos: v3(s.pos.x, Math.max(s.pos.y, 2), s.pos.z) })), ...sites];
     // Changing to a weapon that cannot hit the target looks for one that it can, if there is any.
     const now = all.find((j) => j.id === this.target && (this.weapon === had || this.suits(j.kind) || !all.some((o) => this.suits(o.kind))));
     const prey = all.find((j) => isSub(j.id)); if (prey && !this.found && this.weapon === TORPEDO) this.target = prey.id; this.found = !!prey; // What the sonar finds is what a torpedo is for
@@ -266,7 +266,8 @@ export class Controls {
   private findLead(me: JetSnap, snap: Snapshot): Vec3 | null {
     const ship = this.target >= SHIP_ID && !isSub(this.target) ? shipsIn(snap).find((s) => s.id === this.target && s.sunkFor < 0) : undefined;
     const site = isGround(this.target) ? groundIn(snap).find((s) => s.id === this.target && s.health > 0) : undefined;
-    const t = me.mode !== MODE.air ? undefined : site ? { pos: siteCentre(site), vel: v3() } : ship ? { pos: aimPoint(ship, me.pos), vel: v3() } : snap.jets.find((j) => j.alive && j.id === this.target); if (!t || dist(t.pos, me.pos) > 1250) return null;
+    const troop = isSite(this.target) ? soldiersIn(snap, this.teamOf(me.id), me.pos).find((s) => s.id === this.target) : undefined;
+    const t = me.mode !== MODE.air ? undefined : troop ? { pos: troop.pos, vel: v3() } : site ? { pos: siteCentre(site), vel: v3() } : ship ? { pos: aimPoint(ship, me.pos), vel: v3() } : snap.jets.find((j) => j.alive && j.id === this.target); if (!t || dist(t.pos, me.pos) > 1250) return null;
     return norm(sub(this.gunner ? leadPoint(me.pos, v3(), t.pos, t.vel, 560) : leadPoint(me.pos, me.vel, t.pos, t.vel, GUN.speed), me.pos)); // A helicopter's nose aims its rockets
   }
   /** Shake the gamepad or phone. iPhones do not allow it, so there it does nothing. */

@@ -1,6 +1,6 @@
 /** Smoke, fire, tracers, vapour and explosions, all built from puffs. */
 import type { Scene } from '@babylonjs/core/scene';
-import { type JetSnap, type MissileSnap, type Vec3, GEAR_HEIGHT, GUN, MISSILES, MODE, add, addScaled, clamp, cross, forward, len, norm, right, rotate, scale, up, v3 } from '@levelflight/shared';
+import { type JetSnap, type MissileSnap, type Vec3, GEAR_HEIGHT, GUN, MISSILES, isSite, MODE, add, addScaled, clamp, cross, forward, len, norm, right, rotate, scale, up, v3 } from '@levelflight/shared';
 import type { Exhaust, Turn } from './jets.ts';
 import { PuffSystem } from './puffs.ts';
 
@@ -120,7 +120,7 @@ export class Effects {
   missiles(list: MissileSnap[]): void {
     const seen = new Set<number>();
     for (const m of list) {
-      seen.add(m.id); if (MISSILES[m.type].class === 'torpedo') { this.track(m); continue; } const bomb = MISSILES[m.type].class === 'bomb', thin = bomb ? 0.2 : m.type === 2 ? 0.4 : m.type === 5 ? 0.22 : 1, tail = addScaled({ ...m.pos }, m.dir, -1.6), last = this.lastMissile.get(m.id);
+      seen.add(m.id); if (MISSILES[m.type].class === 'torpedo') { this.track(m); continue; } const bomb = MISSILES[m.type].class === 'bomb', thin = bomb ? 0.2 : isSite(m.owner) ? 2.6 : m.type === 2 ? 0.4 : m.type === 5 ? 0.22 : 1, tail = addScaled({ ...m.pos }, m.dir, -1.6), last = this.lastMissile.get(m.id);
       const s = scale(m.dir, -2.4); if (!bomb) this.fire.add({ ...addScaled({ ...tail }, m.dir, -2), size: 0.6, sx: s.x, sy: s.y, sz: s.z, life: 0.03, age: 0.01, r: 6, g: 3.4, b: 1.5 });
       if (!bomb) this.fire.add({ ...tail, size: 4.2, life: 0.03, age: 0.01, r: 0.9, g: 0.42, b: 0.16 });
       if (!last) { this.lastMissile.set(m.id, tail); continue; }
