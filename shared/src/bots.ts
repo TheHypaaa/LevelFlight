@@ -9,6 +9,7 @@ import { type JetId } from './jets.ts';
 import { DEG, type Vec3, add, angleBetween, clamp, dist, forward, len, norm, scale, sub, v3 } from './math.ts';
 import { type AceId, type Style, isStriker, leadOf } from './pilots.ts';
 import { raceThink } from './race.ts';
+import { weighRadarPlanes } from './radarplane.ts';
 import { SHIP_ID } from './ships.ts';
 import { atSite } from './sites.ts';
 import { alertRange, fly, shotPause, shotRange, strikePause, takeStock, weigh } from './tactics.ts';
@@ -105,7 +106,7 @@ export function botThink(w: World, j: Jet, random: () => number): void {
       else if (battle) cost = cost * 0.6 + dist(t.flight.pos, homeAt) * 0.6 - (t.input.target >= SHIP_ID ? 1500 : 0);
       if (isAttackDrone(t)) cost += 1200; else if (isCca(t)) cost += 500; // Pilots come first
       if (t.rotor) cost += 1300; // Low, slow and hard to get at between the hills
-      if (!raider || lead) cost = weigh(w, j, t, cost); if (cost < best) { best = cost; m.target = t.id; }
+      if (!raider || lead) cost = weigh(w, j, t, cost); cost = weighRadarPlanes(w, j, t, cost, !raider && !lead && !guarding); if (cost < best) { best = cost; m.target = t.id; }
     }
     if (raider && ground) { const s = pickSite(w, j); if (s && s.cost < best) { best = s.cost; m.target = s.id; } }
     else if (raider) for (const s of w.ships) {
