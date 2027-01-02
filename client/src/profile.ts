@@ -1,5 +1,5 @@
 /** Points and purchases, kept in this browser. */
-import { type Fit, type JetId, type Profile, cleanProfile, fitOf } from '@levelflight/shared';
+import { type Fit, type JetId, type Profile, cleanProfile, dayOf, type Daily, fitOf, turn } from '@levelflight/shared';
 
 const KEY = 'levelflight-profile';
 const read = (): Profile => { try { return cleanProfile(JSON.parse(localStorage.getItem(KEY) ?? 'null')); } catch { return cleanProfile(null); } };
@@ -12,9 +12,12 @@ export class ProfileStore {
     addEventListener('pagehide', () => this.flush()); document.addEventListener('visibilitychange', () => { if (document.hidden) this.flush(); });
   }
   earn(points: number): void {
-    if (points <= 0) return; this.data.points += points; this.data.earned += points;
-    this.waiting ||= window.setTimeout(() => this.flush(), 1500); // Ship damage comes in many small steps
+    if (points <= 0) return; this.data.points += points; this.data.earned += points; this.later(); // Ship damage comes in many small steps
   }
+  /** Store it soon. */
+  later(): void { this.waiting ||= window.setTimeout(() => this.flush(), 1500); }
+  /** The challenges, on the page for today. */
+  today(): Daily { turn(this.data.daily, dayOf(new Date())); return this.data.daily; }
   /** Runs a purchase from shared/src/progress.ts and stores the result. */
   buy(purchase: (p: Profile) => boolean): boolean {
     const ok = purchase(this.data); if (!ok) return false; this.save();

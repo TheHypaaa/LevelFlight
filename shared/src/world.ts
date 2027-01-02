@@ -338,8 +338,8 @@ export class World {
   private fillBots(): void {
     for (const t of [0, 1] as Team[]) while (this.team(t).length < this.teamSize) {
       const used = new Set([...this.jets.values()].map((j) => j.name));
-      const free = BOT_NAMES.filter((n) => !used.has(n));
-      const name = free[Math.floor(this.random() * free.length)] ?? 'Wingman';
+      const rival = t === 1 ? this.rules.rivals?.find((n) => !used.has(n)) : undefined, free = BOT_NAMES.filter((n) => !used.has(n));
+      const name = rival ?? free[Math.floor(this.random() * free.length)] ?? 'Wingman';
       this.addJet(name, JET_IDS[Math.floor(this.random() * JET_IDS.length)], t, newBotMind(this.random));
     }
     pairUp(this);

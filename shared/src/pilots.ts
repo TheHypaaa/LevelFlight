@@ -34,6 +34,10 @@ export interface MatchRules {
   difficulty?: Difficulty;
   /** Aces on each team that has them, instead of the number the difficulty gives. */
   aces?: number;
+  /** How good the enemies are, in place of a difficulty. The ladder sets this. */
+  level?: DifficultySpec;
+  /** Names for the bots on the red team. */
+  rivals?: string[];
   /** The same skill for every bot, 0..1. For tuning jets and modes. */
   skill?: number;
   /** False to leave out scorestreaks, and with them CCAs, kamikaze drones and strikes. */
@@ -78,9 +82,9 @@ const isPilot = (w: World, j: Jet): boolean => !!j.bot && !j.bot.drone && w.team
 
 /** The difficulty is about the enemy, so bots that only have people beside them, not against them, fly at normal. */
 export function levelOf(w: World, t: Team): DifficultySpec {
-  if (w.mode === 'race') return DIFFICULTY[w.rules.difficulty ?? 'normal']; // Everybody is a rival
+  const wanted = w.rules.level ?? DIFFICULTY[w.rules.difficulty ?? 'normal']; if (w.mode === 'race') return wanted; // Everybody is a rival
   const beside = people(w, t).length > 0, against = people(w, t === 0 ? 1 : 0).length > 0;
-  return DIFFICULTY[beside && !against ? 'normal' : w.rules.difficulty ?? 'normal'];
+  return beside && !against ? DIFFICULTY.normal : wanted;
 }
 /** Modes won by wrecking things, where part of the team has to attack them. */
 const siege = (w: World): boolean => w.mode === 'carriers' || w.mode === 'ground';

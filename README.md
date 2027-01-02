@@ -85,6 +85,24 @@ Bots go for the enemy's with one jet and guard their own with another.
 
 You have three jets for a mission, and five on Easy. A lost jet comes back near where it fell, and enemies who are shot down stay down. Finishing earns a star, and two bonus goals are worth one each. Every new star brings 200 points for the hangar, also when you win it on a later flight. Any jet and loadout will do, and the briefing suggests a jet. Hold Tab to see the orders and how your stars stand.
 
+### The ladder
+
+**Ladder** in the menu holds ranked matches against the computer. You start with a rating of 1,000 and climb through seven ranks, from Cadet to Legend. 40 computer pilots stand on the same ladder, with the four aces at the top.
+
+- The ladder picks your next match: a dogfight, bomber escort, carrier battle or ground attack, each once in every four, on any map under any sky. It stays the same until you have flown it.
+- Your enemies are the pilots next to you on the ladder, and they are as good as your rating says: like Easy at 800, Normal at 1,100, Hard at 1,500 and Elite from 1,900 on. Your own team always flies at Normal.
+- A win raises the rating and a defeat lowers it, by about 16 points, and by more in your first five matches. What you did yourself moves it by up to 8 more, so a defeat after a good fight costs less.
+- Once a match has run for 30 seconds, leaving it or closing the game counts as a defeat.
+- Reaching a rank for the first time, from Flight lead up, brings 300 to 2,500 points for the hangar.
+
+The rating is kept in your browser, so it is yours alone and not compared with other people. The numbers are in `shared/src/ladder.ts`.
+
+### Daily challenges
+
+Three challenges wait every day, one easy, one harder and one hard, for 150, 250 and 400 points. They change at midnight where you are and are the same for everybody on that date. They count in every mode, online and in the campaign, but not in the flying lessons. **Fly** next to a challenge starts a match that suits it, and the pause screen shows how far you are.
+
+Doing all three brings 200 points more, and 100 on top for each day in a row, up to 600. The challenges are in `shared/src/daily.ts`.
+
 ### Racing
 
 | Course | Where | Laps |
