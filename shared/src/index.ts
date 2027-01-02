@@ -17,6 +17,7 @@ export * from './map.ts';
 export * from './courses.ts';
 export * from './deck.ts';
 export * from './ships.ts';
+export * from './submarines.ts';
 export * from './deckwalk.ts';
 export * from './boarding.ts';
 export * from './combat.ts';

@@ -7,7 +7,8 @@ import { MISSILES, type MissileType, WEAPONS, type WeaponKey } from './combat.ts
 import { JETS, type JetId, type JetSpec, type PilotJet, isCrewed } from './jets.ts';
 import { clamp } from './math.ts';
 
-export type StoreId = 'empty' | WeaponKey | 'flares';
+/** Torpedoes come with the helicopters and hang on no jet. */
+export type StoreId = 'empty' | Exclude<WeaponKey, 'torpedo'> | 'flares';
 export interface Store {
   name: string; about: string;
   /** What it adds to: a weapon, or null for nothing or flares. */
