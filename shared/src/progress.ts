@@ -7,15 +7,16 @@ import { type Ladder, cleanLadder, newLadder } from './ladder.ts';
 import type { Team } from './map.ts';
 import { GROUND_ATTACK, GROUND_ID, GROUND_SITES, isGround } from './groundwar.ts';
 import { SHIPS, SHIP_ID } from './ships.ts';
+import { isSub, subTeam } from './submarines.ts';
 import { UPGRADE_IDS, UPGRADE_LEVELS, type Fit, type UpgradeId, type Upgrades } from './upgrades.ts';
 import type { GameEvent, RosterEntry } from './world.ts';
 
 export const AWARDS = {
-  kill: 100, assist: 40, bomber: 300,
+  kill: 100, assist: 40, bomber: 300, radarPlane: 200,
   /** Uncrewed aircraft: a CCA, a kamikaze drone, and a pilot shot down by one of your own CCAs or drones. */
   cca: 40, drone: 25, wingKill: 50,
   /** For everyone, when their bomber gets through or the enemy's does not. */
-  round: 100, destroyer: 150, carrier: 250,
+  round: 100, destroyer: 150, carrier: 250, sub: 175,
   /** For each point of damage to a ship. */
   shipDamage: 0.25,
   /** For each point of damage to a ground target, and for each point a destroyed one is worth to the team. */
@@ -89,7 +90,7 @@ export class Tally {
         if (e.by !== me && (e.victim < SHIP_ID || !sent(e.by))) return [];
         if (e.victim < SHIP_ID) { this.hurt.set(e.victim, (this.hurt.get(e.victim) ?? 0) + e.damage); return []; }
         if (isGround(e.victim)) { if (GROUND_SITES[e.victim - GROUND_ID].team === team) return []; this.strafed += e.damage * AWARDS.groundDamage; const whole = Math.floor(this.strafed); this.strafed -= whole; return this.give('Ground damage', whole); }
-        if (SHIPS.find((s) => s.id === e.victim)?.team === team) return [];
+        if ((isSub(e.victim) ? subTeam(e.victim) : SHIPS.find((s) => s.id === e.victim)?.team) === team) return [];
         this.owed += e.damage * AWARDS.shipDamage; const whole = Math.floor(this.owed); this.owed -= whole; return this.give('Ship damage', whole);
       }
       case 'spawn': this.hurt.delete(e.id); return [];
@@ -98,10 +99,11 @@ export class Tally {
         const kind = JETS[v.type].uncrewed; if (kind) return e.killer !== me ? [] : kind === 'cca' ? this.give('CCAs shot down', AWARDS.cca) : this.give('Kamikaze drones shot down', AWARDS.drone);
         const by = who(e.killer); if (by?.wing === me && JETS[by.type].uncrewed) return this.give('Kills by your CCAs', AWARDS.wingKill); if (sent(e.killer)) return this.give('Kills by your drones', AWARDS.wingKill);
         const bomber = !!JETS[v.type].bomber;
-        if (e.killer === me) return bomber ? this.give('Bomber shot down', AWARDS.bomber) : this.give('Kills', AWARDS.kill);
+        if (e.killer === me) return bomber ? this.give('Bomber shot down', AWARDS.bomber) : JETS[v.type].radarPlane ? this.give('Radar planes shot down', AWARDS.radarPlane) : this.give('Kills', AWARDS.kill);
         return dealt >= ASSIST_DAMAGE ? this.give('Assists', AWARDS.assist) : [];
       }
       case 'sunk': {
+        if (isSub(e.id)) return (e.by === me || sent(e.by)) && subTeam(e.id) !== team ? this.give('Submarines sunk', AWARDS.sub) : [];
         const s = SHIPS.find((o) => o.id === e.id); if ((e.by !== me && !sent(e.by)) || !s || s.team === team) return [];
         return s.kind === 'carrier' ? this.give('Carrier sunk', AWARDS.carrier) : this.give('Destroyers sunk', AWARDS.destroyer);
       }

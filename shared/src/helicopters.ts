@@ -5,7 +5,7 @@
  * They fly nothing like a jet: they tilt to move, stop in the air, follow the ground a few rotor spans up, and hide
  * behind hills until they rise to shoot. The gun sits in a turret that aims on its own while the nose looks elsewhere.
  */
-import { AGM, GUN, HEAT, MISSILES, ROCKETS } from './combat.ts';
+import { AGM, GUN, HEAT, MISSILES, ROCKETS, TORPEDO } from './combat.ts';
 import { DT, type FlightState, MODE, leadPoint, newFlightState } from './flight.ts';
 import { GROUND_BASES, type GroundTarget, TARGET_SIZE } from './groundwar.ts';
 import { type HeliId, JETS, type JetId, takesSeat } from './jets.ts';
@@ -13,6 +13,7 @@ import { CARRIERS, STRUCTURES, type Team } from './map.ts';
 import { type Vec3, add, addScaled, angleBetween, clamp, cross, dist, dot, forward, len, norm, qAxis, qMul, rotate, scale, sub, turnToward, unrotate, v3 } from './math.ts';
 import { levelOf } from './pilots.ts';
 import { SHIP_BOXES } from './ships.ts';
+import { SONAR, subFound, surfaced } from './submarines.ts';
 import { AIRFIELDS, HALF } from './terrain.ts';
 import { newBotMind } from './bots.ts';
 import { type Jet, NO_TARGET, type World } from './world.ts';
@@ -37,9 +38,11 @@ export interface Rotor {
   /** Lowest safe height here and just ahead, and the fastest speed at which it can still climb over what comes. */
   floor: number; pace: number;
   repairing: boolean;
+  /** Hunting a submarine: where its crew listens next, and for how long it has listened there. */
+  dip: Vec3 | null; heard: number;
 }
 export const newRotor = (random: () => number): Rotor => ({
-  turret: { yaw: 0, pitch: 0 }, idle: 0, ready: true, target: NO_TARGET, rethink: random(), post: v3(), steer: 0, rise: 0, duck: 0, side: random() < 0.5 ? -1 : 1, wait: 3 + random() * 3, burst: -1, aimError: v3(), flareIn: -1, floor: 0, pace: 40, repairing: false,
+  turret: { yaw: 0, pitch: 0 }, idle: 0, ready: true, target: NO_TARGET, rethink: random(), post: v3(), steer: 0, rise: 0, duck: 0, side: random() < 0.5 ? -1 : 1, wait: 3 + random() * 3, burst: -1, aimError: v3(), flareIn: -1, floor: 0, pace: 40, repairing: false, dip: null, heard: 0,
 });
 
 /** Helicopters count up from here in the ids of aircraft. */
@@ -114,7 +117,7 @@ export function startHelicopter(w: World, j: Jet, r: Rotor): void {
     const out = rotate(qAxis(v3(0, 1, 0), afloat ? c.heading : (b ?? a).heading), v3(afloat ? (n % 2 ? 50 : -50) : 45 + n * 40, 0, afloat ? 70 + n * 45 : 0)); f.pos.x += out.x; f.pos.z += out.z; f.pos.y = Math.max(f.pos.y, topAt(w, f.pos.x, f.pos.z) + (afloat ? 25 : 60));
   }
   const heading = afloat ? c.heading : (b ?? a).heading; f.rot = qAxis(v3(0, 1, 0), heading); f.vel = v3(); f.mode = MODE.air; f.gear = 0; f.engine = 0.6; j.flight = f;
-  Object.assign(r, { target: NO_TARGET, rethink: 0.5, post: { ...f.pos }, steer: heading, rise: 0, duck: 0, burst: -1, flareIn: -1, repairing: false, turret: { yaw: 0, pitch: 0 }, idle: 0, ready: true, floor: f.pos.y, pace: 30 });
+  Object.assign(r, { target: NO_TARGET, rethink: 0.5, post: { ...f.pos }, steer: heading, rise: 0, duck: 0, burst: -1, flareIn: -1, repairing: false, turret: { yaw: 0, pitch: 0 }, idle: 0, ready: true, floor: f.pos.y, pace: 30, dip: null, heard: 0 });
   if (!j.bot) return; const s = levelOf(w, j.team).skill; j.bot.skill = w.rules.skill ?? (s[0] + s[1]) / 2;
 }
 
@@ -143,6 +146,7 @@ const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
 /** Where it waits when there is nothing to shoot at. */
 function station(w: World, j: Jet, r: Rotor, random: () => number): Vec3 {
   const turn = w.time / 40 + j.id;
+  if (w.mode === 'carriers' && hunts(w, j)) return search(w, j, r, random);
   if (w.mode === 'carriers') { const c = w.carrier(j.team), out = v3(c.x + Math.sin(turn) * 620, 0, c.z + Math.cos(turn) * 620); return out; }
   // Elsewhere it prowls the middle of the map, from one low place to the next.
   if (Math.hypot(r.post.x - j.flight.pos.x, r.post.z - j.flight.pos.z) > 300 && Math.hypot(r.post.x, r.post.z) < 3400) return r.post;
@@ -150,6 +154,21 @@ function station(w: World, j: Jet, r: Rotor, random: () => number): Vec3 {
     const p = v3((random() - 0.5) * 4800, 0, (random() - 0.5) * 4800), cost = w.terrain.cover(p.x, p.z) - dist(p, v3(j.flight.pos.x, 0, j.flight.pos.z)) * 0.05; if (cost < least) { least = cost; r.post = p; }
   }
   return r.post;
+}
+/** The helicopter that stays with its carrier goes after the submarine that threatens it, once somebody has an idea where that is. Looking for one that nobody has heard yet is left to people. */
+const hunts = (w: World, j: Jet): boolean => guards(w, j) && w.subs.some((s) => s.team !== j.team && s.datum !== null);
+/** From one place to the next where it lowers its sonar inside the circle where the boat was last heard. */
+function search(w: World, j: Jet, r: Rotor, random: () => number): Vec3 {
+  const d = w.subs.find((s) => s.team !== j.team)!.datum!, pos = j.flight.pos, far = r.dip ? Math.hypot(r.dip.x - pos.x, r.dip.z - pos.z) : 0;
+  r.heard = far < 60 ? r.heard + DT : 0;
+  // On to a better place after two pings, or at once if something was heard far from where it is going.
+  if (!r.dip || r.heard > SONAR.lower + SONAR.every * 1.4 || Math.hypot(d.x - r.dip.x, d.z - r.dip.z) > d.r + SONAR.sure * 0.7) {
+    r.heard = 0; for (let i = 0; i < 20; i++) {
+      const a = random() * Math.PI * 2, reach = Math.sqrt(random()) * d.r * 0.8, p = v3(d.x + Math.sin(a) * reach, 0, d.z + Math.cos(a) * reach);
+      if (Math.max(Math.abs(p.x), Math.abs(p.z)) < HALF - 500 && w.terrain.height(p.x, p.z) < -15 && topAt(w, p.x, p.z) < 2) { r.dip = p; break; }
+    }
+  }
+  return r.dip ?? v3(d.x, 0, d.z);
 }
 /** How much each kind of ground target tempts a crew. What shoots at jets goes first. */
 const LURE: Record<GroundTarget['kind'], number> = { sam: 1500, flak: 1300, radar: 900, truck: 500, fuel: 700, depot: 300, bunker: 0 };
@@ -171,6 +190,8 @@ function choose(w: World, j: Jet, r: Rotor, random: () => number): void {
   } else if (r.target === NO_TARGET && w.mode === 'carriers' && !guards(w, j)) {
     const s = w.ships.filter((o) => o.team !== j.team && o.kind === 'destroyer' && o.sunkAt === null).sort((a, b) => Math.hypot(a.x - pos.x, a.z - pos.z) - Math.hypot(b.x - pos.x, b.z - pos.z))[0]; if (s) r.target = s.id;
   }
+  // A boat that has been found comes before jets, which only the gun is for.
+  const boat = w.mode === 'carriers' && guards(w, j) && !w.jets.get(r.target)?.rotor ? w.subs.find((s) => s.team !== j.team && subFound(w, s) && Math.hypot(s.pos.x - pos.x, s.pos.z - pos.z) < 4500) : undefined; if (boat) r.target = boat.id;
   const health = j.health / j.spec.health; r.repairing = r.repairing ? health < 0.85 : health < 0.35;
   const e = 5 + (1 - skill) * 34; r.aimError = v3((random() - 0.5) * e, (random() - 0.5) * e * 0.6, (random() - 0.5) * e); if (random() < 0.12) r.side = -r.side;
 }
@@ -181,13 +202,13 @@ export function stepHelicopter(w: World, j: Jet, r: Rotor, random: () => number)
   inp.gun = inp.missile = inp.flare = false; r.wait -= DT; r.duck -= DT;
   if ((r.rethink -= DT) <= 0) { r.rethink = 0.7 + random() * 0.6; if (flying) choose(w, j, r, random); }
 
-  const t = w.mark(r.target, pos), heading = Math.atan2(forward(s.rot).x, forward(s.rot).z); inp.target = t ? r.target : NO_TARGET;
+  const t = w.mark(r.target, pos), boat = t?.sub, heading = Math.atan2(forward(s.rot).x, forward(s.rot).z); inp.target = t ? r.target : NO_TARGET;
   const rel = t ? sub(t.pos, pos) : v3(), d = t ? len(rel) : Infinity, prey = t?.jet ?? null, still = !prey || !!prey.rotor;
   // How far to stay away, by what is left to shoot with.
-  const best = !t ? HEAT : prey ? (j.ammo[HEAT] > 0 ? HEAT : ROCKETS) : j.ammo[AGM] > 0 ? AGM : ROCKETS; inp.weapon = best;
+  const best = !t ? HEAT : boat ? TORPEDO : prey ? (j.ammo[HEAT] > 0 ? HEAT : ROCKETS) : j.ammo[AGM] > 0 ? AGM : ROCKETS; inp.weapon = best;
   // Against another helicopter it closes in for the gun, since flares beat most heat seekers. Hidden targets are flown around.
-  const lost = r.rise > (prey ? 60 : HELI.peek * 0.8), ring = prey?.rotor ? (lost ? 300 : 750) : best === AGM ? (lost ? 1300 : 2350) : j.ammo[ROCKETS] > 0 ? 1050 : t?.kind === 'ship' ? 1500 : 850;
-  const sees = !!t && w.terrain.clear(pos.x, pos.y, pos.z, t.pos.x, t.pos.y + 2, t.pos.z);
+  const lost = r.rise > (prey ? 60 : HELI.peek * 0.8), ring = prey?.rotor ? (lost ? 300 : 750) : boat ? 450 : best === AGM ? (lost ? 1300 : 2350) : j.ammo[ROCKETS] > 0 ? 1050 : t?.kind === 'ship' ? 1500 : 850;
+  const sees = !!boat || !!t && w.terrain.clear(pos.x, pos.y, pos.z, t.pos.x, t.pos.y + 2, t.pos.z);
 
   // Where to go.
   let goal: Vec3, engaged = false;
@@ -195,6 +216,7 @@ export function stepHelicopter(w: World, j: Jet, r: Rotor, random: () => number)
   else if (t && still) {
     const flat = Math.max(1, Math.hypot(rel.x, rel.z)), out = v3(-rel.x / flat, 0, -rel.z / flat), slip = r.side * (r.duck > 0 ? 130 : 45);
     goal = v3(t.pos.x + out.x * ring + out.z * slip, 0, t.pos.z + out.z * ring - out.x * slip); engaged = flat < ring + 500;
+    if (boat && flat < 900) goal = v3(pos.x + clamp(goal.x - pos.x, -40, 40), 0, pos.z + clamp(goal.z - pos.z, -40, 40)); // Slow enough to keep listening
   } else { goal = station(w, j, r, random); engaged = !!t; }
   const gap = v3(goal.x - pos.x, 0, goal.z - pos.z), far = Math.hypot(gap.x, gap.z), travelling = far > 420;
   if ((w.tick + j.id) % 20 === 0) r.steer = travelling ? findWay(w, pos, goal, r.steer) : Math.atan2(gap.x, gap.z);
@@ -224,11 +246,12 @@ export function stepHelicopter(w: World, j: Jet, r: Rotor, random: () => number)
   aimGun(j, r, t && flying && d < HELI_GUN.range * 1.7 ? add(leadPoint(muzzle(j.type, s, r.turret), s.vel, t.pos, t.vel, GUN.speed), prey ? scale(r.aimError, clamp(d / 700, 0.4, 1.6)) : v3()) : null);
   if (flying && t && sees) {
     const spec = MISSILES[best], off = angleBetween(forward(s.rot), rel);
-    if (spec.class === 'rocket') { if (d < 1500 && off < 0.2 && j.ammo[ROCKETS] > 0 && r.wait <= 0) { inp.missile = true; r.wait = 3.5 + random() * 2; } }
+    if (boat) { if (j.lock >= 1 && j.lockTarget === r.target && r.wait <= 0 && d < 1000 && j.ammo[TORPEDO] > 0) { inp.missile = true; r.wait = 15 + (1 - j.bot!.skill) * 12 + random() * 5; } }
+    else if (spec.class === 'rocket') { if (d < 1500 && off < 0.2 && j.ammo[ROCKETS] > 0 && r.wait <= 0) { inp.missile = true; r.wait = 3.5 + random() * 2; } }
     else if (j.lock >= 1 && j.lockTarget === r.target && r.wait <= 0 && d > 250) { inp.missile = true; r.wait = 5 + (1 - j.bot!.skill) * 4 + random() * 3; if (still) { r.duck = 5; r.side = -r.side; } }
     // The gun fires in bursts.
     r.burst -= DT; if (r.burst < -(1.3 + (1 - j.bot!.skill) * 1.4)) r.burst = 1.1;
-    const on = barrel(s, r.turret), gunRel = sub(t.pos, pos); if (r.burst > 0 && d < HELI_GUN.range && dot(on, gunRel) > d * Math.cos(0.05 + 14 / Math.max(60, d))) inp.gun = true;
+    const on = barrel(s, r.turret), gunRel = sub(t.pos, pos); if (r.burst > 0 && (!boat || surfaced(boat)) && d < HELI_GUN.range && dot(on, gunRel) > d * Math.cos(0.05 + 14 / Math.max(60, d))) inp.gun = true;
   }
 
   // Flares, once a missile is near.

@@ -3,6 +3,7 @@
 Needs ffmpeg, `pip install kokoro-onnx soundfile scipy`, the Kokoro-82M model and its voices (see README.md):
     python assets/radio/build.py model_quantized.onnx voices_folder
 Writes client/public/sound/radio.mp3 and client/src/radioClips.json, where each line has its start, its length and its text.
+With `--radarplane` it does the same for radarplane.json, into radarplane.mp3 and radarPlaneClips.json.
 """
 import glob, json, os, subprocess, sys, tempfile
 import numpy as np, soundfile as sf
@@ -13,7 +14,7 @@ HERE = os.path.dirname(os.path.abspath(__file__)); CLIENT = os.path.join(HERE, '
 RATE = 16000  # A radio carries nothing above 3.4 kHz
 GAP = 0.25  # Silence between lines, because browsers start an MP3 up to 50 ms late
 # Kokoro voice and speaking speed for each speaker.
-SPEAKERS = {'first': ('am_fenrir', 1.2), 'second': ('bf_emma', 1.15), 'cca': ('af_kore', 1.05), 'base': ('am_michael', 1.12)}
+SPEAKERS = {'first': ('am_fenrir', 1.2), 'second': ('bf_emma', 1.15), 'cca': ('af_kore', 1.05), 'base': ('am_michael', 1.12), 'radar': ('af_heart', 1.12)}
 rng = np.random.default_rng(7)
 
 def load(model, folder):
@@ -37,7 +38,8 @@ def radio(a, robot):
     a = sosfilt(band, np.concatenate([a + hiss, click])); return a / np.abs(a).max() * 0.8
 
 def main():
-    k = load(sys.argv[1], sys.argv[2]); lines = json.load(open(os.path.join(HERE, 'lines.json'))); sound, clips, at = [np.zeros(int(GAP * RATE))], {}, GAP
+    plane = '--radarplane' in sys.argv; args = [a for a in sys.argv if a != '--radarplane']; script, track, table = ('radarplane.json', 'radarplane.mp3', 'radarPlaneClips.json') if plane else ('lines.json', 'radio.mp3', 'radioClips.json')
+    k = load(args[1], args[2]); lines = json.load(open(os.path.join(HERE, script))); sound, clips, at = [np.zeros(int(GAP * RATE))], {}, GAP
     for who, said in lines.items():
         voice, speed = SPEAKERS[who]; clips[who] = {}
         for key, texts in said.items():
@@ -45,11 +47,11 @@ def main():
             for text in texts:
                 a, sr = k.create(text, voice=voice, speed=speed, lang='en-us'); a = radio(trim(resample_poly(a, RATE, sr)), who == 'cca')
                 clips[who][key].append([round(at, 3), round(len(a) / RATE, 3), text]); n = int(np.ceil(GAP * RATE)); sound += [a, np.zeros(n)]; at += (len(a) + n) / RATE
-    out = os.path.join(CLIENT, 'public', 'sound', 'radio.mp3'); os.makedirs(os.path.dirname(out), exist_ok=True)
+    out = os.path.join(CLIENT, 'public', 'sound', track); os.makedirs(os.path.dirname(out), exist_ok=True)
     with tempfile.TemporaryDirectory() as d:
-        wav = sys.argv[3] if len(sys.argv) > 3 else os.path.join(d, 'radio.wav'); sf.write(wav, np.concatenate(sound), RATE)
+        wav = args[3] if len(args) > 3 else os.path.join(d, 'radio.wav'); sf.write(wav, np.concatenate(sound), RATE)
         subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', wav, '-c:a', 'libmp3lame', '-b:a', '32k', '-map_metadata', '-1', out], check=True)
-    with open(os.path.join(CLIENT, 'src', 'radioClips.json'), 'w') as f:
+    with open(os.path.join(CLIENT, 'src', table), 'w') as f:
         f.write('{\n' + ',\n'.join(f'  "{w}": {{\n' + ',\n'.join(f'    "{key}": {json.dumps(c)}' for key, c in said.items()) + '\n  }' for w, said in clips.items()) + '\n}\n')
     print(f'{sum(len(t) for s in lines.values() for t in s.values())} lines, {at:.0f} s, {os.path.getsize(out) / 1000:.0f} kB')
 

@@ -1,5 +1,5 @@
 /** Picks out the moments of a match worth watching again. */
-import { type GameEvent, GROUND_ATTACK, GROUND_ID, GROUND_SITES, type GameMode, JETS, type MapId, MISSILES, type RosterEntry, SHIPS, type SkyId, type Snapshot, WEAPONS, dist, isGround } from '@levelflight/shared';
+import { type GameEvent, GROUND_ATTACK, GROUND_ID, GROUND_SITES, type GameMode, JETS, type MapId, MISSILES, type RosterEntry, SHIPS, type SkyId, type Snapshot, WEAPONS, dist, isGround, isSub } from '@levelflight/shared';
 import { type FilmData, type Recorder, WINDOW } from './film.ts';
 
 export interface Clip {
@@ -41,7 +41,8 @@ export class Moments {
         const v = who(e.victim), a = jet(me), b = jet(e.victim), d = a && b ? dist(a.pos, b.pos) : 0, spec = v && JETS[v.type], bomber = e.victim === snap.escort?.bomber;
         put({ who: e.victim, title: `Shot down ${v?.ace ? 'the ace ' : ''}${v?.name ?? 'an enemy'}`, how: e.weapon === 'ground' ? 'Chased into the ground' : `${cap(weaponName(e.weapon) || 'gun')}${d ? `, ${far(d)}` : ''}`, plain: 'kill', from: begin(e.victim),
           worth: bomber ? 24 : spec?.uncrewed === 'drone' ? 2 : spec?.uncrewed ? 6 : 10 + (v?.ace ? 8 : 0) + (e.weapon === 'gun' ? 4 : 0) + (d > 4000 ? 3 : 0) + (b && b.pos.y < 200 ? 3 : 0) });
-      } else if (e.t === 'sunk' && e.by === me) { const s = SHIPS.find((o) => o.id === e.id)!; put({ who: e.id, title: s.kind === 'carrier' ? `Sank the ${s.name}` : 'Sank a destroyer', how: 'Carrier battle', plain: 'other', worth: s.kind === 'carrier' ? 30 : 16, from: begin(e.id) }); }
+      } else if (e.t === 'sunk' && e.by === me && isSub(e.id)) put({ who: e.id, title: 'Sank a submarine', how: 'Carrier battle', plain: 'other', worth: 20, from: begin(e.id) });
+      else if (e.t === 'sunk' && e.by === me) { const s = SHIPS.find((o) => o.id === e.id)!; put({ who: e.id, title: s.kind === 'carrier' ? `Sank the ${s.name}` : 'Sank a destroyer', how: 'Carrier battle', plain: 'other', worth: s.kind === 'carrier' ? 30 : 16, from: begin(e.id) }); }
       else if (e.t === 'razed' && e.by === me && isGround(e.id)) { const k = GROUND_ATTACK.targets[GROUND_SITES[e.id - GROUND_ID].kind]; put({ who: e.id, title: `Destroyed the ${k.name.toLowerCase()}`, how: 'Ground attack', plain: 'target', worth: 3 + k.points * 0.5, from: begin(e.id) }); }
       else if (e.t === 'trap' && e.id === me) put({ who: me, title: 'Landed on the carrier', how: 'Caught a wire', plain: 'other', worth: 7 });
       else if (e.t === 'finished' && e.id === me && e.place <= 3) put({ who: me, title: e.place === 1 ? 'Won the race' : `Finished ${e.place === 2 ? '2nd' : '3rd'}`, how: 'Canyon race', plain: 'other', worth: 16 - e.place * 2 });

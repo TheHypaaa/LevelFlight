@@ -7,6 +7,7 @@ The **[campaign](#the-campaign)** links them into ten missions with a story. The
 - **Dogfight.** Six minutes, first team to 25 kills.
 - **Bomber escort.** Blue brings a B-21 to Red's air base while Red hunts it, then the teams swap. A bomber that is shot down scores how far it got, from 0 to 99. One that drops its bombs scores 100 plus the health it has left, in percent. The higher score wins.
 - **Carrier battle.** Sink the enemy aircraft carrier before they sink yours. The score is how much of the enemy carrier is gone, in percent, and 100 is sunk. After eight minutes the higher score wins. Target a ship like a jet: anti-ship missiles hurt it most, then guided bombs, then ground-attack missiles. Destroyers guard the carriers and can be sunk too. Stay more than 1.2 km from enemy ships unless you attack: their guns reach that far, and destroyers also fire missiles.
+- **Submarines.** In a carrier battle each team also has a submarine, hidden under water near the enemy carrier. Every minute or so it comes up, sends two torpedoes at the carrier and dives again. Jets can hit it only while it is up. Under water it takes a helicopter to find it and sink it, see [Helicopters](#helicopters). Another one comes 90 seconds after one is sunk.
 - **Ground attack.** Destroy the enemy's three bases while your team guards its own. All the targets of a team are worth 100 points together, and the match ends after eight minutes or when one side has nothing left. Missile launchers and flak guns defend the bases. Take out the radar station first, and the launchers of that team see only about half as far. Bombs work best on the command bunker and the depots, air-to-ground missiles and rockets on launchers, guns and trucks. Fuel tanks and ammunition depots blow up and hurt what stands next to them. Kills give no points.
 - **Canyon race.** Ten jets, everyone for themselves, two or three laps low through canyons and over water, without weapons. More under [Racing](#racing).
 
@@ -20,6 +21,7 @@ Each jet carries what you hang on it. **Loadout** in the menu, or in the pause s
 | Ground-attack missile | Vehicles, buildings and ships |
 | Guided bomb | The biggest blast. A ring on the ground shows where it will land. Fly on until the ring turns yellow over a target, then drop. With a lock it can be dropped earlier and steers itself |
 | Rockets | Four at a time, straight ahead, with no lock |
+| Torpedo | Two on every helicopter, in carrier battle only. Drop it near a submarine, with or without a lock. It falls on a small parachute and finds its own way under water |
 
 And four maps, which work with every mode but the race:
 
@@ -49,6 +51,17 @@ Stop on your carrier or runway to fill up, or meet your team's **tanker**, a KC-
 - Stay with it until the tank is full. If you drift out, you keep what you got. Shift breaks off.
 
 The enemy has a tanker too. One that is shot down is replaced after a while.
+
+### The radar plane
+
+In dogfights, carrier battle and ground attack each team has a **radar plane**, an E-3 Sentry with a big turning dome. It flies a long oval high over its own side and shows its whole team every enemy it finds. Enemies you know only from it are drawn hollow, and your missiles still need your own lock.
+
+- It covers most of the map, but it finds a stealth jet only from a few kilometres away. Hills hide you from it too.
+- Everybody can see where both radar planes are. It has a few flares and no weapons, so its team has to protect it.
+- When yours is hit, the radio calls for help and a yellow arrow points to it. It also warns you of an enemy behind you.
+- Shooting one down is worth 2 points in a dogfight and 200 points in the hangar. Its team then has only its own radars for 75 seconds, until a new one comes.
+
+Bots go for the enemy's with one jet and guard their own with another.
 
 ### The campaign
 
@@ -135,7 +148,7 @@ The F-22, Su-35, Su-57 and J-50 have **thrust vectoring**: engine nozzles that t
 
 Their nozzles differ. The F-22's are flat and only turn up and down, which swings the nose up and down and helps it roll when slow. The Su-57's are round and turn sideways too: hold the rudder at low speed and its nose slides up to 19° left or right of the path, where other jets manage 7°.
 
-A stealth jet that radar cannot find is missing from your map, your markers and your missile locks until it comes close. Firing, lowering the wheels or hanging weapons outside gives it away. Cloud and darkness hide any jet from eyes and heat seekers, but never from radar. Each pilot sees only what their own jet finds, except in the J-50. Its datalink shows it every enemy that anyone on its team sees. Enemies it knows only from teammates are drawn hollow, and its radar missiles still need its own radar to reach them. A line on the screen says whether enemies see you.
+A stealth jet that radar cannot find is missing from your map, your markers and your missile locks until it comes close. Firing, lowering the wheels or hanging weapons outside gives it away. Cloud and darkness hide any jet from eyes and heat seekers, but never from radar. Each pilot sees what their own jet finds and what the team's [radar plane](#the-radar-plane) finds. The J-50 sees more: its datalink shows it every enemy that anyone on its team sees. Enemies it knows only from teammates are drawn hollow, and its radar missiles still need its own radar to reach them. A line on the screen says whether enemies see you.
 
 ### The B-21
 
@@ -159,11 +172,13 @@ Walk with W, A, S and D, look with the mouse, click to fire, right click to aim,
 
 Attack helicopters fly in three modes beside the jets: the AH-64 Apache for Blue and the Ka-52 Alligator for Red. The computer flies these, and they take nobody's seat. You can also pick either one yourself, or the RAH-66 Comanche, on either team, in a dogfight, ground attack or a carrier battle.
 
-They fly like the attack helicopters in Battlefield 4. W and S add and take away lift, the mouse tilts, and A and D turn. The helicopter stays tilted the way you leave it, so to go forward you gain height, push the nose down and hold W. Left click fires the chosen weapon, F or 1 to 3 change it, X drops flares, C changes the camera and the right mouse button looks around. Space fires the gun, which your gunner keeps on your target. With the keyboard alone or on a touch screen it brakes to a hover when you let go, unless you turn off "Level out when I let go". Land gently at your airfield or on your carrier to repair and rearm quickly.
+They fly like the attack helicopters in Battlefield 4. W and S add and take away lift, the mouse tilts, and A and D turn. The helicopter stays tilted the way you leave it, so to go forward you gain height, push the nose down and hold W. Left click fires the chosen weapon, F or 1 to 4 change it, X drops flares, C changes the camera and the right mouse button looks around. Space fires the gun, which your gunner keeps on your target. With the keyboard alone or on a touch screen it brakes to a hover when you let go, unless you turn off "Level out when I let go". Land gently at your airfield or on your carrier to repair and rearm quickly.
 
 The Comanche is the stealthy one: radar only finds it up close, until it fires or lowers its wheels. It is a little faster and quicker to turn than the other two, but everything it carries rides in two bays, so it has only four guided missiles for ground targets, two heat seekers and two salvos of rockets. The bay doors swing up when it fires. After four seconds without a target its gun turns round and folds into the fairing behind it, and it swings out again, in about a second, once a target is near or you press fire. Its wheels fold away: lower them with G before you land.
 
-The computer's helicopters stay low, follow valleys and hide behind hills, rise to look over the top, fire and duck away again. Their gun sits in a turret and aims on its own. In a dogfight each team has one that prowls the middle of the map. In ground attack two per team go for the enemy's bases, starting with whatever shoots at jets. In a carrier battle one guards the carrier and the other hunts destroyers. Shooting one down counts like any kill, and the next one comes after 25 seconds. Watch out below 1.2 km, where their guns reach, and for the two heat seekers each one carries.
+To hunt the enemy's submarine in a carrier battle, hover below 48 m over the sea, slower than 45 km/h. The sonar goes down on its cable by itself and listens every three seconds. Within about 1.3 km it finds the boat, and further out it draws a circle on the map where the boat must be. The circle grows until somebody listens again. Then pick the torpedo and drop it close by. A submarine that hears one coming runs, and can fool it with a decoy, so keep the second one ready.
+
+The computer's helicopters stay low, follow valleys and hide behind hills, rise to look over the top, fire and duck away again. Their gun sits in a turret and aims on its own. In a dogfight each team has one that prowls the middle of the map. In ground attack two per team go for the enemy's bases, starting with whatever shoots at jets. In a carrier battle one guards the carrier, goes after the submarine once it has shown itself, and the other hunts destroyers. Shooting one down counts like any kill, and the next one comes after 25 seconds. Watch out below 1.2 km, where their guns reach, and for the two heat seekers each one carries.
 
 ### Bots
 
@@ -392,7 +407,9 @@ The browser sends only stick and trigger input. It flies its own jet ahead with 
 - Difficulty, aces and wingmen are in `shared/src/pilots.ts`, how bots fight is in `shared/src/tactics.ts`, and how they fly is in `shared/src/bots.ts`. `new World(..., { difficulty, aces, skill })` sets them for a match.
 - What scorestreaks bring, and for how many points, is `LADDER` in `shared/src/streak.ts`. CCAs, their orders and kamikaze drones are in `shared/src/drones.ts`, the B-21 strike in `shared/src/strike.ts`. The match rule `streaks` switches them all off for tests. The models are built by the scripts in `assets/models/drones`.
 - How long fuel lasts is `FUEL` in `shared/src/fuel.ts`. The tanker, its track and the box behind it are in `shared/src/tanker.ts`, and `client/src/refuel.ts` has the help for flying behind it. The match rules `fuel` and `tankers` switch both on or off in any mode, and `addTanker(world, team, track, metres)` puts a tanker on a track of your own. The model is built by the script in `assets/models/tanker`.
+- The radar plane's track, height, replacement time and how bots treat it are in `shared/src/radarplane.ts`. Its health, flares and radar are in `jets.ts`. The match rule `radarPlanes` switches it on or off in any mode, and `--no-radar-planes` leaves it out of `npm run balance`. The model is in `assets/models/radarplane`, its voice in `assets/radio/radarplane.json`.
 - Tune a jet in `shared/src/jets.ts` and weapons in `shared/src/combat.ts`. What fits on each station, the ready-made sets and the cost of weight are in `shared/src/loadouts.ts`, and where each weapon hangs on a model is `POINTS` in `client/src/view/stores.ts`.
+- Submarines, sonar and how torpedoes run are in `shared/src/submarines.ts`. `client/src/view/subs.ts` draws the boats and the sonar. Set `subs` in the match rules to have them or leave them out; without it they sail in teams of three or more.
 - How ships defend themselves is `SHIP_DEFENCE` in `shared/src/warships.ts`. Their models and how to rebuild them are in `assets/models/ships`.
 - What earns points and what things cost is in `shared/src/progress.ts`. What upgrades do is `UPGRADES` in `shared/src/upgrades.ts`.
 - Paint schemes are in `client/src/view/paint.ts`. The pattern is computed in the shader, so a scheme works on every jet. `*_wear.webp` holds a jet's panel lines and dirt; make it again with `paint.py <jet> wear` when the jet's texture layout changes.
@@ -406,4 +423,4 @@ The browser sends only stick and trigger input. It flies its own jet ahead with 
 
 ## Credits
 
-The F-15, F-16, F/A-18F, Eurofighter, Rafale, Gripen, Su-35, Su-57, F-22, F-35B, AV-8B, YF-23, J-50, B-21, KC-46, YFQ-44A, S-70, kamikaze drone, AH-64, Ka-52, RAH-66, V-22, aircraft carrier and destroyer models are original work made for this project. The AV-8B's shape was measured from ["AV-8B Harrier II"](https://sketchfab.com/3d-models/av-8b-harrier-ii-8482e199f18b44f3bede5a5806aa1cb1) by 42manako, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Ground, rock, runway and building textures are photo scans from [Poly Haven](https://polyhaven.com), CC0. The voices on the radio are computer speech made for this game with [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) (Apache License 2.0), see `assets/radio`. Other sounds, the shape of the land, trees, sky and water are generated in code. Fonts: Inter, B612 Mono and Big Shoulders Stencil, all under the SIL Open Font License.
+The F-15, F-16, F/A-18F, Eurofighter, Rafale, Gripen, Su-35, Su-57, F-22, F-35B, AV-8B, YF-23, J-50, B-21, KC-46, E-3, YFQ-44A, S-70, kamikaze drone, AH-64, Ka-52, RAH-66, V-22, aircraft carrier, destroyer and submarine models are original work made for this project. The AV-8B's shape was measured from ["AV-8B Harrier II"](https://sketchfab.com/3d-models/av-8b-harrier-ii-8482e199f18b44f3bede5a5806aa1cb1) by 42manako, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Ground, rock, runway and building textures are photo scans from [Poly Haven](https://polyhaven.com), CC0. The voices on the radio are computer speech made for this game with [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) (Apache License 2.0), see `assets/radio`. Other sounds, the shape of the land, trees, sky and water are generated in code. Fonts: Inter, B612 Mono and Big Shoulders Stencil, all under the SIL Open Font License.

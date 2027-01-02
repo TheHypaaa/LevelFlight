@@ -5,8 +5,9 @@ import '@fontsource/big-shoulders-stencil/700.css';
 import '@fontsource/big-shoulders-stencil/800.css';
 import './style.css';
 import {
-  handling, FUEL, NO_LIMIT, BATTERY_ID, nextRung, type RaceSnap, type MissionSnap, COURSES, COURSE_IDS, AWARDS, type Award, weaponLock, Tally, allowedLoadout, CARRIERS, CATAPULTS, ACES, DIFFICULTIES, GAME_MODES, MAPS, MAP_IDS, type GameMode, type MapId, SKIES, SKY_IDS, type SkyId, SHIP_ID, SHIPS, useMap, GEAR_HEIGHT, WIDE_POINTS, standsAt, BOMB, MODE, type Mishap, MISSILES, cleanLoadout, preset, type GameEvent, JETS, FLYABLE, winged, forward, type OnFoot, type PilotJet, type JetId, NO_TARGET, type RosterEntry, TEAM_NAMES, type Team, Terrain, type Vec3, GhostRun, add, addScaled, dist, dot, footing, len, lerp3, lookRotation, norm, qAxis, qMul, right, scale, sub, v3, groundIn, BASE_NAMES, GROUND_ATTACK, GROUND_BASES, GROUND_ID, GROUND_SITES, isGround, MISSIONS, type MissionId, type Finished, foesAt, opponents,
+  handling, FUEL, NO_LIMIT, BATTERY_ID, nextRung, type RaceSnap, type MissionSnap, COURSES, COURSE_IDS, AWARDS, type Award, weaponLock, isSub, subTeam, type Snapshot, SUB, SUB_NAMES, Tally, allowedLoadout, CARRIERS, CATAPULTS, ACES, DIFFICULTIES, GAME_MODES, MAPS, MAP_IDS, type GameMode, type MapId, SKIES, SKY_IDS, type SkyId, SHIP_ID, SHIPS, useMap, GEAR_HEIGHT, WIDE_POINTS, standsAt, BOMB, MODE, type Mishap, MISSILES, cleanLoadout, preset, type GameEvent, JETS, FLYABLE, winged, forward, type OnFoot, type PilotJet, type JetId, NO_TARGET, type RosterEntry, TEAM_NAMES, type Team, Terrain, type Vec3, GhostRun, add, addScaled, dist, dot, footing, len, lerp3, lookRotation, norm, qAxis, qMul, right, scale, sub, v3, groundIn, BASE_NAMES, GROUND_ATTACK, GROUND_BASES, GROUND_ID, GROUND_SITES, isGround, MISSIONS, type MissionId,
 } from '@levelflight/shared';
+import { type Finished, foesAt, opponents } from '@levelflight/shared';
 import { label, say as sayKey } from './bindings.ts';
 import { Campaign, orders } from './campaign.ts';
 import { Contacts } from './contacts.ts';
@@ -64,6 +65,8 @@ const level = (): Level => asked ?? (settings.graphics === 'auto' ? automaticNow
 
 const profile = new ProfileStore(); let tally = new Tally();
 const canvas = document.getElementById('view') as HTMLCanvasElement;
+/** The radar plane's voice has been sent for. */
+let heardPlane = false;
 const sound = new Sound(); sound.setVolume(settings.volume); sound.setRadio(settings.radio); const radio = new Radio((start, length, sheet) => sound.voice(start, length, sheet));
 const controls = new Controls(canvas, settings), touchPad = new TouchPad(controls), calm = matchMedia('(prefers-reduced-motion: reduce)'); let lessons: Tutorial | null = null;
 const contacts = new Contacts();
@@ -176,11 +179,12 @@ let warned = false; controls.onRefused = () => { if (!warned && controls.method 
 /** What a clip needs to know about the match it is from. */
 const about = (s: Session, f: Frame) => ({ me: s.myId, ammo: f.self.ammo, roster: s.roster, map: s.map, sky: s.sky, mode: s.mode });
 
-const WEAPON: Record<string, string> = { gun: 'gun', heat: 'heat seeker', radar: 'radar missile', antiship: 'anti-ship missile', agm: 'ground-attack missile', bomb: 'guided bomb', rockets: 'rockets', drone: 'kamikaze drone', strike: 'B-21 bombs', rifle: 'rifle', charge: 'charge', ground: 'forced down', bounds: 'chased out' };
+const WEAPON: Record<string, string> = { gun: 'gun', heat: 'heat seeker', radar: 'radar missile', antiship: 'anti-ship missile', agm: 'ground-attack missile', bomb: 'guided bomb', rockets: 'rockets', torpedo: 'torpedo', drone: 'kamikaze drone', strike: 'B-21 bombs', rifle: 'rifle', charge: 'charge', ground: 'forced down', bounds: 'chased out' };
 /** Whether the pilot has been told how a bomber drops its load. */
 let bombed = false;
 const MISHAP: Record<Mishap, string> = { gear: 'The landing gear was not down', sink: 'You came down too fast', attitude: 'The wings or nose were not level' };
 /** Points that arrive in crumbs, so they are only shown at the end. */
+let torpedoAt = -99, torpedoBy = -1;
 const CRUMBS = ['Ship damage', 'Ground damage'];
 const earnings = () => [...tally.lines].map(([k, l]) => `${k}${l.count > 1 && !CRUMBS.includes(k) ? ` ×${l.count}` : ''}: ${l.points}`).join(', ');
 let counted = 9, gates = 0;
@@ -208,6 +212,7 @@ function onEvent(e: GameEvent, s: Session, f: Frame): void {
     case 'hit': {
       if (e.victim >= SHIP_ID) { if (e.by === s.myId) { hud.hit(clock, e.victim, e.damage, false, e.at); sound.hitMarker(); } break; }
       if (e.by === s.myId) { hud.hit(clock, e.victim, e.damage); sound.hitMarker(); }
+      { const v = who(e.victim); if (v && JETS[v.type].radarPlane && v.team === myTeam) { if (clock > hud.alarm) hud.say('Your radar plane is under attack', 'Follow the arrow and drive them off', clock + 3, YELLOW); hud.alarm = clock + 8; } }
       if (e.victim === s.myId) { hud.hurt(clock, jet(e.by)?.pos ?? null); sound.hurt(); stage.effects.shake = Math.max(stage.effects.shake, e.weapon === 'gun' ? 0.35 : 1); controls.rumble(e.weapon === 'gun' ? 0.35 : 1, e.weapon === 'gun' ? 70 : 350); }
       break;
     }
@@ -216,6 +221,8 @@ function onEvent(e: GameEvent, s: Session, f: Frame): void {
       const pilot = !v || !JETS[v.type].uncrewed, nameless = v?.type === 'shahed' && e.killer !== s.myId; // Drones fall all the time
       if (!nameless) hud.push(battery ? [['Missile battery', RED], ['shot down', '#c9d6df'], [v?.name ?? '', '#ffffff']] : k ? [[k.name, col(k)], [WEAPON[e.weapon] ?? '', '#c9d6df'], [v?.name ?? '', col(v)]] : by ? [[by.name, by.team === myTeam ? FRIEND : RED], ['ship weapons', '#c9d6df'], [v?.name ?? '', col(v)]] : guard ? [[GROUND_ATTACK.targets[guard.kind].name, guard.team === myTeam ? FRIEND : RED], ['shot down', '#c9d6df'], [v?.name ?? '', col(v)]] : [[v?.name ?? '', col(v)], [e.weapon === 'bounds' ? 'left the combat area' : e.weapon === 'rifle' ? 'fell on the enemy deck' : 'crashed', '#c9d6df']], clock);
       if (v?.type === 'raider') bomberBy = e.killer;
+      if (v && JETS[v.type].radarPlane && v.team === myTeam) { hud.alarm = 0; hud.say('Your radar plane is down', `You see only what your own radar finds. The next one comes in ${JETS.sentry.respawn} seconds`, clock + 5, RED); }
+      else if (v && JETS[v.type].radarPlane) hud.say('Enemy radar plane is down', `For ${JETS.sentry.respawn} seconds each of them has only their own radar`, clock + 4, YELLOW);
       if (e.killer === s.myId) { if (pilot) streak++; hud.hit(clock, e.victim, 0, true); hud.score(won, `${v?.ace ? 'Ace ' : ''}${v?.name ?? 'Target'} shot down`, [...(pilot && streak > 1 ? [`${streak} in a row`] : []), ...toGo(f)], clock); sound.kill(); controls.rumble(0.6, 160); }
       if (e.victim === s.myId) { streak = 0; if (deathCam) deathCam.killer = k ? k.id : -1; }
       if (e.victim === s.myId) hud.say(battery ? 'Shot down by a battery' : e.weapon === 'rifle' ? 'You fell on the enemy deck' : k ? `Shot down by ${k.name}` : by ? `Shot down by ${by.kind === 'carrier' ? `the ${by.name}` : 'a destroyer'}` : guard ? `Shot down by a ${GROUND_ATTACK.targets[guard.kind].name.toLowerCase()}` : e.weapon === 'bounds' ? 'You left the combat area' : 'You crashed', k ? (k.ace ? `Enemy ace in the ${JETS[k.type].name}` : JETS[k.type].name) : e.why ? MISHAP[e.why] : battery ? 'Stay inside the limits' : '', clock + 3.6, RED);
@@ -245,15 +252,24 @@ function onEvent(e: GameEvent, s: Session, f: Frame): void {
       if (e.id === s.myId && f.snap.race) { if (f.snap.race.trial) { if (briefedAt < 0) { briefedAt = clock; hud.say(`${COURSES[f.snap.race.course].name}, time trial`, hud.ghost?.ghost ? `Beat your ghost: ${lapTime(hud.ghost.ghost.time, 2)}` : 'Your best lap inside the limits becomes a ghost to race against', clock + 5, YELLOW); } break; }
         if (!(f.snap.race.clock >= 0) && briefedAt < 0) { briefedAt = clock; const c = COURSES[f.snap.race.course]; hud.say(`${c.name}, ${c.laps} laps`, 'Stay low and follow the arrows. Too high or too wide, and missile batteries fire', clock + 6, YELLOW); } break; }
       if (e.id === s.myId && task) { if (briefedAt < 0) { briefedAt = clock; hud.say(task.goal, task.hint, clock + 5, YELLOW); } else hud.say(task.jets === 1 ? 'This is your last jet' : `${task.jets} jets left`, task.goal, clock + 3); break; }
-      if (e.id === s.myId && !lessons) { if ((f.snap.ships || f.snap.ground) && briefedAt < 0) { briefedAt = clock; if (f.snap.ground) groundOrders(); else battleOrders(); } else if (clock - briefedAt > 6) hud.say(controls.rotor ? 'In the air' : e.from === 'carrier' ? (controls.spec.tiltrotor ? 'On the flight deck' : 'On the catapult') : 'On the runway', JETS[who(e.id)?.type ?? 'falcon'].name, clock + 2.2); if (JETS[who(e.id)?.type ?? 'falcon'].heavy && !bombed && controls.caps[BOMB]) { bombed = true; hud.say(JETS[who(e.id)!.type].name, 'Hold the weapon button to drop bombs one after another', clock + 6, YELLOW); } } break;
-    case 'match': met.clear(); if (f.snap.race || s.mode === 'race') { if (e.phase === 'live') briefedAt = -99; break; } if (e.phase === 'live' && f.snap.ground) groundOrders(); else if (e.phase === 'live' && f.snap.ships) battleOrders(); else if (e.phase === 'live' && !f.snap.escort) hud.say('New match', 'First team to 25 kills wins', clock + 3); break;
+      if (e.id === s.myId && !lessons) { if ((f.snap.ships || f.snap.ground) && briefedAt < 0) { briefedAt = clock; if (f.snap.ground) groundOrders(); else battleOrders(f.snap); } else if (clock - briefedAt > 6) hud.say(controls.rotor ? 'In the air' : e.from === 'carrier' ? (controls.spec.tiltrotor ? 'On the flight deck' : 'On the catapult') : 'On the runway', JETS[who(e.id)?.type ?? 'falcon'].name, clock + 2.2); if (JETS[who(e.id)?.type ?? 'falcon'].heavy && !bombed && controls.caps[BOMB]) { bombed = true; hud.say(JETS[who(e.id)!.type].name, 'Hold the weapon button to drop bombs one after another', clock + 6, YELLOW); } } break;
+    case 'match': met.clear(); if (f.snap.race || s.mode === 'race') { if (e.phase === 'live') briefedAt = -99; break; } if (e.phase === 'live' && f.snap.ground) groundOrders(); else if (e.phase === 'live' && f.snap.ships) battleOrders(f.snap); else if (e.phase === 'live' && !f.snap.escort) hud.say('New match', 'First team to 25 kills wins', clock + 3); break;
     case 'round': {
       const ours = e.team === myTeam, n = `Round ${e.round + 1} of 2: `; bomberBy = -1;
       hud.say(n + (ours ? 'escort the B-21' : 'shoot down the B-21'), ours ? `Keep hunters off it until it bombs ${TEAM_NAMES[myTeam ? 0 : 1]}'s air base` : 'Stop it before it reaches your air base', clock + 6, YELLOW); break;
     }
+    case 'torpedo': {
+      if (clock - torpedoAt < 12 && torpedoBy === e.sub) break; torpedoAt = clock; torpedoBy = e.sub; const t = subTeam(e.sub); if (t === myTeam) { hud.push([[SUB_NAMES[t], FRIEND], ['fired torpedoes at the enemy carrier', '#c9d6df']], clock); break; }
+      hud.say('Torpedoes heading for your carrier', controls.rotor ? 'The submarine dives again in seconds. Get a torpedo on it' : 'An enemy submarine came up. Hit it before it dives', clock + 5, RED); break;
+    }
+    case 'ping': if (e.id === s.myId) { hud.ping(e.heard, clock); sound.sonar(e.heard); } break;
     case 'sunk': {
+      if (isSub(e.id)) {
+        const t = subTeam(e.id), ours = t === myTeam, by = who(e.by); hud.push([[by?.name ?? '', col(by)], ['sank', '#c9d6df'], [`the submarine ${SUB_NAMES[t]}`, ours ? FRIEND : RED]], clock);
+        hud.say(ours ? 'You lost your submarine' : e.by === s.myId ? 'You sank the submarine' : 'Enemy submarine sunk', `Another one comes in ${SUB.back} seconds`, clock + 4, ours ? RED : YELLOW); break;
+      }
       const o = SHIPS.find((x) => x.id === e.id)!, ours = o.team === myTeam, by = who(e.by);
-      hud.push([[by?.name ?? '', col(by)], ['sank', '#c9d6df'], [o.kind === 'carrier' ? `the ${o.name}` : 'a destroyer', ours ? FRIEND : RED]], clock);
+      hud.push([isSub(e.by) ? [SUB_NAMES[subTeam(e.by)], subTeam(e.by) === myTeam ? FRIEND : RED] : [by?.name ?? '', col(by)], ['sank', '#c9d6df'], [o.kind === 'carrier' ? `the ${o.name}` : 'a destroyer', ours ? FRIEND : RED]], clock);
       if (o.kind === 'carrier') hud.say(ours ? 'Your carrier is going down' : e.by === s.myId ? 'You sank the enemy carrier' : 'The enemy carrier is going down', ours || task ? `The ${o.name} is lost` : 'Your team wins', clock + 8, ours ? RED : YELLOW);
       else hud.say(ours ? 'You lost a destroyer' : e.by === s.myId ? 'You sank a destroyer' : 'Enemy destroyer sunk', '', clock + 3, ours ? RED : YELLOW); break;
     }
@@ -291,7 +307,7 @@ function onEvent(e: GameEvent, s: Session, f: Frame): void {
   }
 }
 
-const battleOrders = () => hud.say('Sink the enemy carrier', controls.spec.tiltrotor && session instanceof LocalSession ? 'Fly in low over the water, land on its deck and get out with your squad' : 'It is across the map. Anti-ship missiles hurt it the most', clock + 7, YELLOW);
+const battleOrders = (snap: Snapshot) => controls.rotor && snap.subs?.length ? hud.say('Hunt the submarine', 'It is near your carrier. Hover low to listen, then drop a torpedo', clock + 7, YELLOW) : hud.say('Sink the enemy carrier', controls.spec.tiltrotor && session instanceof LocalSession ? 'Fly in low over the water, land on its deck and get out with your squad' : 'It is across the map. Anti-ship missiles hurt it the most', clock + 7, YELLOW);
 
 const groundOrders = () => {
   const strike = controls.carried.find((w) => MISSILES[w].targets.includes('ground')); if (strike !== undefined) controls.weapon = strike;
@@ -407,6 +423,7 @@ function play(s: Session, dt: number): void {
   if (!film && me?.alive && live && me.mode === MODE.air && !calm.matches) st.effects.rush(v3(cam.position.x, cam.position.y, cam.position.z), me.vel, len(me.vel) + f.self.flight.draft * 110, dt);
   for (const e of events) { if (!film) happen(e, f.snap, st, sound); onEvent(e, s, f); lessons?.onEvent(e); }
   if (theatre.on) theatre.frame(dt); else if (killCam.on) killCam.frame(st, terrain, live ? dt : 0, calm.matches); else st.render(live ? dt : 0, foot ? foot.eye : me?.alive ? me.pos : cam.position); hud.fps += (1 / Math.max(0.001, dt) - hud.fps) * 0.05;
+  if (!heardPlane && s.roster.some((r) => JETS[r.type].radarPlane)) { heardPlane = true; sound.radarPlane(); }
   if (live && !paused && !ui.has('graduate') && !ui.has('debrief')) radio.update(f, s.roster, s.myId, me?.alive && !foot && !film ? hud.procedures.way : null, clock); hud.caption = radio.channel.caption;
   if (ui.has('pause') || ui.has('graduate') || ui.has('debrief') || film) { hud.clear(); st.glass.overlay = []; const you = !paused && killCam.you, p = you && st.project(you); if (p && p.front) { hud.text('You', p.x, p.y - 30, 15, YELLOW, 'center', undefined, 700); hud.line([[p.x - 6, p.y - 19], [p.x, p.y - 13], [p.x + 6, p.y - 19]], YELLOW, 2.2); } } else { hud.spotted = contacts.spotted; hud.relayed = contacts.relayed; hud.draw({ ...f, snap: known }, s, st, controls, clock); } touchPad.show(controls.active && controls.method === 'touch' && !killCam.on); touchPad.update(f.self, controls, foot?.use);
   if (!lessons) { // The score in the picture is final once the match has ended, even when it comes from a server

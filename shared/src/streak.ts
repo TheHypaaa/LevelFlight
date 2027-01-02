@@ -10,6 +10,7 @@ import { GROUND_ATTACK, GROUND_SITES, isGround } from './groundwar.ts';
 import { JETS, takesSeat } from './jets.ts';
 import { ASSIST_DAMAGE, AWARDS } from './progress.ts';
 import { SHIPS, SHIP_ID } from './ships.ts';
+import { isSub, subTeam } from './submarines.ts';
 import { launchStrike } from './strike.ts';
 import type { GameEvent, Jet, World } from './world.ts';
 
@@ -33,12 +34,13 @@ export function stepStreaks(w: World, events: GameEvent[], hurt: Map<number, Map
     else if (e.t === 'hit') {
       if (e.victim < SHIP_ID) { const h = hurt.get(e.victim) ?? new Map<number, number>(); h.set(e.by, (h.get(e.by) ?? 0) + e.damage); hurt.set(e.victim, h); }
       else if (isGround(e.victim)) earn(w, e.by, e.damage * AWARDS.groundDamage, GROUND_SITES.find((s) => s.id === e.victim)?.team);
-      else earn(w, e.by, e.damage * AWARDS.shipDamage, SHIPS.find((s) => s.id === e.victim)?.team);
+      else earn(w, e.by, e.damage * AWARDS.shipDamage, isSub(e.victim) ? subTeam(e.victim) : SHIPS.find((s) => s.id === e.victim)?.team);
     } else if (e.t === 'razed') { const s = GROUND_SITES.find((o) => o.id === e.id); if (s) earn(w, e.by, AWARDS.razed * GROUND_ATTACK.targets[s.kind].points, s.team); }
+    else if (e.t === 'sunk' && isSub(e.id)) earn(w, e.by, AWARDS.sub, subTeam(e.id));
     else if (e.t === 'sunk') { const s = SHIPS.find((o) => o.id === e.id); if (s) earn(w, e.by, s.kind === 'carrier' ? AWARDS.carrier : AWARDS.destroyer, s.team); }
     else if (e.t === 'kill') {
       const v = w.jets.get(e.victim), h = hurt.get(e.victim); hurt.delete(e.victim); if (!v) continue;
-      v.streak = 0; earn(w, e.killer, isCca(v) ? AWARDS.cca : isAttackDrone(v) ? AWARDS.drone : JETS[v.type].bomber ? AWARDS.bomber : AWARDS.kill, v.team);
+      v.streak = 0; earn(w, e.killer, isCca(v) ? AWARDS.cca : isAttackDrone(v) ? AWARDS.drone : JETS[v.type].bomber ? AWARDS.bomber : JETS[v.type].radarPlane ? AWARDS.radarPlane : AWARDS.kill, v.team);
       if (!JETS[v.type].uncrewed && h) for (const [by, damage] of h) if (by !== e.killer && damage >= ASSIST_DAMAGE) earn(w, by, AWARDS.assist, v.team);
     }
   }

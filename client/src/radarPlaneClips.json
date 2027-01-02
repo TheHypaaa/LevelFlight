@@ -1,0 +1,11 @@
+{
+  "radar": {
+    "station": [[0.25, 2.482, "Darkstar is on station. I have the picture."], [2.982, 1.773, "Darkstar here. I see them all."]],
+    "raided": [[5.005, 2.329, "Darkstar is under attack! Get them off us!"], [7.584, 2.423, "Darkstar here, taking fire! We need cover!"]],
+    "blinded": [[10.256, 2.409, "Their radar plane is down. They are blind."], [12.915, 2.517, "Enemy radar plane destroyed. Good work."]],
+    "behind": [[15.682, 1.157, "Bandit behind you!"], [17.089, 1.689, "Check your six, bandit closing!"]]
+  },
+  "base": {
+    "dark": [[19.028, 2.992, "Darkstar is down. You are on your own radar now."]]
+  }
+}

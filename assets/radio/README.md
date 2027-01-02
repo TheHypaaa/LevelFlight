@@ -14,6 +14,9 @@ like a radio and writes two files that the game uses:
 | `cca` | Aircraft without a pilot | `af_kore`, with a metal echo |
 | `base` | Carrier and tower | `am_michael` |
 
+The radar plane has a recording of its own, so that the long one need not be made again: `radarplane.json`, spoken by `af_heart`, and by the
+carrier's voice when it is lost, becomes `client/public/sound/radarplane.mp3` and `client/src/radarPlaneClips.json` with `build.py --radarplane`.
+
 When each line is said is decided in `client/src/radio.ts`.
 
 ## The campaign

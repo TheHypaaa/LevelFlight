@@ -1,0 +1,11 @@
+{
+  "radar": {
+    "station": ["Darkstar is on station. I have the picture.", "Darkstar here. I see them all."],
+    "raided": ["Darkstar is under attack! Get them off us!", "Darkstar here, taking fire! We need cover!"],
+    "blinded": ["Their radar plane is down. They are blind.", "Enemy radar plane destroyed. Good work."],
+    "behind": ["Bandit behind you!", "Check your six, bandit closing!"]
+  },
+  "base": {
+    "dark": ["Darkstar is down. You are on your own radar now."]
+  }
+}

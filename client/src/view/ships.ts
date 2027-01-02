@@ -27,7 +27,7 @@ import { type Surfaces, grain } from './textures.ts';
 
 const FILES: Record<ShipKind, string> = { carrier: 'ford.glb', destroyer: 'zumwalt.glb' };
 /** Small parts are drawn within this many metres. */
-const RANGE: Record<string, number> = { Fine: 420, Detail: 2600, Gun: 1800, Radar: 2600 };
+export const RANGE: Record<string, number> = { Fine: 420, Detail: 2600, Gun: 1800, Radar: 2600 };
 /** Painted numbers, one per ship in the order of `SHIPS`. */
 const NUMBERS = ['14', '1014', '1015', '27', '1027', '1028'];
 
@@ -98,7 +98,7 @@ export class Ships {
         const p = m.getVerticesData('position')!, n = m.getVerticesData('normal')!, uv: number[] = [], tile = 14;
         for (let i = 0; i < p.length; i += 3) { const x = Math.abs(n[i]), y = Math.abs(n[i + 1]), z = Math.abs(n[i + 2]); if (y > x && y > z) uv.push(p[i] / tile, p[i + 2] / tile); else if (x > z) uv.push(p[i + 2] / tile, p[i + 1] / tile); else uv.push(p[i] / tile, p[i + 1] / tile); }
         m.setVerticesData('uv', uv);
-        const moving = /^(Gun_|Radar)/.test(name); if (moving) { for (let i = 0; i < p.length; i += 3) { p[i] -= pivot.x; p[i + 1] -= pivot.y; p[i + 2] -= pivot.z; } m.setVerticesData('position', p); }
+        const moving = /^(Gun_|Radar|Prop)/.test(name); if (moving) { for (let i = 0; i < p.length; i += 3) { p[i] -= pivot.x; p[i + 1] -= pivot.y; p[i + 2] -= pivot.z; } m.setVerticesData('position', p); }
         m.material = look === 'Glass' ? this.glass : look === 'Radome' ? this.radome : look === 'Lamp' ? this.lamp : this.paint; m.isPickable = false; m.receiveShadows = true; m.refreshBoundingInfo();
         return { m, name, moving, pivot };
       });
