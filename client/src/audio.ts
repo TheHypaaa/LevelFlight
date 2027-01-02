@@ -94,6 +94,12 @@ export class Sound {
   private ring(f: number, dur: number, gain: number): void { const c = this.ctx; if (!c) return; const t = c.currentTime, o = c.createOscillator(), g = c.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f * 0.96, t + dur); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(gain, t + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); o.connect(g); g.connect(this.master); o.start(t); o.stop(t + dur + 0.02); }
   /** Something big goes off under water: less crack, more rumble. */
   depth(d: number): void { this.burst(2.8, 300, 2.4 * this.near(d * 0.4), { to: 35, attack: 0.03 }); setTimeout(() => this.burst(1.8, 1500, 0.5 * this.near(d), { to: 500, type: 'bandpass', attack: 0.2 }), 300); }
+  /** A shot from a rifle, and the noises of somebody on foot. */
+  rifle(d: number, own: boolean): void { if (own) { this.burst(0.05, 5200, 0.5, { to: 1400, type: 'highpass', attack: 0.001 }); this.burst(0.19, 1900, 0.95, { to: 130, attack: 0.002 }); return; } const k = this.near(d * 2.4); this.burst(0.16 + Math.min(0.2, d / 400), 1500, 0.55 * k, { to: 120, attack: 0.003 }); }
+  step(run: boolean): void { this.burst(0.09, run ? 520 : 380, run ? 0.2 : 0.11, { to: 90 }); this.burst(0.05, 2600, run ? 0.05 : 0.025, { to: 1200, type: 'bandpass' }); }
+  reload(): void { for (const [t, f, g] of [[180, 1500, 0.25], [1150, 1100, 0.34], [1650, 2300, 0.28]] as const) setTimeout(() => { this.burst(0.06, f, g, { to: f * 0.4, type: 'bandpass', q: 2 }); }, t); }
+  /** A charge ticks, quicker toward its end. */
+  tick(): void { this.blip(1900, 0.05, 0.1); }
   hitMarker(): void { this.blip(1500, 0.05, 0.13); }
   hurt(): void { this.burst(0.25, 2000, 0.9, { to: 180 }); }
   kill(): void { this.blip(740, 0.09, 0.14); setTimeout(() => this.blip(1110, 0.16, 0.14), 90); }

@@ -28,7 +28,7 @@ export class Subs {
   }
   /** Bring in the model of one team's boat. Returns what casts shadows. */
   async load(team: Team): Promise<AbstractMesh[]> {
-    const masters = await this.ships.parts(FILES[team]), casters: AbstractMesh[] = []; if (!masters) return casters;
+    const masters = await this.ships.bring(FILES[team]), casters: AbstractMesh[] = []; if (!masters) return casters;
     const b: Boat = { root: new TransformNode(`sub-${team}`, this.scene), prop: null, parts: [], was: HIDDEN, owed: 0 };
     for (const { m, name, moving, pivot } of masters) {
       let parent = b.root; if (moving) { if (!b.prop) { b.prop = new TransformNode(name, this.scene); b.prop.parent = b.root; b.prop.position.copyFrom(pivot); } parent = b.prop; }

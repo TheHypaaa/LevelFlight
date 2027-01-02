@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { AGM, DT, HEAT, HELI_IDS, type HeliId, MODE, NO_TARGET, ROCKETS, Terrain, World, bankOf, forward, len, noseOf, v3 } from '@levelflight/shared';
-import { type Action, BINDINGS, type Method, flying, keysOf, label, rotorRows } from '../src/bindings.ts';
+import { type Action, AFOOT, BINDINGS, type Method, flying, keysOf, label, rotorRows } from '../src/bindings.ts';
 import { Controls, type Settings } from '../src/controls.ts';
 
 // Just enough of a browser to press keys, thumbs and gamepad buttons.
@@ -61,7 +61,7 @@ describe('a helicopter by other means', () => {
 describe('the key table for helicopters', () => {
   it('has no key with two meanings, and leaves the jets alone', () => {
     const shared: Action[] = ['again', 'vtol', 'order', 'regroup', 'launch', 'skip', 'hook'];
-    for (const m of ['mouse', 'keyboard'] as const) { const all = (Object.keys(BINDINGS) as Action[]).filter((a) => !shared.includes(a)).flatMap((a) => keysOf(a, m, true)); expect(new Set(all).size, m).toBe(all.length); }
+    for (const m of ['mouse', 'keyboard'] as const) { const all = (Object.keys(BINDINGS) as Action[]).filter((a) => !shared.includes(a) && !AFOOT.includes(a)).flatMap((a) => keysOf(a, m, true)); expect(new Set(all).size, m).toBe(all.length); }
     expect(keysOf('missile', 'mouse', false)).toEqual(['Space']); expect(keysOf('missile', 'mouse', true)).toEqual(['Mouse0']);
     flying.rotor = true; expect(label('missile', 'mouse')).toBe('Left click'); expect(label('gun', 'mouse')).toBe('Space'); flying.rotor = false; expect(label('missile', 'mouse')).toBe('Space');
     for (const m of ['mouse', 'keyboard', 'touch', 'gamepad'] as Method[]) for (const [k, v] of rotorRows(m)) { expect(k, `${m}: ${v}`).toBeTruthy(); expect(v).toBeTruthy(); }

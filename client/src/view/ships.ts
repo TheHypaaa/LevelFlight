@@ -17,7 +17,7 @@ import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Scene } from '@babylonjs/core/scene';
 import {
-  ANGLE, CATAPULTS, DECK_ANGLE, DECK_HEIGHT, DECK_OUTLINE, type GameEvent, GUN, type JetSnap, SHIPS, SHIP_ARMS, type ShipKind, type ShipSite, type Vec3, WIRES, addScaled, gunAim, onShip, rng, scale, v3,
+  ANGLE, CATAPULTS, DECK_ANGLE, DECK_HEIGHT, DECK_OUTLINE, type GameEvent, GUN, type JetSnap, PARKED, SHIPS, SHIP_ARMS, type ShipKind, type ShipSite, type Vec3, WIRES, addScaled, gunAim, onShip, rng, scale, v3,
 } from '@levelflight/shared';
 import type { Effects } from './effects.ts';
 import { type P3, solid } from './geometry.ts';
@@ -30,8 +30,6 @@ const FILES: Record<ShipKind, string> = { carrier: 'ford.glb', destroyer: 'zumwa
 export const RANGE: Record<string, number> = { Fine: 420, Detail: 2600, Gun: 1800, Radar: 2600 };
 /** Painted numbers, one per ship in the order of `SHIPS`. */
 const NUMBERS = ['14', '1014', '1015', '27', '1027', '1028'];
-/** Jets chained down out of everyone's way: x, z and heading in ship axes. */
-const PARKED: [number, number, number][] = [[27.5, -40, -1.45], [27.5, -28, -1.45], [27.5, -16, -1.45], [27, 34, -1.3], [26, 45.5, -1.3], [27.5, -141, -1.35], [27.5, -153, -1.35]];
 
 interface Part { mesh: AbstractMesh; range: number }
 interface Drawn { site: ShipSite; root: TransformNode; parts: Part[]; radar: TransformNode[]; guns: TransformNode[]; parked: JetModel[] }
@@ -42,12 +40,12 @@ export class Ships {
   readonly roots = new Map<number, TransformNode>();
   readonly casters: AbstractMesh[] = [];
   private drawn: Drawn[] = []; private bursts: Burst[] = []; private scene: Scene;
-  private paint: PBRMaterial; private glass: PBRMaterial; private radome: PBRMaterial;
+  private paint: PBRMaterial; private glass: PBRMaterial; private radome: PBRMaterial; private lamp: PBRMaterial;
 
   constructor(scene: Scene, surfaces: Surfaces, sharp: number) {
     this.scene = scene;
     const mat = (name: string, rough: number, metal: number) => { const m = new PBRMaterial(name, scene); m.albedoColor = Color3.White(); m.roughness = rough; m.metallic = metal; return m; };
-    this.paint = mat('shippaint', 0.62, 0.05); this.glass = mat('shipglass', 0.08, 0.1); this.radome = mat('radome', 0.45, 0);
+    this.paint = mat('shippaint', 0.62, 0.05); this.glass = mat('shipglass', 0.08, 0.1); this.radome = mat('radome', 0.45, 0); this.lamp = mat('shiplamp', 1, 0); this.lamp.unlit = true;
     const g = grain(scene, surfaces, 'plate', 1.5); if (g) { const d = this.paint.detailMap; d.isEnabled = true; d.texture = g; d.diffuseBlendLevel = 0.7; d.bumpLevel = 0.8; d.roughnessBlendLevel = 0; }
     const deck = this.deckMaterial(surfaces, sharp);
     SHIPS.forEach((site, i) => {
@@ -87,29 +85,28 @@ export class Ships {
     const s = solid('sign', this.scene, [[q[0], q[1], q[2]], [q[0], q[2], q[3]]], () => uv[at[i++]]); s.material = m; s.parent = root; s.isPickable = false; s.receiveShadows = true;
   }
 
-  /** The pieces of a model file, unseen, ready to be copied. Null without the file. */
-  async parts(file: string): Promise<{ m: Mesh; name: string; moving: boolean; pivot: Vector3 }[] | null> {
+  /** Parts of a file, ready to be copied with `createInstance`, or null without it. */
+  async bring(file: string): Promise<{ m: Mesh; name: string; moving: boolean; pivot: Vector3 }[] | null> {
     const box = await LoadAssetContainerAsync(asset(`models/${file}`), this.scene).catch((e) => { if (!this.scene.isDisposed) console.warn(`Could not load ${file}`, e); return null; }); if (!box) return null; if (this.scene.isDisposed) { box.dispose(); return null; }
     const masters = box.meshes.filter((m): m is Mesh => m instanceof Mesh && m.getTotalVertices() > 0).map((m) => {
-      const name = m.name.replace(/_primitive\d+$/, ''), look = m.material?.name; m.computeWorldMatrix(true); const holder = m.name === name ? m : (m.parent as TransformNode); holder.computeWorldMatrix(true);
-      const pivot = holder.getAbsolutePosition().clone(), world = m.getWorldMatrix().clone(); m.parent = null; m.rotationQuaternion = null; m.position.setAll(0); m.rotation.setAll(0); m.scaling.setAll(1); m.bakeTransformIntoVertices(world);
-      // Colours with four parts make Babylon treat a mesh as see-through, which stops it hiding what is behind.
-      m.hasVertexAlpha = false;
-      // The file's triangles turn the other way from Babylon's own.
-      m.setIndices([...m.getIndices()!].reverse()); m.sideOrientation = Material.CounterClockWiseSideOrientation;
-      const p = m.getVerticesData('position')!, n = m.getVerticesData('normal')!, uv: number[] = [], tile = 14;
-      for (let i = 0; i < p.length; i += 3) { const x = Math.abs(n[i]), y = Math.abs(n[i + 1]), z = Math.abs(n[i + 2]); if (y > x && y > z) uv.push(p[i] / tile, p[i + 2] / tile); else if (x > z) uv.push(p[i + 2] / tile, p[i + 1] / tile); else uv.push(p[i] / tile, p[i + 1] / tile); }
-      m.setVerticesData('uv', uv);
-      const moving = /^(Gun_|Radar|Prop)/.test(name); if (moving) { for (let i = 0; i < p.length; i += 3) { p[i] -= pivot.x; p[i + 1] -= pivot.y; p[i + 2] -= pivot.z; } m.setVerticesData('position', p); }
-      m.material = look === 'Glass' ? this.glass : look === 'Radome' ? this.radome : this.paint; m.isPickable = false; m.receiveShadows = true;
-      return { m, name, moving, pivot };
-    });
-    for (const { m } of masters) { m.isVisible = false; this.scene.addMesh(m); }
-    return masters;
+        const name = m.name.replace(/_primitive\d+$/, ''), look = m.material?.name; m.computeWorldMatrix(true); const holder = m.name === name ? m : (m.parent as TransformNode); holder.computeWorldMatrix(true);
+        const pivot = holder.getAbsolutePosition().clone(), world = m.getWorldMatrix().clone(); m.parent = null; m.rotationQuaternion = null; m.position.setAll(0); m.rotation.setAll(0); m.scaling.setAll(1); m.bakeTransformIntoVertices(world);
+        // Colours with four parts make Babylon treat a mesh as see-through, which stops it hiding what is behind.
+        m.hasVertexAlpha = false;
+        // The file's triangles turn the other way from Babylon's own.
+        m.setIndices([...m.getIndices()!].reverse()); m.sideOrientation = Material.CounterClockWiseSideOrientation;
+        const p = m.getVerticesData('position')!, n = m.getVerticesData('normal')!, uv: number[] = [], tile = 14;
+        for (let i = 0; i < p.length; i += 3) { const x = Math.abs(n[i]), y = Math.abs(n[i + 1]), z = Math.abs(n[i + 2]); if (y > x && y > z) uv.push(p[i] / tile, p[i + 2] / tile); else if (x > z) uv.push(p[i + 2] / tile, p[i + 1] / tile); else uv.push(p[i] / tile, p[i + 1] / tile); }
+        m.setVerticesData('uv', uv);
+        const moving = /^(Gun_|Radar|Prop)/.test(name); if (moving) { for (let i = 0; i < p.length; i += 3) { p[i] -= pivot.x; p[i + 1] -= pivot.y; p[i + 2] -= pivot.z; } m.setVerticesData('position', p); }
+        m.material = look === 'Glass' ? this.glass : look === 'Radome' ? this.radome : look === 'Lamp' ? this.lamp : this.paint; m.isPickable = false; m.receiveShadows = true; m.refreshBoundingInfo();
+        return { m, name, moving, pivot };
+      });
+    for (const { m } of masters) { m.isVisible = false; this.scene.addMesh(m); } return masters;
   }
   /** Bring in the model of one kind. Without the file, the decks are still there to fly from. Returns what casts shadows. */
   async load(kind: ShipKind): Promise<AbstractMesh[]> {
-      const casters: AbstractMesh[] = [], masters = await this.parts(FILES[kind]); if (!masters) return casters;
+      const casters: AbstractMesh[] = [], masters = await this.bring(FILES[kind]); if (!masters) return casters;
       for (const d of this.drawn) if (d.site.kind === kind) {
         const nodes = new Map<string, TransformNode>();
         for (const { m, name, moving, pivot } of masters) {

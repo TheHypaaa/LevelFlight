@@ -3,11 +3,12 @@
  *
  * Ship axes: metres, x to starboard, y up from the waterline, z toward the bow.
  */
+import { BOARDING } from './boarding.ts';
 import { MODE, DT, leadPoint } from './flight.ts';
 import { type MissileSpec, TORPEDO } from './combat.ts';
 import { type Vec3, dist, len, norm, scale, sub, v3 } from './math.ts';
 import { SHIP_ID, type ShipKind, onShip } from './ships.ts';
-import type { World } from './world.ts';
+import type { Jet, World } from './world.ts';
 
 export interface ShipMount { x: number; y: number; z: number; /** Middle of its arc of fire, in radians from the bow to starboard. */ facing: number }
 export interface ShipArms {
@@ -53,6 +54,8 @@ export const newCrew = (kind: ShipKind, random: () => number): ShipCrew => ({
 
 const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
 
+/** Nobody fires at something that is about to touch down on their own carrier. */
+const overOwnDeck = (w: World, j: Jet): boolean => { const c = w.carrier(j.team ? 0 : 1), p = j.flight.pos; return p.y < BOARDING.skim.height && Math.hypot(p.x - c.x, p.z - c.z) < 220; };
 /** One tick of every ship's weapons. */
 export function stepShipGuns(w: World, crews: Map<number, ShipCrew>, random: () => number): void {
   if (w.phase !== 'live' || w.training || !w.shipsFire) return;
@@ -82,8 +85,8 @@ export function stepShipGuns(w: World, crews: Map<number, ShipCrew>, random: () 
       const j = w.jets.get(g.target); if (!j?.alive || !sees(j.flight.pos)) { g.left = 0; g.wait = G.pause * 0.5; return; }
       // Distance, crossing speed and hard turns all make a miss likelier.
       const d = dist(j.flight.pos, from), away = norm(sub(j.flight.pos, from)), v = j.flight.vel, closing = Math.abs(v.x * away.x + v.y * away.y + v.z * away.z) / Math.max(1, len(v));
-      const chance = G.aim * (1 - d / G.range) * (0.35 + 0.65 * closing) / (1 + Math.max(0, Math.abs(j.flight.g) - 2) * 0.22);
-      if (random() < chance) { w.events.push({ t: 'boom', kind: 'bullet', pos: { ...j.flight.pos } }); w.damage(j, G.damage, s.id, 'gun'); }
+      const chance = G.aim * (w.boards && j.spec.tiltrotor && j.flight.pos.y < BOARDING.skim.height ? BOARDING.skim.aim : 1) * (1 - d / G.range) * (0.35 + 0.65 * closing) / (1 + Math.max(0, Math.abs(j.flight.g) - 2) * 0.22);
+      if (random() < chance * (w.boards && j.spec.tiltrotor && overOwnDeck(w, j) ? 0 : 1)) { w.events.push({ t: 'boom', kind: 'bullet', pos: { ...j.flight.pos } }); w.damage(j, G.damage, s.id, 'gun'); }
     });
 
     if (!arms.cells.length) continue;

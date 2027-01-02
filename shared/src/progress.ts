@@ -23,6 +23,8 @@ export const AWARDS = {
   trap: 40, trapLimit: 3,
   /** For taking a good part of a tank from the tanker, up to `refuelLimit` a match. */
   refuel: 60, refuelLimit: 3, refuelLeast: 0.25,
+  /** On foot on the enemy's carrier: a guard, and a target blown up, on top of the damage to the ship. */
+  guard: 20, sabotage: 150,
   /** At the end of a match, in full after `fullTime` seconds in it. */
   finish: 100, win: 150, draw: 75, fullTime: 150,
   /** In a race: for each place from the first down, for each lap inside the limits, and for getting to the finish. */
@@ -108,6 +110,8 @@ export class Tally {
       case 'lap': return e.id === me && e.clean ? this.give('Clean laps', AWARDS.cleanLap) : [];
       case 'finished': return e.id === me ? [...this.give('Race finished', AWARDS.raced), ...this.give(`Place ${e.place}`, AWARDS.places[e.place - 1] ?? 0)] : [];
       case 'refuelled': return e.id === me && e.amount >= AWARDS.refuelLeast && this.refuels++ < AWARDS.refuelLimit ? this.give('Refuelled in the air', AWARDS.refuel) : [];
+      case 'fell': return e.guard && e.by === me ? this.give('Guards', AWARDS.guard) : [];
+      case 'charge': return e.gone && e.id === me ? this.give('Targets blown up', AWARDS.sabotage) : [];
       case 'trap': return e.id === me && this.traps++ < AWARDS.trapLimit ? this.give('Carrier landings', AWARDS.trap) : [];
     }
     return [];
