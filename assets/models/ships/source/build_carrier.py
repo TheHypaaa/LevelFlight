@@ -267,6 +267,73 @@ def deck_edge():
 
 
 # ------------------------------------------------------------------ island
+# The height of the tower's ground floor, which can be walked into. Its walls match `TOWER` in shared/src/deckwalk.ts.
+ROOM = 3.1
+
+
+def ground_floor():
+    """Guard room at the front and the computer room behind it, round the middle of the tower."""
+    wall, pale, frame, trim = LIGHT, (.34, .37, .37), (.05, .055, .06), (.5, .36, .06)
+    def side(x, z, w, l, y0=0, y1=ROOM, col=wall, node='Main'): k.use(node, col); k.box(x, y0, z, w, y1 - y0, l)
+    side(0, -8, 12.6, 3)  # Solid part behind
+    side(-6.15, .25, .3, 13.5); side(-6.15, 10.75, .3, 3.5); side(6.15, 3, .3, 19); side(-2.4, 12.35, 7.8, .3); side(4.9, 12.35, 2.8, .3)
+    side(-6.15, 8, .3, 2, 2.3); side(2.5, 12.35, 2, .3, 2.3)  # Over the doors
+    for s in (-1, 1): side(s * 3.55, 5, 4.9, .24, col=pale)
+    side(0, 5, 2.2, .24, 2.25, col=pale)
+    k.use('Main', (.06, .075, .08)); k.box(0, .012, 3, 12, .02, 18.6)
+    for z in np.arange(-5.6, 12, 1.2): k.use('Detail', (.045, .055, .06)); k.box(0, .03, z, 12, .006, .05)
+    # Paint inside: a dark band along the foot of the walls and pale above it.
+    for x, z, w, l in ((-5.985, .25, .03, 13.5), (-5.985, 10.6, .03, 3.2), (5.985, 2.85, .03, 18.7)): side(x, z, w, l, .02, ROOM, pale, 'Detail'); side(x * .996, z, w, l, .02, .95, (.1, .15, .17), 'Detail')
+    side(0, -6.485, 12, .03, .02, ROOM, pale, 'Detail'); side(0, -6.46, 12, .03, .02, .95, (.1, .15, .17), 'Detail')
+    side(-2.4, 12.185, 7.2, .03, .02, ROOM, pale, 'Detail'); side(4.75, 12.185, 2.5, .03, .02, ROOM, pale, 'Detail')
+    for s in (-1, 1):
+        for d in (-1, 1): side(s * 3.55, 5 + d * .13, 4.9, .02, .02, .95, (.1, .15, .17), 'Detail')
+    # Frames of the doorways, and heavy doors standing open.
+    def doorway(x, z, across, h=2.3, t=.42):  # `across` is 1 for a door in a wall that runs along x
+        k.use('Main', frame)
+        for s in (-1, 1): k.box(x + (s * 1.06 if across else 0), 0, z + (0 if across else s * 1.06), .14 if across else t, h + .12, t if across else .14)
+        k.box(x, h, z, 2.26 if across else t, .14, t if across else 2.26); k.use('Detail', trim); k.box(x, .03, z, 1.98 if across else t, .012, t if across else 1.98)
+    doorway(-6.15, 8, 0); doorway(2.5, 12.35, 1); doorway(0, 5, 1, 2.25, .34)
+    k.use('Main', DARK); k.box(-7.25, .12, 9.22, 1.9, 2.15, .12); k.box(1.28, .12, 13.5, .12, 2.15, 1.9)
+    k.use('Detail', frame)
+    for y in (.45, 1.1, 1.75): k.box(-7.25, y, 9.14, 1.7, .05, .06); k.box(1.36, y, 13.5, .06, .05, 1.7)
+    k.tube((-7.9, 1.2, 9.1), (-7.5, 1.2, 9.1), .025, n=5); k.tube((1.4, 1.2, 14.1), (1.4, 1.2, 13.7), .025, n=5)
+    # Ceiling: beams, pipes, cable trays and lamps.
+    k.use('Main', (.2, .22, .22))
+    for z in (-4.5, -1.5, 1.5, 7, 9.5): k.box(0, ROOM - .2, z, 12, .2, .12)
+    k.use('Detail', (.3, .32, .31)); k.tube((-5.6, 2.78, -6.4), (-5.6, 2.78, 12.1), .08, n=8); k.tube((-5.35, 2.82, -6.4), (-5.35, 2.82, 12.1), .05, n=7); k.tube((5.55, 2.75, -6.4), (5.55, 2.75, 12.1), .11, n=8)
+    k.use('Detail', (.5, .12, .08)); k.tube((5.25, 2.82, -6.4), (5.25, 2.82, 12.1), .04, n=7)
+    k.use('Detail', DARK); k.box(3.4, 2.72, -.8, .5, .05, 11.2); k.box(3.4, 2.72, 8.6, .5, .05, 7)
+    for x, z in ((-2.2, -3), (2.2, -3), (-2.2, 2.6), (2.2, 2.6), (0, 8.3), (-4.2, 8.3), (4.2, 8.3)): k.use('Detail', frame); k.box(x, 2.78, z, .34, .12, 1.5); k.use('Detail', (1, 1, 1), 'Lamp'); k.box(x, 2.7, z, .2, .075, 1.3)
+    def lit(x, y, z, w, h, col, face, tilt=0):  # A lit panel: `face` is the way it looks, as x or z
+        k.use('Detail', col, 'Lamp'); k.box(x, y, z, .012 if face == 'x' else w, h, w if face == 'x' else .012)
+    teal, amber, green = (.05, .42, .5), (.8, .36, .04), (.06, .5, .16)
+    def desk(x, z, w, l, along):  # Consoles with their screens toward the chairs
+        k.use('Main', (.16, .18, .19)); k.box(x, 0, z, w, .74, l); k.use('Detail', frame); k.box(x, .74, z, w + .06, .04, l + .06)
+        n = 3
+        for i in range(n):
+            q = ((i + .5) / n - .5) * (w if along else l)
+            k.use('Detail', frame); k.box(x + (q if along else .08), .78, z + (.12 if along else q), (.84 if along else .07), .37, (.07 if along else .84))
+            lit(x + (q if along else .04), .81, z + (.08 if along else q), .76, .31, (teal, amber, green)[(i + int(abs(x))) % 3], 'z' if along else 'x')
+            k.use('Detail', (.22, .23, .23)); k.box(x + (q if along else -.26), .78, z + (-.24 if along else q), .5 if along else .18, .025, .18 if along else .5)
+    desk(-3.1, .3, 3, .9, True); desk(3.1, .3, 3, .9, True); desk(4.6, 9.2, .9, 3, False)
+    for x, z in ((-3.9, -.75), (-2.4, -.9), (2.3, -.8), (4, -.7)):  # Stools
+        k.use('Detail', frame); k.tube((x, .02, z), (x, .5, z), .035, n=6); k.tube((x, .02, z), (x, .05, z), .22, n=10); k.use('Detail', (.05, .09, .12)); k.tube((x, .48, z), (x, .56, z), .19, n=12)
+    for s in (-1, 1):  # Cabinets along the walls
+        for i in range(4):
+            z = -4.4 + (i - 1.5) * .85; k.use('Main', (.2, .22, .23)); k.box(s * 5.3, .02, z, 1, 2.08, .82); k.use('Detail', frame); k.box(s * 4.795, .12, z, .02, 1.88, .72)
+            for y in np.arange(.3, 1.9, .2): k.use('Detail', (.13, .14, .15)); k.box(s * 4.78, y, z, .02, .13, .62)
+            for q in range(5): lit(s * 4.766, .36 + q * .4, z - .22 + .08 * ((i * 3 + q * 2) % 5), .03, .02, (green, amber, green, teal)[(i + q) % 4], 'x')
+    # Guard room: bench, lockers, notice board, fire extinguisher.
+    k.use('Detail', (.3, .22, .12)); k.box(-5.5, .42, 2.6 + 3.9, .45, .05, 1.1); k.use('Detail', frame); [k.box(-5.5, .02, 6.5 + q, .4, .4, .05) for q in (-.45, .45)]
+    k.use('Detail', (.35, .33, .27)); k.box(-3.4, 1.2, 5.14, 1.6, .9, .02); r = np.random.default_rng(8)
+    for i in range(9): k.use('Detail', [(.7, .7, .66), (.55, .6, .65), (.7, .62, .3)][i % 3]); k.box(-4 + .3 * (i % 5) + r.uniform(-.04, .04), 1.28 + .4 * (i // 5), 5.155, .2, .28, .006)
+    lit(3.4, 1.15, 5.15, 1.5, .85, teal, 'z'); k.use('Detail', frame); k.box(3.4, 1.1, 5.13, 1.6, .95, .02)
+    k.use('Detail', (.5, .03, .02)); k.tube((1.5, .35, 5.24), (1.5, .85, 5.24), .085, n=10); k.use('Detail', frame); k.tube((1.5, .85, 5.24), (1.5, .95, 5.24), .03, n=6)
+    # Signs over the doors outside.
+    for x, z, w, l in ((-6.33, 8, .02, .7), (2.5, 12.53, .7, .02)): k.use('Detail', (.9, .55, .12), 'Lamp'); k.box(x, 2.5, z, w, .16, l)
+
+
 def island():
     cx, cz = 23.5, -90.5
     k.offset = np.array((cx, Y, cz))
@@ -305,7 +372,8 @@ def island():
                 k.quad(*(f if np.dot(g, nrm) > 0 else f[::-1]))
 
     # Base: a tall plain block, with a lower part behind it.
-    level(0, 1.5, 12.6, 22, 1.2, 0, 13.4)
+    level(0, 1.5, 12.6, 22, 1.2, ROOM, 13.4)
+    ground_floor()
     level(.6, -11.2, 11.4, 9, .8, 0, 9.2)
     level(.6, -11.4, 9.6, 7.4, .8, 9.2, 12.2, 8.4, 6.2, dz=.4)
     # Narrow walkways stacked up the sides, as on the real one.
@@ -318,9 +386,8 @@ def island():
             for z in (-7, -3, 1, 5, 8): k.tube((s * 8.0, y - .2, z), (s * 6.4, y - 1.6, z), .09, n=4, caps=False)
     k.use('Detail', DARK)
     for s in (-1, 1):
-        for z in (-9.5, -4, 3, 8): k.box(s * 6.33, .3, z, .12, 2.2, 1.1)
+        for z in (-9.5, -4, 3) + ((8,) if s > 0 else ()): k.box(s * 6.33, .3, z, .12, 2.2, 1.1)
     for z in (-14.6, -8.5): k.box(-5.15, .3, z, .12, 2.3, 1.3)
-    k.box(0, .3, 12.55, 1.2, 2.2, .12)
     # Flag bridge and navigation bridge, each wider than the block and with raked windows.
     gallery(0, 1.8, 18.6, 25.4, 3.2, 13.6)
     windows(0, 2.0, 13.8, 22.6, 2.2, 14.6, 16.1, 14.5, 23.3, skip=(6,))
@@ -385,8 +452,9 @@ def island():
     r = np.random.default_rng(9)
     k.use('Detail', LIGHT)
     for _ in range(46):
-        s, y = r.choice((-1, 1)), r.uniform(.4, 12)
-        k.box(s * 6.4, y, r.uniform(-8.5, 11.5), .5, r.uniform(.4, 1.3), r.uniform(.4, 1.4))
+        s, y, z = r.choice((-1, 1)), r.uniform(.4, 12), r.uniform(-8.5, 11.5)
+        if s < 0 and y < 3.3 and 5.8 < z < 10.2: continue  # Keep the way in free
+        k.box(s * 6.4, y, z, .5, r.uniform(.4, 1.3), r.uniform(.4, 1.4))
     for x in np.linspace(-5, 5, 6): k.box(x, 12.4, 12.75, .5, .4, .5)
     k.use('Fine', DARK)
     for y in np.arange(.4, 13.4, .4): k.tube((-1.9, y, 12.62), (-1.4, y, 12.62), .035, n=3, caps=False)
@@ -408,13 +476,6 @@ def deck_gear():
     k.use('Detail', BLACK)
     for a in (-1.5, 1.5):
         for b in (-3.2, 0, 3.2): k.tube((x + a - .3, Y + .75, z + b), (x + a + .3, Y + .75, z + b), .75, n=12)
-    # Racks of stores behind the island and forklifts.
-    r = np.random.default_rng(2)
-    for i in range(5):
-        for j in range(2):
-            k.use('Detail', DARK); k.box(27 + j * 3.2, Y + .3, -108 - i * 2.7, 2.6, .2, 2.0)
-            k.use('Detail', [WHITE, LIGHT, (.2, .23, .16)][int(r.integers(3))])
-            for t in (-.6, 0, .6): k.tube((26 + j * 3.2, Y + .85, -108 - i * 2.7 + t), (28.2 + j * 3.2, Y + .85, -108 - i * 2.7 + t), .24, n=8)
 
 
 hull(); slab(); flares(); deck_edge(); island(); deck_gear()
@@ -423,5 +484,5 @@ E2 = []
 for i in range(len(OUTLINE) - 1):
     (z0, l0, r0), (z1, l1, r1) = OUTLINE[i], OUTLINE[i + 1]
     E2 += [[(l0, Y, z0), (l1, Y, z1), (r1, Y, z1)], [(l0, Y, z0), (r1, Y, z1), (r0, Y, z0)]]
-shade(parts, 96, extra=np.array(E2, float))
+shade(parts, 96, extra=np.array(E2, float), lit=lambda p: (np.abs(p[:, 0] - 23.5) < 6.01) & (p[:, 1] < Y + ROOM + .01) & (p[:, 2] > -97.01) & (p[:, 2] < -78.3))
 write(sys.argv[1], parts, k.pivots, 'Carrier')

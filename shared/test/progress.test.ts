@@ -40,6 +40,12 @@ describe('earning points', () => {
   });
 });
 
+describe('fighting on foot', () => {
+  it('pays for guards and for targets that go up', () => {
+    const at = { x: 0, y: 0, z: 0 }, fell = (by: number | null, guard: boolean): GameEvent => ({ t: 'fell', id: 3, name: '', guard, by, head: false, pos: at }), charge = (id: number, gone: boolean): GameEvent => ({ t: 'charge', id, site: 'fuel', pos: at, gone });
+    expect(tally(fell(0, true), fell(null, true), fell(0, false), charge(0, false), charge(0, true), charge(5, true)).total).toBe(AWARDS.guard + AWARDS.sabotage);
+  });
+});
 describe('spending points', () => {
   it('sells only what can be paid for, once', () => {
     const p = newProfile(); expect(buyPaint(p, 'desert')).toBe(false); p.points = 1000;
